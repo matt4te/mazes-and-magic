@@ -20,17 +20,22 @@ const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_MENU = 100;
 
-type Spell = 'blast' | 'reveal' | 'blink';
+type Spell = 'blast' | 'reveal' | 'blink' | 'freeze';
 type Charges = Record<Spell, number>;
 const SPELLS: { key: Spell; name: string; color: number; dark: number; text: string }[] = [
   { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c' },
   { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2' },
   { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff' },
+  { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff' },
 ];
+const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0 };
 const SPELL_CAP = 3; // charges per spell
 const BLINK_RANGE = 3; // cells, through walls
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
+const FREEZE_MS = 4000;
+const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const BAR_Y = 1200;
+const BAR_SLOTS = 6; // buttons that fit across the spell bar
 
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
@@ -46,6 +51,8 @@ type Enemy = {
   wait: number; // ms before its next step
   stepping: boolean;
   dead: boolean;
+  frozen: number; // ms of ice left; a frozen enemy can't act and is free to hit
+  ice: Phaser.GameObjects.Rectangle | null;
   img: Phaser.GameObjects.Image;
 };
 const MAX_HEARTS = 3;
@@ -99,8 +106,8 @@ export class MazeScene extends Phaser.Scene {
   private glow!: Phaser.GameObjects.Arc;
   private mazeGfx!: Phaser.GameObjects.Graphics;
   private orbs = new Map<string, Phaser.GameObjects.Image>();
-  private charges: Charges = { blast: 0, reveal: 0, blink: 0 };
-  private chargesAtStart: Charges = { blast: 0, reveal: 0, blink: 0 };
+  private charges: Charges = { ...NO_CHARGES };
+  private chargesAtStart: Charges = { ...NO_CHARGES };
   private armed: Spell | null = null;
   private spellUi = new Map<Spell, { bg: Phaser.GameObjects.Rectangle; pips: Phaser.GameObjects.Text; box: Phaser.GameObjects.Container }>();
   private hintText!: Phaser.GameObjects.Text;
@@ -120,7 +127,7 @@ export class MazeScene extends Phaser.Scene {
     this.kills = data.kills ?? 0;
     this.killsAtStart = this.kills;
     // Charges carry over between levels; a restart gives back what the level started with.
-    this.charges = { blast: 0, reveal: 0, blink: 0, ...data.charges };
+    this.charges = { ...NO_CHARGES, ...data.charges };
     this.chargesAtStart = { ...this.charges };
     this.armed = null;
     this.orbs = new Map();
@@ -223,7 +230,11 @@ export class MazeScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     this.glow.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done) return;
-    for (const e of [...this.enemies]) if (!e.dead && !e.stepping) this.think(e, delta);
+    for (const e of [...this.enemies]) {
+      if (e.dead) continue;
+      if (e.frozen > 0) this.tickIce(e, delta);
+      else if (!e.stepping) this.think(e, delta);
+    }
   }
 
   private vision() {
@@ -401,7 +412,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, ice: null, img };
     this.enemies.push(e);
     img.setVisible(this.enemyInSight(e));
     return e;
@@ -545,14 +556,19 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // An enemy you'd run into moving from (prevX, prevY) to (x, y): one on that cell, or one swapping cells with you.
+  // An enemy you'd run into moving from (prevX, prevY) to (x, y): one on that cell, one swapping cells with you,
+  // or one frozen halfway out of that cell.
   private enemyMeeting(x: number, y: number, prevX: number, prevY: number) {
-    return this.enemies.find((e) => !e.dead && ((e.x === x && e.y === y) || (e.stepping && e.fx === x && e.fy === y && e.x === prevX && e.y === prevY)));
+    return this.enemies.find((e) => {
+      if (e.dead) return false;
+      if (e.x === x && e.y === y) return true;
+      return e.stepping && e.fx === x && e.fy === y && (e.frozen > 0 || (e.x === prevX && e.y === prevY));
+    });
   }
 
-  // Contact always kills the enemy. It costs a heart unless you slid into a looter or a skeleton.
+  // Contact always kills the enemy. It costs a heart unless it was frozen, or you slid into a looter or a skeleton.
   private collide(e: Enemy, playerMoving: boolean) {
-    const costs = !playerMoving || e.kind === 'goblin';
+    const costs = e.frozen <= 0 && (!playerMoving || e.kind === 'goblin');
     this.killEnemy(e);
     if (costs) this.hurt();
   }
@@ -564,6 +580,11 @@ export class MazeScene extends Phaser.Scene {
     const img = e.img;
     this.tweens.killTweensOf(img);
     img.setVisible(true);
+    if (e.ice) {
+      e.ice.destroy();
+      e.ice = null;
+      this.burst(img.x, img.y, [0x8ab4ff, 0xe3f0ff], 8);
+    }
     this.kills++;
     this.updateKills();
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
@@ -763,24 +784,24 @@ export class MazeScene extends Phaser.Scene {
   // ---- Spell bar ----
 
   private buildSpellBar() {
-    const w = 206;
+    const w = 110;
     const h = 116;
     SPELLS.forEach((sp, i) => {
       const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, sp.color);
-      const name = this.add.text(0, -20, sp.name, { fontFamily: 'sans-serif', fontSize: '34px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
-      const pips = this.add.text(0, 28, '', { fontFamily: 'sans-serif', fontSize: '26px', color: sp.text }).setOrigin(0.5);
+      const name = this.add.text(0, -20, sp.name, { fontFamily: 'sans-serif', fontSize: '28px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
+      const pips = this.add.text(0, 28, '', { fontFamily: 'sans-serif', fontSize: '24px', color: sp.text }).setOrigin(0.5);
       bg.setInteractive({ useHandCursor: true });
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.tapSpell(sp.key);
       });
-      const box = this.add.container(125 + i * 235, BAR_Y, [bg, name, pips]);
+      const box = this.add.container(360 + (i - (SPELLS.length - 1) / 2) * (720 / BAR_SLOTS), BAR_Y, [bg, name, pips]);
       this.spellUi.set(sp.key, { bg, pips, box });
     });
     this.hintText = this.add.text(360, BAR_Y - 86, '', { fontFamily: 'sans-serif', fontSize: '24px', color: '#e9d8ff' }).setOrigin(0.5);
     this.refreshSpellBar();
   }
 
-  // Reveal casts on tap. Blast and Blink arm on tap and fire on the next swipe; tap again to cancel.
+  // Reveal and Freeze cast on tap. Blast and Blink arm on tap and fire on the next swipe; tap again to cancel.
   private tapSpell(s: Spell) {
     if (this.paused || this.done) return;
     if (this.charges[s] === 0) {
@@ -792,6 +813,9 @@ export class MazeScene extends Phaser.Scene {
     if (s === 'reveal') {
       this.armed = null;
       this.castReveal();
+    } else if (s === 'freeze') {
+      this.armed = null;
+      this.castFreeze();
     } else {
       this.armed = this.armed === s ? null : s;
     }
@@ -939,13 +963,47 @@ export class MazeScene extends Phaser.Scene {
           duration: 160,
           onComplete: () => {
             this.moving = false;
-            const e = this.enemyAt(x, y);
+            const e = this.enemyMeeting(x, y, x, y);
             if (e) this.collide(e, true); // landing on an enemy works like sliding into it
             if (!this.done && this.isGoal(x, y)) this.win();
           },
         });
       },
     });
+  }
+
+  // Ice over every enemy in sight, stopping it mid-step. Frozen ones can be hit for free, even goblins.
+  private castFreeze() {
+    const targets = this.enemies.filter((e) => this.enemyInSight(e));
+    if (!targets.length) {
+      this.flashHint('No enemies in sight', '#8ab4ff');
+      return;
+    }
+    this.spend('freeze');
+    const ring = this.add.circle(this.player.x, this.player.y, this.cell * 0.4, 0x8ab4ff, 0.25).setStrokeStyle(4, 0xe3f0ff).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: ring, scale: 9, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    for (const e of targets) {
+      e.frozen = FREEZE_MS;
+      for (const t of this.tweens.getTweensOf(e.img)) t.pause();
+      e.img.setTint(0x9cc4ff);
+      const size = this.cell * 0.86;
+      e.ice ??= this.add.rectangle(e.img.x, e.img.y, size, size, 0x8ab4ff, 0.35).setStrokeStyle(3, 0xe3f0ff).setDepth(DEPTH_ENEMY + 0.1);
+      this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff], 6);
+    }
+  }
+
+  // Runs the ice down each frame: it flickers near the end, then the enemy carries on where it stopped.
+  private tickIce(e: Enemy, delta: number) {
+    e.frozen -= delta;
+    const flicker = e.frozen < THAW_WARN_MS && Math.floor(e.frozen / 110) % 2 === 0;
+    e.ice?.setVisible(e.img.visible).setAlpha(flicker ? 0.35 : 1);
+    if (e.frozen > 0) return;
+    e.frozen = 0;
+    e.ice?.destroy();
+    e.ice = null;
+    e.img.clearTint();
+    if (e.kind === 'goblin') e.dir = null; // it has to spot you (and wind up) again
+    for (const t of this.tweens.getTweensOf(e.img)) t.resume();
   }
 
   private win() {

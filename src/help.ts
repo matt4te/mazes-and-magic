@@ -15,6 +15,7 @@ export const HELP: HelpLine[] = [
   { icon: { dot: 0xff6b35 }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
   { icon: { dot: 0x7bdff2 }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
   { icon: { dot: 0xc77dff }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to teleport up to 3 cells through walls.', indent: true },
+  { icon: { dot: 0x4d8dff }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice every enemy in sight for 4 seconds. Frozen ones are safe to hit, even goblins.', indent: true },
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Always cost a heart.' },
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
