@@ -11,6 +11,13 @@ const TOP = 210; // space for the HUD
 const BOTTOM = 60;
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
+const VISION = 3; // walking steps you can see
+const BG = 0x14101f;
+const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
+const FOG_EXPLORED = 0.72; // alpha on cells seen before but out of sight now
+const DEPTH_FOG = 5;
+const DEPTH_PLAYER = 6;
+const DEPTH_MENU = 100;
 
 export const BEST_KEY = 'mm.bestLevel';
 
@@ -30,6 +37,12 @@ export class MazeScene extends Phaser.Scene {
   private oy = 0;
   private moving = false;
   private done = false;
+  private paused = false;
+  private killsAtStart = 0;
+  private explored: boolean[][] = [];
+  private fog!: Phaser.GameObjects.Graphics;
+  private star!: Phaser.GameObjects.Star;
+  private pauseMenu!: Phaser.GameObjects.Container;
 
   constructor() {
     super('MazeScene');
@@ -38,6 +51,8 @@ export class MazeScene extends Phaser.Scene {
   init(data: { level?: number; kills?: number }) {
     this.level = data.level ?? 1;
     this.kills = data.kills ?? 0;
+    this.killsAtStart = this.kills;
+    this.paused = false;
     this.enemies = new Map();
     // Grow by one column per level, keep a portrait aspect, cap so cells stay swipeable.
     this.cols = Math.min(6 + this.level, 15);
@@ -52,8 +67,13 @@ export class MazeScene extends Phaser.Scene {
   create() {
     makeSpriteTextures(this);
     this.generate();
-    this.ox = (720 - this.cols * this.cell) / 2;
-    this.oy = TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2;
+    // Whole pixels so the fog rectangles line up without seams.
+    this.ox = Math.floor((720 - this.cols * this.cell) / 2);
+    this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
+    this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    // A restart can carry over a paused clock; make sure this level runs.
+    this.time.paused = false;
+    this.tweens.resumeAll();
 
     this.add.text(360, 80, 'Mazes and Magic', { fontFamily: 'Georgia, serif', fontSize: '48px', color: '#e9d8ff' }).setOrigin(0.5);
     this.add.text(200, 145, `Level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
@@ -62,12 +82,16 @@ export class MazeScene extends Phaser.Scene {
 
     this.drawMaze();
     const goal = this.cellCenter(this.cols - 1, this.rows - 1);
-    this.add.star(goal.x, goal.y, 5, this.cell * 0.14, this.cell * 0.34, 0xffd166);
+    this.star = this.add.star(goal.x, goal.y, 5, this.cell * 0.14, this.cell * 0.34, 0xffd166);
     this.spawnEnemies();
     const start = this.cellCenter(0, 0);
-    this.player = this.add.image(start.x, start.y, 'explorer').setScale(this.spriteScale());
+    this.player = this.add.image(start.x, start.y, 'explorer').setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
+    this.fog = this.add.graphics().setDepth(DEPTH_FOG);
+    this.updateFog(0, 0);
+    this.buildPauseUi();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.paused) return;
       const dx = p.upX - p.downX;
       const dy = p.upY - p.downY;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
@@ -75,6 +99,11 @@ export class MazeScene extends Phaser.Scene {
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       const map: Record<string, Dir> = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E' };
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        if (this.paused) this.resume();
+        else this.pause();
+        return;
+      }
       if (map[e.key]) this.slide(map[e.key]);
     });
   }
@@ -120,6 +149,93 @@ export class MazeScene extends Phaser.Scene {
         if (y === this.rows - 1 && !o.has('S')) g.lineBetween(left, top + c, left + c, top + c);
       }
     }
+  }
+
+  // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
+  private walkDistances(sx: number, sy: number, max: number) {
+    const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
+    const queue: [number, number][] = [[sx, sy]];
+    while (queue.length) {
+      const [x, y] = queue.shift()!;
+      const d = dist.get(`${x},${y}`)!;
+      if (d === max) continue;
+      for (const dir of this.open[y][x]) {
+        const nx = x + DELTA[dir][0];
+        const ny = y + DELTA[dir][1];
+        const key = `${nx},${ny}`;
+        if (dist.has(key)) continue;
+        dist.set(key, d + 1);
+        queue.push([nx, ny]);
+      }
+    }
+    return dist;
+  }
+
+  // Redraw the fog around (cx, cy): clear nearby, dim the edge, dark grey over remembered cells, black elsewhere.
+  // Enemies and the star only show while in sight.
+  private updateFog(cx: number, cy: number) {
+    const dist = this.walkDistances(cx, cy, VISION);
+    const c = this.cell;
+    const g = this.fog.clear();
+    for (let y = 0; y < this.rows; y++) {
+      for (let x = 0; x < this.cols; x++) {
+        const d = dist.get(`${x},${y}`);
+        if (d !== undefined) this.explored[y][x] = true;
+        const alpha = d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === VISION ? FOG_EDGE : 0;
+        if (alpha === 0) continue;
+        // Unknown cells bleed 1px so no seams show; on the maze border, pad over the outer wall too.
+        const pad = alpha === 1 ? 1 : 0;
+        const edge = Math.ceil(c / 24) + 1;
+        const l = this.ox + x * c - (x === 0 ? edge : pad);
+        const t = this.oy + y * c - (y === 0 ? edge : pad);
+        const r = this.ox + (x + 1) * c + (x === this.cols - 1 ? edge : pad);
+        const b = this.oy + (y + 1) * c + (y === this.rows - 1 ? edge : pad);
+        g.fillStyle(BG, alpha).fillRect(l, t, r - l, b - t);
+      }
+    }
+    for (const [key, e] of this.enemies) e.setVisible(dist.has(key));
+    this.star.setVisible(dist.has(`${this.cols - 1},${this.rows - 1}`));
+  }
+
+  private makeButton(x: number, y: number, w: number, h: number, label: string, size: number, onTap: () => void) {
+    const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, 0xb388ff);
+    const text = this.add.text(0, 0, label, { fontFamily: 'sans-serif', fontSize: `${size}px`, color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
+    bg.setInteractive({ useHandCursor: true });
+    bg.on('pointerdown', () => bg.setFillStyle(0x45366b));
+    bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
+    // Fire on release, so the lifting finger doesn't land on the next scene.
+    bg.on('pointerup', () => {
+      bg.setFillStyle(0x2a2140);
+      onTap();
+    });
+    return this.add.container(x, y, [bg, text]);
+  }
+
+  private buildPauseUi() {
+    this.makeButton(60, 80, 76, 76, 'II', 34, () => this.pause());
+
+    const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
+    const title = this.add.text(360, 440, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
+    const restart = this.makeButton(360, 730, 420, 100, 'Restart level', 38, () => this.scene.restart({ level: this.level, kills: this.killsAtStart }));
+    const quit = this.makeButton(360, 860, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, restart, quit]).setDepth(DEPTH_MENU).setVisible(false);
+  }
+
+  private pause() {
+    if (this.paused) return;
+    this.paused = true;
+    this.tweens.pauseAll();
+    this.time.paused = true;
+    this.pauseMenu.setVisible(true);
+  }
+
+  private resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.tweens.resumeAll();
+    this.time.paused = false;
+    this.pauseMenu.setVisible(false);
   }
 
   private cellCenter(x: number, y: number) {
@@ -182,14 +298,14 @@ export class MazeScene extends Phaser.Scene {
 
   // Glide straight in direction d until a wall, a side opening (junction), an enemy (killed on arrival), or the goal.
   private slide(d: Dir) {
-    if (this.moving || this.done || !this.open[this.py][this.px].has(d)) return;
+    if (this.paused || this.moving || this.done || !this.open[this.py][this.px].has(d)) return;
     let x = this.px;
     let y = this.py;
-    const path: { x: number; y: number }[] = [];
+    const path: { x: number; y: number; cx: number; cy: number }[] = [];
     while (this.open[y][x].has(d)) {
       x += DELTA[d][0];
       y += DELTA[d][1];
-      path.push(this.cellCenter(x, y));
+      path.push({ ...this.cellCenter(x, y), cx: x, cy: y });
       if (this.isGoal(x, y) || this.enemies.has(`${x},${y}`)) break;
       const exits = this.open[y][x];
       const sideExit = [...exits].some((e) => e !== d && e !== OPPOSITE[d]);
@@ -202,7 +318,8 @@ export class MazeScene extends Phaser.Scene {
     if (d === 'E') this.player.setFlipX(false);
     this.tweens.chain({
       targets: this.player,
-      tweens: path.map((p) => ({ x: p.x, y: p.y, duration: STEP_MS })),
+      // Vision follows you cell by cell as you glide.
+      tweens: path.map((p) => ({ x: p.x, y: p.y, duration: STEP_MS, onComplete: () => this.updateFog(p.cx, p.cy) })),
       onComplete: () => {
         this.moving = false;
         this.killEnemy(`${this.px},${this.py}`);
