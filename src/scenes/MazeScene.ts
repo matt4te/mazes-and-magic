@@ -35,14 +35,16 @@ const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to 
 const BAR_Y = 1200;
 
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
-type Kind = 'goblin' | 'looter';
+// Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
+type Kind = 'goblin' | 'looter' | 'skeleton';
 type Enemy = {
   kind: Kind;
   x: number; // the cell it occupies (or is stepping into)
   y: number;
   fx: number; // the cell it is stepping out of
   fy: number;
-  dir: Dir | null; // looter: last direction walked; goblin: current charge, null while idle
+  dir: Dir | null; // looter/skeleton: last direction walked; goblin: current charge, null while idle
+  hunt: { x: number; y: number } | null; // skeleton: where it last saw you
   wait: number; // ms before its next step
   stepping: boolean;
   dead: boolean;
@@ -54,6 +56,10 @@ const ENEMY_SAFE = 5; // enemies spawn at least this many walking steps from the
 const GOBLIN_SIGHT = 4; // cells, straight down a corridor
 const GOBLIN_STEP_MS = 350;
 const GOBLIN_WINDUP = 300; // pause between spotting you and charging
+const SKELETON_SIGHT = 5; // cells, straight down a corridor
+const SKELETON_HUNT_MS = 450; // per cell while hunting; wandering uses looter pace
+const SKELETON_RESPAWN_MS = 3000;
+const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
 const DEPTH_ENEMY = 1;
 
 export const BEST_KEY = 'mm.bestLevel';
@@ -405,16 +411,43 @@ export class MazeScene extends Phaser.Scene {
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
-    const s = this.spriteScale();
-    cells.slice(0, count).forEach(([x, y], i) => {
-      const c = this.cellCenter(x, y);
-      const kind: Kind = i % 2 === 0 ? 'goblin' : 'looter';
-      const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
-      // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
-      this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-      const wait = kind === 'looter' ? 600 + Math.random() * 900 : 0;
-      this.enemies.push({ kind, x, y, fx: x, fy: y, dir: null, wait, stepping: false, dead: false, img });
+    // Skeletons come on top: 1 from level 3, 2 from level 6.
+    const skeletons = this.level >= 6 ? 2 : this.level >= 3 ? 1 : 0;
+    cells.slice(0, count + skeletons).forEach(([x, y], i) => {
+      const kind: Kind = i >= count ? 'skeleton' : i % 2 === 0 ? 'goblin' : 'looter';
+      this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900);
     });
+  }
+
+  private addEnemy(kind: Kind, x: number, y: number, wait: number) {
+    const s = this.spriteScale();
+    const c = this.cellCenter(x, y);
+    const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
+    // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
+    this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, img };
+    this.enemies.push(e);
+    img.setVisible(this.enemyInSight(e));
+    return e;
+  }
+
+  // A dead skeleton rises again SKELETON_RESPAWN_MS later, far from you and out of sight.
+  private respawnSkeleton() {
+    if (this.done) return;
+    const fromPlayer = this.walkDistances(this.px, this.py, Infinity);
+    const free = [...fromPlayer].filter(([key]) => {
+      const [x, y] = key.split(',').map(Number);
+      return !this.sight.has(key) && !this.isGoal(x, y) && !this.enemyAt(x, y);
+    });
+    if (!free.length) return;
+    const far = free.filter(([, d]) => d >= SKELETON_RESPAWN_DIST);
+    const [key] = far.length ? (Phaser.Utils.Array.GetRandom(far) as (typeof free)[number]) : free.sort((a, b) => b[1] - a[1])[0];
+    const [x, y] = key.split(',').map(Number);
+    const e = this.addEnemy('skeleton', x, y, 700); // stands still briefly while it rises
+    const c = this.cellCenter(x, y);
+    e.img.setAlpha(0).setY(c.y + this.cell * 0.3);
+    this.tweens.add({ targets: e.img, alpha: 1, y: c.y, duration: 600, ease: 'Cubic.easeOut' });
+    if (e.img.visible) this.burst(c.x, c.y, [0xe8e4d4, 0xa8a290], 8);
   }
 
   private enemyAt(x: number, y: number) {
@@ -425,9 +458,15 @@ export class MazeScene extends Phaser.Scene {
     return this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
   }
 
-  // Looters get a little quicker each level.
+  // Looters (and wandering skeletons) get a little quicker each level.
   private looterStepMs() {
     return Math.max(450, 760 - this.level * 30);
+  }
+
+  private stepMs(e: Enemy) {
+    if (e.kind === 'goblin') return GOBLIN_STEP_MS;
+    if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
+    return this.looterStepMs();
   }
 
   // Called every frame for each enemy that isn't mid-step.
@@ -443,21 +482,34 @@ export class MazeScene extends Phaser.Scene {
         if (seen === 'E') e.img.setFlipX(false);
       }
       if (!e.dir) return;
+    } else if (e.kind === 'skeleton') {
+      // While it can see you it keeps updating where you are; once it reaches that spot without seeing you, it gives up.
+      const seen = this.seesPlayer(e, SKELETON_SIGHT);
+      if (seen) {
+        if (!e.hunt) this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+        e.hunt = { x: this.px, y: this.py };
+      } else if (e.hunt && e.x === e.hunt.x && e.y === e.hunt.y) {
+        e.hunt = null;
+      }
     }
     e.wait -= delta;
     if (e.wait > 0) return;
-    const d = e.kind === 'goblin' ? this.goblinStep(e) : this.looterStep(e);
+    const d = e.kind === 'goblin' ? this.goblinStep(e) : e.kind === 'skeleton' && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (d === 'wait') e.wait = 150;
     else if (d) this.stepEnemy(e, d);
     else e.dir = null; // a goblin's charge ends at a wall
   }
 
-  // The direction you're in, if you're within GOBLIN_SIGHT cells straight down an open corridor.
-  private goblinSees(e: Enemy): Dir | null {
+  private goblinSees(e: Enemy) {
+    return this.seesPlayer(e, GOBLIN_SIGHT);
+  }
+
+  // The direction you're in, if you're within `range` cells straight down an open corridor.
+  private seesPlayer(e: Enemy, range: number): Dir | null {
     for (const d of Object.keys(DELTA) as Dir[]) {
       let x = e.x;
       let y = e.y;
-      for (let i = 0; i < GOBLIN_SIGHT && this.open[y][x].has(d); i++) {
+      for (let i = 0; i < range && this.open[y][x].has(d); i++) {
         x += DELTA[d][0];
         y += DELTA[d][1];
         if (x === this.px && y === this.py) return d;
@@ -481,6 +533,15 @@ export class MazeScene extends Phaser.Scene {
     return pick.length ? (Phaser.Utils.Array.GetRandom(pick) as Dir) : 'wait';
   }
 
+  // Next step on the shortest walk to where the skeleton last saw you.
+  private huntStep(e: Enemy): Dir | 'wait' {
+    const dist = this.walkDistances(e.hunt!.x, e.hunt!.y, Infinity);
+    const here = dist.get(`${e.x},${e.y}`) ?? Infinity;
+    const d = [...this.open[e.y][e.x]].find((d) => (dist.get(`${e.x + DELTA[d][0]},${e.y + DELTA[d][1]}`) ?? Infinity) < here);
+    if (!d || this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1])) return 'wait';
+    return d;
+  }
+
   private stepEnemy(e: Enemy, d: Dir) {
     e.fx = e.x;
     e.fy = e.y;
@@ -496,7 +557,7 @@ export class MazeScene extends Phaser.Scene {
       targets: e.img,
       x: c.x,
       y: c.y,
-      duration: e.kind === 'goblin' ? GOBLIN_STEP_MS : this.looterStepMs(),
+      duration: this.stepMs(e),
       onComplete: () => {
         e.stepping = false;
         e.fx = e.x;
@@ -513,7 +574,7 @@ export class MazeScene extends Phaser.Scene {
     return this.enemies.find((e) => !e.dead && ((e.x === x && e.y === y) || (e.stepping && e.fx === x && e.fy === y && e.x === prevX && e.y === prevY)));
   }
 
-  // Contact always kills the enemy. It costs a heart unless you slid into a looter.
+  // Contact always kills the enemy. It costs a heart unless you slid into a looter or a skeleton.
   private collide(e: Enemy, playerMoving: boolean) {
     const costs = !playerMoving || e.kind === 'goblin';
     this.killEnemy(e);
@@ -531,8 +592,14 @@ export class MazeScene extends Phaser.Scene {
     this.updateKills();
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
-    this.burst(img.x, img.y, e.kind === 'goblin' ? [0x6abf4b, 0x4c9a35, 0xffe14d] : [0x8c3b3b, 0x4a4458, 0xc9a227]);
+    const colors: Record<Kind, number[]> = {
+      goblin: [0x6abf4b, 0x4c9a35, 0xffe14d],
+      looter: [0x8c3b3b, 0x4a4458, 0xc9a227],
+      skeleton: [0xe8e4d4, 0xa8a290, 0xff4d4d],
+    };
+    this.burst(img.x, img.y, colors[e.kind]);
     this.cameras.main.shake(80, 0.004);
+    if (e.kind === 'skeleton') this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
   }
 
   // ---- Hearts ----

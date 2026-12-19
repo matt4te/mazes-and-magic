@@ -72,6 +72,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....kkk..kkk....',
     ],
   },
+  skeleton: {
+    palette: { b: '#e8e4d4', B: '#a8a290', k: '#1a1420', r: '#ff4d4d' },
+    rows: [
+      '................',
+      '.....bbbbbb.....',
+      '....bbbbbbbb....',
+      '....bkkbbkkb....',
+      '....bkrbbrkb....',
+      '....bbbkkbbb....',
+      '.....bBbBbB.....',
+      '......bbbb......',
+      '....bBbbbbBb....',
+      '...b.bBbbBb.b...',
+      '...B.bbbbbb.B...',
+      '.....BbBBbB.....',
+      '......bbbb......',
+      '.....bb..bb.....',
+      '.....bB..Bb.....',
+      '....bbb..bbb....',
+    ],
+  },
   torch: {
     palette: { y: '#fff3a0', o: '#ffb347', r: '#ff6b35', m: '#6e6e78', b: '#8a5a2b', B: '#6b4220' },
     rows: [
