@@ -41,7 +41,8 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 ## Game systems (MazeScene)
 - Fog of war: `updateFog(x, y)` redraws a Graphics overlay. Vision is `VISION` walking steps (BFS through openings, so walls block it). Explored cells stay dimmed; enemies and the star are hidden unless in sight. Tuning constants sit at the top of the file.
 - Torches: `torchLeft` counts remaining swipes; `vision()` adds `TORCH_BONUS` while it's above 0. The swipe that grabs a torch doesn't burn it down. They spawn at least 5 walking steps from the start, and the count resets every level.
-- Depth layers: maze/enemies/star (0) < fog (`DEPTH_FOG`) < player (`DEPTH_PLAYER`) < pause menu (`DEPTH_MENU`). Anything that should show through the fog needs a depth above the fog layer.
+- Spells: `charges` (per spell, capped at `SPELL_CAP`) carry between levels through `init` data; a restart passes `chargesAtStart`. `armed` holds Blast/Blink until the next swipe (`swipe()` routes to the cast or `slide()`); Reveal casts on tap. A cast that can't do anything costs no charge. Orbs (`spawnOrbs`/`takeOrb`) grant a random spell that isn't full, and stay put if all are full. Blast edits `open` and redraws `mazeGfx`. Spells don't burn torch swipes.
+- Depth layers: maze/enemies/star (0) < fog (`DEPTH_FOG`) < spell effects (`DEPTH_FX`) < player (`DEPTH_PLAYER`) < pause menu (`DEPTH_MENU`). Anything that should show through the fog needs a depth above the fog layer.
 - Pause: the `paused` flag blocks input; pausing also stops tweens and the clock. `create()` un-pauses both, because a restart from the pause menu carries the paused state over.
 - Buttons use `makeButton()` and fire on pointerup, so the finger that taps "Quit to title" doesn't also tap the title screen.
 
@@ -52,6 +53,7 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - The dev server falls back to port 5174 if 5173 is busy; use the port that `preview_start` reports.
 - Dev builds expose `window.game` (stripped from production). Use `window.game.scene.getScene('MazeScene')` to read state or call `slide()` directly instead of steering through a maze by hand.
 - When the browser pane is hidden, animation frames are throttled: tweens stall mid-move until a screenshot forces a frame. Take a screenshot between moves.
+- To test spells, start with charges: `game.scene.start('MazeScene', { level: 3, charges: { blast: 2, reveal: 1, blink: 3 } })`, then call `tapSpell('blast')` and `swipe('S')`. Keys 1/2/3 also arm spells on desktop.
 - Sprites are 16x16 character grids in `src/sprites.ts`; every row must be exactly 16 chars.
 
 ## Notes

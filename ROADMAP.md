@@ -13,10 +13,10 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Torches: +2 vision for 8 swipes (grab one mid-slide to relight); 1 per level, up to 3 by level 6; reset each level
 
 ## Phase 3: Spells vs the maze
-- [ ] Spell charges picked up in the maze; tap-to-cast UI along the bottom
-- [ ] Blast: break one wall in a direction
-- [ ] Reveal: briefly light the path to the goal (pairs with fog)
-- [ ] Blink: teleport a few cells
+- [x] Spell charges: glowing orbs grant a random spell (max 3 each, carried between levels); spell bar along the bottom, tap to arm then swipe to aim
+- [x] Blast: a bolt breaks the first wall down the corridor (outer wall holds)
+- [x] Reveal: lights the route to the star over the fog for ~3s
+- [x] Blink: teleport 3 cells straight through walls
 
 ## Phase 4: Monsters
 - [ ] Wandering enemies that patrol corridors; touching one costs a life / ends the level
