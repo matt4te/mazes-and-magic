@@ -9,25 +9,47 @@ const SKIN = '#f2c29b';
 const EYE = '#2a1d14';
 
 export const SPRITES: Record<string, SpriteDef> = {
-  explorer: {
-    palette: { h: '#e0c080', H: '#a8834a', s: SKIN, e: EYE, r: '#d94a4a', c: '#4f8fcf', b: '#7a5230', p: '#6b5a3e', B: '#3d2a1c' },
+  // Playable heroes. The title screen picks one; MazeScene loads it by key.
+  wizard: {
+    palette: { h: '#8d8d99', H: '#5e5e6b', s: SKIN, e: EYE, w: '#e8e8e8', W: '#b8b8c2', r: '#7a7a88', R: '#55556a', b: '#6b4220', B: '#9a6b3a', k: '#3d2a1c', g: '#fff3a0' },
     rows: [
+      '......h.......g.',
+      '......hh.....BbB',
+      '.....hhhh.....b.',
+      '.....hhhhh....b.',
+      '..HHHHHHHHHH..b.',
+      '....sesses....b.',
+      '....swwwws....b.',
+      '....wwwwww...sb.',
+      '...rrwwwwrrrrrb.',
+      '..rrrwwwwrr...b.',
+      '..s.rrwwrr....b.',
+      '....rrrwrr....b.',
+      '...rrrrrrrr...b.',
+      '...RRRRRRRR...b.',
+      '....kk..kk....b.',
       '................',
-      '.....hhhhhh.....',
-      '....hhhhhhhh....',
-      '...HHHHHHHHHH...',
-      '.....ssssss.....',
-      '.....sesses.....',
-      '.....ssssss.....',
-      '......rrrr......',
-      '....bccrrccb....',
-      '...sbccccccbs...',
-      '...s.cccccc.s...',
-      '.....cccccc.....',
-      '.....pppppp.....',
-      '.....pp..pp.....',
-      '.....pp..pp.....',
-      '....BBB..BBB....',
+    ],
+  },
+  moonGirl: {
+    palette: { h: '#ffe066', H: '#e0b83a', s: SKIN, e: '#3a6fd8', m: '#e8607a', c: '#2f5fd0', w: '#ffffff', r: '#e8384f', S: '#2f5fd0', b: '#ff8fb1', y: '#fff3a0', k: '#e8384f' },
+    rows: [
+      '.hh........hh...',
+      'hhhh.hhhh.hhhh..',
+      'hhhhhhhhhhhhhh..',
+      '.hhhhhhhhhhhh.y.',
+      '.HhsesssesshH.yy',
+      '.Hhsssssssh.H.b.',
+      'HH..ssmsss..HHb.',
+      'HH.cwwrrwwc.HHb.',
+      'HH.wcwrrwcw..sb.',
+      'HH.s.wwwwww.HH..',
+      'HH...wwwwww.HH..',
+      'H...SSSSSSSS.H..',
+      'H...SSSSSSSS..H.',
+      '.....ss..ss.....',
+      '.....ss..ss.....',
+      '....kkk..kkk....',
     ],
   },
   goblin: {
@@ -201,6 +223,16 @@ export const SPRITES: Record<string, SpriteDef> = {
 };
 
 export const SPRITE_SIZE = 16;
+
+export const HEROES = ['wizard', 'moonGirl'] as const;
+export type Hero = (typeof HEROES)[number];
+export const HERO_KEY = 'mm.hero';
+
+/** The hero picked on the title screen (saved between visits). */
+export function savedHero(): Hero {
+  const v = localStorage.getItem(HERO_KEY);
+  return (HEROES as readonly string[]).includes(v ?? '') ? (v as Hero) : 'wizard';
+}
 
 export function makeSpriteTextures(scene: Phaser.Scene) {
   for (const [key, def] of Object.entries(SPRITES)) {

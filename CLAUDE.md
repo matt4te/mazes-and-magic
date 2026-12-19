@@ -39,6 +39,7 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - `ROADMAP.md` is the feature plan. Tick items off as they ship.
 
 ## Game systems (MazeScene)
+- Heroes: `HEROES` in `src/sprites.ts` (`wizard`, `moonGirl`) are looks-only. TitleScene saves the pick to localStorage (`HERO_KEY`); MazeScene draws the player with `savedHero()`. Title: tap a hero to select it, tap anywhere else to start (arrow keys select on desktop).
 - Fog of war: `updateFog(x, y)` redraws a Graphics overlay. Vision is `VISION` walking steps (BFS through openings, so walls block it). Explored cells stay dimmed; enemies and the exit door are hidden unless in sight. Tuning constants sit at the top of the file.
 - Torches: `torchLeft` counts remaining swipes; `vision()` adds `TORCH_BONUS` while it's above 0. The swipe that grabs a torch doesn't burn it down. They spawn at least 5 walking steps from the start, and the count resets every level.
 - Spells: `charges` (per spell, capped at `SPELL_CAP`) carry between levels through `init` data; a restart passes `chargesAtStart`. `armed` holds Blast/Blink until the next swipe (`swipe()` routes to the cast or `slide()`); Reveal casts on tap. A cast that can't do anything costs no charge. Orbs (`spawnOrbs`/`takeOrb`) grant a random spell that isn't full, and stay put if all are full. Blast edits `open` and redraws `mazeGfx`. Spells don't burn torch swipes.

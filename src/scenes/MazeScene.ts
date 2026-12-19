@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
+import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -171,9 +171,9 @@ export class MazeScene extends Phaser.Scene {
     this.spawnTorches();
     this.spawnOrbs();
     const start = this.cellCenter(0, 0);
-    // Warm light around the explorer while a torch burns.
+    // Warm light around the player while a torch burns.
     this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
-    this.player = this.add.image(start.x, start.y, 'explorer').setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
+    this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.fog = this.add.graphics().setDepth(DEPTH_FOG);
     this.updateFog(0, 0);
     this.buildPauseUi();
