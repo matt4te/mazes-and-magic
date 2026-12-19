@@ -40,6 +40,7 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 
 ## Game systems (MazeScene)
 - Fog of war: `updateFog(x, y)` redraws a Graphics overlay. Vision is `VISION` walking steps (BFS through openings, so walls block it). Explored cells stay dimmed; enemies and the star are hidden unless in sight. Tuning constants sit at the top of the file.
+- Torches: `torchLeft` counts remaining swipes; `vision()` adds `TORCH_BONUS` while it's above 0. The swipe that grabs a torch doesn't burn it down. They spawn at least 5 walking steps from the start, and the count resets every level.
 - Depth layers: maze/enemies/star (0) < fog (`DEPTH_FOG`) < player (`DEPTH_PLAYER`) < pause menu (`DEPTH_MENU`). Anything that should show through the fog needs a depth above the fog layer.
 - Pause: the `paused` flag blocks input; pausing also stops tweens and the clock. `create()` un-pauses both, because a restart from the pause menu carries the paused state over.
 - Buttons use `makeButton()` and fire on pointerup, so the finger that taps "Quit to title" doesn't also tap the title screen.
@@ -47,6 +48,7 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 ## Testing in the preview pane
 - Jump straight into a level: `game.scene.stop('TitleScene'); game.scene.start('MazeScene', { level: 3 })`.
 - To check fog visuals without walking a maze, call `updateFog(x, y)` on a few cells (it marks them explored), then screenshot.
+- To test torches, teleport next to one (`player.setPosition`, `px`/`py`, `updateFog`) and `slide()` into it. Set `torchLeft = 1` to test burnout. A slide often needs several screenshots before it finishes.
 - The dev server falls back to port 5174 if 5173 is busy; use the port that `preview_start` reports.
 - Dev builds expose `window.game` (stripped from production). Use `window.game.scene.getScene('MazeScene')` to read state or call `slide()` directly instead of steering through a maze by hand.
 - When the browser pane is hidden, animation frames are throttled: tweens stall mid-move until a screenshot forces a frame. Take a screenshot between moves.

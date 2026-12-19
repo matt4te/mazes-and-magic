@@ -10,7 +10,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 ## Phase 2: Fog of war
 - [x] Pause menu (top-left II button, Esc/P on desktop): Resume, Restart level, Quit to title
 - [x] Only cells within 3 walking steps are visible; explored walls stay dimly mapped; enemies and the star show only in sight
-- [ ] Light sources (torches/orbs) in the maze widen your vision radius
+- [x] Torches: +2 vision for 8 swipes (grab one mid-slide to relight); 1 per level, up to 3 by level 6; reset each level
 
 ## Phase 3: Spells vs the maze
 - [ ] Spell charges picked up in the maze; tap-to-cast UI along the bottom

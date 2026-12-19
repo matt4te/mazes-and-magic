@@ -72,6 +72,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....kkk..kkk....',
     ],
   },
+  torch: {
+    palette: { y: '#fff3a0', o: '#ffb347', r: '#ff6b35', m: '#6e6e78', b: '#8a5a2b', B: '#6b4220' },
+    rows: [
+      '................',
+      '.......yy.......',
+      '......yyyy......',
+      '.....yyooyy.....',
+      '.....yooooy.....',
+      '....yorrrroy....',
+      '....yorrrroy....',
+      '.....orrrro.....',
+      '......oooo......',
+      '.....mmmmmm.....',
+      '......bbbb......',
+      '......bBbb......',
+      '......bbBb......',
+      '......bBbb......',
+      '......bbBb......',
+      '.......bb.......',
+    ],
+  },
 };
 
 export const SPRITE_SIZE = 16;

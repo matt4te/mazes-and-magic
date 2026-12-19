@@ -12,6 +12,8 @@ const BOTTOM = 60;
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
 const VISION = 3; // walking steps you can see
+const TORCH_BONUS = 2; // extra vision while a torch burns
+const TORCH_SWIPES = 8; // swipes a torch lasts
 const BG = 0x14101f;
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.72; // alpha on cells seen before but out of sight now
@@ -43,6 +45,10 @@ export class MazeScene extends Phaser.Scene {
   private fog!: Phaser.GameObjects.Graphics;
   private star!: Phaser.GameObjects.Star;
   private pauseMenu!: Phaser.GameObjects.Container;
+  private torches = new Map<string, Phaser.GameObjects.Image>();
+  private torchLeft = 0;
+  private torchText!: Phaser.GameObjects.Text;
+  private glow!: Phaser.GameObjects.Arc;
 
   constructor() {
     super('MazeScene');
@@ -54,6 +60,8 @@ export class MazeScene extends Phaser.Scene {
     this.killsAtStart = this.kills;
     this.paused = false;
     this.enemies = new Map();
+    this.torches = new Map();
+    this.torchLeft = 0;
     // Grow by one column per level, keep a portrait aspect, cap so cells stay swipeable.
     this.cols = Math.min(6 + this.level, 15);
     this.rows = Math.min(Math.round(this.cols * 1.45), 22);
@@ -79,12 +87,16 @@ export class MazeScene extends Phaser.Scene {
     this.add.text(200, 145, `Level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
     this.killText = this.add.text(520, 145, '', { fontFamily: 'sans-serif', fontSize: '32px', color: '#ff8a80' }).setOrigin(0.5);
     this.updateKills();
+    this.torchText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffb347' }).setOrigin(0.5);
 
     this.drawMaze();
     const goal = this.cellCenter(this.cols - 1, this.rows - 1);
     this.star = this.add.star(goal.x, goal.y, 5, this.cell * 0.14, this.cell * 0.34, 0xffd166);
     this.spawnEnemies();
+    this.spawnTorches();
     const start = this.cellCenter(0, 0);
+    // Warm light around the explorer while a torch burns.
+    this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
     this.player = this.add.image(start.x, start.y, 'explorer').setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.fog = this.add.graphics().setDepth(DEPTH_FOG);
     this.updateFog(0, 0);
@@ -151,6 +163,53 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  update() {
+    this.glow.setPosition(this.player.x, this.player.y);
+  }
+
+  private vision() {
+    return VISION + (this.torchLeft > 0 ? TORCH_BONUS : 0);
+  }
+
+  // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6. Never within 5 steps of the start, on the goal or on an enemy.
+  private spawnTorches() {
+    const count = Math.min(1 + Math.floor(this.level / 3), 3);
+    const fromStart = this.walkDistances(0, 0, Infinity);
+    const cells: [number, number][] = [];
+    for (const [key, d] of fromStart) {
+      const [x, y] = key.split(',').map(Number);
+      if (d < 5 || this.isGoal(x, y) || this.enemies.has(key)) continue;
+      cells.push([x, y]);
+    }
+    Phaser.Utils.Array.Shuffle(cells);
+    const s = this.spriteScale();
+    for (const [x, y] of cells.slice(0, count)) {
+      const c = this.cellCenter(x, y);
+      const t = this.add.image(c.x, c.y, 'torch').setScale(s);
+      this.tweens.add({ targets: t, scaleX: s * 1.08, scaleY: s * 0.94, duration: 180, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 180 });
+      this.torches.set(`${x},${y}`, t);
+    }
+  }
+
+  // Grabbing a torch (even mid-slide) relights it to full.
+  private takeTorch(key: string) {
+    const t = this.torches.get(key);
+    if (!t) return false;
+    this.torches.delete(key);
+    this.tweens.killTweensOf(t);
+    this.tweens.add({ targets: t, y: t.y - this.cell * 0.5, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    this.torchLeft = TORCH_SWIPES;
+    this.updateTorchHud();
+    return true;
+  }
+
+  private updateTorchHud() {
+    const lit = this.torchLeft > 0;
+    this.glow.setVisible(lit);
+    this.torchText.setText(lit ? `Torch: ${this.torchLeft} swipe${this.torchLeft === 1 ? '' : 's'}` : '');
+    this.torchText.setColor(this.torchLeft <= 2 ? '#ff6b35' : '#ffb347');
+  }
+
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
   private walkDistances(sx: number, sy: number, max: number) {
     const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
@@ -174,14 +233,15 @@ export class MazeScene extends Phaser.Scene {
   // Redraw the fog around (cx, cy): clear nearby, dim the edge, dark grey over remembered cells, black elsewhere.
   // Enemies and the star only show while in sight.
   private updateFog(cx: number, cy: number) {
-    const dist = this.walkDistances(cx, cy, VISION);
+    const vision = this.vision();
+    const dist = this.walkDistances(cx, cy, vision);
     const c = this.cell;
     const g = this.fog.clear();
     for (let y = 0; y < this.rows; y++) {
       for (let x = 0; x < this.cols; x++) {
         const d = dist.get(`${x},${y}`);
         if (d !== undefined) this.explored[y][x] = true;
-        const alpha = d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === VISION ? FOG_EDGE : 0;
+        const alpha = d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
         if (alpha === 0) continue;
         // Unknown cells bleed 1px so no seams show; on the maze border, pad over the outer wall too.
         const pad = alpha === 1 ? 1 : 0;
@@ -194,6 +254,7 @@ export class MazeScene extends Phaser.Scene {
       }
     }
     for (const [key, e] of this.enemies) e.setVisible(dist.has(key));
+    for (const [key, t] of this.torches) t.setVisible(dist.has(key));
     this.star.setVisible(dist.has(`${this.cols - 1},${this.rows - 1}`));
   }
 
@@ -314,14 +375,29 @@ export class MazeScene extends Phaser.Scene {
     this.px = x;
     this.py = y;
     this.moving = true;
+    let grabbed = false;
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
     this.tweens.chain({
       targets: this.player,
       // Vision follows you cell by cell as you glide.
-      tweens: path.map((p) => ({ x: p.x, y: p.y, duration: STEP_MS, onComplete: () => this.updateFog(p.cx, p.cy) })),
+      tweens: path.map((p) => ({
+        x: p.x,
+        y: p.y,
+        duration: STEP_MS,
+        onComplete: () => {
+          if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
+          this.updateFog(p.cx, p.cy);
+        },
+      })),
       onComplete: () => {
         this.moving = false;
+        // Each swipe burns the torch down; the swipe that grabbed one is free.
+        if (!grabbed && this.torchLeft > 0) {
+          this.torchLeft--;
+          this.updateTorchHud();
+          this.updateFog(this.px, this.py);
+        }
         this.killEnemy(`${this.px},${this.py}`);
         if (this.isGoal(this.px, this.py)) this.win();
       },
