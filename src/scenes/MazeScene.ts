@@ -20,7 +20,7 @@ const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_MENU = 100;
 
-type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward';
+type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish';
 type Charges = Record<Spell, number>;
 const SPELLS: { key: Spell; name: string; color: number; dark: number; text: string }[] = [
   { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c' },
@@ -28,8 +28,9 @@ const SPELLS: { key: Spell; name: string; color: number; dark: number; text: str
   { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff' },
   { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff' },
   { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf' },
+  { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf' },
 ];
-const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0 };
+const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0 };
 const SPELL_CAP = 3; // charges per spell
 const BLINK_RANGE = 3; // cells, through walls
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
@@ -55,6 +56,7 @@ type Enemy = {
   dead: boolean;
   frozen: number; // ms of ice left; a frozen enemy can't act and is free to hit
   ice: Phaser.GameObjects.Rectangle | null;
+  banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   img: Phaser.GameObjects.Image;
 };
 const MAX_HEARTS = 3;
@@ -240,7 +242,7 @@ export class MazeScene extends Phaser.Scene {
     this.wardBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done) return;
     for (const e of [...this.enemies]) {
-      if (e.dead) continue;
+      if (e.dead || e.banished) continue;
       if (e.frozen > 0) this.tickIce(e, delta);
       else if (!e.stepping) this.think(e, delta);
     }
@@ -436,7 +438,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, ice: null, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, ice: null, banished: false, img };
     this.enemies.push(e);
     img.setVisible(this.enemyInSight(e));
     return e;
@@ -620,7 +622,7 @@ export class MazeScene extends Phaser.Scene {
     };
     this.burst(img.x, img.y, colors[e.kind]);
     this.cameras.main.shake(80, 0.004);
-    if (e.kind === 'skeleton') this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+    if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
   }
 
   // ---- Hearts ----
@@ -767,6 +769,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.moving || this.done) return;
     if (this.armed === 'blast') this.castBlast(d);
     else if (this.armed === 'blink') this.castBlink(d);
+    else if (this.armed === 'banish') this.castBanish(d);
     else this.slide(d);
   }
 
@@ -838,7 +841,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Reveal, Freeze and Ward cast on tap. Blast and Blink arm on tap and fire on the next swipe; tap again to cancel.
+  // Reveal, Freeze and Ward cast on tap. Blast, Blink and Banish arm on tap and fire on the next swipe; tap again to cancel.
   private tapSpell(s: Spell) {
     if (this.paused || this.done) return;
     if (this.charges[s] === 0) {
@@ -1044,6 +1047,47 @@ export class MazeScene extends Phaser.Scene {
     e.img.clearTint();
     if (e.kind === 'goblin') e.dir = null; // it has to spot you (and wind up) again
     for (const t of this.tweens.getTweensOf(e.img)) t.resume();
+  }
+
+  // A bolt destroys the first enemy you can see down the corridor, for good (skeletons don't rise again).
+  // Only enemies in sight count, so a free miss can't be used to scan the fog.
+  private castBanish(d: Dir) {
+    let x = this.px;
+    let y = this.py;
+    let target: Enemy | undefined;
+    while (!target && this.open[y][x].has(d)) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+      if (!this.sight.has(`${x},${y}`)) break;
+      target = this.enemies.find((e) => !e.dead && ((e.x === x && e.y === y) || (e.stepping && e.fx === x && e.fy === y)));
+    }
+    if (!target) {
+      this.flashHint('No enemy in sight that way', '#ff8fbf');
+      return;
+    }
+    const e = target;
+    this.spend('banish');
+    this.moving = true;
+    e.banished = true; // stops it thinking; the pause below stops it mid-step
+    for (const t of this.tweens.getTweensOf(e.img)) t.pause();
+    const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.18, 0xff5fa2).setStrokeStyle(3, 0xffe0ee).setDepth(DEPTH_FX);
+    const cells = Math.abs(x - this.px) + Math.abs(y - this.py);
+    this.tweens.add({
+      targets: bolt,
+      x: e.img.x,
+      y: e.img.y,
+      duration: 90 + cells * 40,
+      onComplete: () => {
+        bolt.destroy();
+        const at = { x: e.img.x, y: e.img.y };
+        this.killEnemy(e);
+        // A ring closes in on the spot: gone, not just knocked down.
+        const ring = this.add.circle(at.x, at.y, this.cell).setStrokeStyle(4, 0xff5fa2).setDepth(DEPTH_FX);
+        this.tweens.add({ targets: ring, scale: 0.05, duration: 320, ease: 'Cubic.easeIn', onComplete: () => ring.destroy() });
+        this.floatText(at.x, at.y, 'Banished!', '#ff8fbf');
+        this.moving = false;
+      },
+    });
   }
 
   // A bubble that takes the next hit for you. Fades after WARD_SWIPES swipes or at the end of the level.
