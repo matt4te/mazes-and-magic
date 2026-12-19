@@ -20,9 +20,9 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Blink: teleport 3 cells straight through walls
 
 ## Phase 4: Monsters
-- [ ] Wandering enemies that patrol corridors; touching one costs a life / ends the level
+- [x] Looters wander corridors nonstop; goblins wait, then charge in a straight line once they spot you (4 cells). Any contact kills the enemy; it costs a heart unless you slid into a looter
 - [ ] Chasers that pathfind toward you once they see you
-- [ ] Lives / health HUD
+- [x] Hearts HUD: 3 hearts, carried between levels, +1 per level cleared; 0 hearts = game over (retry level or quit)
 
 ## Phase 5: Spells vs monsters
 - [ ] Stun / freeze spell
