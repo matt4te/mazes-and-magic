@@ -1,11 +1,9 @@
 import Phaser from 'phaser';
+import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
-type Dir = 'N' | 'S' | 'E' | 'W';
-const DELTA: Record<Dir, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
-const OPPOSITE: Record<Dir, Dir> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
 const TOP = 210; // space for the HUD
 const BOTTOM = 190; // space for the spell bar
@@ -201,29 +199,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private generate() {
-    const { cols, rows } = this;
-    this.open = Array.from({ length: rows }, () => Array.from({ length: cols }, () => new Set<Dir>()));
-    const seen = new Set<string>(['0,0']);
-    const stack: [number, number][] = [[0, 0]];
-    while (stack.length) {
-      const [x, y] = stack[stack.length - 1];
-      const options = (Object.keys(DELTA) as Dir[]).filter((d) => {
-        const nx = x + DELTA[d][0];
-        const ny = y + DELTA[d][1];
-        return nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen.has(`${nx},${ny}`);
-      });
-      if (!options.length) {
-        stack.pop();
-        continue;
-      }
-      const d = Phaser.Utils.Array.GetRandom(options) as Dir;
-      const nx = x + DELTA[d][0];
-      const ny = y + DELTA[d][1];
-      this.open[y][x].add(d);
-      this.open[ny][nx].add(OPPOSITE[d]);
-      seen.add(`${nx},${ny}`);
-      stack.push([nx, ny]);
-    }
+    this.open = generateMaze(this.cols, this.rows);
   }
 
   // Redraws every wall; called again after Blast opens one.

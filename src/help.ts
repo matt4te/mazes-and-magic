@@ -1,0 +1,22 @@
+// "How to play" text shown from the title screen.
+// Keep this in step with the game: when a mechanic is added or changed, update it here.
+
+export type HelpIcon =
+  | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero)
+  | { dot: number }; // a coloured dot (spells)
+
+export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
+
+export const HELP: HelpLine[] = [
+  { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
+  { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog.' },
+  { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for a few moves.' },
+  { icon: { sprite: 'orb' }, label: 'Orbs', color: '#c77dff', text: 'Grab one for a spell charge (max 3 of each).' },
+  { icon: { dot: 0xff6b35 }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
+  { icon: { dot: 0x7bdff2 }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
+  { icon: { dot: 0xc77dff }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to teleport up to 3 cells through walls.', indent: true },
+  { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
+  { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Always cost a heart.' },
+  { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
+  { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 heart for each level cleared, up to 3.' },
+];
