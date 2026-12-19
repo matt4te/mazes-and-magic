@@ -1,0 +1,96 @@
+import Phaser from 'phaser';
+
+// Pixel-art sprites defined as 16x16 character grids. '.' is transparent;
+// every other character looks up a colour in the sprite's palette.
+
+type SpriteDef = { rows: string[]; palette: Record<string, string> };
+
+const SKIN = '#f2c29b';
+const EYE = '#2a1d14';
+
+export const SPRITES: Record<string, SpriteDef> = {
+  explorer: {
+    palette: { h: '#e0c080', H: '#a8834a', s: SKIN, e: EYE, r: '#d94a4a', c: '#4f8fcf', b: '#7a5230', p: '#6b5a3e', B: '#3d2a1c' },
+    rows: [
+      '................',
+      '.....hhhhhh.....',
+      '....hhhhhhhh....',
+      '...HHHHHHHHHH...',
+      '.....ssssss.....',
+      '.....sesses.....',
+      '.....ssssss.....',
+      '......rrrr......',
+      '....bccrrccb....',
+      '...sbccccccbs...',
+      '...s.cccccc.s...',
+      '.....cccccc.....',
+      '.....pppppp.....',
+      '.....pp..pp.....',
+      '.....pp..pp.....',
+      '....BBB..BBB....',
+    ],
+  },
+  goblin: {
+    palette: { g: '#6abf4b', G: '#4c9a35', y: '#ffe14d', m: '#2b1a10', w: '#f4f0d8', r: '#8a5a2b', k: '#3b2a1a' },
+    rows: [
+      '................',
+      '................',
+      '.....gggggg.....',
+      '.G..gggggggg..G.',
+      '.GG.gyyggyyg.GG.',
+      '..GggmyggmygggG.',
+      '....gggggggg....',
+      '.....gmwwmg.....',
+      '......gggg......',
+      '....rrrrrrrr....',
+      '...grrrrrrrrg...',
+      '...g.rrrrrr.g...',
+      '.....rrrrrr.....',
+      '.....gg..gg.....',
+      '.....gg..gg.....',
+      '....kkk..kkk....',
+    ],
+  },
+  looter: {
+    palette: { o: '#4a4458', s: SKIN, e: EYE, n: '#1f1d26', v: '#8c3b3b', L: '#c9a227', p: '#3b3542', k: '#241f1a', d: '#cfd6dd' },
+    rows: [
+      '................',
+      '......oooo......',
+      '.....oooooo.....',
+      '....oooooooo....',
+      '....oossssoo....',
+      '....oseesseo....',
+      '....onnnnnno....',
+      '....oonnnnoo....',
+      '...vvvvvvvvvv...',
+      '..svvvvvvvvvvs..',
+      '..s.vvvvvvvv.sd.',
+      '....vvLLvvvv..d.',
+      '....vvvvvvvv....',
+      '.....pp..pp.....',
+      '.....pp..pp.....',
+      '....kkk..kkk....',
+    ],
+  },
+};
+
+export const SPRITE_SIZE = 16;
+
+export function makeSpriteTextures(scene: Phaser.Scene) {
+  for (const [key, def] of Object.entries(SPRITES)) {
+    if (scene.textures.exists(key)) continue;
+    const tex = scene.textures.createCanvas(key, SPRITE_SIZE, SPRITE_SIZE);
+    if (!tex) continue;
+    const ctx = tex.getContext();
+    def.rows.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        const color = def.palette[ch];
+        if (!color) return;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, 1, 1);
+      });
+    });
+    tex.refresh();
+    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+}

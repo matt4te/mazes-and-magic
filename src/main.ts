@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { MazeScene } from './scenes/MazeScene';
 import { TitleScene } from './scenes/TitleScene';
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#14101f',
@@ -14,3 +14,6 @@ new Phaser.Game({
   },
   scene: [TitleScene, MazeScene],
 });
+
+// Dev-only handle for debugging from the console; stripped from production builds.
+if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
