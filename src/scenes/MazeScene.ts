@@ -37,6 +37,7 @@ const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to 
 const FREEZE_MS = 4000;
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const WARD_SWIPES = 10; // swipes a ward lasts if nothing hits it
+const ORB_WEIGHT: Record<Spell, number> = { blast: 2, reveal: 2, blink: 2, freeze: 2, ward: 2, banish: 1 }; // Banish is half as common
 const BAR_Y = 1200;
 const BAR_SLOTS = 6; // buttons that fit across the spell bar
 
@@ -775,10 +776,10 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Spell charges ----
 
-  // Orbs grant a random spell you aren't full on. 2 per level, 3 from level 4, 4 from level 8.
+  // Orbs grant a random spell you aren't full on. 3 per level, 4 from level 4, 5 from level 8.
   // Never within 3 steps of the start, on the goal, an enemy or a torch.
   private spawnOrbs() {
-    const count = Math.min(2 + Math.floor(this.level / 4), 4);
+    const count = Math.min(3 + Math.floor(this.level / 4), 5);
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
@@ -804,7 +805,7 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('Spells full', '#8f7cb3');
       return;
     }
-    const sp = Phaser.Utils.Array.GetRandom(open) as (typeof SPELLS)[number];
+    const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(ORB_WEIGHT[o.key]).fill(o))) as (typeof SPELLS)[number];
     this.charges[sp.key]++;
     this.orbs.delete(key);
     this.tweens.killTweensOf(o);

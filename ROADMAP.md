@@ -25,9 +25,10 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Hearts HUD: 3 hearts, carried between levels, +1 per level cleared; 0 hearts = game over (retry level or quit)
 
 ## Phase 5: Spells vs monsters
-- [ ] Stun / freeze spell
-- [ ] Banish (destroy) spell
-- [ ] Ward: temporary shield
+- [x] Freeze: ices every enemy in sight for 4s; frozen enemies are free to hit, even goblins
+- [x] Banish: a bolt destroys the first enemy in sight down a corridor; skeletons don't rise again
+- [x] Ward: a bubble that blocks one hit, fades after 10 swipes
+- [x] Six-spell bar in one row; 3 to 5 orbs per level, Banish half as common
 
 ## Phase 6: Roguelite runs
 - [ ] A run is a sequence of floors; death ends the run
