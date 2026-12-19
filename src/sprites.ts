@@ -114,6 +114,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  door: {
+    palette: { s: '#4a4458', S: '#8a8496', k: '#0d0a14', '1': '#c9b38a', '2': '#8f7c5c', '3': '#5e513e', '4': '#3a3228' },
+    rows: [
+      '................',
+      '....sSSSSSSs....',
+      '...sSSkkkkSSs...',
+      '..sSSkkkkkkSSs..',
+      '..sSkkkkkkkkSs..',
+      '.sSSkkkkkkkkSSs.',
+      '.sSSkkkkkkkkSSs.',
+      '.sSSkk4444kkSSs.',
+      '.sSSkkkkkkkkSSs.',
+      '.sSSk333333kSSs.',
+      '.sSSkkkkkkkkSSs.',
+      '.sSS22222222SSs.',
+      '.sSkkkkkkkkkkSs.',
+      '.sS1111111111Ss.',
+      '.sS1111111111Ss.',
+      'ssssssssssssssss',
+    ],
+  },
 };
 
 export const SPRITE_SIZE = 16;

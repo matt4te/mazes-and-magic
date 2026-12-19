@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
 
-// A random maze you navigate by swiping. Reaching the star advances to a bigger maze.
+// A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
 type Dir = 'N' | 'S' | 'E' | 'W';
 const DELTA: Record<Dir, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -31,7 +31,7 @@ const SPELLS: { key: Spell; name: string; color: number; dark: number; text: str
 ];
 const SPELL_CAP = 3; // charges per spell
 const BLINK_RANGE = 3; // cells, through walls
-const REVEAL_MS = 2800; // how long the path to the star stays lit
+const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
 const BAR_Y = 1200;
 
 export const BEST_KEY = 'mm.bestLevel';
@@ -56,7 +56,10 @@ export class MazeScene extends Phaser.Scene {
   private killsAtStart = 0;
   private explored: boolean[][] = [];
   private fog!: Phaser.GameObjects.Graphics;
-  private star!: Phaser.GameObjects.Star;
+  private door!: Phaser.GameObjects.Image;
+  private goalX = 0;
+  private goalY = 0;
+  private exitMarked = false; // Reveal leaves the door faintly visible through the fog
   private pauseMenu!: Phaser.GameObjects.Container;
   private torches = new Map<string, Phaser.GameObjects.Image>();
   private torchLeft = 0;
@@ -70,7 +73,6 @@ export class MazeScene extends Phaser.Scene {
   private spellUi = new Map<Spell, { bg: Phaser.GameObjects.Rectangle; pips: Phaser.GameObjects.Text; box: Phaser.GameObjects.Container }>();
   private hintText!: Phaser.GameObjects.Text;
   private hintTimer?: Phaser.Time.TimerEvent;
-  private revealGfx?: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('MazeScene');
@@ -86,7 +88,7 @@ export class MazeScene extends Phaser.Scene {
     this.armed = null;
     this.orbs = new Map();
     this.spellUi = new Map();
-    this.revealGfx = undefined;
+    this.exitMarked = false;
     this.hintTimer = undefined;
     this.paused = false;
     this.enemies = new Map();
@@ -121,8 +123,9 @@ export class MazeScene extends Phaser.Scene {
 
     this.mazeGfx = this.add.graphics();
     this.drawMaze();
-    const goal = this.cellCenter(this.cols - 1, this.rows - 1);
-    this.star = this.add.star(goal.x, goal.y, 5, this.cell * 0.14, this.cell * 0.34, 0xffd166);
+    this.placeExit();
+    const goal = this.cellCenter(this.goalX, this.goalY);
+    this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
@@ -267,7 +270,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Redraw the fog around (cx, cy): clear nearby, dim the edge, dark grey over remembered cells, black elsewhere.
-  // Enemies and the star only show while in sight.
+  // Enemies and the door only show while in sight (the door also once Reveal marks it).
   private updateFog(cx: number, cy: number) {
     const vision = this.vision();
     const dist = this.walkDistances(cx, cy, vision);
@@ -292,7 +295,8 @@ export class MazeScene extends Phaser.Scene {
     for (const [key, e] of this.enemies) e.setVisible(dist.has(key));
     for (const [key, t] of this.torches) t.setVisible(dist.has(key));
     for (const [key, o] of this.orbs) o.setVisible(dist.has(key));
-    this.star.setVisible(dist.has(`${this.cols - 1},${this.rows - 1}`));
+    const doorSeen = dist.has(`${this.goalX},${this.goalY}`);
+    this.door.setVisible(doorSeen || this.exitMarked).setAlpha(doorSeen ? 1 : 0.6);
   }
 
   private makeButton(x: number, y: number, w: number, h: number, label: string, size: number, onTap: () => void) {
@@ -396,8 +400,18 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // The exit is a random dead end among the 30% of cells farthest from the start (any far cell if none is a dead end).
+  private placeExit() {
+    const cells = [...this.walkDistances(0, 0, Infinity)].map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }));
+    cells.sort((a, b) => b.d - a.d);
+    const far = cells.slice(0, Math.max(1, Math.ceil(cells.length * 0.3)));
+    const deadEnds = far.filter(({ xy: [x, y] }) => this.open[y][x].size === 1);
+    const pick = Phaser.Utils.Array.GetRandom(deadEnds.length ? deadEnds : far) as (typeof cells)[number];
+    [this.goalX, this.goalY] = pick.xy;
+  }
+
   private isGoal(x: number, y: number) {
-    return x === this.cols - 1 && y === this.rows - 1;
+    return x === this.goalX && y === this.goalY;
   }
 
   // Glide straight in direction d until a wall, a side opening (junction), an enemy (killed on arrival), or the goal.
@@ -624,54 +638,31 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // Light the shortest route to the star over the fog for a few seconds.
+  // Mark the exit: the door pulses through the fog, then stays faintly visible for the rest of the level.
   private castReveal() {
-    const path = this.pathToGoal();
-    this.spend('reveal');
-    this.revealGfx?.destroy();
-    const g = this.add.graphics().setDepth(DEPTH_FX).setAlpha(0);
-    this.revealGfx = g;
-    const pts = path.map(([x, y]) => this.cellCenter(x, y));
-    g.lineStyle(Math.max(4, Math.round(this.cell * 0.1)), 0x7bdff2, 0.85);
-    g.beginPath();
-    g.moveTo(pts[0].x, pts[0].y);
-    for (const p of pts.slice(1)) g.lineTo(p.x, p.y);
-    g.strokePath();
-    g.fillStyle(0xe0fbff, 1);
-    for (const p of pts.slice(1, -1)) g.fillCircle(p.x, p.y, Math.max(3, this.cell * 0.07));
-    const goal = pts[pts.length - 1];
-    g.lineStyle(Math.max(4, Math.round(this.cell * 0.08)), 0xffd166, 1).strokeCircle(goal.x, goal.y, this.cell * 0.36);
-    g.fillStyle(0xffd166, 1).fillCircle(goal.x, goal.y, this.cell * 0.12);
-    this.tweens.add({
-      targets: g,
-      alpha: 1,
-      duration: 250,
-      hold: REVEAL_MS,
-      yoyo: true,
-      onComplete: () => {
-        g.destroy();
-        if (this.revealGfx === g) this.revealGfx = undefined;
-      },
-    });
-  }
-
-  // Cells from you to the goal, inclusive, by walking distance.
-  private pathToGoal() {
-    const prev = new Map<string, string | null>([[`${this.px},${this.py}`, null]]);
-    const queue: [number, number][] = [[this.px, this.py]];
-    const goalKey = `${this.cols - 1},${this.rows - 1}`;
-    while (queue.length && !prev.has(goalKey)) {
-      const [x, y] = queue.shift()!;
-      for (const dir of this.open[y][x]) {
-        const key = `${x + DELTA[dir][0]},${y + DELTA[dir][1]}`;
-        if (prev.has(key)) continue;
-        prev.set(key, `${x},${y}`);
-        queue.push([x + DELTA[dir][0], y + DELTA[dir][1]]);
-      }
+    if (this.exitMarked) {
+      this.flashHint('The exit is already marked', '#7bdff2');
+      return;
     }
-    const path: [number, number][] = [];
-    for (let k: string | null | undefined = goalKey; k; k = prev.get(k)) path.unshift(k.split(',').map(Number) as [number, number]);
-    return path;
+    this.spend('reveal');
+    this.exitMarked = true;
+    this.door.setDepth(DEPTH_FX);
+    this.updateFog(this.px, this.py);
+    const c = this.cellCenter(this.goalX, this.goalY);
+    const pulses = 4;
+    for (let i = 0; i < pulses; i++) {
+      const ring = this.add.circle(c.x, c.y, this.cell * 0.3).setStrokeStyle(Math.max(3, this.cell * 0.07), 0x7bdff2).setDepth(DEPTH_FX).setAlpha(0);
+      this.tweens.add({
+        targets: ring,
+        scale: { from: 0.6, to: 2.4 },
+        alpha: { from: 1, to: 0 },
+        duration: REVEAL_MS / pulses + 300,
+        delay: (i * REVEAL_MS) / pulses,
+        ease: 'Cubic.easeOut',
+        onComplete: () => ring.destroy(),
+      });
+    }
+    this.tweens.add({ targets: this.door, scale: this.spriteScale() * 1.25, duration: 220, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
   }
 
   // Teleport up to BLINK_RANGE cells straight, through walls. Landing works like arriving by slide.
