@@ -20,20 +20,22 @@ const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_MENU = 100;
 
-type Spell = 'blast' | 'reveal' | 'blink' | 'freeze';
+type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward';
 type Charges = Record<Spell, number>;
 const SPELLS: { key: Spell; name: string; color: number; dark: number; text: string }[] = [
   { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c' },
   { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2' },
   { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff' },
   { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff' },
+  { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf' },
 ];
-const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0 };
+const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0 };
 const SPELL_CAP = 3; // charges per spell
 const BLINK_RANGE = 3; // cells, through walls
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
 const FREEZE_MS = 4000;
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
+const WARD_SWIPES = 10; // swipes a ward lasts if nothing hits it
 const BAR_Y = 1200;
 const BAR_SLOTS = 6; // buttons that fit across the spell bar
 
@@ -103,6 +105,9 @@ export class MazeScene extends Phaser.Scene {
   private torches = new Map<string, Phaser.GameObjects.Image>();
   private torchLeft = 0;
   private torchText!: Phaser.GameObjects.Text;
+  private wardLeft = 0;
+  private wardText!: Phaser.GameObjects.Text;
+  private wardBubble!: Phaser.GameObjects.Arc;
   private glow!: Phaser.GameObjects.Arc;
   private mazeGfx!: Phaser.GameObjects.Graphics;
   private orbs = new Map<string, Phaser.GameObjects.Image>();
@@ -138,6 +143,7 @@ export class MazeScene extends Phaser.Scene {
     this.enemies = [];
     this.torches = new Map();
     this.torchLeft = 0;
+    this.wardLeft = 0;
     // Grow by one column per level, keep a portrait aspect, cap so cells stay swipeable.
     this.cols = Math.min(6 + this.level, 15);
     this.rows = Math.min(Math.round(this.cols * 1.45), 22);
@@ -166,6 +172,7 @@ export class MazeScene extends Phaser.Scene {
     this.killText = this.add.text(600, 145, '', { fontFamily: 'sans-serif', fontSize: '28px', color: '#ff8a80' }).setOrigin(0.5);
     this.updateKills();
     this.torchText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffb347' }).setOrigin(0.5);
+    this.wardText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#7ff0bf' }).setOrigin(0.5);
 
     this.mazeGfx = this.add.graphics();
     this.drawMaze();
@@ -179,6 +186,7 @@ export class MazeScene extends Phaser.Scene {
     // Warm light around the player while a torch burns.
     this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
     this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
+    this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.fog = this.add.graphics().setDepth(DEPTH_FOG);
     this.updateFog(0, 0);
     this.buildPauseUi();
@@ -229,6 +237,7 @@ export class MazeScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     this.glow.setPosition(this.player.x, this.player.y);
+    this.wardBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done) return;
     for (const e of [...this.enemies]) {
       if (e.dead) continue;
@@ -278,6 +287,21 @@ export class MazeScene extends Phaser.Scene {
     this.glow.setVisible(lit);
     this.torchText.setText(lit ? `Torch: ${this.torchLeft} swipe${this.torchLeft === 1 ? '' : 's'}` : '');
     this.torchText.setColor(this.torchLeft <= 2 ? '#ff6b35' : '#ffb347');
+    this.layoutTimers();
+  }
+
+  private updateWardHud() {
+    const up = this.wardLeft > 0;
+    this.wardBubble.setVisible(up).setAlpha(this.wardLeft <= 2 ? 0.5 : 1);
+    this.wardText.setText(up ? `Ward: ${this.wardLeft} swipe${this.wardLeft === 1 ? '' : 's'}` : '');
+    this.layoutTimers();
+  }
+
+  // Torch and ward countdowns share a line: side by side when both are running, centred when alone.
+  private layoutTimers() {
+    const both = this.torchLeft > 0 && this.wardLeft > 0;
+    this.torchText.setX(both ? 235 : 360);
+    this.wardText.setX(both ? 485 : 360);
   }
 
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
@@ -605,9 +629,17 @@ export class MazeScene extends Phaser.Scene {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
   }
 
-  // Lose a heart, unless you were just hit. Zero hearts ends the level.
+  // Lose a heart, unless you were just hit. A ward takes the hit instead. Zero hearts ends the level.
   private hurt() {
     if (this.done || this.time.now < this.invulnUntil) return;
+    if (this.wardLeft > 0) {
+      this.wardLeft = 0;
+      this.updateWardHud();
+      this.invulnUntil = this.time.now + INVULN_MS;
+      this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
+      this.floatText(this.player.x, this.player.y, 'Blocked!', '#7ff0bf');
+      return;
+    }
     this.hearts--;
     this.updateHearts();
     const lost = this.heartImgs[this.hearts];
@@ -690,6 +722,11 @@ export class MazeScene extends Phaser.Scene {
         this.torchLeft--;
         this.updateTorchHud();
         this.updateFog(this.px, this.py);
+      }
+      if (this.wardLeft > 0) {
+        this.wardLeft--;
+        this.updateWardHud();
+        if (this.wardLeft === 0) this.flashHint('Your ward fades', '#7ff0bf');
       }
       if (this.isGoal(this.px, this.py)) this.win();
     };
@@ -801,7 +838,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Reveal and Freeze cast on tap. Blast and Blink arm on tap and fire on the next swipe; tap again to cancel.
+  // Reveal, Freeze and Ward cast on tap. Blast and Blink arm on tap and fire on the next swipe; tap again to cancel.
   private tapSpell(s: Spell) {
     if (this.paused || this.done) return;
     if (this.charges[s] === 0) {
@@ -816,6 +853,9 @@ export class MazeScene extends Phaser.Scene {
     } else if (s === 'freeze') {
       this.armed = null;
       this.castFreeze();
+    } else if (s === 'ward') {
+      this.armed = null;
+      this.castWard();
     } else {
       this.armed = this.armed === s ? null : s;
     }
@@ -1004,6 +1044,19 @@ export class MazeScene extends Phaser.Scene {
     e.img.clearTint();
     if (e.kind === 'goblin') e.dir = null; // it has to spot you (and wind up) again
     for (const t of this.tweens.getTweensOf(e.img)) t.resume();
+  }
+
+  // A bubble that takes the next hit for you. Fades after WARD_SWIPES swipes or at the end of the level.
+  private castWard() {
+    if (this.wardLeft > 0) {
+      this.flashHint('Your ward is already up', '#7ff0bf');
+      return;
+    }
+    this.spend('ward');
+    this.wardLeft = WARD_SWIPES;
+    this.updateWardHud();
+    this.wardBubble.setScale(0.2);
+    this.tweens.add({ targets: this.wardBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
   }
 
   private win() {
