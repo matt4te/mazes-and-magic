@@ -21,7 +21,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 
 ## Phase 4: Monsters
 - [x] Looters wander corridors nonstop; goblins wait, then charge in a straight line once they spot you (4 cells). Any contact kills the enemy; it costs a heart unless you slid into a looter
-- [ ] Chasers that pathfind toward you once they see you
+- [x] Skeletons (1 from level 3, 2 from level 6) wander until they spot you (5 cells straight), then hunt you through the maze to where they last saw you. Sliding into one is free; killed, it rises again elsewhere after 3s
 - [x] Hearts HUD: 3 hearts, carried between levels, +1 per level cleared; 0 hearts = game over (retry level or quit)
 
 ## Phase 5: Spells vs monsters
