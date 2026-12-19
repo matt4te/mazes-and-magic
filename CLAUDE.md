@@ -39,10 +39,11 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - `ROADMAP.md` is the feature plan. Tick items off as they ship.
 
 ## Game systems (MazeScene)
-- Fog of war: `updateFog(x, y)` redraws a Graphics overlay. Vision is `VISION` walking steps (BFS through openings, so walls block it). Explored cells stay dimmed; enemies and the star are hidden unless in sight. Tuning constants sit at the top of the file.
+- Fog of war: `updateFog(x, y)` redraws a Graphics overlay. Vision is `VISION` walking steps (BFS through openings, so walls block it). Explored cells stay dimmed; enemies and the exit door are hidden unless in sight. Tuning constants sit at the top of the file.
 - Torches: `torchLeft` counts remaining swipes; `vision()` adds `TORCH_BONUS` while it's above 0. The swipe that grabs a torch doesn't burn it down. They spawn at least 5 walking steps from the start, and the count resets every level.
 - Spells: `charges` (per spell, capped at `SPELL_CAP`) carry between levels through `init` data; a restart passes `chargesAtStart`. `armed` holds Blast/Blink until the next swipe (`swipe()` routes to the cast or `slide()`); Reveal casts on tap. A cast that can't do anything costs no charge. Orbs (`spawnOrbs`/`takeOrb`) grant a random spell that isn't full, and stay put if all are full. Blast edits `open` and redraws `mazeGfx`. Spells don't burn torch swipes.
-- Depth layers: maze/enemies/star (0) < fog (`DEPTH_FOG`) < spell effects (`DEPTH_FX`) < player (`DEPTH_PLAYER`) < pause menu (`DEPTH_MENU`). Anything that should show through the fog needs a depth above the fog layer.
+- Exit: `placeExit()` picks `goalX`/`goalY` (a dead end among the farthest 30% of cells) before anything spawns; always use `isGoal()`, never the corner. Reveal sets `exitMarked`, which keeps the door drawn above the fog at reduced alpha.
+- Depth layers: maze/enemies/door (0) < fog (`DEPTH_FOG`) < spell effects (`DEPTH_FX`) < player (`DEPTH_PLAYER`) < pause menu (`DEPTH_MENU`). Anything that should show through the fog needs a depth above the fog layer.
 - Pause: the `paused` flag blocks input; pausing also stops tweens and the clock. `create()` un-pauses both, because a restart from the pause menu carries the paused state over.
 - Buttons use `makeButton()` and fire on pointerup, so the finger that taps "Quit to title" doesn't also tap the title screen.
 

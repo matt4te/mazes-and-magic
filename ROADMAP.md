@@ -15,7 +15,8 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 ## Phase 3: Spells vs the maze
 - [x] Spell charges: glowing orbs grant a random spell (max 3 each, carried between levels); spell bar along the bottom, tap to arm then swipe to aim
 - [x] Blast: a bolt breaks the first wall down the corridor (outer wall holds)
-- [x] Reveal: lights the route to the star over the fog for ~3s
+- [x] Reveal: marks the exit door through the fog (pulses, then stays faintly visible)
+- [x] Exit is a dungeon door at a random far dead end (farthest 30% by walking distance)
 - [x] Blink: teleport 3 cells straight through walls
 
 ## Phase 4: Monsters
