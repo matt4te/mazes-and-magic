@@ -38,7 +38,16 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Matt usually tests away from home, so the deploy to Pages is the real test. Sessions run in a git worktree: push with `git push origin HEAD:main`, then confirm the deploy.
 - `ROADMAP.md` is the feature plan. Tick items off as they ship.
 
+## Game systems (MazeScene)
+- Fog of war: `updateFog(x, y)` redraws a Graphics overlay. Vision is `VISION` walking steps (BFS through openings, so walls block it). Explored cells stay dimmed; enemies and the star are hidden unless in sight. Tuning constants sit at the top of the file.
+- Depth layers: maze/enemies/star (0) < fog (`DEPTH_FOG`) < player (`DEPTH_PLAYER`) < pause menu (`DEPTH_MENU`). Anything that should show through the fog needs a depth above the fog layer.
+- Pause: the `paused` flag blocks input; pausing also stops tweens and the clock. `create()` un-pauses both, because a restart from the pause menu carries the paused state over.
+- Buttons use `makeButton()` and fire on pointerup, so the finger that taps "Quit to title" doesn't also tap the title screen.
+
 ## Testing in the preview pane
+- Jump straight into a level: `game.scene.stop('TitleScene'); game.scene.start('MazeScene', { level: 3 })`.
+- To check fog visuals without walking a maze, call `updateFog(x, y)` on a few cells (it marks them explored), then screenshot.
+- The dev server falls back to port 5174 if 5173 is busy; use the port that `preview_start` reports.
 - Dev builds expose `window.game` (stripped from production). Use `window.game.scene.getScene('MazeScene')` to read state or call `slide()` directly instead of steering through a maze by hand.
 - When the browser pane is hidden, animation frames are throttled: tweens stall mid-move until a screenshot forces a frame. Take a screenshot between moves.
 - Sprites are 16x16 character grids in `src/sprites.ts`; every row must be exactly 16 chars.
