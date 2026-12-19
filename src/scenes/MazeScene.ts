@@ -8,7 +8,7 @@ const DELTA: Record<Dir, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0],
 const OPPOSITE: Record<Dir, Dir> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
 const TOP = 210; // space for the HUD
-const BOTTOM = 60;
+const BOTTOM = 190; // space for the spell bar
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
 const VISION = 3; // walking steps you can see
@@ -18,8 +18,21 @@ const BG = 0x14101f;
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.72; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
+const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_MENU = 100;
+
+type Spell = 'blast' | 'reveal' | 'blink';
+type Charges = Record<Spell, number>;
+const SPELLS: { key: Spell; name: string; color: number; dark: number; text: string }[] = [
+  { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c' },
+  { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2' },
+  { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff' },
+];
+const SPELL_CAP = 3; // charges per spell
+const BLINK_RANGE = 3; // cells, through walls
+const REVEAL_MS = 2800; // how long the path to the star stays lit
+const BAR_Y = 1200;
 
 export const BEST_KEY = 'mm.bestLevel';
 
@@ -49,15 +62,32 @@ export class MazeScene extends Phaser.Scene {
   private torchLeft = 0;
   private torchText!: Phaser.GameObjects.Text;
   private glow!: Phaser.GameObjects.Arc;
+  private mazeGfx!: Phaser.GameObjects.Graphics;
+  private orbs = new Map<string, Phaser.GameObjects.Image>();
+  private charges: Charges = { blast: 0, reveal: 0, blink: 0 };
+  private chargesAtStart: Charges = { blast: 0, reveal: 0, blink: 0 };
+  private armed: Spell | null = null;
+  private spellUi = new Map<Spell, { bg: Phaser.GameObjects.Rectangle; pips: Phaser.GameObjects.Text; box: Phaser.GameObjects.Container }>();
+  private hintText!: Phaser.GameObjects.Text;
+  private hintTimer?: Phaser.Time.TimerEvent;
+  private revealGfx?: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('MazeScene');
   }
 
-  init(data: { level?: number; kills?: number }) {
+  init(data: { level?: number; kills?: number; charges?: Charges }) {
     this.level = data.level ?? 1;
     this.kills = data.kills ?? 0;
     this.killsAtStart = this.kills;
+    // Charges carry over between levels; a restart gives back what the level started with.
+    this.charges = { blast: 0, reveal: 0, blink: 0, ...data.charges };
+    this.chargesAtStart = { ...this.charges };
+    this.armed = null;
+    this.orbs = new Map();
+    this.spellUi = new Map();
+    this.revealGfx = undefined;
+    this.hintTimer = undefined;
     this.paused = false;
     this.enemies = new Map();
     this.torches = new Map();
@@ -89,11 +119,13 @@ export class MazeScene extends Phaser.Scene {
     this.updateKills();
     this.torchText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffb347' }).setOrigin(0.5);
 
+    this.mazeGfx = this.add.graphics();
     this.drawMaze();
     const goal = this.cellCenter(this.cols - 1, this.rows - 1);
     this.star = this.add.star(goal.x, goal.y, 5, this.cell * 0.14, this.cell * 0.34, 0xffd166);
     this.spawnEnemies();
     this.spawnTorches();
+    this.spawnOrbs();
     const start = this.cellCenter(0, 0);
     // Warm light around the explorer while a torch burns.
     this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
@@ -101,13 +133,14 @@ export class MazeScene extends Phaser.Scene {
     this.fog = this.add.graphics().setDepth(DEPTH_FOG);
     this.updateFog(0, 0);
     this.buildPauseUi();
+    this.buildSpellBar();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (this.paused) return;
       const dx = p.upX - p.downX;
       const dy = p.upY - p.downY;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
-      this.slide(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N');
+      this.swipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N');
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       const map: Record<string, Dir> = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E' };
@@ -116,7 +149,9 @@ export class MazeScene extends Phaser.Scene {
         else this.pause();
         return;
       }
-      if (map[e.key]) this.slide(map[e.key]);
+      const spell = SPELLS[Number(e.key) - 1];
+      if (spell) this.tapSpell(spell.key);
+      if (map[e.key]) this.swipe(map[e.key]);
     });
   }
 
@@ -146,8 +181,9 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // Redraws every wall; called again after Blast opens one.
   private drawMaze() {
-    const g = this.add.graphics();
+    const g = this.mazeGfx.clear();
     g.lineStyle(Math.max(3, Math.round(this.cell / 12)), 0xb388ff, 1);
     const c = this.cell;
     for (let y = 0; y < this.rows; y++) {
@@ -255,6 +291,7 @@ export class MazeScene extends Phaser.Scene {
     }
     for (const [key, e] of this.enemies) e.setVisible(dist.has(key));
     for (const [key, t] of this.torches) t.setVisible(dist.has(key));
+    for (const [key, o] of this.orbs) o.setVisible(dist.has(key));
     this.star.setVisible(dist.has(`${this.cols - 1},${this.rows - 1}`));
   }
 
@@ -264,9 +301,10 @@ export class MazeScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerdown', () => bg.setFillStyle(0x45366b));
     bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
-    // Fire on release, so the lifting finger doesn't land on the next scene.
-    bg.on('pointerup', () => {
+    // Fire on release, so the lifting finger doesn't land on the next scene. A swipe that ends here isn't a tap.
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       bg.setFillStyle(0x2a2140);
+      if (!this.isTap(p)) return;
       onTap();
     });
     return this.add.container(x, y, [bg, text]);
@@ -278,7 +316,9 @@ export class MazeScene extends Phaser.Scene {
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
     const title = this.add.text(360, 440, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
-    const restart = this.makeButton(360, 730, 420, 100, 'Restart level', 38, () => this.scene.restart({ level: this.level, kills: this.killsAtStart }));
+    const restart = this.makeButton(360, 730, 420, 100, 'Restart level', 38, () =>
+      this.scene.restart({ level: this.level, kills: this.killsAtStart, charges: this.chargesAtStart }),
+    );
     const quit = this.makeButton(360, 860, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     this.pauseMenu = this.add.container(0, 0, [shade, title, resume, restart, quit]).setDepth(DEPTH_MENU).setVisible(false);
   }
@@ -341,16 +381,19 @@ export class MazeScene extends Phaser.Scene {
     this.updateKills();
     e.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: e, alpha: 0, scale: e.scale * 1.4, duration: 220, onComplete: () => e.destroy() });
-    // Particle puff: small squares flung outward.
-    const colors = e.texture.key === 'goblin' ? [0x6abf4b, 0x4c9a35, 0xffe14d] : [0x8c3b3b, 0x4a4458, 0xc9a227];
-    for (let i = 0; i < 10; i++) {
-      const a = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
+    this.burst(e.x, e.y, e.texture.key === 'goblin' ? [0x6abf4b, 0x4c9a35, 0xffe14d] : [0x8c3b3b, 0x4a4458, 0xc9a227]);
+    this.cameras.main.shake(80, 0.004);
+  }
+
+  // Particle puff: small squares flung outward.
+  private burst(x: number, y: number, colors: number[], count = 10) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
       const dist = this.cell * (0.4 + Math.random() * 0.4);
       const size = Math.max(4, this.cell * 0.08);
-      const p = this.add.rectangle(e.x, e.y, size, size, colors[i % colors.length]);
-      this.tweens.add({ targets: p, x: e.x + Math.cos(a) * dist, y: e.y + Math.sin(a) * dist, alpha: 0, angle: 180, duration: 350, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
+      const p = this.add.rectangle(x, y, size, size, colors[i % colors.length]).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: p, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, angle: 180, duration: 350, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
     }
-    this.cameras.main.shake(80, 0.004);
   }
 
   private isGoal(x: number, y: number) {
@@ -387,6 +430,7 @@ export class MazeScene extends Phaser.Scene {
         duration: STEP_MS,
         onComplete: () => {
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
+          this.takeOrb(`${p.cx},${p.cy}`);
           this.updateFog(p.cx, p.cy);
         },
       })),
@@ -404,11 +448,288 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
+  private isTap(p: Phaser.Input.Pointer) {
+    return Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) < 30;
+  }
+
+  private inBounds(x: number, y: number) {
+    return x >= 0 && y >= 0 && x < this.cols && y < this.rows;
+  }
+
+  // A swipe casts the armed spell that way, otherwise it moves you.
+  private swipe(d: Dir) {
+    if (this.paused || this.moving || this.done) return;
+    if (this.armed === 'blast') this.castBlast(d);
+    else if (this.armed === 'blink') this.castBlink(d);
+    else this.slide(d);
+  }
+
+  // ---- Spell charges ----
+
+  // Orbs grant a random spell you aren't full on. 2 per level, 3 from level 4, 4 from level 8.
+  // Never within 3 steps of the start, on the goal, an enemy or a torch.
+  private spawnOrbs() {
+    const count = Math.min(2 + Math.floor(this.level / 4), 4);
+    const cells: [number, number][] = [];
+    for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
+      const [x, y] = key.split(',').map(Number);
+      if (d < 3 || this.isGoal(x, y) || this.enemies.has(key) || this.torches.has(key)) continue;
+      cells.push([x, y]);
+    }
+    Phaser.Utils.Array.Shuffle(cells);
+    const s = this.spriteScale();
+    for (const [x, y] of cells.slice(0, count)) {
+      const c = this.cellCenter(x, y);
+      const o = this.add.image(c.x, c.y, 'orb').setScale(s);
+      this.tweens.add({ targets: o, y: c.y - this.cell * 0.08, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 700 });
+      this.orbs.set(`${x},${y}`, o);
+    }
+  }
+
+  // If every spell is full, the orb stays put for later.
+  private takeOrb(key: string) {
+    const o = this.orbs.get(key);
+    if (!o) return;
+    const open = SPELLS.filter((sp) => this.charges[sp.key] < SPELL_CAP);
+    if (!open.length) {
+      this.flashHint('Spells full', '#8f7cb3');
+      return;
+    }
+    const sp = Phaser.Utils.Array.GetRandom(open) as (typeof SPELLS)[number];
+    this.charges[sp.key]++;
+    this.orbs.delete(key);
+    this.tweens.killTweensOf(o);
+    this.tweens.add({ targets: o, alpha: 0, scale: o.scale * 1.5, duration: 240, onComplete: () => o.destroy() });
+    this.burst(o.x, o.y, [sp.color, 0xf3e8ff], 8);
+    this.floatText(o.x, o.y, `+1 ${sp.name}`, sp.text);
+    this.refreshSpellBar();
+  }
+
+  private floatText(x: number, y: number, msg: string, color: string) {
+    const t = this.add.text(x, y - this.cell * 0.4, msg, { fontFamily: 'sans-serif', fontSize: '28px', color, fontStyle: 'bold', stroke: '#14101f', strokeThickness: 5 })
+      .setOrigin(0.5)
+      .setDepth(DEPTH_PLAYER + 1);
+    this.tweens.add({ targets: t, y: t.y - this.cell * 0.8, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  // ---- Spell bar ----
+
+  private buildSpellBar() {
+    const w = 206;
+    const h = 116;
+    SPELLS.forEach((sp, i) => {
+      const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, sp.color);
+      const name = this.add.text(0, -20, sp.name, { fontFamily: 'sans-serif', fontSize: '34px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
+      const pips = this.add.text(0, 28, '', { fontFamily: 'sans-serif', fontSize: '26px', color: sp.text }).setOrigin(0.5);
+      bg.setInteractive({ useHandCursor: true });
+      bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (this.isTap(p)) this.tapSpell(sp.key);
+      });
+      const box = this.add.container(125 + i * 235, BAR_Y, [bg, name, pips]);
+      this.spellUi.set(sp.key, { bg, pips, box });
+    });
+    this.hintText = this.add.text(360, BAR_Y - 86, '', { fontFamily: 'sans-serif', fontSize: '24px', color: '#e9d8ff' }).setOrigin(0.5);
+    this.refreshSpellBar();
+  }
+
+  // Reveal casts on tap. Blast and Blink arm on tap and fire on the next swipe; tap again to cancel.
+  private tapSpell(s: Spell) {
+    if (this.paused || this.done) return;
+    if (this.charges[s] === 0) {
+      const box = this.spellUi.get(s)!.box;
+      this.tweens.add({ targets: box, x: box.x + 8, duration: 40, yoyo: true, repeat: 2 });
+      this.flashHint('No charges. Find a glowing orb', '#8f7cb3');
+      return;
+    }
+    if (s === 'reveal') {
+      this.armed = null;
+      this.castReveal();
+    } else {
+      this.armed = this.armed === s ? null : s;
+    }
+    this.refreshSpellBar();
+  }
+
+  private refreshSpellBar() {
+    for (const sp of SPELLS) {
+      const ui = this.spellUi.get(sp.key);
+      if (!ui) continue;
+      const n = this.charges[sp.key];
+      const armed = this.armed === sp.key;
+      ui.pips.setText(Array.from({ length: SPELL_CAP }, (_, i) => (i < n ? '●' : '○')).join(' '));
+      ui.bg.setFillStyle(armed ? sp.dark : 0x2a2140).setStrokeStyle(armed ? 7 : 3, sp.color);
+      ui.box.setAlpha(n > 0 ? 1 : 0.45);
+    }
+    if (!this.hintTimer) this.showArmedHint();
+  }
+
+  private showArmedHint() {
+    const sp = SPELLS.find((x) => x.key === this.armed);
+    this.hintText.setText(sp ? `Swipe to aim ${sp.name} · tap it again to cancel` : '').setColor(sp?.text ?? '#e9d8ff');
+  }
+
+  // A short message in the hint line, then back to the armed hint.
+  private flashHint(msg: string, color: string) {
+    this.hintTimer?.remove();
+    this.hintText.setText(msg).setColor(color);
+    this.hintTimer = this.time.delayedCall(1400, () => {
+      this.hintTimer = undefined;
+      this.showArmedHint();
+    });
+  }
+
+  private spend(s: Spell) {
+    this.charges[s]--;
+    this.armed = null;
+    this.refreshSpellBar();
+  }
+
+  // ---- Spells ----
+
+  // A bolt flies down the corridor and breaks the first wall it hits. The outer wall can't break (no charge spent).
+  private castBlast(d: Dir) {
+    let x = this.px;
+    let y = this.py;
+    while (this.open[y][x].has(d)) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+    }
+    const nx = x + DELTA[d][0];
+    const ny = y + DELTA[d][1];
+    if (!this.inBounds(nx, ny)) {
+      this.flashHint('The outer wall is too strong', '#ff8a5c');
+      return;
+    }
+    this.spend('blast');
+    this.moving = true;
+    const c = this.cellCenter(x, y);
+    const hit = { x: c.x + (DELTA[d][0] * this.cell) / 2, y: c.y + (DELTA[d][1] * this.cell) / 2 };
+    const cells = Math.abs(x - this.px) + Math.abs(y - this.py);
+    const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.16, 0xff6b35).setStrokeStyle(3, 0xfff3a0).setDepth(DEPTH_FX);
+    this.tweens.add({
+      targets: bolt,
+      x: hit.x,
+      y: hit.y,
+      duration: 90 + cells * 40,
+      onComplete: () => {
+        bolt.destroy();
+        this.open[y][x].add(d);
+        this.open[ny][nx].add(OPPOSITE[d]);
+        this.drawMaze();
+        this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
+        this.cameras.main.shake(120, 0.006);
+        this.updateFog(this.px, this.py);
+        this.moving = false;
+      },
+    });
+  }
+
+  // Light the shortest route to the star over the fog for a few seconds.
+  private castReveal() {
+    const path = this.pathToGoal();
+    this.spend('reveal');
+    this.revealGfx?.destroy();
+    const g = this.add.graphics().setDepth(DEPTH_FX).setAlpha(0);
+    this.revealGfx = g;
+    const pts = path.map(([x, y]) => this.cellCenter(x, y));
+    g.lineStyle(Math.max(4, Math.round(this.cell * 0.1)), 0x7bdff2, 0.85);
+    g.beginPath();
+    g.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts.slice(1)) g.lineTo(p.x, p.y);
+    g.strokePath();
+    g.fillStyle(0xe0fbff, 1);
+    for (const p of pts.slice(1, -1)) g.fillCircle(p.x, p.y, Math.max(3, this.cell * 0.07));
+    const goal = pts[pts.length - 1];
+    g.lineStyle(Math.max(4, Math.round(this.cell * 0.08)), 0xffd166, 1).strokeCircle(goal.x, goal.y, this.cell * 0.36);
+    g.fillStyle(0xffd166, 1).fillCircle(goal.x, goal.y, this.cell * 0.12);
+    this.tweens.add({
+      targets: g,
+      alpha: 1,
+      duration: 250,
+      hold: REVEAL_MS,
+      yoyo: true,
+      onComplete: () => {
+        g.destroy();
+        if (this.revealGfx === g) this.revealGfx = undefined;
+      },
+    });
+  }
+
+  // Cells from you to the goal, inclusive, by walking distance.
+  private pathToGoal() {
+    const prev = new Map<string, string | null>([[`${this.px},${this.py}`, null]]);
+    const queue: [number, number][] = [[this.px, this.py]];
+    const goalKey = `${this.cols - 1},${this.rows - 1}`;
+    while (queue.length && !prev.has(goalKey)) {
+      const [x, y] = queue.shift()!;
+      for (const dir of this.open[y][x]) {
+        const key = `${x + DELTA[dir][0]},${y + DELTA[dir][1]}`;
+        if (prev.has(key)) continue;
+        prev.set(key, `${x},${y}`);
+        queue.push([x + DELTA[dir][0], y + DELTA[dir][1]]);
+      }
+    }
+    const path: [number, number][] = [];
+    for (let k: string | null | undefined = goalKey; k; k = prev.get(k)) path.unshift(k.split(',').map(Number) as [number, number]);
+    return path;
+  }
+
+  // Teleport up to BLINK_RANGE cells straight, through walls. Landing works like arriving by slide.
+  private castBlink(d: Dir) {
+    let x = this.px;
+    let y = this.py;
+    for (let i = 0; i < BLINK_RANGE && this.inBounds(x + DELTA[d][0], y + DELTA[d][1]); i++) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+    }
+    if (x === this.px && y === this.py) {
+      this.flashHint('Nowhere to blink that way', '#d9a6ff');
+      return;
+    }
+    this.spend('blink');
+    this.moving = true;
+    if (d === 'W') this.player.setFlipX(true);
+    if (d === 'E') this.player.setFlipX(false);
+    const s = this.spriteScale();
+    const colors = [0xc77dff, 0xf3e8ff, 0x9b5de5];
+    this.burst(this.player.x, this.player.y, colors, 8);
+    this.tweens.add({
+      targets: this.player,
+      alpha: 0,
+      scale: s * 0.2,
+      duration: 130,
+      onComplete: () => {
+        const c = this.cellCenter(x, y);
+        this.player.setPosition(c.x, c.y);
+        this.px = x;
+        this.py = y;
+        this.burst(c.x, c.y, colors, 8);
+        this.takeTorch(`${x},${y}`);
+        this.takeOrb(`${x},${y}`);
+        this.updateFog(x, y);
+        this.tweens.add({
+          targets: this.player,
+          alpha: 1,
+          scale: s,
+          duration: 160,
+          onComplete: () => {
+            this.moving = false;
+            this.killEnemy(`${x},${y}`);
+            if (this.isGoal(x, y)) this.win();
+          },
+        });
+      },
+    });
+  }
+
   private win() {
     this.done = true;
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (this.level > best) localStorage.setItem(BEST_KEY, String(this.level));
-    this.add.text(360, 1230, `Level ${this.level} cleared!`, { fontFamily: 'sans-serif', fontSize: '34px', color: '#ffd166' }).setOrigin(0.5);
-    this.time.delayedCall(900, () => this.scene.restart({ level: this.level + 1, kills: this.kills }));
+    this.armed = null;
+    this.refreshSpellBar();
+    this.hintTimer?.remove();
+    this.hintText.setText(`Level ${this.level} cleared!`).setColor('#ffd166');
+    this.time.delayedCall(900, () => this.scene.restart({ level: this.level + 1, kills: this.kills, charges: { ...this.charges } }));
   }
 }

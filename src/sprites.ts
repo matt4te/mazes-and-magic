@@ -93,6 +93,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '.......bb.......',
     ],
   },
+  orb: {
+    palette: { k: '#5a2a8a', p: '#9b5de5', P: '#c77dff', w: '#f3e8ff', y: '#fff3a0' },
+    rows: [
+      '..............y.',
+      '.............yyy',
+      '..............y.',
+      '......kkkk......',
+      '....kkppppkk....',
+      '...kppPPPPppk...',
+      '...kpPwwPPPpk...',
+      '..kpPwwPPPPPpk..',
+      '..kpPwPPPPPPpk..',
+      '..kpPPPPPPPPpk..',
+      '..kppPPPPPPppk..',
+      '...kppPPPPppk...',
+      '...kkppppppkk...',
+      '.....kkkkkk.....',
+      '................',
+      '................',
+    ],
+  },
 };
 
 export const SPRITE_SIZE = 16;
