@@ -1,0 +1,38 @@
+# Roadmap
+
+Build order: each phase is a set of small, phone-testable commits. Later phases build on earlier ones.
+
+## Phase 1: Core feel
+- [x] Slide movement: one swipe glides down a corridor until a wall or junction
+- [x] Level loop: title screen, reach the star to advance, mazes grow each level, best level saved
+
+## Phase 2: Fog of war
+- [ ] Only cells near the player are visible; explored cells stay dimly mapped
+- [ ] Light sources (torches/orbs) in the maze widen your vision radius
+
+## Phase 3: Spells vs the maze
+- [ ] Spell charges picked up in the maze; tap-to-cast UI along the bottom
+- [ ] Blast: break one wall in a direction
+- [ ] Reveal: briefly light the path to the goal (pairs with fog)
+- [ ] Blink: teleport a few cells
+
+## Phase 4: Monsters
+- [ ] Wandering enemies that patrol corridors; touching one costs a life / ends the level
+- [ ] Chasers that pathfind toward you once they see you
+- [ ] Lives / health HUD
+
+## Phase 5: Spells vs monsters
+- [ ] Stun / freeze spell
+- [ ] Banish (destroy) spell
+- [ ] Ward: temporary shield
+
+## Phase 6: Roguelite runs
+- [ ] A run is a sequence of floors; death ends the run
+- [ ] Pick one of three perks/spells after each floor
+- [ ] Meta-progression between runs (unlock spells, starting bonuses)
+
+## Phase 7: Polish
+- [ ] Art direction pass (sprites, tiles, palette)
+- [ ] Sound and music
+- [ ] Juice: particles, screen shake, transitions
+- [ ] Capacitor wrap for App Store / Play Store

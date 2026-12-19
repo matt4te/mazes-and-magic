@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { MazeScene } from './scenes/MazeScene';
+import { TitleScene } from './scenes/TitleScene';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -11,5 +12,5 @@ new Phaser.Game({
     width: 720,
     height: 1280,
   },
-  scene: [MazeScene],
+  scene: [TitleScene, MazeScene],
 });
