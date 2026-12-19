@@ -5,6 +5,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 ## Phase 1: Core feel
 - [x] Slide movement: one swipe glides down a corridor until a wall or junction
 - [x] Level loop: title screen, reach the star to advance, mazes grow each level, best level saved
+- [x] Pixel-art explorer, goblin and looter (src/sprites.ts); enemies stand still, sliding into one stops you and kills it
 
 ## Phase 2: Fog of war
 - [ ] Only cells near the player are visible; explored cells stay dimly mapped

@@ -33,6 +33,16 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Never leave `main` broken. If a build fails, fix it before pushing.
 - When there's a design decision (mechanics, art direction, controls), give a recommendation and ask rather than guessing.
 
+## Session habits
+- One Claude Code session per feature; follow-up tweaks to that feature stay in the same session. Run one session at a time, since each pushes straight to `main`.
+- Matt usually tests away from home, so the deploy to Pages is the real test. Sessions run in a git worktree: push with `git push origin HEAD:main`, then confirm the deploy.
+- `ROADMAP.md` is the feature plan. Tick items off as they ship.
+
+## Testing in the preview pane
+- Dev builds expose `window.game` (stripped from production). Use `window.game.scene.getScene('MazeScene')` to read state or call `slide()` directly instead of steering through a maze by hand.
+- When the browser pane is hidden, animation frames are throttled: tweens stall mid-move until a screenshot forces a frame. Take a screenshot between moves.
+- Sprites are 16x16 character grids in `src/sprites.ts`; every row must be exactly 16 chars.
+
 ## Notes
 - The project sits in an iCloud-synced folder. `node_modules` and `dist` are marked with the `com.apple.fileprovider.ignore#P` xattr so iCloud skips them. If either folder is deleted and recreated, re-mark it:
   `xattr -w 'com.apple.fileprovider.ignore#P' 1 node_modules dist`
