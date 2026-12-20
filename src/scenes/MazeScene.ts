@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
-import { Carry, Charges, clearRun, Item, MAX_HEARTS, NO_CHARGES, saveRun, Spell } from '../run';
+import { openLevelUp } from '../levelUp';
+import { Carry, clearRun, Item, MAX_HEARTS, saveRun } from '../run';
+import { arrivalRank, Card, chargeCap, Charges, Known, NO_CHARGES, rollCards, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -21,23 +23,11 @@ const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_MENU = 100;
 
-const SPELLS: { key: Spell; name: string; color: number; dark: number; text: string }[] = [
-  { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c' },
-  { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2' },
-  { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff' },
-  { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff' },
-  { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf' },
-  { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf' },
-];
-const SPELL_CAP = 3; // charges per spell
-const BLINK_RANGE = 3; // cells, through walls
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
-const FREEZE_MS = 4000;
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
-const WARD_SWIPES = 10; // swipes a ward lasts if nothing hits it
-const ORB_WEIGHT: Record<Spell, number> = { blast: 2, reveal: 2, blink: 2, freeze: 2, ward: 2, banish: 1 }; // Banish is half as common
+const XP_X = 92; // the XP bar, under the floor number
+const XP_W = 130;
 const BAR_Y = 1200;
-const BAR_SLOTS = 6; // buttons that fit across the spell bar
 
 // Items: bought from the trader with gold, carried in the bag until tapped.
 const ITEMS: { key: Item; name: string; price: number; text: string; desc: string }[] = [
@@ -75,6 +65,7 @@ const GOBLIN_STEP_MS = 350;
 const GOBLIN_WINDUP = 300; // pause between spotting you and charging
 const SKELETON_SIGHT = 5; // cells, straight down a corridor
 const SKELETON_HUNT_MS = 450; // per cell while hunting; wandering uses looter pace
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3 };
 const SKELETON_RESPAWN_MS = 3000;
 const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
 const DEPTH_ENEMY = 1;
@@ -99,6 +90,15 @@ export class MazeScene extends Phaser.Scene {
   private gameOverMenu!: Phaser.GameObjects.Container;
   private gold = 0;
   private goldText!: Phaser.GameObjects.Text;
+  private spells: Known[] = [];
+  private xp = 0;
+  private playerLevel = 1;
+  private picks = 0;
+  private cards: Card[] = [];
+  private choosing = false; // the level-up screen is open
+  private xpBar!: Phaser.GameObjects.Rectangle;
+  private xpText!: Phaser.GameObjects.Text;
+  private orbsMarked = false; // Reveal at rank 5 leaves the orbs visible through the fog
   private bag: Item[] = [];
   private bagUi: { bg: Phaser.GameObjects.Rectangle; icon: Phaser.GameObjects.Image }[] = [];
   private pickingOrb = false; // a bag orb was tapped: the next spell tapped gets a charge
@@ -160,6 +160,14 @@ export class MazeScene extends Phaser.Scene {
     this.shopOpen = false;
     this.shopRows = new Map();
     this.charges = { ...NO_CHARGES, ...data.charges };
+    this.spells = (data.spells ?? START_SPELLS).map((k) => ({ ...k }));
+    this.xp = data.xp ?? 0;
+    this.playerLevel = data.playerLevel ?? 1;
+    this.picks = data.picks ?? 0;
+    this.cards = [...(data.cards ?? [])];
+    if (this.picks > 0 && !this.cards.length) this.cards = rollCards(this.spells);
+    this.choosing = false;
+    this.orbsMarked = false;
     this.saved = this.carry();
     this.save();
     this.armed = null;
@@ -184,7 +192,18 @@ export class MazeScene extends Phaser.Scene {
 
   // Copies, so later changes to the charges or the bag don't leak into it.
   private carry(): Carry {
-    return { charges: { ...this.charges }, hearts: this.hearts, gold: this.gold, bag: [...this.bag], shield: this.shield };
+    return {
+      charges: { ...this.charges },
+      hearts: this.hearts,
+      gold: this.gold,
+      bag: [...this.bag],
+      shield: this.shield,
+      spells: this.spells.map((k) => ({ ...k })),
+      xp: this.xp,
+      playerLevel: this.playerLevel,
+      picks: this.picks,
+      cards: [...this.cards],
+    };
   }
 
   private save() {
@@ -206,12 +225,16 @@ export class MazeScene extends Phaser.Scene {
     this.time.paused = false;
     this.tweens.resumeAll();
 
-    this.add.text(130, 145, `Level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
+    this.add.text(130, 136, `Floor ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
     for (let i = 0; i < MAX_HEARTS; i++) this.heartImgs.push(this.add.image(360 + (i - (MAX_HEARTS - 1) / 2) * 54, 145, 'heart').setScale(3));
     this.updateHearts();
     this.add.image(580, 145, 'coin').setScale(2.6);
     this.goldText = this.add.text(608, 145, '', { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
     this.updateGold();
+    this.xpText = this.add.text(38, 170, '', { fontFamily: 'sans-serif', fontSize: '20px', color: '#d9a6ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    this.add.rectangle(XP_X, 170, XP_W, 8, 0x2a2140).setOrigin(0, 0.5);
+    this.xpBar = this.add.rectangle(XP_X, 170, XP_W, 8, 0xc77dff).setOrigin(0, 0.5);
+    this.updateXp();
     this.torchText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffb347' }).setOrigin(0.5);
     this.wardText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#7ff0bf' }).setOrigin(0.5);
 
@@ -236,6 +259,7 @@ export class MazeScene extends Phaser.Scene {
     this.buildSpellBar();
     this.buildBag();
     this.buildShop();
+    if (this.picks > 0) this.openCards();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (this.paused) return;
@@ -246,13 +270,14 @@ export class MazeScene extends Phaser.Scene {
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       const map: Record<string, Dir> = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E' };
+      if (this.choosing) return;
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         if (this.shopOpen) this.closeShop();
         else if (this.paused) this.resume();
         else this.pause();
         return;
       }
-      const spell = SPELLS[Number(e.key) - 1];
+      const spell = this.spells[Number(e.key) - 1];
       if (spell) this.tapSpell(spell.key);
       if (map[e.key]) this.swipe(map[e.key]);
     });
@@ -397,7 +422,11 @@ export class MazeScene extends Phaser.Scene {
     this.sight = dist;
     for (const e of this.enemies) e.img.setVisible(this.enemyInSight(e));
     for (const [key, t] of this.torches) t.setVisible(dist.has(key));
-    for (const [key, o] of this.orbs) o.setVisible(dist.has(key));
+    for (const [key, o] of this.orbs) {
+      const near = dist.has(key);
+      o.setVisible(near || this.orbsMarked).setDepth(this.orbsMarked && !near ? DEPTH_FX : 0);
+      if (this.orbsMarked) o.setAlpha(near ? 1 : 0.6);
+    }
     const doorSeen = dist.has(`${this.goalX},${this.goalY}`);
     this.door.setVisible(doorSeen || this.exitMarked).setAlpha(doorSeen ? 1 : 0.6);
     const traderNear = dist.has(`${this.traderX},${this.traderY}`);
@@ -431,7 +460,7 @@ export class MazeScene extends Phaser.Scene {
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
     const quit = this.makeButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     const note = this.add
-      .text(360, 830, 'Your run is saved. When you come back,\nyou start this level over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
+      .text(360, 830, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
     this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
@@ -512,7 +541,7 @@ export class MazeScene extends Phaser.Scene {
     const [key] = far.length ? (Phaser.Utils.Array.GetRandom(far) as (typeof free)[number]) : free.sort((a, b) => b[1] - a[1])[0];
     const [x, y] = key.split(',').map(Number);
     const e = this.addEnemy('skeleton', x, y, 700); // stands still briefly while it rises
-    e.gold = 0; // only the first kill pays
+    e.gold = 0; // only the first kill pays (gold and XP)
     const c = this.cellCenter(x, y);
     e.img.setAlpha(0).setY(c.y + this.cell * 0.3);
     this.tweens.add({ targets: e.img, alpha: 1, y: c.y, duration: 600, ease: 'Cubic.easeOut' });
@@ -675,7 +704,8 @@ export class MazeScene extends Phaser.Scene {
     if (e.gold > 0) {
       this.gold += e.gold;
       this.updateGold();
-      this.floatText(img.x, img.y + this.cell * 0.5, `+${e.gold} gold`, '#ffd166');
+      this.floatText(img.x, img.y + this.cell * 0.5, `+${e.gold} gold  +${KILL_XP[e.kind]} XP`, '#ffd166');
+      this.gainXp(KILL_XP[e.kind]);
     }
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
@@ -687,6 +717,70 @@ export class MazeScene extends Phaser.Scene {
     this.burst(img.x, img.y, colors[e.kind]);
     this.cameras.main.shake(80, 0.004);
     if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+  }
+
+  // ---- XP and level-ups ----
+
+  private updateXp() {
+    this.xpText.setText(`Lv ${this.playerLevel}`);
+    this.xpBar.setSize(Math.max(1, (XP_W * this.xp) / xpNeeded(this.playerLevel)), 8);
+  }
+
+  // Levelling up mid-floor banks a pick; the cards come up at the start of the next floor, so they never interrupt a chase.
+  private gainXp(n: number) {
+    this.xp += n;
+    while (this.xp >= xpNeeded(this.playerLevel)) {
+      this.xp -= xpNeeded(this.playerLevel);
+      this.playerLevel++;
+      this.picks++;
+      this.burst(this.player.x, this.player.y, [0xc77dff, 0xffd166, 0xf3e8ff], 16);
+      this.flashHint('Level up! Choose your reward on the next floor', '#ffd166');
+    }
+    this.updateXp();
+  }
+
+  private openCards() {
+    this.choosing = true;
+    this.setFrozen(true);
+    openLevelUp(this, { cards: this.cards, held: this.spells, picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace) });
+  }
+
+  // Saved after every pick, along with the next set of cards if there are more to choose.
+  private takeCard(card: Card | null, replace?: Spell) {
+    if (card?.kind === 'upgrade') {
+      this.spells.find((k) => k.key === card.spell)!.rank++;
+    } else if (card) {
+      // The new spell takes the old one's place in the bar, and its charges.
+      const i = this.spells.findIndex((k) => k.key === replace);
+      const rank = arrivalRank(this.spells[i].rank);
+      this.charges[card.spell] = Math.min(this.charges[replace!], chargeCap(rank));
+      this.charges[replace!] = 0;
+      this.spells[i] = { key: card.spell, rank };
+    }
+    this.picks--;
+    this.cards = this.picks > 0 ? rollCards(this.spells) : [];
+    this.saved = this.carry();
+    this.save();
+    this.buildSpellButtons();
+    if (this.picks > 0) {
+      this.openCards();
+      return;
+    }
+    this.choosing = false;
+    this.setFrozen(false);
+  }
+
+  private rank(s: Spell) {
+    return this.spells.find((k) => k.key === s)?.rank ?? 1;
+  }
+
+  private cap(s: Spell) {
+    return chargeCap(this.rank(s));
+  }
+
+  // The spell's strength at its current rank.
+  private power(s: Spell) {
+    return spellInfo(s).power[this.rank(s) - 1];
   }
 
   // ---- Hearts ----
@@ -733,7 +827,7 @@ export class MazeScene extends Phaser.Scene {
   private buildGameOverUi() {
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
     const title = this.add.text(360, 440, 'Your run is over', { fontFamily: 'Georgia, serif', fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
-    const sub = this.add.text(360, 530, `You made it to level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
+    const sub = this.add.text(360, 530, `You made it to floor ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
     const again = this.makeButton(360, 660, 420, 100, 'New run', 38, () => this.scene.restart({ level: 1 }));
     const quit = this.makeButton(360, 790, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     this.gameOverMenu = this.add.container(0, 0, [shade, title, sub, again, quit]).setDepth(DEPTH_MENU).setVisible(false);
@@ -890,12 +984,12 @@ export class MazeScene extends Phaser.Scene {
   private takeOrb(key: string) {
     const o = this.orbs.get(key);
     if (!o) return;
-    const open = SPELLS.filter((sp) => this.charges[sp.key] < SPELL_CAP);
+    const open = this.spells.filter((k) => this.charges[k.key] < this.cap(k.key)).map((k) => spellInfo(k.key));
     if (!open.length) {
       this.flashHint('Spells full', '#8f7cb3');
       return;
     }
-    const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(ORB_WEIGHT[o.key]).fill(o))) as (typeof SPELLS)[number];
+    const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(o.weight).fill(o) as typeof open)) as (typeof open)[number];
     this.charges[sp.key]++;
     this.orbs.delete(key);
     this.tweens.killTweensOf(o);
@@ -915,20 +1009,30 @@ export class MazeScene extends Phaser.Scene {
   // ---- Spell bar ----
 
   private buildSpellBar() {
-    const w = 110;
+    this.hintText = this.add.text(360, BAR_Y - 86, '', { fontFamily: 'sans-serif', fontSize: '24px', color: '#e9d8ff' }).setOrigin(0.5);
+    this.buildSpellButtons();
+  }
+
+  // One button per spell you hold, spread across the bar; rebuilt when a level-up changes them.
+  private buildSpellButtons() {
+    for (const ui of this.spellUi.values()) ui.box.destroy();
+    this.spellUi.clear();
+    const slot = 720 / Math.max(4, this.spells.length);
+    const w = slot - 10;
     const h = 116;
-    SPELLS.forEach((sp, i) => {
+    this.spells.forEach(({ key, rank }, i) => {
+      const sp = spellInfo(key);
       const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, sp.color);
-      const name = this.add.text(0, -20, sp.name, { fontFamily: 'sans-serif', fontSize: '28px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
-      const pips = this.add.text(0, 28, '', { fontFamily: 'sans-serif', fontSize: '24px', color: sp.text }).setOrigin(0.5);
+      const name = this.add.text(0, -30, sp.name, { fontFamily: 'sans-serif', fontSize: '28px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
+      const pips = this.add.text(0, 5, '', { fontFamily: 'sans-serif', fontSize: '22px', color: sp.text }).setOrigin(0.5);
+      const rankText = this.add.text(0, 38, `Rank ${rank}`, { fontFamily: 'sans-serif', fontSize: '20px', color: '#cbbbe8' }).setOrigin(0.5);
       bg.setInteractive({ useHandCursor: true });
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
-        if (this.isTap(p)) this.tapSpell(sp.key);
+        if (this.isTap(p)) this.tapSpell(key);
       });
-      const box = this.add.container(360 + (i - (SPELLS.length - 1) / 2) * (720 / BAR_SLOTS), BAR_Y, [bg, name, pips]);
-      this.spellUi.set(sp.key, { bg, pips, box });
+      const box = this.add.container(360 + (i - (this.spells.length - 1) / 2) * slot, BAR_Y, [bg, name, pips, rankText]);
+      this.spellUi.set(key, { bg, pips, box });
     });
-    this.hintText = this.add.text(360, BAR_Y - 86, '', { fontFamily: 'sans-serif', fontSize: '24px', color: '#e9d8ff' }).setOrigin(0.5);
     this.refreshSpellBar();
   }
 
@@ -961,14 +1065,15 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private refreshSpellBar() {
-    for (const sp of SPELLS) {
+    for (const { key } of this.spells) {
+      const sp = spellInfo(key);
       const ui = this.spellUi.get(sp.key);
       if (!ui) continue;
       const n = this.charges[sp.key];
       const armed = this.armed === sp.key;
-      ui.pips.setText(Array.from({ length: SPELL_CAP }, (_, i) => (i < n ? '●' : '○')).join(' '));
+      ui.pips.setText(Array.from({ length: this.cap(key) }, (_, i) => (i < n ? '●' : '○')).join(' '));
       ui.bg.setFillStyle(armed ? sp.dark : 0x2a2140).setStrokeStyle(armed ? 7 : 3, sp.color);
-      ui.box.setAlpha(this.pickingOrb ? (n < SPELL_CAP ? 1 : 0.3) : n > 0 ? 1 : 0.45);
+      ui.box.setAlpha(this.pickingOrb ? (n < this.cap(key) ? 1 : 0.3) : n > 0 ? 1 : 0.45);
     }
     if (!this.hintTimer) this.showArmedHint();
   }
@@ -978,8 +1083,8 @@ export class MazeScene extends Phaser.Scene {
       this.hintText.setText('Tap a spell to charge it · tap the orb to cancel').setColor('#d9a6ff');
       return;
     }
-    const sp = SPELLS.find((x) => x.key === this.armed);
-    this.hintText.setText(sp ? `Swipe to aim ${sp.name} · tap it again to cancel` : '').setColor(sp?.text ?? '#e9d8ff');
+    const sp = this.armed && spellInfo(this.armed);
+    this.hintText.setText(sp ? `Swipe to aim ${sp.name} · tap it again to cancel` : '').setColor(sp ? sp.text : '#e9d8ff');
   }
 
   // A short message in the hint line, then back to the armed hint.
@@ -1000,45 +1105,62 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Spells ----
 
-  // A bolt flies down the corridor and breaks the first wall it hits. The outer wall can't break (no charge spent).
+  // A bolt flies down the corridor and breaks the first wall it hits, then flies on if its rank lets it break more.
+  // The outer wall can't break (no charge spent if that's the first one).
   private castBlast(d: Dir) {
+    const walls: { x: number; y: number; nx: number; ny: number }[] = [];
     let x = this.px;
     let y = this.py;
-    while (this.open[y][x].has(d)) {
-      x += DELTA[d][0];
-      y += DELTA[d][1];
+    while (walls.length < this.power('blast')) {
+      while (this.open[y][x].has(d)) {
+        x += DELTA[d][0];
+        y += DELTA[d][1];
+      }
+      const nx = x + DELTA[d][0];
+      const ny = y + DELTA[d][1];
+      if (!this.inBounds(nx, ny)) break;
+      walls.push({ x, y, nx, ny });
+      x = nx;
+      y = ny;
     }
-    const nx = x + DELTA[d][0];
-    const ny = y + DELTA[d][1];
-    if (!this.inBounds(nx, ny)) {
+    if (!walls.length) {
       this.flashHint('The outer wall is too strong', '#ff8a5c');
       return;
     }
     this.spend('blast');
     this.moving = true;
-    const c = this.cellCenter(x, y);
-    const hit = { x: c.x + (DELTA[d][0] * this.cell) / 2, y: c.y + (DELTA[d][1] * this.cell) / 2 };
-    const cells = Math.abs(x - this.px) + Math.abs(y - this.py);
     const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.16, 0xff6b35).setStrokeStyle(3, 0xfff3a0).setDepth(DEPTH_FX);
-    this.tweens.add({
-      targets: bolt,
-      x: hit.x,
-      y: hit.y,
-      duration: 90 + cells * 40,
-      onComplete: () => {
-        bolt.destroy();
-        this.open[y][x].add(d);
-        this.open[ny][nx].add(OPPOSITE[d]);
-        this.drawMaze();
-        this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
-        this.cameras.main.shake(120, 0.006);
-        this.updateFog(this.px, this.py);
-        this.moving = false;
-      },
-    });
+    const fly = (i: number) => {
+      const wall = walls[i];
+      const c = this.cellCenter(wall.x, wall.y);
+      const hit = { x: c.x + (DELTA[d][0] * this.cell) / 2, y: c.y + (DELTA[d][1] * this.cell) / 2 };
+      const cells = (Math.abs(hit.x - bolt.x) + Math.abs(hit.y - bolt.y)) / this.cell;
+      this.tweens.add({
+        targets: bolt,
+        x: hit.x,
+        y: hit.y,
+        duration: 70 + cells * 40,
+        onComplete: () => {
+          this.open[wall.y][wall.x].add(d);
+          this.open[wall.ny][wall.nx].add(OPPOSITE[d]);
+          this.drawMaze();
+          this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
+          this.cameras.main.shake(120, 0.006);
+          this.updateFog(this.px, this.py);
+          if (i < walls.length - 1) {
+            fly(i + 1);
+            return;
+          }
+          bolt.destroy();
+          this.moving = false;
+        },
+      });
+    };
+    fly(0);
   }
 
-  // Mark the exit: the door pulses through the fog, then stays faintly visible for the rest of the level.
+  // Mark the exit: the door pulses through the fog, then stays faintly visible for the rest of the floor.
+  // Rank 3 shows the trader too, rank 5 every orb.
   private castReveal() {
     if (this.exitMarked) {
       this.flashHint('The exit is already marked', '#7bdff2');
@@ -1047,6 +1169,8 @@ export class MazeScene extends Phaser.Scene {
     this.spend('reveal');
     this.exitMarked = true;
     this.door.setDepth(DEPTH_FX);
+    if (this.power('reveal') >= 1) this.traderSeen = true;
+    if (this.power('reveal') >= 2) this.orbsMarked = true;
     this.updateFog(this.px, this.py);
     const c = this.cellCenter(this.goalX, this.goalY);
     const pulses = 4;
@@ -1065,11 +1189,11 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: this.door, scale: this.spriteScale() * 1.25, duration: 220, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
   }
 
-  // Teleport up to BLINK_RANGE cells straight, through walls. Landing works like arriving by slide.
+  // Teleport up to 3 cells (more at higher ranks) straight, through walls. Landing works like arriving by slide.
   private castBlink(d: Dir) {
     let x = this.px;
     let y = this.py;
-    for (let i = 0; i < BLINK_RANGE && this.inBounds(x + DELTA[d][0], y + DELTA[d][1]); i++) {
+    for (let i = 0; i < this.power('blink') && this.inBounds(x + DELTA[d][0], y + DELTA[d][1]); i++) {
       x += DELTA[d][0];
       y += DELTA[d][1];
     }
@@ -1130,7 +1254,7 @@ export class MazeScene extends Phaser.Scene {
     const ring = this.add.circle(this.player.x, this.player.y, this.cell * 0.4, 0x8ab4ff, 0.25).setStrokeStyle(4, 0xe3f0ff).setDepth(DEPTH_FX);
     this.tweens.add({ targets: ring, scale: 9, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
     for (const e of targets) {
-      e.frozen = FREEZE_MS;
+      e.frozen = this.power('freeze');
       for (const t of this.tweens.getTweensOf(e.img)) t.pause();
       e.img.setTint(0x9cc4ff);
       const size = this.cell * 0.86;
@@ -1153,55 +1277,58 @@ export class MazeScene extends Phaser.Scene {
     for (const t of this.tweens.getTweensOf(e.img)) t.resume();
   }
 
-  // A bolt destroys the first enemy you can see down the corridor, for good (skeletons don't rise again).
+  // A bolt destroys the first enemy you can see down the corridor, for good (skeletons don't rise again). Higher ranks hit more.
   // Only enemies in sight count, so a free miss can't be used to scan the fog.
   private castBanish(d: Dir) {
     let x = this.px;
     let y = this.py;
-    let target: Enemy | undefined;
-    while (!target && this.open[y][x].has(d)) {
+    const targets: Enemy[] = [];
+    while (targets.length < this.power('banish') && this.open[y][x].has(d)) {
       x += DELTA[d][0];
       y += DELTA[d][1];
       if (!this.sight.has(`${x},${y}`)) break;
-      target = this.enemies.find((e) => !e.dead && ((e.x === x && e.y === y) || (e.stepping && e.fx === x && e.fy === y)));
+      const e = this.enemies.find((o) => !o.dead && !targets.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
+      if (e) targets.push(e);
     }
-    if (!target) {
+    if (!targets.length) {
       this.flashHint('No enemy in sight that way', '#ff8fbf');
       return;
     }
-    const e = target;
     this.spend('banish');
     this.moving = true;
-    e.banished = true; // stops it thinking; the pause below stops it mid-step
-    for (const t of this.tweens.getTweensOf(e.img)) t.pause();
-    const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.18, 0xff5fa2).setStrokeStyle(3, 0xffe0ee).setDepth(DEPTH_FX);
-    const cells = Math.abs(x - this.px) + Math.abs(y - this.py);
-    this.tweens.add({
-      targets: bolt,
-      x: e.img.x,
-      y: e.img.y,
-      duration: 90 + cells * 40,
-      onComplete: () => {
-        bolt.destroy();
-        const at = { x: e.img.x, y: e.img.y };
-        this.killEnemy(e);
-        // A ring closes in on the spot: gone, not just knocked down.
-        const ring = this.add.circle(at.x, at.y, this.cell).setStrokeStyle(4, 0xff5fa2).setDepth(DEPTH_FX);
-        this.tweens.add({ targets: ring, scale: 0.05, duration: 320, ease: 'Cubic.easeIn', onComplete: () => ring.destroy() });
-        this.floatText(at.x, at.y, 'Banished!', '#ff8fbf');
-        this.moving = false;
-      },
-    });
+    let left = targets.length;
+    for (const e of targets) {
+      e.banished = true; // stops it thinking; the pause below stops it mid-step
+      for (const t of this.tweens.getTweensOf(e.img)) t.pause();
+      const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.18, 0xff5fa2).setStrokeStyle(3, 0xffe0ee).setDepth(DEPTH_FX);
+      const cells = (Math.abs(e.img.x - bolt.x) + Math.abs(e.img.y - bolt.y)) / this.cell;
+      this.tweens.add({
+        targets: bolt,
+        x: e.img.x,
+        y: e.img.y,
+        duration: 90 + cells * 40,
+        onComplete: () => {
+          bolt.destroy();
+          const at = { x: e.img.x, y: e.img.y };
+          this.killEnemy(e);
+          // A ring closes in on the spot: gone, not just knocked down.
+          const ring = this.add.circle(at.x, at.y, this.cell).setStrokeStyle(4, 0xff5fa2).setDepth(DEPTH_FX);
+          this.tweens.add({ targets: ring, scale: 0.05, duration: 320, ease: 'Cubic.easeIn', onComplete: () => ring.destroy() });
+          this.floatText(at.x, at.y, 'Banished!', '#ff8fbf');
+          if (--left === 0) this.moving = false;
+        },
+      });
+    }
   }
 
-  // A bubble that takes the next hit for you. Fades after WARD_SWIPES swipes or at the end of the level.
+  // A bubble that takes the next hit for you. Fades after 10 swipes (more at higher ranks) or at the end of the floor.
   private castWard() {
     if (this.wardLeft > 0) {
       this.flashHint('Your ward is already up', '#7ff0bf');
       return;
     }
     this.spend('ward');
-    this.wardLeft = WARD_SWIPES;
+    this.wardLeft = this.power('ward');
     this.updateWardHud();
     this.wardBubble.setScale(0.2);
     this.tweens.add({ targets: this.wardBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
@@ -1343,7 +1470,7 @@ export class MazeScene extends Phaser.Scene {
     if (!item) this.flashHint('Empty. The trader sells items for gold', '#8f7cb3');
     else if (item === 'heart') this.useHeart(i);
     else if (item === 'shield') this.useShield(i);
-    else if (SPELLS.every((sp) => this.charges[sp.key] >= SPELL_CAP)) this.flashHint('Spells full', '#8f7cb3');
+    else if (this.spells.every((k) => this.charges[k.key] >= this.cap(k.key))) this.flashHint('Spells full', '#8f7cb3');
     else if (!wasPicking) {
       this.pickingOrb = true;
       this.hintTimer?.remove();
@@ -1395,8 +1522,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private useOrb(s: Spell) {
-    const sp = SPELLS.find((x) => x.key === s)!;
-    if (this.charges[s] >= SPELL_CAP) {
+    const sp = spellInfo(s);
+    if (this.charges[s] >= this.cap(s)) {
       this.flashHint(`${sp.name} is full. Pick another`, '#8f7cb3');
       return;
     }
@@ -1414,9 +1541,11 @@ export class MazeScene extends Phaser.Scene {
     this.armed = null;
     this.stopPicking();
     this.refreshSpellBar();
+    this.gainXp(XP_FLOOR);
+    if (this.picks > 0) this.cards = rollCards(this.spells);
     this.hintTimer?.remove();
-    this.hintText.setText(`Level ${this.level} cleared!`).setColor('#ffd166');
-    // Saved now rather than after the delay, so closing the app here doesn't cost you the level.
+    this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
+    // Saved now rather than after the delay, so closing the app here doesn't cost you the floor.
     const next = { level: this.level + 1, ...this.carry(), hearts: Math.min(MAX_HEARTS, this.hearts + 1) };
     saveRun(next);
     this.time.delayedCall(900, () => this.scene.restart(next));

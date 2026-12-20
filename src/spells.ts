@@ -1,0 +1,70 @@
+// Every spell, what its ranks do in the maze, and the XP and level-up rules.
+
+export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish';
+export type Charges = Record<Spell, number>;
+export type Known = { key: Spell; rank: number }; // a spell you hold
+export type Card = { kind: 'upgrade' | 'new'; spell: Spell };
+
+export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0 };
+export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
+export const MAX_RANK = 5;
+
+type SpellInfo = {
+  key: Spell;
+  name: string;
+  color: number;
+  dark: number;
+  text: string;
+  about: string;
+  weight: number; // how often an orb charges it, against the others you hold
+  power: number[]; // strength by rank: walls, swipes, ms, cells or targets (see the cast functions)
+  rank3: string;
+  rank5: string;
+};
+
+export const SPELLS: SpellInfo[] = [
+  { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c', weight: 2, about: 'Breaks a wall', power: [1, 1, 2, 2, 3], rank3: 'Breaks 2 walls in a row', rank5: 'Breaks 3 walls in a row' },
+  { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2', weight: 2, about: 'Marks the exit through the fog', power: [0, 0, 1, 1, 2], rank3: 'Also shows the trader', rank5: 'Also shows every orb' },
+  { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff', weight: 2, about: 'Jumps 3 cells, through walls', power: [3, 3, 4, 4, 5], rank3: 'Jumps 4 cells', rank5: 'Jumps 5 cells' },
+  { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff', weight: 2, about: 'Ices enemies in sight for 4s', power: [4000, 4000, 6000, 6000, 8000], rank3: 'Ice lasts 6s', rank5: 'Ice lasts 8s' },
+  { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf', weight: 2, about: 'Blocks one hit, lasts 10 swipes', power: [10, 10, 15, 15, 20], rank3: 'Lasts 15 swipes', rank5: 'Lasts 20 swipes' },
+  { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf', weight: 1, about: 'Destroys an enemy for good', power: [1, 1, 2, 2, Infinity], rank3: 'Hits 2 enemies in line', rank5: 'Hits every enemy in line' },
+];
+
+export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
+
+// Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4.
+export const chargeCap = (rank: number) => 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0);
+
+// What reaching this rank adds.
+export function rankText(key: Spell, rank: number) {
+  if (rank === 3) return spellInfo(key).rank3;
+  if (rank === 5) return spellInfo(key).rank5;
+  return `Holds up to ${chargeCap(rank)} charges`;
+}
+
+// A spell you learn arrives one rank below the one it replaces.
+export const arrivalRank = (replacedRank: number) => Math.max(1, replacedRank - 1);
+
+// ---- XP ----
+
+export const XP_FLOOR = 10;
+export const xpNeeded = (playerLevel: number) => 20 + 5 * (playerLevel - 1);
+
+// ---- Level-up cards ----
+
+function shuffle<T>(a: T[]) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Up to three different cards, with at least one upgrade and one new spell when there are any.
+export function rollCards(held: Known[]): Card[] {
+  const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): Card => ({ kind: 'upgrade', spell: k.key })));
+  const news = shuffle(SPELLS.filter((s) => !held.some((k) => k.key === s.key)).map((s): Card => ({ kind: 'new', spell: s.key })));
+  const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
+  return shuffle([...sure, ...shuffle([...ups, ...news]).slice(0, 3 - sure.length)]);
+}

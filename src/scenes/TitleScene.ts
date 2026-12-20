@@ -57,7 +57,7 @@ export class TitleScene extends Phaser.Scene {
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (best > 0) {
-      this.add.text(360, 610, `Best: level ${best}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      this.add.text(360, 610, `Best: floor ${best}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
     // Hero picker: tap a hero to select it; tap any empty spot to start, or to continue a saved run.
@@ -73,7 +73,7 @@ export class TitleScene extends Phaser.Scene {
     this.select(savedHero());
 
     const run = loadRun();
-    const prompt = this.add.text(360, 1030, run ? `Tap to continue: level ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const prompt = this.add.text(360, 1030, run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
     const start = (from: object) => {

@@ -37,7 +37,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 
 ## Phase 6: Runs, levelling and bosses
 - [x] A run saves by itself (resume at the start of the floor); any death ends it, with no retry or restart
-- [ ] Loadout of 4 spells (start: Blast, Ward, Freeze, Reveal), XP, and level-up cards; ranks for the original six spells
+- [x] Loadout of 4 spells (start: Blast, Ward, Freeze, Reveal), XP, and level-up cards at the start of the next floor; ranks for the original six spells
 - [ ] Four new spells in the maze: Ember, Drain, Thorns, Hex
 - [ ] Turn-based battle screen and the Goblin King (floor 5)
 - [ ] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
@@ -58,6 +58,8 @@ Spells have a maze effect and a battle effect, and 5 ranks that improve both. Or
 | Drain | Damage 8/10/12/15/19, heals the same | 3 | 15 swipes / next 2 kills |
 | Thorns | Boss takes 10/13/16/20/25 each time it hits you, 3 turns | 4 | Also fills adjacent cells / kills what touches it |
 | Hex | Boss deals 30/35/40/45/50% less, 3 turns | 4 | 15s / rest of the floor |
+
+Every spell holds 3 charges, 4 from rank 2 and 5 from rank 4, so those ranks also pay off in the maze.
 
 New maze effects at rank 1:
 - Ember: your next glide leaves a fire trail for 6 swipes; enemies that touch it die.
