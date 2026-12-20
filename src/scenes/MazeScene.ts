@@ -6,6 +6,7 @@ import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, zoneOf } from '../run';
+import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, maxHearts, Perks } from '../upgrades';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
@@ -2734,10 +2735,12 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done) return;
     const before = this.saved.hearts;
     const bet: BetData = {
+      game: this.spot.game,
       floor: this.level,
       hearts: this.hearts,
       // The save counts it as lost until you win, so closing the app can't undo a bet that's going badly.
       onBet: () => {
+        markPlayed(this.spot.game);
         this.spot.played = this.saved.outcast.played = true;
         this.saved.hearts = Math.max(1, before - 1);
         this.save();

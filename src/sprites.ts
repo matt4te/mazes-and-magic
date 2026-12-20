@@ -680,6 +680,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  // What the shard hides under in Three Skulls.
+  skull: {
+    palette: { w: '#e6dcc4', W: '#b8ab90', k: '#1c111d', t: '#f6f0de' },
+    rows: [
+      '................',
+      '................',
+      '....wwwwwwww....',
+      '...wwwwwwwwww...',
+      '..wwwwwwwwwwww..',
+      '..wwwwwwwwwwww..',
+      '..wwkkkwwkkkww..',
+      '..wwkkkwwkkkww..',
+      '..wWkkkwwkkkWw..',
+      '..WwwwwkkwwwwW..',
+      '...WwwwkkwwwW...',
+      '....wwwwwwww....',
+      '....tktkktkt....',
+      '....tktkktkt....',
+      '....WWWWWWWW....',
+      '................',
+    ],
+  },
   shard: {
     finish: 'none',
     palette: { k: '#17405c', b: '#3f9fd0', c: '#7bdff2', w: '#e6fbff', d: '#2b6f9c' },

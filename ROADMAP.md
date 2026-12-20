@@ -108,7 +108,7 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
 - [x] Step 5: the evil wizard and the victory screen
 - [ ] The Outcast: waits on one random floor in every five (never floor 1) and bets 5 shards against a heart on a minigame. One try, no hint that he's there, not on your last heart. Aim: about a 50% win rate
   - [x] Step 1: the Outcast, the bet and Lights Out (memorise a small maze, then walk it in the dark)
-  - [ ] Step 2: Three Skulls (follow the skull hiding the shard), with the game picked at random and no repeats until you've seen them all
+  - [x] Step 2: Three Skulls (follow the skull hiding the shard), with the game picked at random and no repeats until you've seen them all
   - [ ] Step 3: Knife Dance (dodge daggers across three lanes)
   - [ ] Step 4: tune the difficulty by playing
 - [ ] Full balance pass, once Matt has played it all together

@@ -1,6 +1,7 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, BOSSES, bossOn, LAST_FLOOR, startBattle } from './battle';
+import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
 import { addShards, bagSize, bankedShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
 
@@ -30,8 +31,8 @@ export type Carry = {
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
-// The Outcast waits on one floor in every five. `played`: you took his bet, so he's gone.
-export type OutcastSpot = { floor: number; played: boolean };
+// The Outcast waits on one floor in every five, with one game. `played`: you took his bet, so he's gone.
+export type OutcastSpot = { floor: number; game: GameKey; played: boolean };
 
 export const zoneOf = (floor: number) => Math.floor((floor - 1) / 5);
 
@@ -39,7 +40,7 @@ export const zoneOf = (floor: number) => Math.floor((floor - 1) / 5);
 export function placeOutcast(level: number): OutcastSpot {
   const first = Math.max(2, level);
   const last = zoneOf(level) * 5 + 5;
-  return { floor: first + Math.floor(Math.random() * (last - first + 1)), played: false };
+  return { floor: first + Math.floor(Math.random() * (last - first + 1)), game: pickGame(), played: false };
 }
 
 const RUN_KEY = 'mm.run';
@@ -215,7 +216,7 @@ export function loadRun(): Run | null {
       cleared: r.cleared ?? level - 1,
       beaten: r.beaten ?? Math.floor((level - 1) / 5),
       bets: r.bets ?? 0,
-      outcast: r.outcast ?? placeOutcast(level),
+      outcast: r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : placeOutcast(level),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,

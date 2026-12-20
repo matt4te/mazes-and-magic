@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LIGHTS_OUT } from '../lightsOut';
+import { GameKey, GAMES } from '../games';
 import { play } from '../sound';
 import { SHARDS_BET, zoneOf } from '../run';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -8,6 +8,7 @@ import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui'
 // so it has its own clock and tweens. MazeScene owns the stakes: it's told when the bet is made and how it ended.
 
 export type BetData = {
+  game: GameKey;
   floor: number;
   hearts: number;
   onBet: () => void; // you took the bet: from here on, quitting counts as a loss
@@ -36,7 +37,7 @@ export class OutcastScene extends Phaser.Scene {
   }
 
   private offer() {
-    const game = LIGHTS_OUT;
+    const game = GAMES[this.bet.game];
     const broke = this.bet.hearts <= 1;
     this.clear(0.8);
     this.card(broke ? '"One heart left? Keep it.\nCome back with more to lose."' : '"Nobody plays with me any more.\nCare for a little bet?"');
