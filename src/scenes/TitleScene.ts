@@ -7,8 +7,8 @@ import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } fr
 const W = 720;
 const H = 1280;
 const HERO_Y = 830;
-const HERO_SCALE = 10;
-const HERO_X: Record<Hero, number> = { wizard: 220, moonGirl: 500 };
+const HERO_SCALE = 8;
+const HERO_GAP = 168; // heroes sit in one centred row, in HEROES order
 
 // Background maze: a dim maze fills the screen, monsters wander across it now and then.
 const BG_CELL = 80;
@@ -63,8 +63,9 @@ export class TitleScene extends Phaser.Scene {
     const size = SPRITE_SIZE * HERO_SCALE;
     this.ring = this.add.ellipse(0, HERO_Y + size / 2 - 6, size * 0.9, 34, 0xb388ff, 0.35).setDepth(DEPTH_UI);
     this.heroImgs.clear();
-    for (const h of HEROES) {
-      const img = this.add.image(HERO_X[h], HERO_Y, h).setScale(HERO_SCALE).setData('hero', h).setDepth(DEPTH_UI);
+    for (const [i, h] of HEROES.entries()) {
+      const x = W / 2 + (i - (HEROES.length - 1) / 2) * HERO_GAP;
+      const img = this.add.image(x, HERO_Y, h).setScale(HERO_SCALE).setData('hero', h).setDepth(DEPTH_UI);
       img.setInteractive(new Phaser.Geom.Rectangle(-2, -2, SPRITE_SIZE + 4, SPRITE_SIZE + 4), Phaser.Geom.Rectangle.Contains);
       this.heroImgs.set(h, img);
     }
@@ -92,14 +93,19 @@ export class TitleScene extends Phaser.Scene {
         if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') this.closeHelp();
         return;
       }
-      if (e.key === 'ArrowLeft') this.select(HEROES[0]);
-      else if (e.key === 'ArrowRight') this.select(HEROES[1]);
+      if (e.key === 'ArrowLeft') this.cycleHero(-1);
+      else if (e.key === 'ArrowRight') this.cycleHero(1);
       else if (e.key === 'h' || e.key === '?') this.openHelp();
       else start();
     });
 
     this.time.addEvent({ delay: WALKER_EVERY_MS, loop: true, callback: () => this.spawnWalker() });
     this.time.delayedCall(400, () => this.spawnWalker());
+  }
+
+  private cycleHero(by: number) {
+    const i = HEROES.indexOf(savedHero()) + by;
+    this.select(HEROES[(i + HEROES.length) % HEROES.length]);
   }
 
   private select(h: Hero) {

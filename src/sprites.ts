@@ -52,6 +52,49 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....kkk..kkk....',
     ],
   },
+  emberRogue: {
+    palette: { o: '#40384f', O: '#5d5274', f: '#0c0812', e: '#ff5a2a', w: '#f4ead8', t: '#8a5632', r: '#c4283a', s: '#d8b8a4', g: '#cfd6dd', p: '#2c2a3c', F: '#ff6b35', Y: '#ffe27a', R: '#a81f2c', k: '#6b4530' },
+    rows: [
+      '......oooo......',
+      '.....oOOOOo.....',
+      '....oOOOOOOo....',
+      '....oOffffOo....',
+      '....ofeffefo....',
+      '....ofwwwwfo....',
+      '...ttoffffott...',
+      '..tttorssrottt..',
+      '..OO.ogssgo.OO..',
+      '..OO.orssro.OO..',
+      '.RFR.ogttgo.RFR.',
+      '.FYF.oppppo.FYF.',
+      '..F.roppppor.F..',
+      '...rrop..porr...',
+      '...r..p..p..r...',
+      '....kkk..kkk....',
+    ],
+  },
+  // Drawn side-on facing right; MazeScene flips her when she heads west.
+  broomRider: {
+    palette: { n: '#5b5f9e', r: '#e0506a', y: '#e0b04a', b: '#7a4a38', s: '#fbdcc4', e: '#b3283c', w: '#ffffff', t: '#a8703e', k: '#8a5a38' },
+    rows: [
+      '....nnn.........',
+      '...nnnnn........',
+      '..nn.nnnn.......',
+      '.....rrrry......',
+      '..nnnnnnnnnn....',
+      '...bbbbbsss.....',
+      '..bbbbssses.....',
+      '..bbbbsssss.....',
+      '..bb.nnwwn......',
+      '..b.nnnnnnn.....',
+      '.b..nnrrrnsn....',
+      'yyy.nnnnnnns....',
+      'yyyyrttttttttttt',
+      'yyy...nnnn......',
+      '........nnk.....',
+      '.........kk.....',
+    ],
+  },
   goblin: {
     palette: { g: '#6abf4b', G: '#4c9a35', y: '#ffe14d', m: '#2b1a10', w: '#f4f0d8', r: '#8a5a2b', k: '#3b2a1a' },
     rows: [
@@ -224,7 +267,7 @@ export const SPRITES: Record<string, SpriteDef> = {
 
 export const SPRITE_SIZE = 16;
 
-export const HEROES = ['wizard', 'moonGirl'] as const;
+export const HEROES = ['wizard', 'moonGirl', 'emberRogue', 'broomRider'] as const;
 export type Hero = (typeof HEROES)[number];
 export const HERO_KEY = 'mm.hero';
 

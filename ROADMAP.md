@@ -36,6 +36,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [ ] Meta-progression between runs (unlock spells, starting bonuses)
 
 ## Phase 7: Polish
+- [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
 - [ ] Art direction pass (sprites, tiles, palette)
 - [ ] Sound and music
 - [ ] Juice: particles, screen shake, transitions
