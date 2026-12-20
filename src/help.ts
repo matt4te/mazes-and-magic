@@ -44,6 +44,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every five. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
   { icon: { sprite: 'door' }, label: 'Lights Out', color: '#d9a6ff', text: 'One of his games. Study a small maze for 3 seconds, then swipe to the exit in the dark. Touch a wall and you lose.', indent: true },
   { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
+  { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
 ], [
   { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3 items (4 with an upgrade); tap one to use it.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },

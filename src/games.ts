@@ -1,9 +1,10 @@
 // The Outcast's games, and which one comes next. You see them all before any repeats, even across runs.
+import { KNIFE_DANCE } from './knifeDance';
 import { LIGHTS_OUT } from './lightsOut';
 import { Minigame } from './minigame';
 import { THREE_SKULLS } from './threeSkulls';
 
-export const GAMES = { lightsOut: LIGHTS_OUT, threeSkulls: THREE_SKULLS } satisfies Record<string, Minigame>;
+export const GAMES = { lightsOut: LIGHTS_OUT, threeSkulls: THREE_SKULLS, knifeDance: KNIFE_DANCE } satisfies Record<string, Minigame>;
 export type GameKey = keyof typeof GAMES;
 
 const KEYS = Object.keys(GAMES) as GameKey[];
