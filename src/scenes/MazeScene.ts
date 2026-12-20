@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
-import { CRYPT, cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture } from '../dungeon';
+import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openLevelUp } from '../levelUp';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
@@ -20,7 +20,6 @@ const STEP_MS = 55; // tween time per cell while sliding
 const VISION = 3; // walking steps you can see
 const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_SWIPES = 8; // swipes a torch lasts
-const BG = 0x14101f;
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
@@ -234,6 +233,7 @@ export class MazeScene extends Phaser.Scene {
   private drainText!: Phaser.GameObjects.Text;
   private glow!: Phaser.GameObjects.Image;
   private glowScale = 1;
+  private theme!: Theme; // how this part of the dungeon looks
   private art!: DungeonArt;
   private orbs = new Map<string, Phaser.GameObjects.Image>();
   private charges: Charges = { ...NO_CHARGES };
@@ -336,6 +336,8 @@ export class MazeScene extends Phaser.Scene {
 
   create() {
     makeSpriteTextures(this);
+    this.theme = themeOf(this.level);
+    this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
     // Nearly every maze has a spare dead end for the trader; redraw the rare one that doesn't.
     do {
@@ -366,7 +368,7 @@ export class MazeScene extends Phaser.Scene {
     this.emberText = timer(spellInfo('ember').text);
     this.drainText = timer(spellInfo('drain').text);
 
-    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, CRYPT, Math.floor(Math.random() * 1e6));
+    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(Math.random() * 1e6));
     const goal = this.cellCenter(this.goalX, this.goalY);
     this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
     this.addTrader();
@@ -382,7 +384,7 @@ export class MazeScene extends Phaser.Scene {
     this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
-    this.fog = new Fog(this, this.ox, this.oy, this.cell, DEPTH_FOG, this.open, BG, SMOKE);
+    this.fog = new Fog(this, this.ox, this.oy, this.cell, DEPTH_FOG, this.open, this.theme.dark, SMOKE);
     this.puffs = this.add.graphics().setDepth(DEPTH_FOG + 0.1);
     this.updateFog(0, 0);
     this.buildPauseUi();
@@ -419,14 +421,15 @@ export class MazeScene extends Phaser.Scene {
 
   // The floor's name, big for a moment. It doesn't block input.
   private showBanner() {
-    const t = this.add
-      .text(360, 600, `Floor ${this.level}`, { fontFamily: 'Georgia, serif', fontSize: '84px', color: '#ffd166', stroke: '#14101f', strokeThickness: 12 })
-      .setOrigin(0.5)
-      .setDepth(DEPTH_IRIS + 1)
-      .setScale(0.7)
-      .setAlpha(0);
+    const line = (y: number, msg: string, size: number, color: string) =>
+      this.add.text(0, y, msg, { fontFamily: 'Georgia, serif', fontSize: `${size}px`, color, stroke: '#14101f', strokeThickness: 12 }).setOrigin(0.5);
+    const lines = [line(0, `Floor ${this.level}`, 84, '#ffd166')];
+    // A new part of the dungeon gives its name, and stays up long enough to read.
+    const arriving = themeStarts(this.level);
+    if (arriving) lines.push(line(84, this.theme.name, 50, '#e9d8ff'));
+    const t = this.add.container(360, 600, lines).setDepth(DEPTH_IRIS + 1).setScale(0.7).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, y: 560, delay: 750, duration: 300, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, y: 560, delay: arriving ? 1500 : 750, duration: 300, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 
   private generate() {
@@ -1754,7 +1757,7 @@ export class MazeScene extends Phaser.Scene {
   private dust(d: Dir, count: number) {
     const { cell, player } = this;
     for (let i = 0; i < count; i++) {
-      const puff = this.add.circle(player.x + (Math.random() - 0.5) * cell * 0.4, player.y + cell * 0.3, cell * (0.05 + Math.random() * 0.05), 0xa99cc8, 0.55).setDepth(DEPTH_FX);
+      const puff = this.add.circle(player.x + (Math.random() - 0.5) * cell * 0.4, player.y + cell * 0.3, cell * (0.05 + Math.random() * 0.05), this.theme.capLight, 0.45).setDepth(DEPTH_FX);
       this.tweens.add({
         targets: puff,
         x: puff.x - DELTA[d][0] * cell * (0.2 + Math.random() * 0.3) + (Math.random() - 0.5) * cell * 0.2,
@@ -1795,7 +1798,7 @@ export class MazeScene extends Phaser.Scene {
       const a = Phaser.Math.DegToRad(DIR_ANGLE[i % 3 ? way : OPPOSITE[way]] + (Math.random() - 0.5) * 120);
       const far = cell * (0.35 + Math.random() * 0.7);
       const w = cell * (0.08 + Math.random() * 0.1);
-      const chunk = this.add.rectangle(x, y, w, w * 0.75, Phaser.Utils.Array.GetRandom([CRYPT.capLight, CRYPT.cap, CRYPT.brick]) as number).setDepth(DEPTH_FX);
+      const chunk = this.add.rectangle(x, y, w, w * 0.75, Phaser.Utils.Array.GetRandom([this.theme.capLight, this.theme.cap, this.theme.brick]) as number).setDepth(DEPTH_FX);
       const land = { x: x + Math.cos(a) * far, y: y + Math.sin(a) * far };
       this.tweens.add({ targets: chunk, x: land.x, angle: Math.random() * 360 - 180, duration: 420 });
       this.tweens.add({ targets: chunk, y: land.y - cell * 0.25, duration: 170, ease: 'Sine.easeOut' });
@@ -2045,7 +2048,7 @@ export class MazeScene extends Phaser.Scene {
           this.breakSlit(wall.nx, wall.ny, OPPOSITE[d]);
           this.art.draw();
           this.fog.repaint();
-          this.burst(hit.x, hit.y, [CRYPT.capLight, 0xff6b35, 0xfff3a0], 12);
+          this.burst(hit.x, hit.y, [this.theme.capLight, 0xff6b35, 0xfff3a0], 12);
           this.rubble(hit.x, hit.y, d);
           hitStop(this, 40);
           shake(this, 140, 0.008);

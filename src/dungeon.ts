@@ -8,34 +8,140 @@ export const PAD = 8; // art pixels around the maze, for the outer wall and its 
 const FACE = 4; // height of the brick face under a wall's top
 const WALL_REACH = 2; // how far a wall's top reaches into the cells beside it
 
-// Colours for one part of the dungeon.
+// Floor details. `growth` creeps in from side walls; `bones` only lie in dead ends.
+type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune';
+
+/** The look of one part of the dungeon. */
 export type Theme = {
+  name: string;
+  dark: number; // the unknown, and the screen around the maze
   tiles: number[]; // floor stones, picked at random
+  stone: [number, number]; // their width, and height (which must divide 16)
   grout: number;
   crack: number;
-  moss: number[];
+  growth: number[]; // moss, frost, ash
+  mushroom: number;
+  rune: number;
+  bone: number;
+  decor: Partial<Record<Decor, number>>; // the share of cells with each one
   cap: number; // top of the walls
   capLight: number;
   capDark: number;
   brick: number; // front of the walls
   brickDark: number;
   mortar: number;
-  bone: number;
+  drip: number; // share of the wall front with growth hanging down it
+  niches: number; // share of the wall front with a skull in a niche
 };
 
-export const CRYPT: Theme = {
+const CRYPT: Theme = {
+  name: 'The Violet Crypt',
+  dark: 0x14101f,
   tiles: [0x2b2442, 0x2f2848, 0x282140, 0x332b4d],
+  stone: [11, 8],
   grout: 0x1f1933,
   crack: 0x191429,
-  moss: [0x35524c, 0x2b433f],
+  growth: [0x35524c, 0x2b433f],
+  mushroom: 0x8f87a3,
+  rune: 0x4d3f75,
+  bone: 0x8f87a3,
+  decor: { crack: 0.16, growth: 0.2, bones: 0.14 },
   cap: 0x8472b8,
   capLight: 0xb5a1e6,
   capDark: 0x6b5a9c,
   brick: 0x54467f,
   brickDark: 0x43376a,
   mortar: 0x2c2349,
-  bone: 0x8f87a3,
+  drip: 0,
+  niches: 0,
 };
+
+// Five floors each, changing after every boss. The last one goes on for ever.
+// Floors stay dark and walls light, in every one, so the maze reads the same and monsters stand out.
+const THEMES: Theme[] = [
+  CRYPT,
+  {
+    ...CRYPT,
+    name: 'The Goblin Warrens',
+    dark: 0x0f1512,
+    tiles: [0x2c2a20, 0x312e23, 0x29281f, 0x353125],
+    stone: [7, 8],
+    grout: 0x211f18,
+    crack: 0x1a1812,
+    growth: [0x47643a, 0x3a5231],
+    mushroom: 0x6b5a48,
+    decor: { growth: 0.34, mushrooms: 0.07, bones: 0.14 },
+    cap: 0x6f8a58,
+    capLight: 0xa3bf7f,
+    capDark: 0x587046,
+    brick: 0x57503a,
+    brickDark: 0x46402f,
+    mortar: 0x2b281d,
+    drip: 0.3,
+  },
+  {
+    ...CRYPT,
+    name: 'The Frozen Catacombs',
+    dark: 0x0e131f,
+    tiles: [0x242f47, 0x28344d, 0x212b42, 0x2c3953],
+    stone: [16, 16],
+    grout: 0x182135,
+    crack: 0x141c2d,
+    growth: [0x5d7796, 0x4b627f],
+    bone: 0x98a3b5,
+    decor: { crack: 0.2, growth: 0.14, bones: 0.3 },
+    cap: 0x7390bd,
+    capLight: 0xb4d0f2,
+    capDark: 0x5c769f,
+    brick: 0x43587f,
+    brickDark: 0x36486a,
+    mortar: 0x202c45,
+    drip: 0.1,
+    niches: 0.14,
+  },
+  {
+    ...CRYPT,
+    name: 'The Ember Ossuary',
+    dark: 0x19100f,
+    tiles: [0x35231f, 0x3a2722, 0x31201d, 0x402b25],
+    stone: [8, 8],
+    grout: 0x271816,
+    crack: 0x8a3a1c,
+    growth: [0x4d423d, 0x423834],
+    bone: 0xa6937c,
+    decor: { crack: 0.18, growth: 0.16, bones: 0.3 },
+    cap: 0xb59a7c,
+    capLight: 0xe6cfa9,
+    capDark: 0x947b62,
+    brick: 0x754b3c,
+    brickDark: 0x603c31,
+    mortar: 0x38211c,
+    niches: 0.1,
+  },
+  {
+    ...CRYPT,
+    name: 'The Spectral Deep',
+    dark: 0x0a1218,
+    tiles: [0x1c2e38, 0x20343e, 0x192a34, 0x243a45],
+    stone: [11, 16],
+    grout: 0x122029,
+    crack: 0x0f1b23,
+    growth: [0x4b3f70, 0x3f355f],
+    rune: 0x2f6f72,
+    decor: { crack: 0.14, growth: 0.14, rune: 0.12, bones: 0.1 },
+    cap: 0x4f9a98,
+    capLight: 0x96e0d4,
+    capDark: 0x3f7c7e,
+    brick: 0x3d4a78,
+    brickDark: 0x323d66,
+    mortar: 0x1b2442,
+    drip: 0.12,
+  },
+];
+const THEME_FLOORS = 5;
+export const themeOf = (floor: number) => THEMES[Math.min(THEMES.length - 1, Math.floor((floor - 1) / THEME_FLOORS))];
+/** Whether this is the first floor of a new part of the dungeon. */
+export const themeStarts = (floor: number) => floor === 1 || themeOf(floor) !== themeOf(floor - 1);
 
 type Open = Set<Dir>[][];
 
@@ -101,13 +207,14 @@ export class DungeonArt {
       for (let x = 0; x < open[0].length; x++) {
         const left = PAD + x * ART;
         const top = PAD + y * ART;
-        // Two rows of flagstones per cell, each row's joints shifted.
+        // Rows of flagstones, with every other row's joints shifted.
+        const [sw, sh] = t.stone;
         for (let j = 0; j < ART; j++) {
-          const row = y * 2 + (j >> 3);
+          const row = Math.floor((y * ART + j) / sh);
           for (let i = 0; i < ART; i++) {
-            const across = x * ART + i + (row % 2) * 5;
-            const stone = Math.floor(across / 11);
-            const joint = j % 8 === 7 || across % 11 === 10;
+            const across = x * ART + i + (row % 2) * (sw >> 1);
+            const stone = Math.floor(across / sw);
+            const joint = j % sh === sh - 1 || across % sw === sw - 1;
             this.set(left + i, top + j, joint ? t.grout : t.tiles[Math.floor(noise(stone, row, seed) * t.tiles.length)]);
           }
         }
@@ -120,29 +227,43 @@ export class DungeonArt {
   private decorate(x: number, y: number, left: number, top: number) {
     const { theme: t, seed } = this;
     const o = this.open[y][x];
-    const pick = noise(x, y, seed + 1);
     const at = (i: number) => noise(x * 31 + i, y, seed + 2);
-    if (pick < 0.16) {
+    let pick = noise(x, y, seed + 1);
+    const kind = (Object.keys(t.decor) as Decor[]).find((k) => (pick -= t.decor[k]!) < 0);
+    if (kind === 'crack') {
       let cx = 4 + Math.floor(at(0) * 7);
       for (let j = 0; j < 7; j++) {
         this.set(left + cx, top + 6 + j, t.crack);
         cx += Math.floor(at(j + 1) * 3) - 1;
       }
-    } else if (pick < 0.36) {
-      // Moss creeps in from a wall.
+    } else if (kind === 'growth') {
       const west = !o.has('W');
       if (!west && o.has('E')) return;
       for (let i = 0; i < 16; i++) {
         const reach = Math.floor(at(i) * at(i + 20) * 6);
         const px = west ? left + 2 + reach : left + ART - 3 - reach;
-        this.set(px, top + 5 + Math.floor(at(i + 40) * 10), t.moss[i % t.moss.length]);
+        this.set(px, top + 5 + Math.floor(at(i + 40) * 10), t.growth[i % t.growth.length]);
       }
-    } else if (o.size === 1 && pick < 0.5) {
-      // An old bone or two in a dead end.
+    } else if (kind === 'bones' && o.size === 1) {
       const bx = left + 4 + Math.floor(at(1) * 5);
       const by = top + 10 + Math.floor(at(2) * 3);
       for (let i = 0; i < 4; i++) this.set(bx + i, by, t.bone);
       for (const [dx, dy] of [[-1, -1], [-1, 1], [4, -1], [4, 1]]) this.set(bx + dx, by + dy, t.bone);
+    } else if (kind === 'mushrooms' && !o.has('W')) {
+      // Two little caps tucked against the wall.
+      for (const [mx, my] of [[3, 10 + Math.floor(at(1) * 2)], [6, 12]]) {
+        for (let i = 0; i < 3; i++) this.set(left + mx + i, top + my, t.mushroom);
+        this.set(left + mx + 1, top + my - 1, t.mushroom);
+        this.set(left + mx + 1, top + my + 1, t.grout);
+      }
+    } else if (kind === 'rune') {
+      // A worn carving: a broken ring, different in each cell.
+      for (let i = 0; i < 16; i++) {
+        if (at(i) < 0.3) continue;
+        const a = (Math.PI * i) / 8;
+        this.set(left + 8 + Math.round(Math.cos(a) * 3), top + 10 + Math.round(Math.sin(a) * 3), t.rune);
+      }
+      this.set(left + 8, top + 10, t.rune);
     }
   }
 
@@ -184,6 +305,17 @@ export class DungeonArt {
           const course = j >> 1;
           const across = x + course * 3;
           const dark = noise(Math.floor(across / 6), y + course, seed + 4) < 0.4;
+          // Skulls sit in the middle of a 6-pixel stretch of wall.
+          const slot = x % 6;
+          if (j > 0 && slot > 0 && slot < 5 && noise(Math.floor(x / 6), y, seed + 5) < t.niches) {
+            const skull = (slot === 2 || slot === 3) && j < 3;
+            this.set(x, y + 1 + j, skull ? t.bone : t.mortar);
+            continue;
+          }
+          if (noise(x, y, seed + 6) < t.drip && j <= noise(x, y, seed + 7) * FACE) {
+            this.set(x, y + 1 + j, t.growth[x % t.growth.length]);
+            continue;
+          }
           this.set(x, y + 1 + j, j === 0 || across % 6 === 0 ? t.mortar : dark || j === FACE - 1 ? t.brickDark : t.brick);
         }
       }
