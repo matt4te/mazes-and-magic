@@ -42,21 +42,22 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
 // Rats (from level 4) sprint around at random: head-on they bite, from behind or the side they're an easy kill.
-// Ghosts (from level 7) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
+// Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
 type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre';
-// Ogres (from level 11) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
+// Ogres (from level 6) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
-  { from: 1, who: { goblin: 1, looter: 1 } },
-  { from: 2, who: { goblin: 2, looter: 1 } },
-  { from: 3, who: { goblin: 2, looter: 2, skeleton: 1 } },
-  { from: 4, who: { goblin: 3, looter: 1, skeleton: 1, rat: 1 } },
-  { from: 5, who: { goblin: 3, looter: 2, skeleton: 1, rat: 1 } },
-  { from: 6, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2 } },
-  { from: 7, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ghost: 1 } },
-  { from: 11, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ghost: 1, ogre: 1 } },
-  { from: 16, who: { goblin: 3, looter: 1, skeleton: 2, rat: 3, ghost: 1, ogre: 2 } },
-  { from: 21, who: { goblin: 3, looter: 1, skeleton: 2, rat: 3, ghost: 2, ogre: 2 } },
+  { from: 1, who: { goblin: 1, looter: 2 } },
+  { from: 2, who: { goblin: 2, looter: 2 } },
+  { from: 3, who: { goblin: 3, looter: 3, skeleton: 1 } },
+  { from: 4, who: { goblin: 3, looter: 2, skeleton: 1, rat: 2 } },
+  { from: 5, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2 } },
+  { from: 6, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2, ogre: 1 } },
+  { from: 7, who: { goblin: 3, looter: 3, skeleton: 2, rat: 3, ogre: 1 } },
+  { from: 8, who: { goblin: 4, looter: 3, skeleton: 2, rat: 3, ogre: 1, ghost: 1 } },
+  { from: 11, who: { goblin: 4, looter: 2, skeleton: 3, rat: 3, ogre: 2, ghost: 1 } },
+  { from: 16, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 2, ghost: 2 } },
+  { from: 21, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 3, ghost: 2 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -665,6 +666,11 @@ export class MazeScene extends Phaser.Scene {
   private think(e: Enemy, delta: number) {
     if (e.stunned > 0) {
       this.tickStun(e, delta);
+      return;
+    }
+    if (e.kind === 'ogre' && this.chill > 0) {
+      // While a ghost has you frozen it holds back: a blow you can't dodge isn't fair.
+      this.calm(e);
       return;
     }
     if (e.windup > 0) {
