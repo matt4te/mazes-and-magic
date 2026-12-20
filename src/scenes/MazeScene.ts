@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { openLevelUp } from '../levelUp';
-import { Carry, clearRun, Item, MAX_HEARTS, saveRun } from '../run';
-import { arrivalRank, Card, chargeCap, Charges, Known, NO_CHARGES, rollCards, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
+import { bossOn, BOSSES } from '../battle';
+import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
+import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -75,8 +76,6 @@ const DEPTH_GROUND = 0.6; // fire and brambles
 const HEX_TINT = 0xb49cff;
 const HEX_WARN_MS = 1500; // the tint flickers this long before a hex ends
 
-export const BEST_KEY = 'mm.bestLevel';
-
 export class MazeScene extends Phaser.Scene {
   private level = 1;
   private cols = 7;
@@ -98,6 +97,7 @@ export class MazeScene extends Phaser.Scene {
   private xp = 0;
   private playerLevel = 1;
   private picks = 0;
+  private slotPicks = 0;
   private cards: Card[] = [];
   private choosing = false; // the level-up screen is open
   private xpBar!: Phaser.GameObjects.Rectangle;
@@ -175,11 +175,15 @@ export class MazeScene extends Phaser.Scene {
     this.xp = data.xp ?? 0;
     this.playerLevel = data.playerLevel ?? 1;
     this.picks = data.picks ?? 0;
+    this.slotPicks = data.slotPicks ?? 0;
     this.cards = [...(data.cards ?? [])];
-    if (this.picks > 0 && !this.cards.length) this.cards = rollCards(this.spells);
     this.choosing = false;
     this.orbsMarked = false;
     this.saved = this.carry();
+    if (!this.cards.length) {
+      nextCards(this.saved);
+      this.cards = [...this.saved.cards];
+    }
     this.save();
     this.armed = null;
     this.orbs = new Map();
@@ -218,6 +222,7 @@ export class MazeScene extends Phaser.Scene {
       xp: this.xp,
       playerLevel: this.playerLevel,
       picks: this.picks,
+      slotPicks: this.slotPicks,
       cards: [...this.cards],
     };
   }
@@ -278,7 +283,7 @@ export class MazeScene extends Phaser.Scene {
     this.buildSpellBar();
     this.buildBag();
     this.buildShop();
-    if (this.picks > 0) this.openCards();
+    if (this.picks + this.slotPicks > 0) this.openCards();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (this.paused) return;
@@ -772,13 +777,14 @@ export class MazeScene extends Phaser.Scene {
 
   // Levelling up mid-floor banks a pick; the cards come up at the start of the next floor, so they never interrupt a chase.
   private gainXp(n: number) {
-    this.xp += n;
-    while (this.xp >= xpNeeded(this.playerLevel)) {
-      this.xp -= xpNeeded(this.playerLevel);
-      this.playerLevel++;
-      this.picks++;
+    const c = this.carry();
+    const gained = addXp(c, n);
+    this.xp = c.xp;
+    this.playerLevel = c.playerLevel;
+    this.picks = c.picks;
+    if (gained) {
       this.burst(this.player.x, this.player.y, [0xc77dff, 0xffd166, 0xf3e8ff], 16);
-      this.flashHint('Level up! Choose your reward on the next floor', '#ffd166');
+      this.flashHint(`Level up! Choose your reward ${bossOn(this.level) ? 'before the boss' : 'on the next floor'}`, '#ffd166');
     }
     this.updateXp();
   }
@@ -791,22 +797,13 @@ export class MazeScene extends Phaser.Scene {
 
   // Saved after every pick, along with the next set of cards if there are more to choose.
   private takeCard(card: Card | null, replace?: Spell) {
-    if (card?.kind === 'upgrade') {
-      this.spells.find((k) => k.key === card.spell)!.rank++;
-    } else if (card) {
-      // The new spell takes the old one's place in the bar, and its charges.
-      const i = this.spells.findIndex((k) => k.key === replace);
-      const rank = arrivalRank(this.spells[i].rank);
-      this.charges[card.spell] = Math.min(this.charges[replace!], chargeCap(rank));
-      this.charges[replace!] = 0;
-      this.spells[i] = { key: card.spell, rank };
-    }
-    this.picks--;
-    this.cards = this.picks > 0 ? rollCards(this.spells) : [];
+    const c = this.carry();
+    applyCard(c, card, replace);
+    ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards } = c);
     this.saved = this.carry();
     this.save();
     this.buildSpellButtons();
-    if (this.picks > 0) {
+    if (this.picks + this.slotPicks > 0) {
       this.openCards();
       return;
     }
@@ -1727,18 +1724,27 @@ export class MazeScene extends Phaser.Scene {
 
   private win() {
     this.done = true;
-    const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
-    if (this.level > best) localStorage.setItem(BEST_KEY, String(this.level));
     this.armed = null;
     this.stopPicking();
     this.refreshSpellBar();
     this.gainXp(XP_FLOOR);
-    if (this.picks > 0) this.cards = rollCards(this.spells);
     this.hintTimer?.remove();
-    this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
+    const boss = bossOn(this.level);
+    const run: Run = { level: this.level, ...this.carry() };
+    nextCards(run);
+    if (boss) {
+      // The door leads to the boss; the floor only counts once it's beaten.
+      run.atBoss = true;
+      this.hintText.setText(`The ${BOSSES[boss].name} awaits...`).setColor('#ff8a80');
+      this.cameras.main.fadeOut(900, 60, 0, 10);
+    } else {
+      recordFloor(this.level);
+      run.level++;
+      run.hearts = Math.min(MAX_HEARTS, run.hearts + 1);
+      this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
+    }
     // Saved now rather than after the delay, so closing the app here doesn't cost you the floor.
-    const next = { level: this.level + 1, ...this.carry(), hearts: Math.min(MAX_HEARTS, this.hearts + 1) };
-    saveRun(next);
-    this.time.delayedCall(900, () => this.scene.restart(next));
+    saveRun(run);
+    this.time.delayedCall(boss ? 1000 : 900, () => (boss ? this.scene.start('BattleScene', run) : this.scene.restart(run)));
   }
 }

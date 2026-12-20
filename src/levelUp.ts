@@ -1,6 +1,7 @@
-// The level-up screen: pick one of three cards; a new spell then asks which one it replaces.
+// The level-up screen: pick one of three cards; a new spell then asks which one it replaces, unless it fills a new slot.
 import Phaser from 'phaser';
-import { arrivalRank, Card, Known, rankText, Spell, spellInfo } from './spells';
+import { battleText } from './battle';
+import { addedRank, arrivalRank, Card, Known, rankText, Spell, spellInfo } from './spells';
 
 const FONT = 'sans-serif';
 
@@ -44,22 +45,25 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   };
 
   const showCards = () => {
-    const parts: Phaser.GameObjects.GameObject[] = heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
+    const parts: Phaser.GameObjects.GameObject[] = opts.cards[0]?.kind === 'add' ? heading('New spell slot!', 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
     opts.cards.forEach((card, i) => {
       const sp = spellInfo(card.spell);
-      const y = 430 + i * 230;
+      const y = 425 + i * 246;
       const rank = opts.held.find((k) => k.key === card.spell)?.rank ?? 0;
       const up = card.kind === 'upgrade';
+      const tag = up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : card.kind === 'add' ? `NEW SPELL · RANK ${addedRank(opts.held)}` : 'NEW SPELL · REPLACES ONE OF YOURS';
+      const shownRank = up ? rank + 1 : card.kind === 'add' ? addedRank(opts.held) : 1;
       parts.push(
-        box(y, 200, sp.color, () => (up ? pick(card) : showReplace(card))),
-        scene.add.circle(120, y, 32, sp.color).setStrokeStyle(3, 0xffffff, 0.6),
-        text(185, y - 55, up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : 'NEW SPELL · REPLACES ONE OF YOURS', 22, '#ffd166', true),
-        text(185, y - 5, sp.name, 42, sp.text, true),
-        text(185, y + 50, up ? rankText(card.spell, rank + 1) : sp.about, 26, '#e9d8ff').setWordWrapWidth(465),
+        box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card) : pick(card))),
+        scene.add.circle(112, y, 32, sp.color).setStrokeStyle(3, 0xffffff, 0.6),
+        text(172, y - 88, tag, 22, '#ffd166', true),
+        text(172, y - 48, sp.name, 40, sp.text, true),
+        text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
+        text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
     });
     // With nothing left to upgrade, every card is a swap you may not want.
-    if (!opts.cards.some((c) => c.kind === 'upgrade')) {
+    if (opts.cards.every((c) => c.kind === 'new')) {
       parts.push(box(1150, 90, 0xb388ff, () => pick(null)), text(360, 1150, 'Keep my spells', 34, '#e9d8ff', true).setOrigin(0.5));
     }
     show(parts);

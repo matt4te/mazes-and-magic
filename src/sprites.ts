@@ -116,6 +116,36 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....kkk..kkk....',
     ],
   },
+  // Bosses are 24x24.
+  goblinKing: {
+    palette: { c: '#ffd166', C: '#c9a227', r: '#e8384f', g: '#5fae42', G: '#428a2e', y: '#ffe14d', m: '#2b1a10', w: '#f4f0d8', p: '#8c1f35', f: '#f0e6d2', a: '#6b4a2b', b: '#5a3a1c', B: '#8a5a2b', k: '#3b2a1a' },
+    rows: [
+      '........................',
+      '.......c...cc...c.......',
+      '.......cc.cccc.cc.......',
+      '.......cCcCrrCcCc.......',
+      '.......cccccccccc.......',
+      '......gggggggggggg......',
+      'GG...gggggggggggggg...GG',
+      'GGGG.gggggggggggggg.GGGG',
+      '.GGGgyyyyggggggyyyygGGG.',
+      'BBBGggymyggggggymyggGG..',
+      'BwBGggggggggggggggggG...',
+      'BBB..ggggGGGGGGgggg.....',
+      'BBw..gmmmmmmmmmmmmg.....',
+      'wBB..gmwwmmmmmmwwmg.....',
+      '.b....gggggggggggg......',
+      '.b.pppffffffffffffppp...',
+      '.bpppppaaaaaaaaaappppp..',
+      '.bgppppaaaaaaaaaappppgg.',
+      '.bgppppararaararappppgg.',
+      '.b.ppppbbbbCCbbbbppppg..',
+      '.b.ppppaaaaaaaaaapppp...',
+      '...pppp.ggg..ggg.pppp...',
+      '...ppp.kkkk..kkkk.ppp...',
+      '........................',
+    ],
+  },
   looter: {
     palette: { o: '#4a4458', s: SKIN, e: EYE, n: '#1f1d26', v: '#8c3b3b', L: '#c9a227', p: '#3b3542', k: '#241f1a', d: '#cfd6dd' },
     rows: [
@@ -386,7 +416,8 @@ export function savedHero(): Hero {
 export function makeSpriteTextures(scene: Phaser.Scene) {
   for (const [key, def] of Object.entries(SPRITES)) {
     if (scene.textures.exists(key)) continue;
-    const tex = scene.textures.createCanvas(key, SPRITE_SIZE, SPRITE_SIZE);
+    const size = def.rows.length; // square
+    const tex = scene.textures.createCanvas(key, size, size);
     if (!tex) continue;
     const ctx = tex.getContext();
     def.rows.forEach((row, y) => {

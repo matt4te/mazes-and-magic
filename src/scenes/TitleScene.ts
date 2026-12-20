@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { BEST_KEY } from './MazeScene';
+import { BOSSES, bossOn } from '../battle';
 import { HELP } from '../help';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
-import { loadRun } from '../run';
+import { BEST_KEY, loadRun } from '../run';
 import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 const W = 720;
@@ -73,14 +73,16 @@ export class TitleScene extends Phaser.Scene {
     this.select(savedHero());
 
     const run = loadRun();
-    const prompt = this.add.text(360, 1030, run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const boss = run?.atBoss ? bossOn(run.level) : null;
+    const prompt = this.add.text(360, 1030, boss ? `Tap to face the ${BOSSES[boss].name}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
-    const start = (from: object) => {
+    const start = (from: object, scene = 'MazeScene') => {
       if (started) return;
       started = true;
-      this.scene.start('MazeScene', from);
+      this.scene.start(scene, from);
     };
+    const go = () => start(run ?? { level: 1 }, boss ? 'BattleScene' : 'MazeScene');
     this.makeButton(run ? 525 : 360, 1150, 300, 76, 'How to play', () => this.openHelp());
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
@@ -101,7 +103,7 @@ export class TitleScene extends Phaser.Scene {
       if (this.help) return;
       const hero = over.find((o) => o.getData('hero'));
       if (hero) this.select(hero.getData('hero') as Hero);
-      else if (!over.length) start(run ?? { level: 1 });
+      else if (!over.length) go();
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (this.help) {
@@ -111,7 +113,7 @@ export class TitleScene extends Phaser.Scene {
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
       else if (e.key === 'h' || e.key === '?') this.openHelp();
-      else start(run ?? { level: 1 });
+      else go();
     });
 
     this.time.addEvent({ delay: WALKER_EVERY_MS, loop: true, callback: () => this.spawnWalker() });
@@ -323,7 +325,7 @@ export class TitleScene extends Phaser.Scene {
       const cy = y + rowH / 2;
       const icon =
         'sprite' in line.icon
-          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? savedHero() : line.icon.sprite).setScale(3)
+          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? savedHero() : line.icon.sprite).setDisplaySize(48, 48)
           : this.add.circle(iconX, cy, 11, line.icon.dot).setStrokeStyle(2, 0xffffff, 0.6);
       items.push(icon, label, body);
       y += rowH + (line.indent ? 12 : 18);

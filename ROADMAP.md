@@ -39,7 +39,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] A run saves by itself (resume at the start of the floor); any death ends it, with no retry or restart
 - [x] Loadout of 4 spells (start: Blast, Ward, Freeze, Reveal), XP, and level-up cards at the start of the next floor; ranks for the original six spells
 - [x] Four new spells in the maze: Ember, Drain, Thorns, Hex
-- [ ] Turn-based battle screen and the Goblin King (floor 5)
+- [x] Turn-based battle screen and the Goblin King (floor 5), and the spell slot for beating him
 - [ ] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
 - [ ] Meta-progression between runs (unlock spells, starting bonuses)
 
@@ -71,6 +71,8 @@ Levelling:
 - XP: looter 2, goblin 3, skeleton 3 (first kill only), floor 10, boss 40. The first level costs 20, each one after costs 5 more.
 - Three cards, at least one upgrade and one new spell when available. You pick which spell to replace; the new one arrives one rank below it (minimum 1).
 - Beating the Goblin King opens a 5th spell slot and the Lurker a 6th. Each comes with a choice of three new spells to fill it.
+
+A staff attack (5 + your level) is always ready, for when every spell is recovering.
 
 Battles: the floor's exit door leads to the boss. The bag stays closed. You have 60 HP, +10 per heart, +5 per level gained. The boss shows its next move. Save every turn, so closing the app can't undo a loss.
 

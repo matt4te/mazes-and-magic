@@ -53,6 +53,9 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Banish: `e.banished` holds the target while the bolt flies and stops a skeleton respawning. It only targets cells in `sight`, so a free miss can't scan the fog.
 - Ember: `emberGlides` counts glides that still leave fire; `slide()` lights each cell you leave (never the one you stop on) and `burnDown()` ages `fires` per swipe. Drain: `killEnemy()` calls `drainHeal()`; a kill at full hearts doesn't use it up.
 - Ground hazards: `solid(x, y)` is every cell enemies can't enter (trader, brambles), `deadly(x, y)` every cell that kills them (fire, rank 5 brambles). Use these in enemy code, not `isTrader()`. Enemies don't avoid fire.
+- Boss fights: `bossOn(floor)` says which floors have one. `win()` then saves the run with `atBoss` and starts BattleScene, which picks any waiting level-ups first. All rules are in `src/battle.ts` (no Phaser, so fights can be simulated in Node for balance): `takeTurn()` plays a whole turn and returns events, and BattleScene animates them. The run is saved as soon as the turn is decided, before the animation.
+- Adding a boss: add it to `BossKey`, `BOSSES` and `bossOn()`, and draw a 24x24 sprite. A spell's battle numbers are in `BATTLE_SPELLS`.
+- Boss reward: `slotPicks` opens "add a spell" cards on the next floor, before any level-up. `applyCard()`, `addXp()` and `nextCards()` in `src/run.ts` are shared by both scenes.
 - Hex: `e.hexed` (ms, Infinity at rank 5) makes `think()` treat a goblin or skeleton as a looter, and `collide()` treat gliding into it as safe.
 - Exit: `placeExit()` picks `goalX`/`goalY` (a dead end among the farthest 30% of cells) before anything spawns; always use `isGoal()`, never the corner. Reveal sets `exitMarked`, which keeps the door drawn above the fog at reduced alpha.
 - Enemies: `enemies` is an array of `Enemy` records (cell `x`/`y`, `fx`/`fy` while stepping, `dir`, `wait`). `update()` calls `think()` on every enemy that isn't mid-step. Looters wander (random pick at junctions, turn back only at dead ends). Goblins idle until `goblinSees()` finds you within `GOBLIN_SIGHT` cells in a straight line, then a "!" and a windup, then they charge straight until a wall. A step reserves its target cell, so use `enemyAt(x, y)` for occupancy.
@@ -77,7 +80,8 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Tweens run on real time, so calling `game.step()` with fake timestamps won't push walks forward. With the pane hidden, drive the loop in real time instead: `await` a loop of `setTimeout(16)` + `game.step(performance.now(), dt)`. To freeze an enemy for a test, set `e.wait = 1e9`.
 - When the browser pane is hidden, animation frames are throttled: tweens stall mid-move until a screenshot forces a frame. Take a screenshot between moves.
 - To test spells, start with charges: `game.scene.start('MazeScene', { level: 3, charges: { blast: 2, reveal: 1, blink: 3 } })`, then call `tapSpell('blast')` and `swipe('S')`. Pass `spells: [{ key: 'blink', rank: 3 }, ...]` to set the loadout, and `picks: 1` to open the level-up cards. Number keys also cast/arm spells on desktop.
-- Sprites are 16x16 character grids in `src/sprites.ts`; every row must be exactly 16 chars.
+- Sprites are 16x16 character grids in `src/sprites.ts`; every row must be exactly 16 chars (bosses are 24x24).
+- To jump to a boss: `game.scene.start('BattleScene', { level: 5, hearts: 3, playerLevel: 4, xp: 0, gold: 0, picks: 0, slotPicks: 0, cards: [], bag: [], shield: false, charges: {...}, spells: [...] })`.
 
 ## Notes
 - The project sits in an iCloud-synced folder. `node_modules` and `dist` are marked with the `com.apple.fileprovider.ignore#P` xattr so iCloud skips them. If either folder is deleted and recreated, re-mark it:

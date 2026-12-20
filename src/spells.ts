@@ -3,11 +3,12 @@
 export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'ember' | 'drain' | 'thorns' | 'hex';
 export type Charges = Record<Spell, number>;
 export type Known = { key: Spell; rank: number }; // a spell you hold
-export type Card = { kind: 'upgrade' | 'new'; spell: Spell };
+export type Card = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' replaces a spell, 'add' fills a new slot
 
 export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, ember: 0, drain: 0, thorns: 0, hex: 0 };
 export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
 export const MAX_RANK = 5;
+export const MAX_SPELLS = 6; // 4 to start, and bosses open the rest
 
 type SpellInfo = {
   key: Spell;
@@ -50,9 +51,13 @@ export function rankText(key: Spell, rank: number) {
 // A spell you learn arrives one rank below the one it replaces.
 export const arrivalRank = (replacedRank: number) => Math.max(1, replacedRank - 1);
 
+// One that fills a new slot arrives at the rank of your weakest spell.
+export const addedRank = (held: Known[]) => Math.min(...held.map((k) => k.rank));
+
 // ---- XP ----
 
 export const XP_FLOOR = 10;
+export const XP_BOSS = 40;
 export const xpNeeded = (playerLevel: number) => 20 + 5 * (playerLevel - 1);
 
 // ---- Level-up cards ----
@@ -71,4 +76,9 @@ export function rollCards(held: Known[]): Card[] {
   const news = shuffle(SPELLS.filter((s) => !held.some((k) => k.key === s.key)).map((s): Card => ({ kind: 'new', spell: s.key })));
   const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
   return shuffle([...sure, ...shuffle([...ups, ...news]).slice(0, 3 - sure.length)]);
+}
+
+// Three new spells to fill a slot a boss opened.
+export function rollSlotCards(held: Known[]): Card[] {
+  return shuffle(SPELLS.filter((s) => !held.some((k) => k.key === s.key)).map((s): Card => ({ kind: 'add', spell: s.key }))).slice(0, 3);
 }

@@ -1,6 +1,7 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Card, Charges, Known, MAX_RANK, NO_CHARGES, SPELLS, START_SPELLS } from './spells';
+import { Battle, BOSSES, bossOn, startBattle } from './battle';
+import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
 
 export type Item = 'orb' | 'heart' | 'shield';
 
@@ -16,11 +17,55 @@ export type Carry = {
   xp: number; // towards the next player level
   playerLevel: number;
   picks: number; // level-ups still to choose a card for
+  slotPicks: number; // new spell slots still to fill (from bosses); these come before level-ups
   cards: Card[]; // the cards on offer, saved so a reload can't reroll them
 };
-export type Run = { level: number } & Carry;
+export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
 const RUN_KEY = 'mm.run';
+export const BEST_KEY = 'mm.bestLevel';
+
+export function recordFloor(floor: number) {
+  if (floor > Number(localStorage.getItem(BEST_KEY) ?? 0)) localStorage.setItem(BEST_KEY, String(floor));
+}
+
+// Returns how many levels it gained you.
+export function addXp(c: Carry, n: number) {
+  let gained = 0;
+  c.xp += n;
+  while (c.xp >= xpNeeded(c.playerLevel)) {
+    c.xp -= xpNeeded(c.playerLevel);
+    c.playerLevel++;
+    c.picks++;
+    gained++;
+  }
+  return gained;
+}
+
+// Deals the cards for the next choice waiting, if there is one.
+export function nextCards(c: Carry) {
+  c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells) : c.picks > 0 ? rollCards(c.spells) : [];
+}
+
+// Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place and charges.
+export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
+  if (card?.kind === 'add') {
+    c.spells.push({ key: card.spell, rank: addedRank(c.spells) });
+    c.charges[card.spell] = 1;
+    c.slotPicks--;
+  } else {
+    if (card?.kind === 'upgrade') c.spells.find((k) => k.key === card.spell)!.rank++;
+    else if (card) {
+      const i = c.spells.findIndex((k) => k.key === replace);
+      const rank = arrivalRank(c.spells[i].rank);
+      c.charges[card.spell] = Math.min(c.charges[replace!], chargeCap(rank));
+      c.charges[replace!] = 0;
+      c.spells[i] = { key: card.spell, rank };
+    }
+    c.picks--;
+  }
+  nextCards(c);
+}
 
 export function saveRun(run: Run) {
   localStorage.setItem(RUN_KEY, JSON.stringify(run));
@@ -38,19 +83,27 @@ export function loadRun(): Run | null {
     const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
-    return {
+    const run: Run = {
       level: r.level!,
       charges: { ...NO_CHARGES, ...r.charges },
       hearts: Math.min(MAX_HEARTS, Math.max(1, r.hearts ?? MAX_HEARTS)),
       gold: r.gold ?? 0,
       bag: Array.isArray(r.bag) ? r.bag : [],
       shield: r.shield ?? false,
-      spells: spells.length ? spells : START_SPELLS,
+      spells: spells.length ? spells : START_SPELLS.map((k) => ({ ...k })),
       xp: r.xp ?? 0,
       playerLevel: r.playerLevel ?? 1,
       picks: r.picks ?? 0,
+      slotPicks: r.slotPicks ?? 0,
       cards: (r.cards ?? []).filter((c) => isSpell(c.spell)),
     };
+    const boss = bossOn(run.level);
+    if (r.atBoss && boss) {
+      run.atBoss = true;
+      const b = r.battle;
+      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[boss].moves[b.move]) run.battle = { ...startBattle(boss, run.hearts, run.playerLevel), ...b };
+    }
+    return run;
   } catch {
     return null;
   }
