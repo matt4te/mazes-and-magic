@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, BossKey, bossMaxHp, bossName, BOSSES, bossOn, incoming, locked, moveShown, ready, staffDamage, startBattle, takeTurn } from '../battle';
+import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, incoming, locked, moveShown, ready, staffDamage, startBattle, takeTurn } from '../battle';
+import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
+import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { makeSpriteTextures, savedHero, SPRITE_SIZE, torchKey } from '../sprites';
+import { TITLE_PX } from '../titleArt';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
@@ -23,13 +26,7 @@ const DEPTH_FX = 10;
 const DEPTH_MENU = 100;
 const STAFF_COLOR = 0xe9d8ff;
 
-// Each boss's hall: wall, floor and pillar colours, the banners, and the tint of the flames.
-const HALLS: Record<BossKey, { wall: number; wallLow: number; floor: number; floorLow: number; pillar: number; banner: number; trim: number; flame: number }> = {
-  goblinKing: { wall: 0x3a1430, wallLow: 0x1c1024, floor: 0x3b2d4d, floorLow: 0x1a1426, pillar: 0x4a3860, banner: 0x8c1f35, trim: 0xc9a227, flame: 0xffffff },
-  lurker: { wall: 0x0f2a2e, wallLow: 0x0a1418, floor: 0x23363a, floorLow: 0x0f181b, pillar: 0x2c474c, banner: 0x24443a, trim: 0x5c7a52, flame: 0xb8ff9c },
-  skeletonWarrior: { wall: 0x262c42, wallLow: 0x12141f, floor: 0x41465a, floorLow: 0x191b26, pillar: 0x59607a, banner: 0x2f4a7a, trim: 0xe8e4d4, flame: 0x9cc4ff },
-  wraith: { wall: 0x1c1440, wallLow: 0x0b0a1e, floor: 0x26305a, floorLow: 0x0f1226, pillar: 0x3a3a72, banner: 0x3b2170, trim: 0x7fd8c4, flame: 0x8cffe0 },
-};
+const BOSS_SCALE = 9;
 const UNSEEN_ALPHA = 0.3;
 
 type Bar = { fill: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; status: Phaser.GameObjects.Text; width: number; max: number; shown: number };
@@ -110,7 +107,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.add.ellipse(BOSS_X, BOSS_Y + 140, 330, 64, 0x000000, 0.4);
     this.add.ellipse(HERO_X, HERO_Y + 108, 270, 54, 0x000000, 0.4);
-    this.boss = this.add.image(BOSS_X, BOSS_Y, info.sprite).setScale(12);
+    this.boss = this.add.image(BOSS_X, BOSS_Y, info.sprite).setScale(BOSS_SCALE);
     this.hero = this.add.image(HERO_X, HERO_Y, savedHero()).setScale(224 / SPRITE_SIZE);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
@@ -118,7 +115,7 @@ export class BattleScene extends Phaser.Scene {
     this.heroBar = this.makeBar(376, 590, 320, `You · Lv ${this.run.playerLevel}`, 0x4fd69c, b.maxHp, b.hp);
 
     this.intentBox = frame(this, BOSS_X, 112, 356, 96, VIOLET, PANEL);
-    this.intentName = this.label(BOSS_X, 94, '', 28, '#ffffff', true);
+    this.intentName = this.label(BOSS_X, 94, '', 30, '#ffffff').setFontStyle('bold'); // plain, as the pixel font's C reads as an O
     this.intentInfo = this.label(BOSS_X, 130, '', 24, '#cbbbe8');
     frame(this, 360, 774, 700, 76, DULL, PANEL);
     this.message = this.label(360, 774, fresh ? info.intro : 'The fight goes on. Your move!', 27, '#e9d8ff').setWordWrapWidth(660);
@@ -138,7 +135,7 @@ export class BattleScene extends Phaser.Scene {
       onComplete: () => {
         play(b.boss);
         shake(this, 180, 0.008);
-        this.tweens.add({ targets: this.boss, scaleY: 11.6, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.tweens.add({ targets: this.boss, scaleY: BOSS_SCALE * 0.967, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
         else this.yourTurn(false);
       },
@@ -152,37 +149,35 @@ export class BattleScene extends Phaser.Scene {
     return this.add.text(x, y, msg, { ...(bold ? headingFont(msg) : { fontFamily: READ_FONT }), fontSize: `${bold ? Math.round(size * 1.12) : size}px`, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5);
   }
 
-  // The boss's hall: pillars, banners and torches over a stone floor.
+  // The boss's hall, with its torches flickering and sparks drifting up from the floor.
   private drawHall() {
-    const c = HALLS[bossOn(this.run.level) ?? 'goblinKing'];
-    const shade = (color: number, by: number) => Phaser.Display.Color.ValueToColor(color).lighten(by).color;
-    const g = this.add.graphics();
-    g.fillGradientStyle(c.wall, c.wall, c.wallLow, c.wallLow, 1).fillRect(0, 0, 720, 440);
-    g.fillGradientStyle(c.floor, c.floor, c.floorLow, c.floorLow, 1).fillRect(0, 440, 720, 400);
-    g.fillStyle(0x14101f, 1).fillRect(0, 735, 720, 545);
-    g.lineStyle(3, c.floorLow, 0.7);
-    for (const y of [475, 530, 615]) g.lineBetween(0, y, 720, y);
-    for (let i = -6; i <= 6; i++) g.lineBetween(360 + i * 70, 440, 360 + i * 190, 735);
-    for (const x of [0, 340, 660]) {
-      g.fillStyle(c.pillar, 1).fillRect(x, 0, 60, 440);
-      g.fillStyle(shade(c.pillar, 12), 1).fillRect(x, 0, 14, 440);
-      g.fillStyle(shade(c.pillar, 5), 1).fillRect(x - 10, 415, 80, 28);
+    const boss = bossOn(this.run.level) ?? 'goblinKing';
+    const color = hallLight(boss);
+    makeLightTexture(this);
+    this.add.image(0, 0, makeBossHall(this, boss)).setOrigin(0).setScale(TITLE_PX);
+    const light = (x: number, y: number, radius: number, alpha: number) =>
+      this.add.image(x, y, LIGHT).setScale(lightScale(radius)).setTint(color).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD);
+    const back = light(BOSS_X, BOSS_Y + 20, 230, 0.16);
+    this.tweens.add({ targets: back, alpha: 0.3, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    for (const { x, y } of HALL_TORCHES) {
+      const glow = light(x, y - 24, 160, 0.42);
+      this.tweens.add({ targets: glow, alpha: 0.3, scale: glow.scale * 0.94, duration: 150 + x / 8, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const torch = this.add.image(x, y, torchKey(boss)).setScale(5);
+      this.tweens.add({ targets: torch, scaleX: 5.3, duration: 190 + x / 8, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    for (const x of [130, 480]) {
-      g.fillStyle(c.banner, 1).fillRect(x, 0, 120, 250);
-      g.fillStyle(c.banner, 1).fillTriangle(x, 250, x + 120, 250, x + 60, 300);
-      g.lineStyle(5, c.trim, 1).strokeRect(x + 8, -10, 104, 250);
-    }
-    for (const x of [370, 690]) {
-      const flame = this.add.image(x, 285, 'fire').setScale(5).setTint(c.flame);
-      this.add.circle(x, 285, 80, c.flame === 0xffffff ? 0xffb347 : c.flame, 0.1);
-      this.tweens.add({ targets: flame, scaleX: 4.4, scaleY: 5.5, duration: 190, yoyo: true, repeat: -1, delay: x });
+    for (let i = 0; i < 14; i++) {
+      const spark = this.add.rectangle(0, 0, TITLE_PX, TITLE_PX, color).setAlpha(0);
+      const rise = () => {
+        spark.setPosition(Phaser.Math.Between(10, 710), Phaser.Math.Between(460, 720));
+        this.tweens.add({ targets: spark, x: spark.x + Phaser.Math.Between(-40, 40), y: spark.y - Phaser.Math.Between(120, 260), alpha: { from: 0.8, to: 0 }, delay: Phaser.Math.Between(0, 2500), duration: Phaser.Math.Between(2500, 4500), onComplete: rise });
+      };
+      rise();
     }
   }
 
   private makeBar(x: number, y: number, width: number, name: string, color: number, max: number, value: number): Bar {
     frame(this, x, y, width, 124, DULL, PANEL).setOrigin(0);
-    const title = this.label(x + 14, y + 24, name, 27, '#ffffff', true).setOrigin(0, 0.5);
+    const title = this.label(x + 14, y + 24, name, 28, '#ffffff').setFontStyle('bold').setOrigin(0, 0.5);
     title.setScale(Math.min(1, (width - 126) / title.width)); // clear of the numbers
     this.add.rectangle(x + 10, y + 56, width - 20, 28, 0x0b0814).setOrigin(0, 0.5);
     const bar: Bar = {

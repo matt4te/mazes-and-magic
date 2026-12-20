@@ -19,14 +19,14 @@ const TORCH_Y = 150;
 /** Where the wall torches hang, in screen pixels. */
 export const TORCH_SPOTS = TORCHES.map((x) => ({ x: x * TITLE_PX, y: TORCH_Y * TITLE_PX }));
 
-function noise(x: number, y: number) {
+export function noise(x: number, y: number) {
   let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
 // Replaces any canvas of that name, painting each pixel from a function; undefined leaves it clear.
-function paint(scene: Phaser.Scene, key: string, w: number, h: number, at: (x: number, y: number) => number | undefined) {
+export function paint(scene: Phaser.Scene, key: string, w: number, h: number, at: (x: number, y: number) => number | undefined) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.createCanvas(key, w, h)!;
   const ctx = tex.getContext();

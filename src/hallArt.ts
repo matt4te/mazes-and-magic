@@ -1,0 +1,170 @@
+// Paints each boss's hall: brick, carved pillars, torchlight and an alcove of its own. No game rules in here.
+// Four screen pixels to one art pixel, like the title screen.
+import Phaser from 'phaser';
+import { BossKey } from './battle';
+import { noise, paint, TITLE_PX } from './titleArt';
+import { blend } from './ui';
+
+type Hall = { dark: number; brick: number; brickDark: number; mortar: number; cap: number; tiles: number[]; grout: number; trim: number; banner: number; light: number; deep: number };
+
+const HALLS: Record<BossKey, Hall> = {
+  goblinKing: { dark: 0x150a18, brick: 0x6b2f4a, brickDark: 0x57253f, mortar: 0x33152a, cap: 0xa67a9a, tiles: [0x4a3350, 0x523958, 0x432d49], grout: 0x2b1b32, trim: 0xffd166, banner: 0xa3243f, light: 0xffa040, deep: 0x2a0d1c },
+  lurker: { dark: 0x070f12, brick: 0x2c5353, brickDark: 0x234444, mortar: 0x12282b, cap: 0x6f9a8a, tiles: [0x28423f, 0x2d4a45, 0x233a39], grout: 0x142624, trim: 0x8fbf5c, banner: 0x2f5a3f, light: 0x9cff7a, deep: 0x050b0d },
+  skeletonWarrior: { dark: 0x0b0e1a, brick: 0x4a5880, brickDark: 0x3d496d, mortar: 0x222a45, cap: 0x9fb0d6, tiles: [0x3a4463, 0x414c6e, 0x343d5a], grout: 0x1f263c, trim: 0xe8e4d4, banner: 0x35589a, light: 0x7fb4ff, deep: 0x10162a },
+  wraith: { dark: 0x0a0718, brick: 0x43357a, brickDark: 0x372b68, mortar: 0x1d163d, cap: 0x8a78c8, tiles: [0x2d2a5a, 0x343064, 0x27244f], grout: 0x17153a, trim: 0x8cffe0, banner: 0x4b2a8c, light: 0x6fffe0, deep: 0x0d0a26 },
+};
+/** The colour of a boss's torchlight. */
+export const hallLight = (boss: BossKey) => HALLS[boss].light;
+
+// In art pixels. The boss stands in front of the alcove; panels cover the wall's top corners.
+const W = 180;
+const H = 320;
+const FLOOR = 112;
+const NOOK = { x: 129, y: 80, r: 35 };
+const PILLARS = [6, 80, 178];
+const DAIS = { x: 129, y: 119, rx: 47, ry: 9 };
+const TORCH_Y = 76;
+export const HALL_TORCHES = [80, 173].map((x) => ({ x: x * TITLE_PX, y: TORCH_Y * TITLE_PX }));
+
+const gap = (x: number, y: number, r: number) => (y < NOOK.y ? Math.hypot(x - NOOK.x, y - NOOK.y) : Math.abs(x - NOOK.x)) - r;
+
+// What stands in the alcove behind each boss; undefined shows the dark at the back.
+type Nook = (x: number, y: number, h: Hall) => number | undefined;
+const NOOKS: Record<BossKey, Nook> = {
+  // A gilded throne among heaps of coins.
+  goblinKing: (x, y, h) => {
+    const d = Math.abs(x + 0.5 - NOOK.x);
+    const heap = FLOOR - 13 + (d < 22 ? 40 : Math.abs(d - 29) * 0.9) + noise(x, 5) * 2;
+    if (y > heap) return noise(x, y) < 0.3 ? 0x8f5a1e : noise(x, y + 9) < 0.25 ? 0xfff0b8 : 0xe0a83c;
+    if (d < 4 && Math.abs(y - 50) + d < 4) return d + Math.abs(y - 50) < 2 ? 0xff8a9a : 0xe8384f;
+    const top = 54 - Math.max(0, d - 17) * 1.6;
+    if (d < 25 && y > top) {
+      if (d > 19 || y < top + 3) return (x + y) % 7 === 0 ? 0xfff0b8 : d > 23 || y > top + 2 ? 0xa9762a : h.trim;
+      return (Math.floor(d) + y) % 10 === 0 ? 0xe0a83c : (Math.floor(d) + y) % 10 === 5 ? 0x7a1a30 : h.banner;
+    }
+    return undefined;
+  },
+  // The mouth of a drain: bars, slime, and eyes in the dark.
+  lurker: (x, y) => {
+    const d = x - NOOK.x;
+    const bar = ((d + 100) % 12 + 12) % 12;
+    const drip = 50 + noise(Math.floor(x / 2), 3) * 26;
+    if (gap(x + 0.5, y + 0.5, NOOK.r) > -3 && y < drip) return 0x4f8a3c;
+    if (bar < 3 && y < 98 + noise(Math.floor((d + 100) / 12), 1) * 10) return y < drip - 8 ? 0x4f8a3c : bar === 0 ? 0x7d8a86 : bar === 1 ? 0x56645f : 0x323f3c;
+    for (const [ex, ey] of [[-28, 72], [27, 82], [-17, 56], [15, 51]]) {
+      if (y === ey && (d === ex || d === ex + 3)) return 0xc8ff7a;
+    }
+    if (y > 107) return noise(Math.floor(x / 4), y) < 0.3 ? 0x7fbf5c : 0x2f5a3f;
+    return undefined;
+  },
+  // Shelves of skulls.
+  skeletonWarrior: (x, y, h) => {
+    const row = Math.floor((y - 44) / 11);
+    const j = (((y - 44) % 11) + 11) % 11;
+    if (j > 8) return j === 9 ? h.cap : h.mortar;
+    const across = x - NOOK.x + 105 + (row % 2 ? 5 : 0);
+    const i = across % 10;
+    if (noise(Math.floor(across / 10), row + 40) < 0.12) return undefined;
+    if (i < 1 || i > 7 || j < 2) return undefined;
+    if ((j === 2 && (i === 1 || i === 7)) || (j > 6 && (i < 3 || i > 5))) return undefined;
+    if ((j === 4 || j === 5) && (i === 2 || i === 3 || i === 5 || i === 6)) return 0x17121f;
+    return j > 6 ? 0x8d8a92 : j === 2 ? 0xd6d3cc : 0xaeaaae;
+  },
+  // A whirlpool of souls.
+  wraith: (x, y) => {
+    const dx = x + 0.5 - NOOK.x;
+    const dy = (y + 0.5 - 80) * 0.95;
+    const r = Math.hypot(dx, dy);
+    const turn = (((Math.atan2(dy, dx) / Math.PI) * 2 + r / 9 + 8) % 1.334) / 1.334;
+    const v = turn < 0.22 ? 1 : turn < 0.45 ? 0.55 : turn < 0.65 ? 0.25 : 0.06;
+    if (noise(x, y + 60) < 0.012) return 0xf2fffb;
+    return blend(blend(0x1a1450, 0x6fffe0, v), 0x0d0a26, Math.min(0.75, (r / 46) ** 2 + noise(x, y) * 0.08));
+  },
+};
+
+/** Paints the hall once for each boss and returns its texture key. */
+export function makeBossHall(scene: Phaser.Scene, boss: BossKey) {
+  const key = `hall-${boss}`;
+  if (scene.textures.exists(key)) return key;
+  const h = HALLS[boss];
+  const step = (v: number, x: number, y: number) => Math.min(1, Math.floor(v * 8 + noise(x, y) * 0.6) / 8);
+  const pool = (x: number, y: number, cx: number, cy: number, reach: number) => Math.max(0, 1 - Math.hypot(x - cx, y - cy) / reach) ** 1.4;
+  const lit = (c: number, x: number, y: number) => {
+    const torch = Math.max(...HALL_TORCHES.map((t) => pool(x, y, t.x / TITLE_PX, TORCH_Y - 6, 72)));
+    const v = step(torch * 0.85 + pool(x, (y - 135) * 1.6 + 135, 92, 135, 105) * 0.7, x, y);
+    return blend(blend(h.dark, c, 0.34 + v * 0.66), h.light, v * 0.16);
+  };
+
+  const floor = (x: number, y: number) => {
+    // A round dais under the boss, with a lit rim and a ring carved in its top.
+    const onDais = (cy: number, k = 1) => ((x + 0.5 - DAIS.x) / (DAIS.rx * k)) ** 2 + ((y + 0.5 - cy) / (DAIS.ry * k)) ** 2;
+    const top = onDais(DAIS.y);
+    if (top < 1) {
+      if (top > 0.9) return lit(blend(h.cap, 0xffffff, 0.15), x, y);
+      const ring = onDais(DAIS.y, 0.8);
+      if (ring < 1 && ring > 0.8) return lit(h.trim, x, y);
+      return lit(blend(h.cap, h.tiles[0], 0.45 + noise(x, y) * 0.1), x, y);
+    }
+    if (onDais(DAIS.y + 4) < 1) return lit(Math.floor(x / 9) % 2 ? h.brick : h.brickDark, x, y);
+    const d = y - FLOOR;
+    if (d < 2) return lit(h.mortar, x, y);
+    const line = (v: number) => Math.floor(Math.sqrt(v) * 1.15);
+    const row = line(d);
+    const wide = 1 + d / 60;
+    const across = (x - W / 2) / wide / 22 + (row % 2) * 0.5 + 50;
+    const seam = row !== line(d - 1) || (across % 1) * 22 * wide < 1;
+    let c = seam ? h.grout : h.tiles[Math.floor(noise(Math.floor(across), row) * h.tiles.length)];
+    if (!seam && row !== line(d - 2)) c = blend(c, h.cap, 0.22); // each slab's far edge catches the light
+    const under = onDais(DAIS.y + 7) < 1.08;
+    // The floor falls away into the dark behind the buttons.
+    return blend(lit(under ? blend(c, h.dark, 0.5) : c, x, y), 0x14101f, Math.min(1, Math.max(0, step((y - 158) / 30, x, y))));
+  };
+
+  paint(scene, key, W, H, (x, y) => {
+    if (y >= FLOOR || ((x + 0.5 - DAIS.x) / DAIS.rx) ** 2 + ((y + 0.5 - DAIS.y) / DAIS.ry) ** 2 < 1) return floor(x, y);
+    // Pillars: a fluted shaft between a carved head and foot.
+    for (const px of PILLARS) {
+      const d = Math.abs(x + 0.5 - px);
+      const foot = y > FLOOR - 7;
+      const head = y > 44 && y < 52;
+      const half = foot || head ? 10 : 7;
+      if (d >= half) continue;
+      if (d >= half - 1) return 0x0b0813;
+      if (y === FLOOR - 6 || y === 45) return lit(blend(h.cap, 0xffffff, 0.25), x, y);
+      if (y === 51 || y === FLOOR - 1) return lit(h.mortar, x, y);
+      if (head && y === 48) return lit(h.trim, x, y);
+      const side = (x + 0.5 - px) / half; // round: light on the left, dark on the right
+      const c = blend(h.cap, h.mortar, Math.max(0, side * 0.5 + 0.2));
+      return lit(!foot && !head && Math.floor(d) % 3 === 1 ? blend(c, h.mortar, 0.4) : c, x, y);
+    }
+    const out = gap(x + 0.5, y + 0.5, NOOK.r);
+    if (out < 0) {
+      const c = NOOKS[boss](x, y, h);
+      const back = blend(h.deep, h.light, step(pool(x, y, NOOK.x, 92, 50) * 0.3, x, y));
+      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' ? c : blend(lit(c, x, y), c, 0.35);
+    }
+    if (out < 5) {
+      if (out < 1 || out >= 4) return 0x0b0813;
+      const along = y < NOOK.y ? (Math.atan2(NOOK.y - y, Math.abs(x + 0.5 - NOOK.x)) * NOOK.r) / 9 : (y - NOOK.y) / 9;
+      return lit(along % 1 < 0.12 ? h.mortar : out > 3 ? blend(h.cap, 0xffffff, 0.2) : h.cap, x, y);
+    }
+    // A banner on the side wall, with a diamond and a swallowtail.
+    const bx = Math.abs(x + 0.5 - 43);
+    if (bx < 15 && y < 98 - (15 - bx) * 0.6) {
+      const hem = y > 96 - (15 - bx) * 0.6;
+      if (bx > 14) return 0x0b0813;
+      if (bx > 12 || hem) return lit(h.trim, x, y);
+      const gem = bx + Math.abs(y + 0.5 - 76);
+      if (gem < 8 && gem > 5.5) return lit(h.trim, x, y);
+      if (gem < 3) return lit(h.light, x, y);
+      return lit(blend(h.banner, h.dark, Math.floor(x / 4) % 2 ? 0.22 : 0), x, y); // folds
+    }
+    const course = Math.floor(y / 8);
+    const brickX = x + (course % 2) * 8;
+    const brick = noise(Math.floor(brickX / 16), course + 300) < 0.35 ? h.brickDark : h.brick;
+    const c = y % 8 === 7 || brickX % 16 === 15 ? h.mortar : y % 8 === 0 ? blend(brick, h.cap, 0.35) : noise(x, y + 900) < 0.05 ? h.brickDark : brick;
+    const shadow = bx < 18 && y < 101 - (15 - Math.min(15, bx)) * 0.6; // thrown by the banner
+    return lit(shadow || y > FLOOR - 3 ? blend(c, h.dark, 0.45) : c, x, y);
+  });
+  return key;
+}
