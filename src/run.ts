@@ -2,7 +2,7 @@
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, BOSSES, bossOn, LAST_FLOOR, startBattle } from './battle';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
-import { addShards, bagSize, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
+import { addShards, bagSize, bankedShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
 
@@ -24,6 +24,7 @@ export type Carry = {
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
   ladders: number; // left this run
+  start: number; // the floor this run began on: 1, or later by a shortcut
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
@@ -47,14 +48,47 @@ export function endRun(c: Pick<Carry, 'cleared' | 'beaten'>) {
   clearRun();
 }
 
-/** A run from floor 1, with everything you own. */
-export function newRun(): Run {
+// ---- Shortcuts ----
+
+// Beating a boss on a run from floor 1 earns the shortcut past it. You hold one, the deepest, until you use it.
+// `cards` and `slots` stand in for the level-ups and boss spell slots you skip, a little short of what a full run gives.
+export type Shortcut = { floor: number; cost: number; cards: number; slots: number };
+export const SHORTCUTS: Shortcut[] = [
+  { floor: 6, cost: 5, cards: 4, slots: 1 },
+  { floor: 11, cost: 10, cards: 8, slots: 2 },
+  { floor: 16, cost: 15, cards: 11, slots: 2 },
+];
+const SHORTCUT_KEY = 'mm.shortcut';
+
+export const heldShortcut = () => SHORTCUTS.find((s) => s.floor === Number(localStorage.getItem(SHORTCUT_KEY))) ?? null;
+
+/** Call when this run beats its floor's boss. Returns the shortcut if that earned you a better one than you had. */
+export function earnShortcut(run: Run) {
+  const won = run.start === 1 ? SHORTCUTS.find((s) => s.floor === run.level + 1) : undefined;
+  if (!won || won.floor <= (heldShortcut()?.floor ?? 0)) return null;
+  localStorage.setItem(SHORTCUT_KEY, String(won.floor));
+  return won;
+}
+
+/** Pays for the shortcut and uses it up. The run is saved at once, so closing the app can't lose both. */
+export function takeShortcut(): Run | null {
+  const s = heldShortcut();
+  if (!s || bankedShards() < s.cost) return null;
+  const run = newRun(s);
+  saveRun(run);
+  localStorage.removeItem(SHORTCUT_KEY);
+  addShards(-s.cost);
+  return run;
+}
+
+/** A run with everything you own, from floor 1 or past a shortcut. */
+export function newRun(from?: Shortcut): Run {
   const perks = ownedPerks();
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = perks.charges ?? 0;
   return {
-    level: 1,
+    level: from?.floor ?? 1,
     charges,
     hearts: maxHearts(perks),
     gold: startGold(perks),
@@ -62,9 +96,9 @@ export function newRun(): Run {
     shield: false,
     spells,
     xp: 0,
-    playerLevel: 1,
-    picks: perks.study ?? 0,
-    slotPicks: 0,
+    playerLevel: 1 + (from?.cards ?? 0),
+    picks: (perks.study ?? 0) + (from?.cards ?? 0),
+    slotPicks: from?.slots ?? 0,
     cards: [],
     cleared: 0,
     beaten: 0,
@@ -72,6 +106,7 @@ export function newRun(): Run {
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
     ladders: perks.ladder ?? 0,
+    start: from?.floor ?? 1,
   };
 }
 
@@ -160,6 +195,7 @@ export function loadRun(): Run | null {
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
       ladders: r.ladders ?? 0,
+      start: r.start ?? 1,
     };
     const boss = bossOn(run.level);
     if (r.atBoss && boss) {

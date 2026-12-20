@@ -180,6 +180,7 @@ export class MazeScene extends Phaser.Scene {
   private climbing = false; // the ladder button is waiting for its second tap
   private climbTimer?: Phaser.Time.TimerEvent;
   private scrollSold = false;
+  private startFloor = 1; // where this run began
   private bagSize = 3;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
@@ -282,6 +283,7 @@ export class MazeScene extends Phaser.Scene {
     this.climbing = false;
     this.climbTimer = undefined;
     this.scrollSold = false;
+    this.startFloor = data.start ?? 1;
     this.bagSize = bagSize(this.perks);
     this.heartImgs = [];
     this.danger = undefined;
@@ -323,7 +325,7 @@ export class MazeScene extends Phaser.Scene {
     this.torches = new Map();
     // The Torches upgrade: lit at the start of the run, then of every floor.
     const lit = this.perks.torch ?? 0;
-    this.torchLeft = lit >= 2 || (lit === 1 && this.level === 1) ? TORCH_SWIPES : 0;
+    this.torchLeft = lit >= 2 || (lit === 1 && this.level === this.startFloor) ? TORCH_SWIPES : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
     this.fires = new Map();
@@ -371,6 +373,7 @@ export class MazeScene extends Phaser.Scene {
       wind: this.wind,
       rerolls: this.rerolls,
       ladders: this.ladders,
+      start: this.startFloor,
     };
   }
 

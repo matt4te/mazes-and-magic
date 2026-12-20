@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { playMusic } from '../music';
-import { loadRun, newRun } from '../run';
+import { loadRun } from '../run';
+import { chooseStart } from '../startRun';
 import { play } from '../sound';
 import { Spell, spellInfo } from '../spells';
 import { makeSpriteTextures } from '../sprites';
@@ -99,7 +100,7 @@ export class BoardScene extends Phaser.Scene {
     parts.push(this.text(360, 1150, saved ? 'These start with your next new run, not your saved one.' : 'Yours for good, whichever hero you play.', 25, '#cbbbe8', 0.5));
     const back = () => this.scene.start('TitleScene');
     if (saved) parts.push(...this.button(360, 1218, 420, 84, 'Back', 42, back));
-    else parts.push(...this.button(195, 1218, 310, 84, 'Back', 42, back), ...this.button(525, 1218, 310, 84, 'New run', 42, () => this.scene.start('MazeScene', newRun())));
+    else parts.push(...this.button(195, 1218, 310, 84, 'Back', 42, back), ...this.button(525, 1218, 310, 84, 'New run', 42, () => chooseStart(this, { depth: 10, go: (run) => this.scene.start('MazeScene', run), onCancel: () => this.draw() })));
     return parts;
   }
 

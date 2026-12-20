@@ -103,7 +103,7 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
 - [x] Step 1: shards, the end-of-run screen, a win at floor 25, tougher bosses, Blast gets a 1-turn cooldown in battle
 - [x] Step 2: the upgrade board (title screen and end-of-run screen), with Body and Magic
 - [x] Step 3: Gear and Exploring (shown as "Explore")
-- [ ] Step 4: shortcuts
+- [x] Step 4: shortcuts (offered whenever you start a new run)
 - [ ] Step 5: the evil wizard and the victory screen
 
 Shards: 1 per floor cleared, 5 per boss, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.

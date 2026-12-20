@@ -3,7 +3,7 @@ import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, b
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
-import { addXp, applyCard, battleFor, endRun, nextCards, recordFloor, rerollCards, Run, saveRun } from '../run';
+import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, recordFloor, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { openRunEnd } from '../runEnd';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
@@ -36,6 +36,7 @@ type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: P
 export class BattleScene extends Phaser.Scene {
   private run!: Run;
   private b?: Battle;
+  private shortcut: Shortcut | null = null; // earned by winning this fight
   private busy = true; // a turn is playing out, or the fight is over
   private ended = false;
   private playing = false; // a turn is being animated
@@ -61,6 +62,7 @@ export class BattleScene extends Phaser.Scene {
     this.ended = false;
     this.playing = false; // quitting can cut a turn's animation short
     this.b = undefined;
+    this.shortcut = null;
     this.buttons = [];
   }
 
@@ -354,6 +356,7 @@ export class BattleScene extends Phaser.Scene {
   private reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
     recordFloor(rest.level);
+    this.shortcut = earnShortcut(this.run);
     this.run.cleared++;
     this.run.beaten++;
     if (rest.level >= LAST_FLOOR) {
@@ -608,6 +611,7 @@ export class BattleScene extends Phaser.Scene {
     play('victory');
     const lines = [`+${XP_BOSS} XP`];
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
+    if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
     this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);
   }
 

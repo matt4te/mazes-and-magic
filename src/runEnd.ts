@@ -1,7 +1,8 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
-import { Carry, newRun, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
+import { Carry, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
 import { play } from './sound';
+import { chooseStart } from './startRun';
 import { bankedShards, canBuyAny } from './upgrades';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
@@ -45,7 +46,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
       gem,
       total,
-      ...button(820, 'New run', () => scene.scene.start('MazeScene', newRun())),
+      ...button(820, 'New run', () => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) })),
       ...button(940, 'Upgrades', () => scene.scene.start('BoardScene'), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
       ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
     ])

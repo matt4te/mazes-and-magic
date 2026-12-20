@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
-import { BEST_KEY, endRun, loadRun, newRun } from '../run';
+import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned } from '../run';
+import { chooseStart } from '../startRun';
 import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
@@ -54,8 +55,9 @@ export class TitleScene extends Phaser.Scene {
     this.buildSparkles();
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
+    const shortcut = heldShortcut();
     if (best > 0) {
-      this.add.text(360, 1092, `Best: floor ${best}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      this.add.text(360, 1092, `Best: floor ${best}${shortcut ? `  ·  Shortcut to floor ${shortcut.floor} ready` : ''}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
@@ -80,7 +82,24 @@ export class TitleScene extends Phaser.Scene {
       this.tweens.add({ targets: this.hero, scale: HERO_SCALE * 0.6, y: HERO_Y - 10, duration: 340, ease: 'Sine.easeIn' });
       irisOut(this, W / 2, HERO_Y, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
     };
-    const go = () => start(run ?? newRun(), boss ? 'BattleScene' : 'MazeScene');
+    // A new run. With a shortcut in hand it asks where to begin. Any saved run ends only once that's settled.
+    let choosing = false;
+    const fresh = () => {
+      if (started || choosing) return;
+      choosing = true;
+      chooseStart(this, {
+        depth: DEPTH_HELP,
+        incoming: run ? shardsEarned(run) : 0,
+        before: () => run && endRun(run), // it still pays its shards
+        go: (next) => start(next),
+        onCancel: () => (choosing = false),
+      });
+    };
+    const go = () => {
+      if (choosing) return;
+      if (run) start(run, boss ? 'BattleScene' : 'MazeScene');
+      else fresh();
+    };
     this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp());
     // The upgrade board, with your shards on its button. Gold when you can afford something.
     const board = this.makeButton(360, 1148, 640, 72, 'Upgrades', () => this.scene.start('BoardScene'));
@@ -101,11 +120,8 @@ export class TitleScene extends Phaser.Scene {
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;
-      const fresh = this.makeButton(195, 1230, 310, 72, 'New run', () => {
-        if (sure) {
-          if (!started) endRun(run); // it still pays its shards
-          return start(newRun());
-        }
+      const button = this.makeButton(195, 1230, 310, 72, 'New run', () => {
+        if (sure) return fresh();
         sure = true;
         label.setText('End saved run?').setColor('#ff8a80');
         this.time.delayedCall(3000, () => {
@@ -113,7 +129,7 @@ export class TitleScene extends Phaser.Scene {
           label.setText('New run').setColor('#e9d8ff');
         });
       });
-      const label = fresh.getAt(1) as Phaser.GameObjects.Text;
+      const label = button.getAt(1) as Phaser.GameObjects.Text;
     }
     // Scene-level pointerup runs after the objects' own handlers; `over` lists what was under the finger.
     this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
