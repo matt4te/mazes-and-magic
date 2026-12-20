@@ -43,8 +43,9 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
 // Rats (from level 4) sprint around at random: head-on they bite, from behind or the side they're an easy kill.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre';
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre' | 'rogue';
 // Ogres (from level 6) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
+// Rogues (from level 11) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 1, who: { goblin: 1, looter: 2 } },
@@ -55,9 +56,9 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 6, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2, ogre: 1 } },
   { from: 7, who: { goblin: 3, looter: 3, skeleton: 2, rat: 3, ogre: 1 } },
   { from: 8, who: { goblin: 4, looter: 3, skeleton: 2, rat: 3, ogre: 1, ghost: 1 } },
-  { from: 11, who: { goblin: 4, looter: 2, skeleton: 3, rat: 3, ogre: 2, ghost: 1 } },
-  { from: 16, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 2, ghost: 2 } },
-  { from: 21, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 3, ghost: 2 } },
+  { from: 11, who: { goblin: 4, looter: 2, skeleton: 3, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
+  { from: 16, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
+  { from: 21, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 3, ghost: 2, rogue: 3 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -66,15 +67,16 @@ type Enemy = {
   fx: number; // the cell it is stepping out of
   fy: number;
   dir: Dir | null; // looter/skeleton/rat: last direction walked; goblin: current charge, null while idle
-  hunt: { x: number; y: number } | null; // skeleton/ogre: where it last saw you; ghost: set while it's after you
+  hunt: { x: number; y: number } | null; // skeleton/ogre: where it last saw you; ghost/rogue: set while it's after you
   wait: number; // ms before its next step
   stepping: boolean;
   dead: boolean;
   frozen: number; // ms of ice left; a frozen enemy can't act and is free to hit
-  windup: number; // ogre: ms until its slam lands
+  hidden: boolean; // rogue: not spotted you yet, so you can't see it
+  windup: number; // ogre: ms until its slam lands; rogue: until the dagger leaves its raised hand
   stunned: number; // ogre: ms it stays helpless after a miss
   slam: { x: number; y: number }[]; // ogre: the cells it's about to hit
-  marks: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[]; // ogre: the red cells, or the stars while stunned
+  marks: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[]; // ogre: the red cells, or the stars while stunned; rogue: the red cell while its arm is up
   hexed: number; // ms of Hex left: wanders like a looter
   ice: Phaser.GameObjects.Rectangle | null;
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
@@ -88,7 +90,12 @@ const GOBLIN_STEP_MS = 350;
 const GOBLIN_WINDUP = 300; // pause between spotting you and charging
 const SKELETON_SIGHT = 5; // cells, straight down a corridor
 const SKELETON_HUNT_MS = 450; // per cell while hunting; wandering uses looter pace
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, rat: 2, ghost: 3, ogre: 5 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4 };
+const ROGUE_SIGHT = 4; // cells, straight down a corridor
+const ROGUE_ALERT_MS = 800; // from spotting you to raising its arm
+const ROGUE_WINDUP_MS = 400; // arm up: the only time touching it hurts
+const ROGUE_GAP_MS = 1400; // after a throw
+const DAGGER_MS = 110; // per cell
 const OGRE_STEP_MS = 900;
 const OGRE_REACH = 2; // cells its slam covers, straight down a corridor
 const OGRE_WINDUP_MS = 1000;
@@ -155,6 +162,7 @@ export class MazeScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
   private moving = false;
+  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number }[] = []; // left: pixels to the wall
   private slideDir: Dir | null = null; // the way you're gliding
   private chill = 0; // ms a ghost's touch still holds you
   private chillIce: Phaser.GameObjects.Rectangle | null = null;
@@ -247,6 +255,7 @@ export class MazeScene extends Phaser.Scene {
     this.slideDir = null;
     this.chill = 0;
     this.chillIce = null;
+    this.daggers = [];
     this.done = false;
   }
 
@@ -375,6 +384,8 @@ export class MazeScene extends Phaser.Scene {
     this.shieldBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done) return;
     if (this.chill > 0) this.tickChill(delta);
+    this.tickDaggers(delta);
+    if (this.done) return;
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
       if (!e.stepping && e.kind !== 'ghost' && this.deadly(e.x, e.y)) {
@@ -591,6 +602,8 @@ export class MazeScene extends Phaser.Scene {
       const kind = kinds[i];
       // Walls don't stop a ghost, so it also has to start out of reach as the crow flies.
       if (kind === 'ghost') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => gx + gy > GHOST_SIGHT + 1 && !this.enemyAt(gx, gy)) ?? [x, y];
+      // A dead end, so a rogue never blocks the way for you or the others.
+      if (kind === 'rogue') [x, y] = cells.slice(kinds.length).find(([rx, ry]) => this.open[ry][rx].size === 1 && !this.enemyAt(rx, ry)) ?? [x, y];
       this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900);
     });
   }
@@ -601,7 +614,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, banished: false, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, banished: false, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -631,12 +644,12 @@ export class MazeScene extends Phaser.Scene {
     return this.enemies.find((e) => !e.dead && e.x === x && e.y === y);
   }
 
-  // A ghost inside the walls glimmers through the fog, so it can't reach you unseen.
+  // A ghost inside the walls glimmers through the fog, so it can't reach you unseen. So does a rogue that has you in its sights.
   private showEnemy(e: Enemy) {
     e.img.setVisible(this.enemyInSight(e));
-    if (e.kind !== 'ghost') return;
+    if (e.kind !== 'ghost' && e.kind !== 'rogue') return;
     const clear = this.sight.has(`${e.x},${e.y}`);
-    e.img.setDepth(clear ? DEPTH_ENEMY : DEPTH_FX).setAlpha(clear ? 0.9 : 0.5);
+    e.img.setDepth(clear ? DEPTH_ENEMY : DEPTH_FX).setAlpha(e.kind === 'rogue' ? (clear ? 1 : 0.7) : clear ? 0.9 : 0.5);
   }
 
   private steps(e: Enemy) {
@@ -644,6 +657,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private enemyInSight(e: Enemy) {
+    if (e.hidden) return false;
+    if (e.kind === 'rogue' && e.hunt) return true;
     if (e.kind === 'ghost' && this.steps(e) <= GHOST_GLIMPSE) return true;
     return this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
   }
@@ -666,6 +681,10 @@ export class MazeScene extends Phaser.Scene {
   private think(e: Enemy, delta: number) {
     if (e.stunned > 0) {
       this.tickStun(e, delta);
+      return;
+    }
+    if (e.kind === 'rogue') {
+      this.thinkRogue(e, delta);
       return;
     }
     if (e.kind === 'ogre' && this.chill > 0) {
@@ -726,6 +745,81 @@ export class MazeScene extends Phaser.Scene {
     else e.dir = null; // a goblin's charge ends at a wall
   }
 
+  // A rogue never moves. Spotting you reveals it ("!"), then it raises an arm, throws, and leaves a gap before the next one.
+  private thinkRogue(e: Enemy, delta: number) {
+    if (e.hexed > 0) return;
+    if (this.chill > 0) {
+      // Like the ogre, it holds back while a ghost has you frozen.
+      this.calm(e);
+      e.wait = ROGUE_ALERT_MS;
+      return;
+    }
+    e.wait -= delta;
+    if (e.windup > 0) {
+      e.windup -= delta;
+      if (e.windup > 0) return;
+      this.calm(e);
+      this.throwDagger(e);
+      e.wait = ROGUE_GAP_MS;
+      return;
+    }
+    const seen = this.seesPlayer(e, ROGUE_SIGHT);
+    if (!seen) {
+      if (e.hunt) {
+        e.hunt = null;
+        this.showEnemy(e);
+      }
+      return;
+    }
+    this.face(e, seen);
+    e.dir = seen;
+    if (!e.hunt) {
+      e.hunt = { x: this.px, y: this.py };
+      e.wait = Math.max(e.wait, ROGUE_ALERT_MS);
+      if (e.hidden) this.burst(e.img.x, e.img.y, [0x45a08f, 0x2b6a5f, 0x8fa8a4], 10);
+      e.hidden = false;
+      this.showEnemy(e);
+      this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+    }
+    if (e.wait > 0) return;
+    e.windup = ROGUE_WINDUP_MS;
+    e.img.setTexture('rogueThrow');
+    // Red means danger, as with the ogre's slam.
+    e.marks.push(this.add.rectangle(e.img.x, e.img.y, this.cell * 0.9, this.cell * 0.9, 0xff3b3b).setAlpha(0.6).setDepth(e.img.depth - 0.1));
+  }
+
+  // Flies down the corridor to the first wall (or the trader), whoever is in the way.
+  private throwDagger(e: Enemy) {
+    const d = e.dir!;
+    let { x, y } = e;
+    let cells = 0;
+    while (this.open[y][x].has(d) && !this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+      cells++;
+    }
+    const c = this.cellCenter(e.x, e.y);
+    const img = this.add.image(c.x, c.y, 'dagger').setScale(this.spriteScale() * 0.8).setDepth(DEPTH_FX);
+    img.setAngle({ N: -90, E: 0, S: 90, W: 180 }[d]);
+    this.daggers.push({ img, dir: d, left: (cells + 0.4) * this.cell });
+  }
+
+  // Moved here rather than by tweens, so contact is checked against where you really are, even mid-glide.
+  private tickDaggers(delta: number) {
+    for (const k of [...this.daggers]) {
+      const go = Math.min(k.left, (this.cell * delta) / DAGGER_MS);
+      k.left -= go;
+      k.img.x += DELTA[k.dir][0] * go;
+      k.img.y += DELTA[k.dir][1] * go;
+      const hit = Phaser.Math.Distance.Between(k.img.x, k.img.y, this.player.x, this.player.y) < this.cell * 0.5;
+      if (!hit && k.left > 0) continue;
+      this.daggers = this.daggers.filter((o) => o !== k);
+      this.burst(k.img.x, k.img.y, [0xcfd6dd, 0x8d96a6], 5);
+      k.img.destroy();
+      if (hit && this.chill <= 0) this.hurt(); // a ghost's ice stops it
+    }
+  }
+
   // The ogre raises its club: the cells it will hit glow red, brighter as the blow gets closer.
   private windUp(e: Enemy, d: Dir) {
     this.face(e, d);
@@ -772,7 +866,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.stunned <= 0) this.calm(e);
   }
 
-  // Ends an ogre's windup or stun.
+  // Ends an ogre's windup or stun, or lowers a rogue's arm.
   private calm(e: Enemy) {
     e.windup = 0;
     e.stunned = 0;
@@ -780,6 +874,7 @@ export class MazeScene extends Phaser.Scene {
     for (const m of e.marks) m.destroy();
     e.marks = [];
     if (e.kind === 'ogre') e.img.setAngle(0);
+    if (e.kind === 'rogue') e.img.setTexture('rogue');
   }
 
   private goblinSees(e: Enemy) {
@@ -903,7 +998,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Contact always kills the enemy (a ghost vanishes after its touch). It costs a heart unless it was frozen, or you slid into it.
-  // Sliding into a goblin still costs one, and so does meeting a rat head-on; an ogre costs two. Hexed, all are safe.
+  // Sliding into a goblin still costs one, and so does meeting a rat head-on; an ogre costs two,
+  // and a rogue one if its arm is raised. Hexed, all are safe.
   // A stunned ogre can always be hit for free.
   private collide(e: Enemy, playerMoving: boolean) {
     if (e.kind === 'ghost' && e.frozen <= 0 && !(playerMoving && e.hexed > 0)) {
@@ -972,6 +1068,7 @@ export class MazeScene extends Phaser.Scene {
   // Whether sliding into it hurts you.
   private bites(e: Enemy) {
     if (e.kind === 'goblin' || e.kind === 'ogre') return true;
+    if (e.kind === 'rogue') return e.windup > 0;
     return e.kind === 'rat' && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
   }
 
@@ -1004,6 +1101,7 @@ export class MazeScene extends Phaser.Scene {
       rat: [0x9a7b62, 0x6b5242, 0xf2a0a8],
       ghost: [0xdff6ff, 0x9fd4e8, 0x5f8fb0],
       ogre: [0xc08a4e, 0x8a5c30, 0x6b4a8a],
+      rogue: [0x45a08f, 0x2b6a5f, 0xcfd6dd],
     };
     this.burst(img.x, img.y, colors[e.kind]);
     this.cameras.main.shake(80, 0.004);
@@ -1601,7 +1699,7 @@ export class MazeScene extends Phaser.Scene {
       x += DELTA[d][0];
       y += DELTA[d][1];
       if (!this.sight.has(`${x},${y}`)) break;
-      const e = this.enemies.find((o) => !o.dead && !targets.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
+      const e = this.enemies.find((o) => !o.dead && !o.hidden && !targets.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
       if (e) targets.push(e);
     }
     if (!targets.length) {

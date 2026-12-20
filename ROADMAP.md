@@ -49,7 +49,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Ogres (floor 6): a slow, telegraphed slam for 2 hearts; a miss leaves them stunned and free to kill
 - [x] Spawn table per floor (`SPAWNS`), replacing the old count formula
 - [x] 40 to 60% more enemies on most floors; ogres right after the Goblin King
-- [ ] Rogues (floor 11): hidden until they spot you or you're next to them, then throw daggers down the corridor
+- [x] Rogues (floor 11): hidden until they spot you or you're next to them, then throw daggers down the corridor
 
 ### Agreed design (numbers are first estimates, to tune by playing)
 Spells have a maze effect and a battle effect, and 5 ranks that improve both. Orbs charge any spell you hold. In battle, spells use cooldowns (turns), not charges.
