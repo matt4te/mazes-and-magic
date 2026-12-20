@@ -48,6 +48,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
   { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
   { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape to the next floor with +1 heart. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
+  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared and 5 for each boss you beat. Spend them on upgrades, which you keep for good.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat one of the first three bosses on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
 ], [
   { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every fifth floor. You take turns, and most show you their next move. Each has its own trick.' },
@@ -56,5 +57,5 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons.' },
   { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
   { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 40 XP. The first two also open a new spell slot each.' },
-  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared and 5 for each boss you beat. Spend them on upgrades, which you keep for good.' },
+  { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 25 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
 ]];

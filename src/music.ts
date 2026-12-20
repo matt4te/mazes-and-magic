@@ -137,7 +137,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, lurker: -2, skeletonWarrior: 3, wraith: 1 };
+const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, lurker: -2, skeletonWarrior: 3, wraith: 1, wizard: -4 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
@@ -161,7 +161,7 @@ const MARCH: { root: number; tune: (number | null)[] }[] = [
 function bossScore(boss: BossKey): Score {
   const shift = BOSS_SHIFT[boss];
   return {
-    step: 0.21,
+    step: boss === 'wizard' ? 0.185 : 0.21, // the last fight is faster
     echo: 0.315,
     play: (o, i) => {
       const bar = MARCH[Math.floor(i / 8) % MARCH.length];

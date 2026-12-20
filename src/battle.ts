@@ -2,7 +2,8 @@
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { Known, Spell } from './spells';
 
-export type BossKey = 'goblinKing' | 'lurker' | 'skeletonWarrior' | 'wraith';
+export type BossKey = 'goblinKing' | 'lurker' | 'skeletonWarrior' | 'wraith' | 'wizard';
+export type FormKey = Exclude<BossKey, 'wizard'>; // the shapes the Evil Wizard can take
 export type Action = Spell | 'staff';
 
 type Move = {
@@ -116,23 +117,58 @@ export const BOSSES: Record<BossKey, Boss> = {
       return move === 'windup' ? 'rend' : 'touch';
     },
   },
+  wizard: {
+    name: 'Evil Wizard',
+    hp: 900,
+    sprite: 'evilWizard',
+    intro: '"Twenty-five floors, to die at my feet."',
+    first: 'bolt',
+    moves: {
+      bolt: { name: 'Shadow bolt', damage: 20 },
+      windup: { name: 'Dark ritual', damage: 0, windup: true, say: 'begins a dark ritual. Get ready!', info: 'A big attack is coming' },
+      doom: { name: 'Doom', damage: 56 },
+      shift: { name: 'Shapeshift', damage: 0, windup: true, say: 'twists into another shape!' }, // what it says depends on the form
+    },
+    // A bolt, sometimes the ritual, then he takes a form. takeTurn() plays the form out and brings him back here.
+    next: (move) => {
+      if (move === 'bolt') return coin() ? 'windup' : 'shift';
+      return move === 'windup' ? 'doom' : 'shift';
+    },
+  },
 };
 
 /** Beating this floor's boss wins the run. */
 export const LAST_FLOOR = 25;
 
-// Every fifth floor has a boss behind its exit door. The last one is a stronger Goblin King until the evil wizard is built.
-const ORDER: BossKey[] = ['goblinKing', 'lurker', 'skeletonWarrior', 'wraith'];
-// A repeat boss's health and heaviest blow depend on the floor, not on which boss it is, so each is tougher than the last.
-const repeatHp = (floor: number) => 425 + 11 * (floor - 20);
-const repeatBlow = (floor: number) => 42 + 0.8 * (floor - 20);
-export const bossOn = (floor: number): BossKey | null => (floor > 0 && floor % 5 === 0 ? ORDER[(floor / 5 - 1) % ORDER.length] : null);
-const loopOn = (floor: number) => Math.floor((floor / 5 - 1) / ORDER.length);
+// Every fifth floor has a boss behind its exit door.
+const ORDER: BossKey[] = ['goblinKing', 'lurker', 'skeletonWarrior', 'wraith', 'wizard'];
+export const bossOn = (floor: number): BossKey | null => (floor % 5 === 0 ? (ORDER[floor / 5 - 1] ?? null) : null);
+export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
 
-export function bossName(floor: number) {
-  const loop = loopOn(floor);
-  return `${BOSSES[bossOn(floor)!].name}${loop > 0 ? ` ${['II', 'III', 'IV', 'V'][loop - 1] ?? loop + 1}` : ''}`;
+// ---- The Evil Wizard's forms ----
+
+// He takes an earlier boss's shape for a few turns: its looks, its trick, and then its heaviest blow. One of these plans each time.
+const PLANS: Record<FormKey, string[][]> = {
+  goblinKing: [['swipe', 'windup', 'charge']],
+  lurker: [['slash', 'vanish', 'backstab'], ['vanish', 'stalk', 'backstab']],
+  skeletonWarrior: [['slash', 'windup', 'cleave'], ['bash', 'windup', 'cleave']],
+  wraith: [['fade', 'wail', 'rend']],
+};
+const FORM_HP = 120; // damage that breaks a form early
+const FORM_RISE = 0.4; // the share of that the Skeleton Warrior's form gets back, once
+const FORM_BLOW = 56; // every form's heaviest blow; its other attacks grow to match
+
+function shuffledForms(last?: FormKey): FormKey[] {
+  const forms = Object.keys(PLANS) as FormKey[];
+  for (let i = forms.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [forms[i], forms[j]] = [forms[j], forms[i]];
+  }
+  return forms[0] === last ? forms.reverse() : forms; // never the same one twice running
 }
+
+/** Who you're facing right now: the boss, or the form the Evil Wizard has taken. */
+export const shape = (b: Battle): BossKey => b.form?.key ?? b.boss;
 
 // ---- Spells in battle ----
 
@@ -202,6 +238,8 @@ export type Battle = {
   quick: boolean; // Quick cast: the next spell needs no time to recover
   weapon: number; // which of WEAPONS you hold
   swings: number; // its hits since the last strong one
+  form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
+  forms: FormKey[]; // the shapes he takes next, in order
 };
 
 export type BattleEvent =
@@ -215,6 +253,8 @@ export type BattleEvent =
   | { type: 'hitYou'; n: number; absorbed: number }
   | { type: 'locked'; spell: Spell }
   | { type: 'rose'; hp: number }
+  | { type: 'form'; key: FormKey } // the Evil Wizard takes a shape
+  | { type: 'unform'; broken: boolean } // and loses it: you broke it, or its time was up
   | { type: 'wind'; hp: number } // Second wind got you back up
   | { type: 'won' }
   | { type: 'lost' };
@@ -228,22 +268,25 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0 };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
 
-export const bossMaxHp = (b: Battle) => (loopOn(b.floor) > 0 ? repeatHp(b.floor) : BOSSES[b.boss].hp);
+export const bossMaxHp = (b: Battle) => BOSSES[b.boss].hp;
 
 // The damage the boss's next move would do, before any ward.
 export function incoming(b: Battle) {
-  const { moves } = BOSSES[b.boss];
-  const scale = loopOn(b.floor) > 0 ? repeatBlow(b.floor) / Math.max(...Object.values(moves).map((m) => m.damage)) : 1;
+  const { moves } = BOSSES[shape(b)];
+  const scale = b.form ? FORM_BLOW / Math.max(...Object.values(moves).map((m) => m.damage)) : 1;
   return Math.round(moves[b.move].damage * scale * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
 // Whether you can see the boss's next move.
-export const moveShown = (b: Battle) => !BOSSES[b.boss].hides || b.exposed > 0;
+export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0;
+
+// What the "next move" box says about a move that isn't an attack.
+export const moveInfo = (b: Battle) => (b.boss === 'wizard' && b.move === 'shift' ? `Becomes the ${BOSSES[b.forms[0]].name}` : (BOSSES[shape(b)].moves[b.move].info ?? ''));
 
 export const locked = (b: Battle, action: Action) => b.lock.turns > 0 && b.lock.spell === action;
 
@@ -254,9 +297,9 @@ export function ready(b: Battle, action: Action) {
 // Plays one full turn. While Banish is charging, your turn is spent releasing it, whatever `action` says.
 export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: number): BattleEvent[] {
   const events: BattleEvent[] = [];
-  const boss = BOSSES[b.boss];
+  let boss = BOSSES[shape(b)];
   let lastHit: Action = 'staff';
-  let rose = false;
+  let down = false; // knocked down or out of a form: he loses this turn's move
   const hitBoss = (n: number, from: Action, useBoost = false, strong = false) => {
     const boosted = useBoost && b.boost > 0;
     if (boosted) {
@@ -266,6 +309,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     if (b.faded > 0) n = Math.ceil(n / 2);
     lastHit = from;
     b.bossHp = Math.max(0, b.bossHp - n);
+    if (b.form) b.form.hp = Math.max(0, b.form.hp - n);
     events.push({ type: 'hitBoss', n, from, boosted: boosted || strong });
     return n;
   };
@@ -281,16 +325,41 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     if (strong && b.weapon >= 3) for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);
     if (b.weapon >= 5 && b.hp < b.maxHp) healBy(Math.ceil(n * SCYTHE_HEAL));
   };
+  const takeForm = () => {
+    const key = b.forms.shift()!;
+    if (!b.forms.length) b.forms = shuffledForms(key);
+    const plans = PLANS[key];
+    const [first, ...plan] = plans[Math.floor(Math.random() * plans.length)];
+    b.form = { key, plan, hp: FORM_HP, max: FORM_HP };
+    b.move = first;
+    b.risen = false;
+    events.push({ type: 'form', key });
+  };
+  const dropForm = (broken: boolean) => {
+    b.form = null;
+    b.faded = b.exposed = 0;
+    boss = BOSSES[b.boss];
+    b.move = boss.first;
+    down = broken;
+    events.push({ type: 'unform', broken });
+  };
   const over = () => {
     if (b.hp <= 0) events.push({ type: 'lost' });
-    else if (b.bossHp > 0) return false;
-    else if (boss.rises && !b.risen && lastHit !== 'banish') {
+    else if (b.bossHp > 0) {
+      if (b.form?.hp !== 0) return false;
+      if (boss.rises && !b.risen && lastHit !== 'banish') {
+        b.risen = down = true;
+        b.form.hp = Math.round(b.form.max * FORM_RISE);
+        events.push({ type: 'rose', hp: b.bossHp });
+      } else dropForm(true);
+      return false;
+    } else if (!b.form && boss.rises && !b.risen && lastHit !== 'banish') {
       // Down, but not for good. He starts over from his first move.
       b.risen = true;
       b.bossHp = Math.round(bossMaxHp(b) * RISE_HP);
       b.burn = { turns: 0, power: 0 };
       b.move = boss.first;
-      rose = true;
+      down = true;
       events.push({ type: 'rose', hp: b.bossHp });
       return false;
     } else events.push({ type: 'won' });
@@ -331,8 +400,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   }
   if (over()) return events;
 
-  // The boss's move. Getting back up takes his whole turn.
-  if (!rose) {
+  // The boss's move. Getting back up takes his whole turn, and so does losing a form you broke.
+  if (!down) {
     const move = boss.moves[b.move];
     if (cancelled) events.push({ type: 'cancelled' });
     else {
@@ -364,7 +433,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       }
     }
     if (over()) return events;
-    if (!rose && !(cancelled && move.windup)) b.move = boss.next(b.move);
+    const stuck = cancelled && move.windup; // it was cancelled, so he has to start it again
+    if (down) {
+      // His next move is already set.
+    } else if (b.form) {
+      if (stuck || !b.form.plan.length) dropForm(false); // freezing a wind-up also costs him the form
+      else b.move = b.form.plan.shift()!;
+    } else if (b.boss === 'wizard' && b.move === 'shift' && !cancelled) takeForm();
+    else if (!stuck) b.move = boss.next(b.move);
   }
 
   // End of the turn.

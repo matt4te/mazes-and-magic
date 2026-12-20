@@ -12,11 +12,12 @@ type RunEnd = {
   line: string;
   run: Pick<Carry, 'cleared' | 'beaten'>; // already paid by endRun()
   depth: number;
+  low?: boolean; // the victory screen draws its own picture and title above this
 };
 
 const SHARD_TEXT = '#9be8ff';
 
-export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth }: RunEnd) {
+export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, low = false }: RunEnd) {
   const earned = shardsEarned(run);
   const bank = bankedShards();
   const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
@@ -36,7 +37,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
   const menu = scene.add
     .container(0, 0, [
-      scene.add.rectangle(360, 640, 720, 1280, 0x000000, 0.84).setInteractive(), // swallows taps
+      scene.add.rectangle(360, low ? 540 : 640, 720, 1280, 0x000000, low ? 0.001 : 0.84).setInteractive(), // swallows taps
       scene.add.text(360, 300, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5),
       text(360, 390, line, 30, '#e9d8ff'),
       frame(scene, 360, 590, 580, 290, GOLD, PANEL),
@@ -51,6 +52,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
     ])
     .setDepth(depth)
+    .setY(low ? 100 : 0)
     .setAlpha(0);
   scene.tweens.add({ targets: menu, alpha: 1, duration: 300 });
   if (!earned) return;

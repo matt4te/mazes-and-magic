@@ -3,6 +3,7 @@ import { BattleScene } from './scenes/BattleScene';
 import { BoardScene } from './scenes/BoardScene';
 import { MazeScene } from './scenes/MazeScene';
 import { TitleScene } from './scenes/TitleScene';
+import { VictoryScene } from './scenes/VictoryScene';
 import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
 import { soundOn } from './sound';
@@ -24,7 +25,7 @@ const game = new Phaser.Game({
     width: 720,
     height: 1280,
   },
-  scene: [TitleScene, MazeScene, BattleScene, BoardScene],
+  scene: [TitleScene, MazeScene, BattleScene, BoardScene, VictoryScene],
 });
 
 // Dev-only handle for debugging from the console; stripped from production builds.

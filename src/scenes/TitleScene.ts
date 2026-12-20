@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
-import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned } from '../run';
+import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
 import { chooseStart } from '../startRun';
 import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
@@ -57,7 +57,7 @@ export class TitleScene extends Phaser.Scene {
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     const shortcut = heldShortcut();
     if (best > 0) {
-      this.add.text(360, 1092, `Best: floor ${best}${shortcut ? `  ·  Shortcut to floor ${shortcut.floor} ready` : ''}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      this.add.text(360, 1092, `${wins() ? `Wins: ${wins()}` : `Best: floor ${best}`}${shortcut ? `  ·  Shortcut to floor ${shortcut.floor} ready` : ''}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.

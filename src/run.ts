@@ -35,6 +35,10 @@ export function recordFloor(floor: number) {
   if (floor > Number(localStorage.getItem(BEST_KEY) ?? 0)) localStorage.setItem(BEST_KEY, String(floor));
 }
 
+const WINS_KEY = 'mm.wins';
+export const wins = () => Number(localStorage.getItem(WINS_KEY) ?? 0);
+export const recordWin = () => localStorage.setItem(WINS_KEY, String(wins() + 1));
+
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
 export const SHARDS_FLOOR = 1;
@@ -201,7 +205,7 @@ export function loadRun(): Run | null {
     if (r.atBoss && boss) {
       run.atBoss = true;
       const b = r.battle;
-      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[boss].moves[b.move]) run.battle = { ...battleFor(run), ...b };
+      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[b.form?.key ?? boss].moves[b.move]) run.battle = { ...battleFor(run), ...b };
     }
     return run;
   } catch {

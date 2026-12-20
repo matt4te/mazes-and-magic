@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, comboIn, comboTimes, incoming, LAST_FLOOR, locked, moveShown, ready, staffDamage, takeTurn, WEAPONS } from '../battle';
+import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, incoming, LAST_FLOOR, locked, moveInfo, moveShown, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
-import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, recordFloor, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { openRunEnd } from '../runEnd';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
@@ -29,6 +29,7 @@ const DEPTH_MENU = 100;
 
 const BOSS_SCALE = 9;
 const UNSEEN_ALPHA = 0.3;
+const FORM_TINT = 0xe6b8ff; // the Evil Wizard's magic shows through every shape he takes
 
 type Bar = { fill: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; status: Phaser.GameObjects.Text; width: number; max: number; shown: number };
 type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: Phaser.GameObjects.Text };
@@ -42,6 +43,9 @@ export class BattleScene extends Phaser.Scene {
   private playing = false; // a turn is being animated
   private hero!: Phaser.GameObjects.Image;
   private boss!: Phaser.GameObjects.Image;
+  private looks: BossKey = 'goblinKing'; // whose shape is on screen, which the rules can be a step ahead of
+  private formBar!: Phaser.GameObjects.Rectangle; // what's left of the Evil Wizard's form
+  private formLeft = 0;
   private bossBar!: Bar;
   private heroBar!: Bar;
   private intentBox!: Frame;
@@ -116,11 +120,15 @@ export class BattleScene extends Phaser.Scene {
 
     this.add.ellipse(BOSS_X, BOSS_Y + 140, 330, 64, 0x000000, 0.4);
     this.add.ellipse(HERO_X, HERO_Y + 108, 270, 54, 0x000000, 0.4);
-    this.boss = this.add.image(BOSS_X, BOSS_Y, info.sprite).setScale(BOSS_SCALE);
+    this.looks = shape(b);
+    this.boss = this.add.image(BOSS_X, BOSS_Y, BOSSES[this.looks].sprite).setScale(BOSS_SCALE);
+    this.plainBoss();
     this.hero = this.add.image(HERO_X, HERO_Y, savedHero()).setScale(224 / SPRITE_SIZE);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
     this.bossBar = this.makeBar(24, 128, 320, bossName(this.run.level), 0xe8384f, bossMaxHp(b), b.bossHp);
+    this.formBar = this.add.rectangle(38, 206, 292, 8, 0xc77dff).setOrigin(0, 0.5);
+    this.setForm(b.form?.hp ?? 0, false);
     this.heroBar = this.makeBar(376, 590, 320, `You · Lv ${this.run.playerLevel}`, 0x4fd69c, b.maxHp, b.hp);
 
     this.intentBox = frame(this, BOSS_X, 112, 356, 96, VIOLET, PANEL);
@@ -209,6 +217,30 @@ export class BattleScene extends Phaser.Scene {
     else bar.fill.setScale(scaleX, 1);
   }
 
+  private setForm(left: number, animate = true) {
+    this.formLeft = Math.max(0, left);
+    const scaleX = this.formLeft / (this.b!.form?.max ?? Math.max(1, this.formLeft));
+    if (animate) this.tweens.add({ targets: this.formBar, scaleX, duration: 260, ease: 'Cubic.easeOut' });
+    else this.formBar.setScale(scaleX, 1);
+  }
+
+  // The boss's normal colours, after a flash or a tint.
+  private plainBoss() {
+    this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    if (this.looks !== this.b!.boss) this.boss.setTint(FORM_TINT);
+  }
+
+  // Spins the Evil Wizard into another shape, or back into his own.
+  private async changeShape(to: BossKey) {
+    this.burst(BOSS_X, BOSS_Y, 0xc77dff, 26);
+    this.ring(BOSS_X, BOSS_Y, 0xff6ad8);
+    await this.tween({ targets: this.boss, scaleX: 0, x: BOSS_X, y: BOSS_Y, alpha: 1, duration: 220, ease: 'Cubic.easeIn' });
+    this.looks = to;
+    this.boss.setTexture(BOSSES[to].sprite);
+    this.plainBoss();
+    await this.tween({ targets: this.boss, scaleX: BOSS_SCALE, duration: 320, ease: 'Back.easeOut' });
+  }
+
   private buildButtons() {
     const { spells, playerLevel } = this.run;
     const rows = Math.ceil(spells.length / 2) + 1; // the staff has the last row to itself
@@ -280,21 +312,23 @@ export class BattleScene extends Phaser.Scene {
   // Everything that only changes between turns: the boss's next move, cooldowns and lasting effects.
   private refresh() {
     const b = this.b!;
-    const move = BOSSES[b.boss].moves[b.move];
+    const move = BOSSES[shape(b)].moves[b.move];
     const n = incoming(b);
     const shown = moveShown(b);
     const big = shown && this.heavy(n);
     const hint = this.run.spells.some((k) => k.key === 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
     this.intentName.setText(shown ? `Next: ${move.name}` : 'Next: ???');
     this.intentInfo
-      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : ' to you'}` : (move.info ?? ''))
+      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : ' to you'}` : moveInfo(b))
       .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
       .setFontSize(shown && n > 0 ? 24 : 21);
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
-    const list = (items: (string | false)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
+    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
     this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.bossBar.status.setScale(Math.min(1, this.bossBar.width / this.bossBar.status.width));
+    this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
     for (const { action, box, wait } of this.buttons) {
@@ -314,7 +348,7 @@ export class BattleScene extends Phaser.Scene {
   // See-through while faded, and while out of sight before a backstab.
   private bossAlpha() {
     const b = this.b!;
-    return b.bossHp > 0 && (b.faded > 0 || BOSSES[b.boss].moves[b.move].unseen) ? UNSEEN_ALPHA : 1;
+    return b.bossHp > 0 && (b.faded > 0 || BOSSES[shape(b)].moves[b.move].unseen) ? UNSEEN_ALPHA : 1;
   }
 
   // ---- Turns ----
@@ -360,6 +394,7 @@ export class BattleScene extends Phaser.Scene {
     this.run.cleared++;
     this.run.beaten++;
     if (rest.level >= LAST_FLOOR) {
+      recordWin();
       endRun(this.run);
       return undefined;
     }
@@ -409,6 +444,7 @@ export class BattleScene extends Phaser.Scene {
         const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : '';
         play(e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
+        if (this.looks !== this.b!.boss) this.setForm(this.formLeft - e.n);
         this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.boosted ? '#ffd166' : '#ffffff', e.boosted ? 78 : 58);
         this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? WEAPONS[this.b!.weapon].color : spellInfo(e.from).color, e.boosted ? 22 : 12);
         this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
@@ -418,7 +454,7 @@ export class BattleScene extends Phaser.Scene {
           hitStop(this, 80);
         } else hitStop(this, 35);
         await this.tween({ targets: this.boss, x: BOSS_X + 14, duration: 45, yoyo: true, repeat: 2 });
-        this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+        this.plainBoss();
         await this.wait(220);
         break;
       }
@@ -444,7 +480,7 @@ export class BattleScene extends Phaser.Scene {
         } else {
           this.boss.setTint(0xff8a80);
           await this.tween({ targets: this.boss, x: BOSS_X + 40, duration: 300, yoyo: true, hold: 250, ease: 'Sine.easeInOut' });
-          this.boss.clearTint();
+          this.plainBoss();
         }
         break;
       case 'locked':
@@ -460,12 +496,33 @@ export class BattleScene extends Phaser.Scene {
         await this.tween({ targets: this.boss, x: BOSS_X, angle: 85, y: BOSS_Y + 110, alpha: 0.5, duration: 450, ease: 'Cubic.easeIn' });
         await this.wait(650);
         this.message.setText(`...and rises again!`);
-        play(this.b!.boss);
+        play('skeletonWarrior');
         this.burst(BOSS_X, BOSS_Y, 0xe8e4d4, 24);
         shake(this, 260, 0.01);
         this.setBar(this.bossBar, e.hp);
         await this.tween({ targets: this.boss, angle: 0, y: BOSS_Y, alpha: 1, duration: 450, ease: 'Back.easeOut' });
         await this.wait(450);
+        break;
+      case 'form':
+        play('shapeshift');
+        await this.changeShape(e.key);
+        this.setForm(this.b!.form?.max ?? 0, false);
+        play(e.key);
+        shake(this, 180, 0.008);
+        this.message.setText(`${boss} becomes the ${BOSSES[e.key].name}!`);
+        await this.wait(900);
+        break;
+      case 'unform':
+        this.setForm(0);
+        play(e.broken ? 'formBreak' : 'shapeshift');
+        this.message.setText(e.broken ? `You shatter the ${BOSSES[this.looks].name} form!` : `${boss} takes his own shape again.`);
+        if (e.broken) {
+          shake(this, 260, 0.014);
+          this.ring(BOSS_X, BOSS_Y, 0xffffff, 80);
+          this.float(BOSS_X, BOSS_Y - 60, 'Shattered!', '#ffd166', 52);
+        }
+        await this.changeShape('wizard');
+        await this.wait(e.broken ? 800 : 450);
         break;
       case 'dodged':
         this.message.setText('You blink out of the way!');
@@ -507,7 +564,8 @@ export class BattleScene extends Phaser.Scene {
         this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         hitStop(this, 220);
         await this.wait(220);
-        this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+        this.plainBoss();
+        if (this.looks !== this.b!.boss) await this.changeShape(this.b!.boss); // he dies as himself
         for (let i = 0; i < 4; i++) {
           this.burst(BOSS_X + Phaser.Math.Between(-90, 90), BOSS_Y + Phaser.Math.Between(-90, 90), i % 2 ? 0xffd166 : 0xff6b35, 16);
           play('kill');
@@ -569,7 +627,7 @@ export class BattleScene extends Phaser.Scene {
     await this.wait(700);
     play('shatter');
     this.burst(BOSS_X, BOSS_Y, 0xe3f0ff, 20);
-    this.boss.clearTint();
+    this.plainBoss();
     ice.destroy();
   }
 
@@ -617,12 +675,15 @@ export class BattleScene extends Phaser.Scene {
 
   private showRunEnd(won: boolean) {
     this.pauseMenu.setVisible(false);
-    if (won) play('victory');
-    const boss = bossName(this.run.level);
+    if (won) {
+      this.cameras.main.fadeOut(700, 255, 236, 190);
+      this.time.delayedCall(750, () => this.scene.start('VictoryScene', this.run));
+      return;
+    }
     openRunEnd(this, {
-      title: won ? 'You win!' : 'Your run is over',
-      color: won ? '#ffd166' : '#ff8a80',
-      line: won ? `All ${LAST_FLOOR} floors cleared` : `The ${boss} beat you on floor ${this.run.level}`,
+      title: 'Your run is over',
+      color: '#ff8a80',
+      line: `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
     });

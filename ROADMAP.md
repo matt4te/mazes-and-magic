@@ -95,8 +95,9 @@ Battles: the floor's exit door leads to the boss. The bag stays closed. You have
 | 10 | Lurker | 220 | Hides his next move; Reveal exposes it for 3 turns. Vanishes, then backstabs for 42 at once or a turn later |
 | 15 | Skeleton Warrior | 296 | Cleaves for 39. Rises once at 30% HP unless Banish lands the final blow |
 | 20 | Wraith | 425 | Fades to take half damage; its wail locks one of your spells for 2 turns; rends for 42 |
+| 25 | Evil Wizard | 900 | Bolts for 20, sometimes a ritual into Doom for 56, then takes a past boss's form |
 
-Floor 25 is the last. A stronger Goblin King (480 HP, 46 blow) stands in until the evil wizard is built.
+Floor 25 is the last.
 
 ## Phase 8: The roguelite loop
 Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played it all together.
@@ -104,7 +105,8 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
 - [x] Step 2: the upgrade board (title screen and end-of-run screen), with Body and Magic
 - [x] Step 3: Gear and Exploring (shown as "Explore")
 - [x] Step 4: shortcuts (offered whenever you start a new run)
-- [ ] Step 5: the evil wizard and the victory screen
+- [x] Step 5: the evil wizard and the victory screen
+- [ ] Full balance pass, once Matt has played it all together
 
 Shards: 1 per floor cleared, 5 per boss, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
 
@@ -146,7 +148,7 @@ Shortcuts: beating a boss on a run from floor 1 earns its shortcut. You hold one
 | Floor 11 | 10 | 8, plus 2 spell slots |
 | Floor 16 | 15 | 11, plus 2 spell slots |
 
-Evil wizard (floor 25): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. Enough damage breaks the form early. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent.
+Evil wizard (floor 25): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. 120 damage breaks the form early and costs him his move; freezing its wind-up also ends it. Its heaviest blow is 56 and its other attacks scale with it. In simulated fights with a full set of hearts, an excellent player wins about 20% with no upgrades and 42% with 200 shards spent. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent.
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen

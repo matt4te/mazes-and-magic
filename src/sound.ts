@@ -204,6 +204,19 @@ export const SOUNDS = {
       tone(o, { f: f * 1.5, to: f * 0.6, type: 'sine', at: 0.4, len: 0.6, vol: 0.11 });
     }
   },
+  // A slow, sinking laugh over a low chord.
+  wizard: (o) => {
+    [247, 220, 196, 165].forEach((f, i) => tone(o, { f, to: f * 0.75, type: 'sawtooth', at: i * 0.17, len: 0.15, vol: 0.26 }));
+    for (const f of [82, 98, 117]) tone(o, { f, type: 'sawtooth', at: 0.1, len: 0.95, vol: 0.12 });
+  },
+  shapeshift: (o) => {
+    for (const f of [220, 277, 330]) tone(o, { f, to: f * 3, type: 'sine', len: 0.5, vol: 0.13 });
+    noise(o, { f: 500, to: 5000, type: 'bandpass', q: 2, len: 0.5, vol: 0.5, attack: 0.3 });
+  },
+  formBreak: (o) => {
+    run(o, [1568, 1245, 932, 622], 0.05, { type: 'triangle', len: 0.2, vol: 0.18 });
+    noise(o, { f: 6000, to: 900, type: 'bandpass', q: 1, len: 0.4, vol: 0.7 });
+  },
 } satisfies Record<string, (o: Out, n: number) => void>;
 
 export type Sound = keyof typeof SOUNDS;
