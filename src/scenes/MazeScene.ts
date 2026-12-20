@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
+import { CRYPT, cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { openLevelUp } from '../levelUp';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
@@ -12,7 +13,7 @@ import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
 
-const TOP = 210; // space for the HUD
+const TOP = 220; // space for the HUD
 const BOTTOM = 190; // space for the spell bar
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
@@ -21,7 +22,7 @@ const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_SWIPES = 8; // swipes a torch lasts
 const BG = 0x14101f;
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
-const FOG_EXPLORED = 0.72; // alpha on cells seen before but out of sight now
+const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
 const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
@@ -211,7 +212,8 @@ export class MazeScene extends Phaser.Scene {
   private done = false;
   private paused = false;
   private explored: boolean[][] = [];
-  private fog!: Phaser.GameObjects.Graphics;
+  private fog!: Fog;
+  private puffs!: Phaser.GameObjects.Graphics; // swirls on smoke you can't see into
   private door!: Phaser.GameObjects.Image;
   private goalX = 0;
   private goalY = 0;
@@ -230,8 +232,9 @@ export class MazeScene extends Phaser.Scene {
   private drainKills = 0;
   private emberText!: Phaser.GameObjects.Text;
   private drainText!: Phaser.GameObjects.Text;
-  private glow!: Phaser.GameObjects.Arc;
-  private mazeGfx!: Phaser.GameObjects.Graphics;
+  private glow!: Phaser.GameObjects.Image;
+  private glowScale = 1;
+  private art!: DungeonArt;
   private orbs = new Map<string, Phaser.GameObjects.Image>();
   private charges: Charges = { ...NO_CHARGES };
   private armed: Spell | null = null;
@@ -339,7 +342,6 @@ export class MazeScene extends Phaser.Scene {
       this.generate();
       this.placeExit();
     } while (!this.placeTrader());
-    // Whole pixels so the fog rectangles line up without seams.
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -364,8 +366,7 @@ export class MazeScene extends Phaser.Scene {
     this.emberText = timer(spellInfo('ember').text);
     this.drainText = timer(spellInfo('drain').text);
 
-    this.mazeGfx = this.add.graphics();
-    this.drawMaze();
+    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, CRYPT, Math.floor(Math.random() * 1e6));
     const goal = this.cellCenter(this.goalX, this.goalY);
     this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
     this.addTrader();
@@ -374,12 +375,15 @@ export class MazeScene extends Phaser.Scene {
     this.spawnOrbs();
     this.spawnTraps();
     const start = this.cellCenter(0, 0);
-    // Warm light around the player while a torch burns.
-    this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
+    // The hero's own light; a torch makes it wider and warmer.
+    makeLightTexture(this);
+    this.glow = this.add.image(start.x, start.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH_FOG - 1);
+    this.updateGlow();
     this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
-    this.fog = this.add.graphics().setDepth(DEPTH_FOG);
+    this.fog = new Fog(this, this.ox, this.oy, this.cell, DEPTH_FOG, this.open, BG, SMOKE);
+    this.puffs = this.add.graphics().setDepth(DEPTH_FOG + 0.1);
     this.updateFog(0, 0);
     this.buildPauseUi();
     this.buildGameOverUi();
@@ -429,26 +433,11 @@ export class MazeScene extends Phaser.Scene {
     this.open = generateMaze(this.cols, this.rows);
   }
 
-  // Redraws every wall; called again after Blast opens one.
-  private drawMaze() {
-    const g = this.mazeGfx.clear();
-    g.lineStyle(Math.max(3, Math.round(this.cell / 12)), 0xb388ff, 1);
-    const c = this.cell;
-    for (let y = 0; y < this.rows; y++) {
-      for (let x = 0; x < this.cols; x++) {
-        const left = this.ox + x * c;
-        const top = this.oy + y * c;
-        const o = this.open[y][x];
-        if (!o.has('N')) g.lineBetween(left, top, left + c, top);
-        if (!o.has('W')) g.lineBetween(left, top, left, top + c);
-        if (x === this.cols - 1 && !o.has('E')) g.lineBetween(left + c, top, left + c, top + c);
-        if (y === this.rows - 1 && !o.has('S')) g.lineBetween(left, top + c, left + c, top + c);
-      }
-    }
-  }
-
-  update(_time: number, delta: number) {
+  update(time: number, delta: number) {
+    this.fog.tick(delta);
+    if (!this.done) this.glow.setScale(this.glowScale * (1 + Math.sin(time / 130) * 0.015 + Math.sin(time / 47) * 0.01));
     this.glow.setPosition(this.player.x, this.player.y);
+    cropLight(this.glow, this.ox, this.oy, this.cols * this.cell, this.rows * this.cell);
     this.wardBubble.setPosition(this.player.x, this.player.y);
     this.shieldBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done || stopped(this)) return;
@@ -510,9 +499,15 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private updateTorchHud() {
-    this.glow.setVisible(this.torchLeft > 0);
+    this.updateGlow();
     this.torchText.setColor(this.torchLeft <= 2 ? '#ff6b35' : '#ffb347');
     this.layoutTimers();
+  }
+
+  private updateGlow() {
+    const lit = this.torchLeft > 0;
+    this.glowScale = lightScale(this.cell * (lit ? 4.2 : 2.8));
+    this.glow.setScale(this.glowScale).setTint(lit ? 0xff9a3c : 0xffc27a).setAlpha(lit ? 0.42 : 0.24);
   }
 
   private updateWardHud() {
@@ -558,13 +553,13 @@ export class MazeScene extends Phaser.Scene {
     return dist;
   }
 
-  // Redraw the fog around (cx, cy): clear nearby, dim the edge, dark grey over remembered cells, black elsewhere.
+  // Set the fog around (cx, cy): clear nearby, dim the edge, dark grey over remembered cells, black elsewhere.
   // Enemies and the door only show while in sight (the door also once Reveal marks it).
   private updateFog(cx: number, cy: number) {
     const vision = this.vision();
     const dist = this.look(cx, cy);
     const c = this.cell;
-    const g = this.fog.clear();
+    const g = this.puffs.clear();
     for (let y = 0; y < this.rows; y++) {
       for (let x = 0; x < this.cols; x++) {
         const d = dist.get(`${x},${y}`);
@@ -572,15 +567,7 @@ export class MazeScene extends Phaser.Scene {
         const smoky = this.smoke.has(`${x},${y}`);
         // Smoke hides even the cells you've mapped; where you can see into it, it's a haze (thinner by torchlight).
         const alpha = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
-        if (alpha === 0) continue;
-        // Unknown cells bleed 1px so no seams show; on the maze border, pad over the outer wall too.
-        const pad = alpha === 1 ? 1 : 0;
-        const edge = Math.ceil(c / 24) + 1;
-        const l = this.ox + x * c - (x === 0 ? edge : pad);
-        const t = this.oy + y * c - (y === 0 ? edge : pad);
-        const r = this.ox + (x + 1) * c + (x === this.cols - 1 ? edge : pad);
-        const b = this.oy + (y + 1) * c + (y === this.rows - 1 ? edge : pad);
-        g.fillStyle(smoky ? SMOKE : BG, alpha).fillRect(l, t, r - l, b - t);
+        this.fog.set(x, y, alpha, smoky);
         if (!smoky || d !== undefined) continue;
         // Puffs, placed by cell so they don't jump about as you move.
         g.fillStyle(SMOKE_PUFF, 1);
@@ -1808,7 +1795,7 @@ export class MazeScene extends Phaser.Scene {
       const a = Phaser.Math.DegToRad(DIR_ANGLE[i % 3 ? way : OPPOSITE[way]] + (Math.random() - 0.5) * 120);
       const far = cell * (0.35 + Math.random() * 0.7);
       const w = cell * (0.08 + Math.random() * 0.1);
-      const chunk = this.add.rectangle(x, y, w, w * 0.75, Phaser.Utils.Array.GetRandom([0xb388ff, 0x7d5cc0, 0x5a4a8a]) as number).setDepth(DEPTH_FX);
+      const chunk = this.add.rectangle(x, y, w, w * 0.75, Phaser.Utils.Array.GetRandom([CRYPT.capLight, CRYPT.cap, CRYPT.brick]) as number).setDepth(DEPTH_FX);
       const land = { x: x + Math.cos(a) * far, y: y + Math.sin(a) * far };
       this.tweens.add({ targets: chunk, x: land.x, angle: Math.random() * 360 - 180, duration: 420 });
       this.tweens.add({ targets: chunk, y: land.y - cell * 0.25, duration: 170, ease: 'Sine.easeOut' });
@@ -2056,8 +2043,9 @@ export class MazeScene extends Phaser.Scene {
           play('wallBreak');
           this.breakSlit(wall.x, wall.y, d);
           this.breakSlit(wall.nx, wall.ny, OPPOSITE[d]);
-          this.drawMaze();
-          this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
+          this.art.draw();
+          this.fog.repaint();
+          this.burst(hit.x, hit.y, [CRYPT.capLight, 0xff6b35, 0xfff3a0], 12);
           this.rubble(hit.x, hit.y, d);
           hitStop(this, 40);
           shake(this, 140, 0.008);

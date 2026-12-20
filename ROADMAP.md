@@ -100,7 +100,13 @@ From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
-- [ ] Art direction pass (sprites, tiles, palette)
+- [ ] Art direction pass: a lantern-lit storybook dungeon
+  - [x] Maze: stone walls, textured floors, soft fog and lantern light (src/dungeon.ts)
+  - [ ] Depth themes: violet crypt (1-5), goblin warrens (6-10), catacombs (11-15), bone and ember (16-20), spectral (21+)
+  - [ ] Sprites: outlines, shading, shadows, idle movement (heroes keep their designs)
+  - [ ] Menus and HUD: stone and gold frames, spell icons, Pixelify Sans for headings and buttons
+  - [ ] Title screen: logo and dungeon archway
+  - [ ] Boss halls and more detailed bosses
 - [x] Core sound effects, made in code (src/sound.ts), with an on/off button on the title screen and in the pause menu
 - [x] Spell sounds and warning cues (only for monsters you can see)
 - [x] Boss fight sounds
