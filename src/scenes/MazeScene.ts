@@ -4,7 +4,7 @@ import { openLevelUp } from '../levelUp';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
-import { play, soundLabel, toggleSound } from '../sound';
+import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -729,6 +729,11 @@ export class MazeScene extends Phaser.Scene {
     return this.looterStepMs();
   }
 
+  // A monster's sound, only while you can see it: otherwise it would give away what's in the fog.
+  private cue(e: Enemy, sound: Sound) {
+    if (e.img.visible) play(sound);
+  }
+
   // Called every frame for each enemy that isn't mid-step.
   private think(e: Enemy, delta: number) {
     if (e.stunned > 0) {
@@ -757,6 +762,7 @@ export class MazeScene extends Phaser.Scene {
         e.dir = seen;
         e.wait = GOBLIN_WINDUP;
         this.floatText(e.img.x, e.img.y, '!', '#ffe14d');
+        this.cue(e, 'alert');
         this.face(e, seen);
       }
       if (!e.dir) return;
@@ -764,7 +770,10 @@ export class MazeScene extends Phaser.Scene {
       // While it can see you it keeps updating where you are; once it reaches that spot without seeing you, it gives up.
       const seen = this.seesPlayer(e, SKELETON_SIGHT);
       if (seen) {
-        if (!e.hunt) this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+        if (!e.hunt) {
+          this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+          this.cue(e, 'alert');
+        }
         e.hunt = { x: this.px, y: this.py };
       } else if (e.hunt && e.x === e.hunt.x && e.y === e.hunt.y) {
         e.hunt = null;
@@ -777,7 +786,10 @@ export class MazeScene extends Phaser.Scene {
     } else if (e.kind === 'ghost') {
       // It leaves you be while you're frozen.
       const near = this.chill <= 0 && this.steps(e) <= GHOST_SIGHT;
-      if (near && !e.hunt && e.img.visible) this.floatText(e.img.x, e.img.y, '!', '#bfefff');
+      if (near && !e.hunt && e.img.visible) {
+        this.floatText(e.img.x, e.img.y, '!', '#bfefff');
+        this.cue(e, 'ghost');
+      }
       e.hunt = near ? { x: this.px, y: this.py } : null;
     }
     e.wait -= delta;
@@ -832,10 +844,12 @@ export class MazeScene extends Phaser.Scene {
       e.hidden = false;
       this.showEnemy(e);
       this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+      this.cue(e, 'alert');
     }
     if (e.wait > 0) return;
     e.windup = ROGUE_WINDUP_MS;
     e.img.setTexture('rogueThrow');
+    this.cue(e, 'aim');
     // Red means danger, as with the ogre's slam.
     e.marks.push(this.add.rectangle(e.img.x, e.img.y, this.cell * 0.9, this.cell * 0.9, 0xff3b3b).setAlpha(0.6).setDepth(e.img.depth - 0.1));
   }
@@ -851,6 +865,7 @@ export class MazeScene extends Phaser.Scene {
     const c = this.cellCenter(x, y);
     const img = this.add.image(c.x - DELTA[d][0] * back * this.cell, c.y - DELTA[d][1] * back * this.cell, key).setScale(this.spriteScale() * 0.8).setDepth(DEPTH_FX);
     img.setAngle(DIR_ANGLE[d]);
+    play(key); // it's drawn over the fog, so you can always see it
     this.daggers.push({ img, dir: d, left: (cells + 0.4 + back) * this.cell, ms, arrow: key === 'arrow' });
   }
 
@@ -889,6 +904,7 @@ export class MazeScene extends Phaser.Scene {
       e.marks.push(this.add.rectangle(c.x, c.y, this.cell * 0.9, this.cell * 0.9, 0xff3b3b).setAlpha(0.2).setDepth(DEPTH_GROUND + 0.1));
     }
     this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+    this.cue(e, 'windup');
   }
 
   private tickWindup(e: Enemy, delta: number) {
@@ -903,6 +919,7 @@ export class MazeScene extends Phaser.Scene {
       if (this.sight.has(`${c.x},${c.y}`)) this.burst(p.x, p.y, [0xff3b3b, 0x8a8296, 0xd9c7a0], 8);
     }
     this.calm(e);
+    this.cue(e, 'slam');
     if (this.enemyInSight(e)) this.cameras.main.shake(140, 0.007);
     if (hit) {
       e.wait = OGRE_REST_MS;
@@ -1075,6 +1092,7 @@ export class MazeScene extends Phaser.Scene {
     img.setVisible(true).setDepth(DEPTH_FX);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.8, y: img.y - this.cell * 0.6, duration: 600, onComplete: () => img.destroy() });
     if (this.block()) return;
+    play('haunt');
     this.freezePlayer();
     const held = this.spells.filter((k) => this.charges[k.key] > 0);
     if (!held.length) {
@@ -1250,6 +1268,7 @@ export class MazeScene extends Phaser.Scene {
       if (s.wait > 0 || !this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === this.px && c.y === this.py)) continue;
       s.aim = ARROW_AIM_MS;
       s.img.setTexture('slitHot');
+      if (this.sight.has(`${s.x},${s.y}`)) play('aim');
     }
   }
 
@@ -1265,6 +1284,7 @@ export class MazeScene extends Phaser.Scene {
   // Stepping on a bomb, or blinking onto one. Call updateFog() after it.
   private tripBomb(x: number, y: number) {
     if (!this.bombs.delete(`${x},${y}`)) return;
+    play('smoke');
     for (const key of this.walkDistances(x, y, SMOKE_REACH).keys()) {
       this.smoke.add(key);
       const [sx, sy] = key.split(',').map(Number);
@@ -1297,6 +1317,7 @@ export class MazeScene extends Phaser.Scene {
       s.up = 0;
       return;
     }
+    play('spikes');
     const size = this.spriteScale();
     s.img.setTexture('spikesUp').setScale(size, size * 0.3);
     this.tweens.add({ targets: s.img, scaleY: size, duration: 140, ease: 'Back.easeOut' });
@@ -1609,10 +1630,16 @@ export class MazeScene extends Phaser.Scene {
       this.stopPicking();
       this.refreshSpellBar();
     }
-    if (this.armed === 'blast') this.castBlast(d);
-    else if (this.armed === 'blink') this.castBlink(d);
-    else if (this.armed === 'banish') this.castBanish(d);
-    else this.slide(d);
+    const s = this.armed;
+    if (!s) {
+      this.slide(d);
+      return;
+    }
+    const had = this.charges[s];
+    if (s === 'blast') this.castBlast(d);
+    else if (s === 'blink') this.castBlink(d);
+    else this.castBanish(d);
+    if (this.charges[s] === had) play('deny');
   }
 
   // ---- Spell charges ----
@@ -1702,6 +1729,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     if (this.charges[s] === 0) {
+      play('deny');
       const box = this.spellUi.get(s)!.box;
       this.tweens.add({ targets: box, x: box.x + 8, duration: 40, yoyo: true, repeat: 2 });
       this.flashHint('No charges. Find a glowing orb', '#8f7cb3');
@@ -1709,8 +1737,10 @@ export class MazeScene extends Phaser.Scene {
     }
     if (s === 'blast' || s === 'blink' || s === 'banish') {
       this.armed = this.armed === s ? null : s;
+      play('tap');
     } else {
       this.armed = null;
+      const had = this.charges[s];
       if (s === 'reveal') this.castReveal();
       else if (s === 'freeze') this.castFreeze();
       else if (s === 'ward') this.castWard();
@@ -1718,6 +1748,7 @@ export class MazeScene extends Phaser.Scene {
       else if (s === 'drain') this.castDrain();
       else if (s === 'thorns') this.castThorns();
       else this.castHex();
+      if (this.charges[s] === had) play('deny');
     }
     this.refreshSpellBar();
   }
@@ -1757,6 +1788,7 @@ export class MazeScene extends Phaser.Scene {
 
   private spend(s: Spell) {
     this.charges[s]--;
+    play(s);
     this.armed = null;
     this.refreshSpellBar();
   }
@@ -1801,6 +1833,7 @@ export class MazeScene extends Phaser.Scene {
         onComplete: () => {
           this.open[wall.y][wall.x].add(d);
           this.open[wall.ny][wall.nx].add(OPPOSITE[d]);
+          play('wallBreak');
           this.breakSlit(wall.x, wall.y, d);
           this.breakSlit(wall.nx, wall.ny, OPPOSITE[d]);
           this.drawMaze();
@@ -2055,6 +2088,7 @@ export class MazeScene extends Phaser.Scene {
     if (--this.drainKills <= 0) this.drainLeft = 0;
     this.layoutTimers();
     this.hearts++;
+    play('heal');
     this.updateHearts();
     this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
     this.floatText(this.player.x, this.player.y, '+1 heart', '#ff8a9a');
@@ -2310,6 +2344,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.bag.splice(i, 1);
     this.shield = true;
+    play('ward');
     if (this.spendSaved('shield')) this.saved.shield = true;
     this.save();
     this.shieldBubble.setVisible(true).setScale(0.2);

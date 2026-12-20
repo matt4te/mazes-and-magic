@@ -107,6 +107,82 @@ export const SOUNDS = {
     noise(o, { f: 900, to: 120, len: 0.7, vol: 0.3, attack: 0.15 });
   },
   gameOver: (o) => run(o, [392, 370, 311, 233], 0.24, { type: 'triangle', at: 0.4, len: 0.55, vol: 0.21 }),
+
+  // Spells: each is named after its spell, and spend() plays it when the cast goes off.
+  deny: (o) => run(o, [196, 165], 0.08, { len: 0.1, vol: 0.12 }), // a cast that can't do anything
+  blast: (o) => {
+    tone(o, { f: 900, to: 200, type: 'sawtooth', len: 0.2, vol: 0.3 });
+    noise(o, { f: 600, to: 3000, type: 'bandpass', len: 0.2, vol: 0.6 });
+  },
+  wallBreak: (o) => {
+    tone(o, { f: 190, to: 60, type: 'triangle', len: 0.25, vol: 0.4 });
+    noise(o, { f: 2800, to: 250, len: 0.35, vol: 0.65 });
+    for (const at of [0.09, 0.16, 0.25]) noise(o, { f: 1400 * vary(), type: 'bandpass', q: 3, at, len: 0.06, vol: 0.5 }); // rubble
+  },
+  reveal: (o) => {
+    for (const [i, vol] of [0.2, 0.12, 0.06].entries()) tone(o, { f: 1175, to: 1100, type: 'sine', at: i * 0.28, len: 0.4, vol });
+  },
+  blink: (o) => {
+    tone(o, { f: 1400, to: 250, type: 'triangle', len: 0.13, vol: 0.22 });
+    tone(o, { f: 300, to: 1800, type: 'triangle', at: 0.14, len: 0.16, vol: 0.22 });
+  },
+  freeze: (o) => {
+    run(o, [2637, 2093, 2349, 1760], 0.05, { type: 'triangle', len: 0.3, vol: 0.1 });
+    noise(o, { f: 6000, to: 2500, type: 'highpass', len: 0.4, vol: 0.2 });
+  },
+  ward: (o) => {
+    for (const f of [294, 441]) tone(o, { f, to: f * 2, type: 'triangle', len: 0.4, vol: 0.17 });
+  },
+  banish: (o) => {
+    tone(o, { f: 1600, to: 160, type: 'sawtooth', len: 0.35, vol: 0.28 });
+    tone(o, { f: 1130, to: 113, len: 0.35, vol: 0.1 }); // a tritone under it, so it sounds wrong
+  },
+  ember: (o) => {
+    noise(o, { f: 500, to: 2200, type: 'bandpass', q: 0.7, len: 0.35, vol: 0.5, attack: 0.04 });
+    for (const at of [0.1, 0.17, 0.22, 0.31]) noise(o, { f: 3500, type: 'highpass', at, len: 0.025, vol: 0.18 }); // crackle
+  },
+  drain: (o) => {
+    for (const at of [0, 0.17]) tone(o, { f: 330, to: 110, type: 'triangle', at, len: 0.15, vol: 0.26 }); // a heartbeat
+    tone(o, { f: 466, to: 311, type: 'sawtooth', at: 0.1, len: 0.4, vol: 0.09 });
+  },
+  thorns: (o) => {
+    for (let i = 0; i < 5; i++) noise(o, { f: 900 + i * 350, type: 'bandpass', q: 4, at: i * 0.05, len: 0.07, vol: 0.7 });
+    tone(o, { f: 180, to: 420, type: 'sawtooth', len: 0.28, vol: 0.1 });
+  },
+  hex: (o) => run(o, [622, 587, 622, 554, 587, 523], 0.07, { type: 'sawtooth', len: 0.14, vol: 0.11 }),
+
+  // Warnings. Monsters only make these while you can see them.
+  alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
+  ghost: (o) => {
+    for (const f of [587, 601]) tone(o, { f, to: f * 0.7, type: 'sine', len: 0.6, vol: 0.14 });
+  },
+  haunt: (o) => {
+    tone(o, { f: 880, to: 220, type: 'sine', len: 0.7, vol: 0.25 });
+    tone(o, { f: 932, to: 233, type: 'triangle', len: 0.7, vol: 0.12 });
+    noise(o, { f: 5000, type: 'highpass', len: 0.3, vol: 0.15 });
+  },
+  windup: (o) => { // the ogre raises its club
+    tone(o, { f: 130, to: 290, type: 'sawtooth', len: 0.5, vol: 0.26 });
+    tone(o, { f: 137, to: 305, type: 'sawtooth', len: 0.5, vol: 0.18 });
+  },
+  slam: (o) => {
+    tone(o, { f: 260, to: 50, type: 'triangle', len: 0.3, vol: 0.5 });
+    noise(o, { f: 1800, to: 150, len: 0.3, vol: 0.7 });
+  },
+  aim: (o) => run(o, [1480, 1480], 0.08, { len: 0.045, vol: 0.1 }), // a rogue's arm or a slit glows red
+  dagger: (o) => noise(o, { f: 1500, to: 5000, type: 'bandpass', q: 2, len: 0.16, vol: 1 }),
+  arrow: (o) => {
+    tone(o, { f: 392, to: 262, len: 0.1, vol: 0.16 });
+    noise(o, { f: 2500, to: 1200, type: 'bandpass', q: 2, len: 0.2, vol: 0.6 });
+  },
+  spikes: (o) => {
+    tone(o, { f: 1900, to: 2800, type: 'triangle', len: 0.22, vol: 0.13 });
+    noise(o, { f: 3500, type: 'highpass', len: 0.1, vol: 0.35 });
+  },
+  smoke: (o) => {
+    tone(o, { f: 300, to: 80, type: 'triangle', len: 0.12, vol: 0.4 });
+    noise(o, { f: 2200, to: 500, type: 'bandpass', q: 0.6, at: 0.05, len: 0.8, vol: 0.45, attack: 0.06 });
+  },
 } satisfies Record<string, (o: Out, n: number) => void>;
 
 export type Sound = keyof typeof SOUNDS;
