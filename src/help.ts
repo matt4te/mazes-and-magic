@@ -33,7 +33,8 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
   { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 4. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but you lose a heart.' },
   { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 7. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, or glide into it while it\'s frozen or hexed.' },
-  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated. Risen skeletons pay no gold or XP.' },
+  { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 11. Slow, but a slam or a touch costs 2 hearts. When the floor glows red, get off it: a miss stuns the ogre, and then you can kill it safely.' },
+  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for an ogre. Risen skeletons pay no gold or XP.' },
 ], [
   { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3; tap an item to use it.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },

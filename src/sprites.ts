@@ -296,6 +296,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '......g...G.....',
     ],
   },
+  ogre: {
+    palette: { s: '#c08a4e', S: '#8a5c30', e: '#1a1420', y: '#ffe14d', t: '#f4ead8', p: '#6b4a8a', P: '#4a3263', w: '#6b4a2b', W: '#8f6a42', k: '#d9c7a0' },
+    rows: [
+      '.............WW.',
+      '....ssssss..WWWk',
+      '...ssssssss.kWWW',
+      '...sSSssSSs.WWWk',
+      '...syesseys..wW.',
+      '..sssssssss..w..',
+      '...stSSSSts..w..',
+      '...stsssSts..w..',
+      '.ssssssssssssss.',
+      'sssssssssssssss.',
+      'ss.ssssssss..w..',
+      'ss.sssSSsss..w..',
+      'SS.pppppppp.....',
+      '...pPppppPp.....',
+      '...sss..sss.....',
+      '..SSSS..SSSS....',
+    ],
+  },
   skeleton: {
     palette: { b: '#e8e4d4', B: '#a8a290', k: '#1a1420', r: '#ff4d4d' },
     rows: [
