@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
-import { BEST_KEY, loadRun } from '../run';
+import { bankedShards, BEST_KEY, endRun, loadRun } from '../run';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -54,7 +54,13 @@ export class TitleScene extends Phaser.Scene {
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (best > 0) {
-      this.add.text(360, 1108, `Best: floor ${best}`, { fontFamily: READ_FONT, fontSize: '28px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      const text = (msg: string, color: string) => this.add.text(0, 1108, msg, { fontFamily: READ_FONT, fontSize: '28px', color }).setOrigin(0, 0.5).setDepth(DEPTH_UI);
+      const floor = text(`Best: floor ${best}`, '#ffd166');
+      const shards = text(String(bankedShards()), '#9be8ff');
+      const left = W / 2 - (floor.width + 84 + shards.width) / 2;
+      floor.setX(left);
+      this.add.image(left + floor.width + 56, 1108, 'shard').setScale(2.4).setDepth(DEPTH_UI);
+      shards.setX(left + floor.width + 84);
     }
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
@@ -93,7 +99,10 @@ export class TitleScene extends Phaser.Scene {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;
       const fresh = this.makeButton(195, 1194, 300, 76, 'New run', () => {
-        if (sure) return start({ level: 1 });
+        if (sure) {
+          if (!started) endRun(run); // it still pays its shards
+          return start({ level: 1 });
+        }
         sure = true;
         label.setText('End saved run?').setColor('#ff8a80');
         this.time.delayedCall(3000, () => {

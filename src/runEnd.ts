@@ -1,0 +1,68 @@
+// The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
+import Phaser from 'phaser';
+import { bankedShards, Carry, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
+import { play } from './sound';
+import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+
+type RunEnd = {
+  title: string;
+  color: string;
+  line: string;
+  run: Pick<Carry, 'cleared' | 'beaten'>; // already paid by endRun()
+  depth: number;
+  onNew: () => void;
+  onQuit: () => void;
+};
+
+const SHARD_TEXT = '#9be8ff';
+
+export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, onNew, onQuit }: RunEnd) {
+  const earned = shardsEarned(run);
+  const bank = bankedShards();
+  const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
+    scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint, align: 'center', wordWrap: { width: 640 } }).setOrigin(originX, 0.5);
+  const row = (y: number, label: string, n: number) => [text(110, y, label, 30, '#e9d8ff', 0), text(610, y, `+${n}`, 32, SHARD_TEXT, 1).setFontStyle('bold')];
+  const button = (y: number, label: string, onTap: () => void) => {
+    const bg = frame(scene, 360, y, 420, 100, VIOLET, STONE).press();
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.getDistance() > 30) return; // the end of a swipe, not a tap
+      play('tap');
+      onTap();
+    });
+    return [bg, scene.add.text(360, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '44px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5)];
+  };
+
+  const total = text(375, 676, String(bank - earned), 48, SHARD_TEXT, 0).setFontStyle('bold');
+  const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
+  const menu = scene.add
+    .container(0, 0, [
+      scene.add.rectangle(360, 640, 720, 1280, 0x000000, 0.84).setInteractive(), // swallows taps
+      scene.add.text(360, 300, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5),
+      text(360, 390, line, 30, '#e9d8ff'),
+      frame(scene, 360, 590, 580, 290, GOLD, PANEL),
+      ...row(495, `Floors cleared: ${run.cleared}`, run.cleared * SHARDS_FLOOR),
+      ...row(550, `Bosses beaten: ${run.beaten}`, run.beaten * SHARDS_BOSS),
+      scene.add.rectangle(360, 600, 500, 4, GOLD, 0.6),
+      text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
+      gem,
+      total,
+      ...button(830, 'New run', onNew),
+      ...button(960, 'Quit to title', onQuit),
+    ])
+    .setDepth(depth)
+    .setAlpha(0);
+  scene.tweens.add({ targets: menu, alpha: 1, duration: 300 });
+  if (!earned) return;
+  scene.tweens.addCounter({
+    from: bank - earned,
+    to: bank,
+    delay: 500,
+    duration: Math.min(1200, 300 + earned * 40),
+    onStart: () => play('shards'),
+    onUpdate: (t) => total.setText(String(Math.round(t.getValue() ?? bank))),
+    onComplete: () => {
+      total.setText(String(bank));
+      scene.tweens.add({ targets: gem, scale: 4.8, duration: 120, yoyo: true });
+    },
+  });
+}

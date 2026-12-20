@@ -1,6 +1,6 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, BOSSES, bossOn, startBattle } from './battle';
+import { Battle, BOSSES, bossOn, LAST_FLOOR, startBattle } from './battle';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
 
 export type Item = 'orb' | 'heart' | 'shield';
@@ -19,6 +19,8 @@ export type Carry = {
   picks: number; // level-ups still to choose a card for
   slotPicks: number; // new spell slots still to fill (from bosses); these come before level-ups
   cards: Card[]; // the cards on offer, saved so a reload can't reroll them
+  cleared: number; // floors cleared this run, and bosses beaten: what its shards are worth
+  beaten: number;
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
@@ -27,6 +29,21 @@ export const BEST_KEY = 'mm.bestLevel';
 
 export function recordFloor(floor: number) {
   if (floor > Number(localStorage.getItem(BEST_KEY) ?? 0)) localStorage.setItem(BEST_KEY, String(floor));
+}
+
+// ---- Shards: what a run pays into your permanent bank when it ends ----
+
+const SHARDS_KEY = 'mm.shards';
+export const SHARDS_FLOOR = 1;
+export const SHARDS_BOSS = 5;
+
+export const bankedShards = () => Number(localStorage.getItem(SHARDS_KEY)) || 0;
+export const shardsEarned = (c: Pick<Carry, 'cleared' | 'beaten'>) => c.cleared * SHARDS_FLOOR + c.beaten * SHARDS_BOSS;
+
+/** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
+export function endRun(c: Pick<Carry, 'cleared' | 'beaten'>) {
+  localStorage.setItem(SHARDS_KEY, String(bankedShards() + shardsEarned(c)));
+  clearRun();
 }
 
 // Returns how many levels it gained you.
@@ -71,7 +88,7 @@ export function saveRun(run: Run) {
   localStorage.setItem(RUN_KEY, JSON.stringify(run));
 }
 
-export function clearRun() {
+function clearRun() {
   localStorage.removeItem(RUN_KEY);
 }
 
@@ -83,8 +100,9 @@ export function loadRun(): Run | null {
     const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
+    const level = Math.min(LAST_FLOOR, r.level!); // runs used to go on for ever
     const run: Run = {
-      level: r.level!,
+      level,
       charges: { ...NO_CHARGES, ...r.charges },
       hearts: Math.min(MAX_HEARTS, Math.max(1, r.hearts ?? MAX_HEARTS)),
       gold: r.gold ?? 0,
@@ -96,6 +114,8 @@ export function loadRun(): Run | null {
       picks: r.picks ?? 0,
       slotPicks: r.slotPicks ?? 0,
       cards: (r.cards ?? []).filter((c) => isSpell(c.spell)),
+      cleared: r.cleared ?? level - 1,
+      beaten: r.beaten ?? Math.floor((level - 1) / 5),
     };
     const boss = bossOn(run.level);
     if (r.atBoss && boss) {

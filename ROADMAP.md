@@ -41,7 +41,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Four new spells in the maze: Ember, Drain, Thorns, Hex
 - [x] Turn-based battle screen and the Goblin King (floor 5), and the spell slot for beating him
 - [x] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
-- [ ] Meta-progression between runs (unlock spells, starting bonuses)
+- [ ] Meta-progression between runs: see Phase 8
 
 ## Phase 6.5: More monsters
 - [x] Rats (floor 4): sprint at random; head-on costs a heart, from behind or the side is free
@@ -61,7 +61,7 @@ Spells have a maze effect and a battle effect, and 5 ranks that improve both. Or
 
 | Spell | Battle effect, ranks 1 to 5 | Cooldown | Maze at rank 3 / 5 |
 |---|---|---|---|
-| Blast | Damage 12/15/19/24/30 | 0 | Breaks 2 / 3 walls |
+| Blast | Damage 12/15/19/24/30 | 1 | Breaks 2 / 3 walls |
 | Ward | Absorbs 14/18/22/27/34 this turn | 2 | Lasts 15 / 20 swipes |
 | Freeze | Damage 8/10/12/15/19, always cancels the boss's move | 5 | 6s / 8s |
 | Reveal | Damage 6/8/10/12/15, next hit +75/85/100/115/130% | 2 | Also shows the trader / all orbs |
@@ -91,12 +91,62 @@ Battles: the floor's exit door leads to the boss. The bag stays closed. You have
 
 | Floor | Boss | HP | Trick |
 |---|---|---|---|
-| 5 | Goblin King | 130 | Swipes for 10, winds up, then charges for 28 |
-| 10 | Lurker | 190 | Hides his next move; Reveal exposes it for 3 turns. Vanishes, then backstabs for 36 at once or a turn later |
-| 15 | Skeleton Warrior | 260 | Cleaves for 34. Rises once at 30% HP unless Banish lands the final blow |
-| 20 | Wraith | 340 | Fades to take half damage; its wail locks one of your spells for 2 turns; rends for 34 |
+| 5 | Goblin King | 147 | Swipes for 11, winds up, then charges for 32 |
+| 10 | Lurker | 220 | Hides his next move; Reveal exposes it for 3 turns. Vanishes, then backstabs for 42 at once or a turn later |
+| 15 | Skeleton Warrior | 296 | Cleaves for 39. Rises once at 30% HP unless Banish lands the final blow |
+| 20 | Wraith | 425 | Fades to take half damage; its wail locks one of your spells for 2 turns; rends for 42 |
 
-From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest blow (34 + 0.8 per floor) depend on the floor, so each is tougher than the last.
+Floor 25 is the last. A stronger Goblin King (480 HP, 46 blow) stands in until the evil wizard is built.
+
+## Phase 8: The roguelite loop
+Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played it all together.
+- [x] Step 1: shards, the end-of-run screen, a win at floor 25, tougher bosses, Blast gets a 1-turn cooldown in battle
+- [ ] Step 2: the upgrade board (title screen and end-of-run screen), with Body and Magic
+- [ ] Step 3: Gear and Exploring
+- [ ] Step 4: shortcuts
+- [ ] Step 5: the evil wizard and the victory screen
+
+Shards: 1 per floor cleared, 5 per boss, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
+
+| Group | Upgrade | Cost |
+|---|---|---|
+| Body | 4th heart, then 5th | 35, 65 |
+| Body | Second wind: survive one fatal hit per run | 50 |
+| Body | +10 battle HP, three times | 15, 25, 40 |
+| Magic | First spell in each boss fight has no cooldown | 40 |
+| Magic | Swap 1 starting spell, then any | 15, 30 |
+| Magic | Start with 1 charge per spell, then 2 | 10, 20 |
+| Magic | Start with 1 level-up card, then 2 | 20, 40 |
+| Magic | Reroll cards once per run, then 3 times | 15, 25 |
+| Gear | Weapon: five, replacing the staff in turn | see below |
+| Gear | 4th bag slot | 20 |
+| Gear | Start with 3 gold, then 6 | 10, 20 |
+| Gear | Trader sells a level-up card | 25 |
+| Exploring | See 1 step farther | 30 |
+| Exploring | Torch: lit at the start of the run, then of every floor, then +4 steps instead of +2 | 10, 25, 40 |
+| Exploring | Ladders: 1, 2, then 3 per run | 30, 45, 60 |
+
+Weapons (names and order agreed; numbers and perks are a draft). The staff tops out at 11. Each keeps the perks before it.
+
+| Weapon | Max damage | Perk | Cost |
+|---|---|---|---|
+| Mystic Dagger | 13 | None | 25 |
+| Storm Hammer | 15 | Every 3rd hit does double | 40 |
+| Rune Sword | 17 | That 3rd hit also takes a turn off your cooldowns | 55 |
+| Orb of Power | 19 | The 3rd hit does triple | 70 |
+| Soul Scythe | 21 | Heals you for a quarter of its damage | 90 |
+
+Ladders: escape to the next floor with +1 heart, any time. Not on boss floors or while frozen by a ghost. A skipped floor pays no shards or floor XP. They get their own button, outside the bag.
+
+Shortcuts: beating a boss on a run from floor 1 earns its shortcut. You hold one at a time (the deepest), until you use it. Using it spends it, and bosses beaten on a shortcut run earn none.
+
+| Start at | Cost | Level-up cards you start with |
+|---|---|---|
+| Floor 6 | 5 | 4, plus 1 spell slot |
+| Floor 11 | 10 | 8, plus 2 spell slots |
+| Floor 16 | 15 | 11, plus 2 spell slots |
+
+Evil wizard (floor 25): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. Enough damage breaks the form early. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent.
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen

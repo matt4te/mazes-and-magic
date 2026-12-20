@@ -179,6 +179,7 @@ export const SOUNDS = {
     tone(o, { f: 300, to: 45, type: 'sawtooth', len: 0.7, vol: 0.28 });
     noise(o, { f: 1600, to: 120, at: 0.4, len: 0.45, vol: 0.7 });
   },
+  shards: (o) => run(o, [1175, 1397, 1760, 2093, 2637], 0.09, { type: 'triangle', len: 0.22, vol: 0.12 }),
   victory: (o) => {
     run(o, [523, 523, 523, 698], 0.13, { len: 0.16, vol: 0.12 });
     for (const f of [523, 698, 880, 1047]) tone(o, { f, type: 'triangle', at: 0.54, len: 0.8, vol: 0.1 });

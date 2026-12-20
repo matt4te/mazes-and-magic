@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, incoming, locked, moveShown, ready, staffDamage, startBattle, takeTurn } from '../battle';
+import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, incoming, LAST_FLOOR, locked, moveShown, ready, staffDamage, startBattle, takeTurn } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
-import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
+import { addXp, applyCard, endRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
+import { openRunEnd } from '../runEnd';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -332,7 +333,7 @@ export class BattleScene extends Phaser.Scene {
     let next: Run | undefined;
     if (last === 'lost') {
       this.ended = true;
-      clearRun();
+      endRun(this.run);
     } else if (last === 'won') {
       this.ended = true;
       next = this.reward();
@@ -341,11 +342,17 @@ export class BattleScene extends Phaser.Scene {
     void this.play(events, next);
   }
 
-  // The next floor, with the spoils; saved at once so the win can't be lost.
-  private reward(): Run {
+  // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor: the run is won.
+  private reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
     recordFloor(rest.level);
-    const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(MAX_HEARTS, rest.hearts + 1) };
+    this.run.cleared++;
+    this.run.beaten++;
+    if (rest.level >= LAST_FLOOR) {
+      endRun(this.run);
+      return undefined;
+    }
+    const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(MAX_HEARTS, rest.hearts + 1), cleared: this.run.cleared, beaten: this.run.beaten };
     addXp(next, XP_BOSS);
     if (next.spells.length < MAX_SPELLS) next.slotPicks++;
     nextCards(next);
@@ -359,7 +366,7 @@ export class BattleScene extends Phaser.Scene {
     this.playing = false;
     if (this.ended) {
       if (next) this.showWin(next);
-      else this.showLoss();
+      else this.showRunEnd(this.b!.hp > 0);
     } else if (this.b!.charging > 0) {
       this.refresh();
       this.message.setText('Banish is ready to strike!');
@@ -586,10 +593,18 @@ export class BattleScene extends Phaser.Scene {
     this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);
   }
 
-  private showLoss() {
-    this.showEnd('Your run is over', '#ff8a80', `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`, [
-      ['New run', () => this.scene.start('MazeScene', { level: 1 })],
-      ['Quit to title', () => this.scene.start('TitleScene')],
-    ]);
+  private showRunEnd(won: boolean) {
+    this.pauseMenu.setVisible(false);
+    if (won) play('victory');
+    const boss = bossName(this.run.level);
+    openRunEnd(this, {
+      title: won ? 'You win!' : 'Your run is over',
+      color: won ? '#ffd166' : '#ff8a80',
+      line: won ? `All ${LAST_FLOOR} floors cleared` : `The ${boss} beat you on floor ${this.run.level}`,
+      run: this.run,
+      depth: DEPTH_MENU,
+      onNew: () => this.scene.start('MazeScene', { level: 1 }),
+      onQuit: () => this.scene.start('TitleScene'),
+    });
   }
 }

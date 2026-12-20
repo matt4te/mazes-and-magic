@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openLevelUp } from '../levelUp';
+import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
-import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
+import { addXp, applyCard, Carry, endRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
@@ -166,7 +167,8 @@ export class MazeScene extends Phaser.Scene {
   private hearts = MAX_HEARTS;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
-  private gameOverMenu!: Phaser.GameObjects.Container;
+  private cleared = 0; // floors cleared and bosses beaten this run
+  private beaten = 0;
   private gold = 0;
   private goldText!: Phaser.GameObjects.Text;
   private goldIcon!: Phaser.GameObjects.Image;
@@ -274,6 +276,8 @@ export class MazeScene extends Phaser.Scene {
     this.picks = data.picks ?? 0;
     this.slotPicks = data.slotPicks ?? 0;
     this.cards = [...(data.cards ?? [])];
+    this.cleared = data.cleared ?? 0;
+    this.beaten = data.beaten ?? 0;
     this.choosing = false;
     this.orbsMarked = false;
     this.saved = this.carry();
@@ -332,6 +336,8 @@ export class MazeScene extends Phaser.Scene {
       picks: this.picks,
       slotPicks: this.slotPicks,
       cards: [...this.cards],
+      cleared: this.cleared,
+      beaten: this.beaten,
     };
   }
 
@@ -403,7 +409,6 @@ export class MazeScene extends Phaser.Scene {
     this.puffs = this.add.graphics().setDepth(DEPTH_FOG + 0.1);
     this.updateFog(0, 0);
     this.buildPauseUi();
-    this.buildGameOverUi();
     this.buildSpellBar();
     this.buildBag();
     this.buildShop();
@@ -1568,24 +1573,25 @@ export class MazeScene extends Phaser.Scene {
     return false;
   }
 
-  private buildGameOverUi() {
-    const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
-    const title = this.add.text(360, 440, 'Your run is over', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
-    const sub = this.add.text(360, 530, `You made it to floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
-    const again = this.makeButton(360, 660, 420, 100, 'New run', 38, () => this.scene.restart({ level: 1 }));
-    const quit = this.makeButton(360, 790, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
-    this.gameOverMenu = this.add.container(0, 0, [shade, title, sub, again, quit]).setDepth(DEPTH_MENU).setVisible(false);
-  }
-
   private gameOver() {
     this.done = true;
     stopMusic();
     play('gameOver');
-    clearRun();
+    endRun(this.saved);
     this.armed = null;
     this.stopPicking();
     this.refreshSpellBar();
-    this.time.delayedCall(700, () => this.gameOverMenu.setVisible(true));
+    this.time.delayedCall(700, () =>
+      openRunEnd(this, {
+        title: 'Your run is over',
+        color: '#ff8a80',
+        line: `You made it to floor ${this.level}`,
+        run: this.saved,
+        depth: DEPTH_MENU,
+        onNew: () => this.scene.restart({ level: 1 }),
+        onQuit: () => this.scene.start('TitleScene'),
+      }),
+    );
   }
 
   // Particle puff: small squares flung outward, or in a fan that way if there's a direction.
@@ -2698,6 +2704,7 @@ export class MazeScene extends Phaser.Scene {
     } else {
       recordFloor(this.level);
       run.level++;
+      run.cleared++;
       run.hearts = Math.min(MAX_HEARTS, run.hearts + 1);
       this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
     }

@@ -38,15 +38,15 @@ const coin = () => Math.random() < 0.5;
 export const BOSSES: Record<BossKey, Boss> = {
   goblinKing: {
     name: 'Goblin King',
-    hp: 130,
+    hp: 147,
     sprite: 'goblinKing',
     intro: '"Who dares glide into MY hall?"',
     first: 'swipe',
     moves: {
-      swipe: { name: 'Club swipe', damage: 10 },
-      swipe2: { name: 'Club swipe', damage: 10 },
+      swipe: { name: 'Club swipe', damage: 11 },
+      swipe2: { name: 'Club swipe', damage: 11 },
       windup: { name: 'Winding up', damage: 0, windup: true, say: 'is winding up. Get ready!', info: 'A big attack is coming' },
-      charge: { name: 'Royal charge', damage: 28 },
+      charge: { name: 'Royal charge', damage: 32 },
     },
     // One or two swipes, then he winds up and charges.
     next: (move) => {
@@ -57,17 +57,17 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   lurker: {
     name: 'Lurker',
-    hp: 190,
+    hp: 220,
     sprite: 'lurker',
     intro: '"You won\'t see it coming."',
     first: 'slash',
     hides: true,
     moves: {
-      slash: { name: 'Knife slash', damage: 14 },
-      slash2: { name: 'Knife slash', damage: 14 },
+      slash: { name: 'Knife slash', damage: 16 },
+      slash2: { name: 'Knife slash', damage: 16 },
       vanish: { name: 'Vanish', damage: 0, windup: true, say: 'slips into the shadows...', info: 'A backstab will follow' },
       stalk: { name: 'Stalk', damage: 0, windup: true, unseen: true, say: 'circles you in the dark...', info: 'The backstab comes after this' },
-      backstab: { name: 'Backstab', damage: 36, unseen: true },
+      backstab: { name: 'Backstab', damage: 42, unseen: true },
     },
     // You always see him vanish; what you can't see is whether the backstab comes at once or a turn later.
     next: (move) => {
@@ -79,16 +79,16 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   skeletonWarrior: {
     name: 'Skeleton Warrior',
-    hp: 260,
+    hp: 296,
     sprite: 'skeletonWarrior',
     intro: '"I have died before. It did not take."',
     first: 'slash',
     rises: true,
     moves: {
-      slash: { name: 'Sword slash', damage: 14 },
-      bash: { name: 'Shield bash', damage: 9 },
+      slash: { name: 'Sword slash', damage: 16 },
+      bash: { name: 'Shield bash', damage: 10 },
       windup: { name: 'Raising his sword', damage: 0, windup: true, say: 'raises his sword high!', info: 'A big attack is coming' },
-      cleave: { name: 'Grave cleave', damage: 34 },
+      cleave: { name: 'Grave cleave', damage: 39 },
     },
     next: (move) => {
       if (move === 'slash') return coin() ? 'bash' : 'windup';
@@ -98,16 +98,16 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   wraith: {
     name: 'Wraith',
-    hp: 340,
+    hp: 425,
     sprite: 'wraith',
     intro: '"Your magic... I will have it."',
     first: 'touch',
     moves: {
-      touch: { name: 'Cold touch', damage: 12 },
+      touch: { name: 'Cold touch', damage: 15 },
       fade: { name: 'Fade', damage: 0, fades: true, say: 'fades. Your hits do half damage!', info: 'Takes half damage for 2 turns' },
-      wail: { name: 'Stealing wail', damage: 13, locks: true },
+      wail: { name: 'Stealing wail', damage: 16, locks: true },
       windup: { name: 'Gathering souls', damage: 0, windup: true, say: 'gathers souls. Get ready!', info: 'A big attack is coming' },
-      rend: { name: 'Soul rend', damage: 34 },
+      rend: { name: 'Soul rend', damage: 42 },
     },
     next: (move) => {
       if (move === 'touch') return coin() ? 'fade' : 'wail';
@@ -118,11 +118,14 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
 };
 
-// Every fifth floor has a boss behind its exit door. After the fourth they come round again, stronger each time.
+/** Beating this floor's boss wins the run. */
+export const LAST_FLOOR = 25;
+
+// Every fifth floor has a boss behind its exit door. The last one is a stronger Goblin King until the evil wizard is built.
 const ORDER: BossKey[] = ['goblinKing', 'lurker', 'skeletonWarrior', 'wraith'];
 // A repeat boss's health and heaviest blow depend on the floor, not on which boss it is, so each is tougher than the last.
-const repeatHp = (floor: number) => 340 + 6 * (floor - 20);
-const repeatBlow = (floor: number) => 34 + 0.8 * (floor - 20);
+const repeatHp = (floor: number) => 425 + 11 * (floor - 20);
+const repeatBlow = (floor: number) => 42 + 0.8 * (floor - 20);
 export const bossOn = (floor: number): BossKey | null => (floor > 0 && floor % 5 === 0 ? ORDER[(floor / 5 - 1) % ORDER.length] : null);
 const loopOn = (floor: number) => Math.floor((floor / 5 - 1) / ORDER.length);
 
@@ -137,7 +140,7 @@ type BattleSpell = { power: number[]; cooldown: number; text: (n: number) => str
 
 const REVEAL_BOOST = [75, 85, 100, 115, 130]; // % on your next hit
 export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
-  blast: { power: [12, 15, 19, 24, 30], cooldown: 0, text: (n) => `${n} damage` },
+  blast: { power: [12, 15, 19, 24, 30], cooldown: 1, text: (n) => `${n} damage` },
   ward: { power: [14, 18, 22, 27, 34], cooldown: 2, text: (n) => `Absorbs ${n} this turn` },
   freeze: { power: [8, 10, 12, 15, 19], cooldown: 5, text: (n) => `${n} damage, cancels its move` },
   reveal: { power: [6, 8, 10, 12, 15], cooldown: 2, text: () => '' },
