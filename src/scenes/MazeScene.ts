@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { openLevelUp } from '../levelUp';
-import { irisIn, irisOut, shake, shakeLabel, toggleShake } from '../juice';
+import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
@@ -25,6 +25,7 @@ const FOG_EXPLORED = 0.72; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
 const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
+const DEPTH_FLY = 80; // coins and sparks on their way to the HUD
 const DEPTH_IRIS = 90; // the circle that opens and closes each floor, under the menus
 const DEPTH_MENU = 100;
 
@@ -124,6 +125,7 @@ const ROGUE_ALERT_MS = 800; // from spotting you to raising its arm
 const ROGUE_WINDUP_MS = 400; // arm up: the only time touching it hurts
 const ROGUE_GAP_MS = 1400; // after a throw
 const DAGGER_MS = 110; // per cell
+const DANGER = 'danger'; // the red screen edge at one heart
 const DIR_ANGLE: Record<Dir, number> = { N: -90, E: 0, S: 90, W: 180 }; // for sprites drawn pointing east
 const OGRE_STEP_MS = 900;
 const OGRE_REACH = 2; // cells its slam covers, straight down a corridor
@@ -163,6 +165,9 @@ export class MazeScene extends Phaser.Scene {
   private gameOverMenu!: Phaser.GameObjects.Container;
   private gold = 0;
   private goldText!: Phaser.GameObjects.Text;
+  private goldIcon!: Phaser.GameObjects.Image;
+  private danger?: Phaser.GameObjects.Image; // red edges while you're on your last heart
+  private heartbeat?: Phaser.Tweens.Tween;
   private spells: Known[] = [];
   private xp = 0;
   private playerLevel = 1;
@@ -240,6 +245,8 @@ export class MazeScene extends Phaser.Scene {
     this.level = data.level ?? 1;
     this.hearts = data.hearts ?? MAX_HEARTS;
     this.heartImgs = [];
+    this.danger = undefined;
+    this.heartbeat = undefined;
     this.invulnUntil = 0;
     this.sight = new Map();
     this.gold = data.gold ?? 0;
@@ -336,11 +343,12 @@ export class MazeScene extends Phaser.Scene {
     // A restart can carry over a paused clock; make sure this level runs.
     this.time.paused = false;
     this.tweens.resumeAll();
+    clearStop(this);
 
     this.add.text(130, 136, `Floor ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
     for (let i = 0; i < MAX_HEARTS; i++) this.heartImgs.push(this.add.image(360 + (i - (MAX_HEARTS - 1) / 2) * 54, 145, 'heart').setScale(3));
     this.updateHearts();
-    this.add.image(580, 145, 'coin').setScale(2.6);
+    this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6);
     this.goldText = this.add.text(608, 145, '', { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
     this.updateGold();
     this.xpText = this.add.text(38, 170, '', { fontFamily: 'sans-serif', fontSize: '20px', color: '#d9a6ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
@@ -440,7 +448,7 @@ export class MazeScene extends Phaser.Scene {
     this.glow.setPosition(this.player.x, this.player.y);
     this.wardBubble.setPosition(this.player.x, this.player.y);
     this.shieldBubble.setPosition(this.player.x, this.player.y);
-    if (this.paused || this.done) return;
+    if (this.paused || this.done || stopped(this)) return;
     if (this.chill > 0) this.tickChill(delta);
     this.tickDaggers(delta);
     if (this.done) return;
@@ -1109,7 +1117,8 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const costs = e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
-    this.killEnemy(e);
+    this.killEnemy(e, playerMoving ? this.slideDir : null);
+    hitStop(this, 45);
     if (costs) this.hurt(e.kind === 'ogre' ? OGRE_DAMAGE : 1);
   }
 
@@ -1175,7 +1184,8 @@ export class MazeScene extends Phaser.Scene {
     return e.kind === 'rat' && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
   }
 
-  private killEnemy(e: Enemy) {
+  // `way`: the way you were gliding when you hit it, if you did; the debris flies on that way.
+  private killEnemy(e: Enemy, way: Dir | null = null) {
     if (e.dead) return;
     e.dead = true;
     this.enemies = this.enemies.filter((o) => o !== e);
@@ -1193,6 +1203,10 @@ export class MazeScene extends Phaser.Scene {
       this.gold += e.gold;
       play('gold');
       this.updateGold();
+      for (let i = 0; i < e.gold; i++) {
+        const coin = this.add.image(img.x, img.y, 'coin').setScale(2.2).setDepth(DEPTH_FLY);
+        flyTo(this, coin, this.goldIcon.x, this.goldIcon.y, 120 + i * 90, () => pop(this, this.goldIcon, 1.4));
+      }
       this.floatText(img.x, img.y + this.cell * 0.5, `+${e.gold} gold  +${KILL_XP[e.kind]} XP`, '#ffd166');
       this.gainXp(KILL_XP[e.kind]);
     }
@@ -1208,7 +1222,7 @@ export class MazeScene extends Phaser.Scene {
       ogre: [0xc08a4e, 0x8a5c30, 0x6b4a8a],
       rogue: [0x45a08f, 0x2b6a5f, 0xcfd6dd],
     };
-    this.burst(img.x, img.y, colors[e.kind]);
+    this.burst(img.x, img.y, colors[e.kind], way ? 14 : 10, way);
     shake(this, 80, 0.004);
     if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
   }
@@ -1447,6 +1461,52 @@ export class MazeScene extends Phaser.Scene {
 
   private updateHearts() {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
+    this.warnLastHeart(this.hearts === 1);
+  }
+
+  // On your last heart it beats, and the edges of the screen glow red.
+  private warnLastHeart(on: boolean) {
+    if (on === !!this.danger) return;
+    if (!on) {
+      this.heartbeat?.stop();
+      this.heartbeat = undefined;
+      this.danger?.destroy();
+      this.danger = undefined;
+      this.heartImgs[0].setScale(3);
+      return;
+    }
+    this.makeDangerTexture();
+    this.danger = this.add.image(360, 640, DANGER).setDepth(DEPTH_FX - 0.1).setAlpha(0.35);
+    this.heartbeat = this.tweens.add({
+      targets: { beat: 0 },
+      beat: 1,
+      duration: 420,
+      yoyo: true,
+      repeat: -1,
+      repeatDelay: 250,
+      ease: 'Sine.easeInOut',
+      onUpdate: (t) => {
+        const beat = t.getValue() ?? 0;
+        this.heartImgs[0].setScale(3 + beat * 0.7);
+        this.danger?.setAlpha(0.35 + beat * 0.35);
+      },
+    });
+  }
+
+  private makeDangerTexture() {
+    if (this.textures.exists(DANGER)) return;
+    const tex = this.textures.createCanvas(DANGER, 720, 1280);
+    if (!tex) return;
+    const ctx = tex.getContext();
+    const edge = 56; // narrow, so it barely covers the outer corridors
+    for (const [x0, y0, x1, y1] of [[0, 0, edge, 0], [720, 0, 720 - edge, 0], [0, 0, 0, edge], [0, 1280, 0, 1280 - edge]]) {
+      const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+      grad.addColorStop(0, 'rgba(232, 40, 60, 0.6)');
+      grad.addColorStop(1, 'rgba(232, 40, 60, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 720, 1280);
+    }
+    tex.refresh();
   }
 
   // Lose a heart (an ogre takes two), unless you were just hit. A ward (first, since it fades) or a shield takes the whole hit instead. Zero hearts ends the run.
@@ -1464,8 +1524,12 @@ export class MazeScene extends Phaser.Scene {
     const lost = this.heartImgs.slice(this.hearts, had);
     this.tweens.add({ targets: lost, scale: 4.2, duration: 120, yoyo: true });
     this.invulnUntil = this.time.now + INVULN_MS;
-    this.cameras.main.flash(200, 200, 30, 50);
-    shake(this, 160, 0.008);
+    // An ogre's two hearts land much harder than one.
+    const big = n > 1;
+    this.cameras.main.flash(big ? 320 : 200, big ? 255 : 200, 30, 50);
+    shake(this, big ? 300 : 160, big ? 0.018 : 0.008);
+    hitStop(this, big ? 110 : 60);
+    if (big) this.burst(this.player.x, this.player.y, [0xff3b3b, 0xff8a80, 0xffffff], 18);
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 4, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver();
   }
@@ -1515,11 +1579,11 @@ export class MazeScene extends Phaser.Scene {
     this.time.delayedCall(700, () => this.gameOverMenu.setVisible(true));
   }
 
-  // Particle puff: small squares flung outward.
-  private burst(x: number, y: number, colors: number[], count = 10) {
+  // Particle puff: small squares flung outward, or in a fan that way if there's a direction.
+  private burst(x: number, y: number, colors: number[], count = 10, way: Dir | null = null) {
     for (let i = 0; i < count; i++) {
-      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const dist = this.cell * (0.4 + Math.random() * 0.4);
+      const a = way ? Phaser.Math.DegToRad(DIR_ANGLE[way] + (Math.random() - 0.5) * 100) : (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const dist = this.cell * (way ? 0.4 + Math.random() * 1.1 : 0.4 + Math.random() * 0.4);
       const size = Math.max(4, this.cell * 0.08);
       const p = this.add.rectangle(x, y, size, size, colors[i % colors.length]).setDepth(DEPTH_FX);
       this.tweens.add({ targets: p, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, angle: 180, duration: 350, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
@@ -1787,6 +1851,17 @@ export class MazeScene extends Phaser.Scene {
     this.burst(o.x, o.y, [sp.color, 0xf3e8ff], 8);
     this.floatText(o.x, o.y, `+1 ${sp.name}`, sp.text);
     this.refreshSpellBar();
+    this.chargeSparks(o.x, o.y, sp.key);
+  }
+
+  // Sparks that fly to the spell's button, which swells as they land.
+  private chargeSparks(x: number, y: number, s: Spell) {
+    const box = this.spellUi.get(s)?.box;
+    if (!box) return;
+    for (let i = 0; i < 4; i++) {
+      const spark = this.add.circle(x, y, 9, spellInfo(s).color).setStrokeStyle(3, 0xf3e8ff).setDepth(DEPTH_FLY);
+      flyTo(this, spark, box.x, box.y, i * 50, i === 0 ? () => pop(this, box, 1.12) : undefined);
+    }
   }
 
   private floatText(x: number, y: number, msg: string, color: string) {
@@ -2471,6 +2546,7 @@ export class MazeScene extends Phaser.Scene {
     this.stopPicking();
     this.refreshSpellBar();
     this.floatText(this.player.x, this.player.y, `+1 ${sp.name}`, sp.text);
+    this.chargeSparks(this.player.x, this.player.y, s);
   }
 
   private win() {

@@ -63,3 +63,58 @@ export function irisOut(scene: Phaser.Scene, x: number, y: number, ms: number, d
 export function irisIn(scene: Phaser.Scene, x: number, y: number, ms: number, depth: number) {
   const g = iris(scene, x, y, 0, IRIS_REACH, ms, depth, 'Cubic.easeIn', () => g.destroy());
 }
+
+const stops = new WeakMap<Phaser.Scene, Phaser.Time.TimerEvent>();
+
+// Freezes every tween for a blink, to give a blow weight. The longest of overlapping stops wins.
+// It runs on the scene clock, so pausing holds it. `create()` must clear it, in case the scene was left mid-stop.
+export function hitStop(scene: Phaser.Scene, ms: number) {
+  const old = stops.get(scene);
+  if (old && old.getRemaining() >= ms) return;
+  old?.remove();
+  scene.tweens.timeScale = 0;
+  stops.set(scene, scene.time.delayedCall(ms, () => clearStop(scene)));
+}
+
+export function clearStop(scene: Phaser.Scene) {
+  stops.get(scene)?.remove();
+  stops.delete(scene);
+  scene.tweens.timeScale = 1;
+}
+
+export const stopped = (scene: Phaser.Scene) => stops.has(scene);
+
+type Scalable = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform;
+
+// A quick swell. It always settles back to the object's own size, even when pops overlap.
+export function pop(scene: Phaser.Scene, obj: Scalable, by = 1.3) {
+  if (!obj.active) return;
+  const base: number = obj.getData('popBase') ?? obj.scaleX;
+  (obj.getData('pop') as Phaser.Tweens.Tween | undefined)?.stop();
+  obj.setScale(base).setData('popBase', base);
+  obj.setData('pop', scene.tweens.add({ targets: obj, scale: base * by, duration: 80, yoyo: true, ease: 'Sine.easeOut' }));
+}
+
+// Sends something to (x, y) along a curve, then destroys it.
+export function flyTo(scene: Phaser.Scene, obj: Scalable, x: number, y: number, delay: number, onLand?: () => void) {
+  const from = { x: obj.x, y: obj.y };
+  const side = (Math.random() < 0.5 ? -1 : 1) * (60 + Math.random() * 60);
+  const bend = { x: (from.x + x) / 2 + side, y: (from.y + y) / 2 + 40 };
+  const path = { t: 0 };
+  scene.tweens.add({
+    targets: path,
+    t: 1,
+    delay,
+    duration: 420,
+    ease: 'Sine.easeIn',
+    onUpdate: () => {
+      const { t } = path;
+      const u = 1 - t;
+      obj.setPosition(u * u * from.x + 2 * u * t * bend.x + t * t * x, u * u * from.y + 2 * u * t * bend.y + t * t * y);
+    },
+    onComplete: () => {
+      obj.destroy();
+      onLand?.();
+    },
+  });
+}
