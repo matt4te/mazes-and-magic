@@ -35,10 +35,49 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Trader: an old man in a dead end on every floor; glide into him to open his shop
 - [x] Bag: 3 slots along the top, tap to use. Spell orb (2 gold, you pick the spell), heart refill (3), shield (4, blocks one hit and never fades)
 
-## Phase 6: Roguelite runs
-- [ ] A run is a sequence of floors; death ends the run
-- [ ] Pick one of three perks/spells after each floor
+## Phase 6: Runs, levelling and bosses
+- [x] A run saves by itself (resume at the start of the floor); any death ends it, with no retry or restart
+- [ ] Loadout of 4 spells (start: Blast, Ward, Freeze, Reveal), XP, and level-up cards; ranks for the original six spells
+- [ ] Four new spells in the maze: Ember, Drain, Thorns, Hex
+- [ ] Turn-based battle screen and the Goblin King (floor 5)
+- [ ] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
 - [ ] Meta-progression between runs (unlock spells, starting bonuses)
+
+### Agreed design (numbers are first estimates, to tune by playing)
+Spells have a maze effect and a battle effect, and 5 ranks that improve both. Orbs charge any spell you hold. In battle, spells use cooldowns (turns), not charges.
+
+| Spell | Battle effect, ranks 1 to 5 | Cooldown | Maze at rank 3 / 5 |
+|---|---|---|---|
+| Blast | Damage 12/15/19/24/30 | 0 | Breaks 2 / 3 walls |
+| Ward | Absorbs 14/18/22/27/34 this turn | 2 | Lasts 15 / 20 swipes |
+| Freeze | Damage 8/10/12/15/19, always cancels the boss's move | 5 | 6s / 8s |
+| Reveal | Damage 6/8/10/12/15, next hit +75/85/100/115/130% | 2 | Also shows the trader / all orbs |
+| Blink | Dodges the next attack, hits back 5/7/9/11/14 | 4 | 4 / 5 cells |
+| Banish | Charges a turn, then 34/42/53/66/82 | 3 | Hits 2 / all enemies in line |
+| Ember | Burns 5/6/8/10/12 a turn for 4 turns | 3 | 9 swipes / next 2 glides |
+| Drain | Damage 8/10/12/15/19, heals the same | 3 | 15 swipes / next 2 kills |
+| Thorns | Boss takes 10/13/16/20/25 each time it hits you, 3 turns | 4 | Also fills adjacent cells / kills what touches it |
+| Hex | Boss deals 30/35/40/45/50% less, 3 turns | 4 | 15s / rest of the floor |
+
+New maze effects at rank 1:
+- Ember: your next glide leaves a fire trail for 6 swipes; enemies that touch it die.
+- Drain: your next kill within 10 swipes restores 1 heart. Its orbs are half as common, like Banish.
+- Thorns: brambles on your cell for the whole floor; you can pass, enemies can't.
+- Hex: enemies in sight forget you and wander like looters for 10s.
+
+Levelling:
+- XP: looter 2, goblin 3, skeleton 3 (first kill only), floor 10, boss 40. The first level costs 20, each one after costs 5 more.
+- Three cards, at least one upgrade and one new spell when available. You pick which spell to replace; the new one arrives one rank below it (minimum 1).
+- Beating the Goblin King opens a 5th spell slot and the Lurker a 6th. Each comes with a choice of three new spells to fill it.
+
+Battles: the floor's exit door leads to the boss. The bag stays closed. You have 60 HP, +10 per heart, +5 per level gained. The boss shows its next move. Save every turn, so closing the app can't undo a loss.
+
+| Floor | Boss | HP | Trick |
+|---|---|---|---|
+| 5 | Goblin King | 130 | Swipes for 10, winds up, then charges for 28 |
+| 10 | Lurker | 190 | Hides his next move; Reveal exposes it |
+| 15 | Skeleton Warrior | 260 | Rises once at 30% HP unless Banish lands the final blow |
+| 20 | Wraith | 340 | Fades to take half damage; locks one of your spells for 2 turns |
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen

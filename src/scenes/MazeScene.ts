@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
+import { Carry, Charges, clearRun, Item, MAX_HEARTS, NO_CHARGES, saveRun, Spell } from '../run';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -20,8 +21,6 @@ const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_MENU = 100;
 
-type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish';
-type Charges = Record<Spell, number>;
 const SPELLS: { key: Spell; name: string; color: number; dark: number; text: string }[] = [
   { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c' },
   { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2' },
@@ -30,7 +29,6 @@ const SPELLS: { key: Spell; name: string; color: number; dark: number; text: str
   { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf' },
   { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf' },
 ];
-const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0 };
 const SPELL_CAP = 3; // charges per spell
 const BLINK_RANGE = 3; // cells, through walls
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
@@ -42,7 +40,6 @@ const BAR_Y = 1200;
 const BAR_SLOTS = 6; // buttons that fit across the spell bar
 
 // Items: bought from the trader with gold, carried in the bag until tapped.
-type Item = 'orb' | 'heart' | 'shield';
 const ITEMS: { key: Item; name: string; price: number; text: string; desc: string }[] = [
   { key: 'orb', name: 'Spell orb', price: 2, text: '#d9a6ff', desc: '+1 charge for a spell you choose' },
   { key: 'heart', name: 'Heart refill', price: 3, text: '#ff8a9a', desc: 'Restores 1 heart' },
@@ -71,7 +68,6 @@ type Enemy = {
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   img: Phaser.GameObjects.Image;
 };
-const MAX_HEARTS = 3;
 const INVULN_MS = 1000; // after a hit, no further hearts lost for this long
 const ENEMY_SAFE = 5; // enemies spawn at least this many walking steps from the start
 const GOBLIN_SIGHT = 4; // cells, straight down a corridor
@@ -83,9 +79,6 @@ const SKELETON_RESPAWN_MS = 3000;
 const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
 const DEPTH_ENEMY = 1;
 const DEPTH_TRADER = 0.5;
-
-// What carries from floor to floor. A restart gives back what the floor started with.
-type Carry = { charges: Charges; hearts: number; gold: number; bag: Item[]; shield: boolean };
 
 export const BEST_KEY = 'mm.bestLevel';
 
@@ -111,7 +104,7 @@ export class MazeScene extends Phaser.Scene {
   private pickingOrb = false; // a bag orb was tapped: the next spell tapped gets a charge
   private shield = false;
   private shieldBubble!: Phaser.GameObjects.Arc;
-  private atStart!: Carry;
+  private saved!: Carry; // what the save holds: this floor's starting state, minus any hearts and shield lost since
   private trader!: Phaser.GameObjects.Image;
   private traderX = 0;
   private traderY = 0;
@@ -167,7 +160,8 @@ export class MazeScene extends Phaser.Scene {
     this.shopOpen = false;
     this.shopRows = new Map();
     this.charges = { ...NO_CHARGES, ...data.charges };
-    this.atStart = this.carry();
+    this.saved = this.carry();
+    this.save();
     this.armed = null;
     this.orbs = new Map();
     this.spellUi = new Map();
@@ -191,6 +185,10 @@ export class MazeScene extends Phaser.Scene {
   // Copies, so later changes to the charges or the bag don't leak into it.
   private carry(): Carry {
     return { charges: { ...this.charges }, hearts: this.hearts, gold: this.gold, bag: [...this.bag], shield: this.shield };
+  }
+
+  private save() {
+    saveRun({ level: this.level, ...this.saved });
   }
 
   create() {
@@ -429,13 +427,13 @@ export class MazeScene extends Phaser.Scene {
     this.makeButton(60, 80, 76, 76, 'II', 34, () => this.pause());
 
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
-    const title = this.add.text(360, 440, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
-    const restart = this.makeButton(360, 730, 420, 100, 'Restart level', 38, () =>
-      this.scene.restart({ level: this.level, ...this.atStart }),
-    );
-    const quit = this.makeButton(360, 860, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, restart, quit]).setDepth(DEPTH_MENU).setVisible(false);
+    const quit = this.makeButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
+    const note = this.add
+      .text(360, 830, 'Your run is saved. When you come back,\nyou start this level over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
+      .setOrigin(0.5, 0);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -697,7 +695,8 @@ export class MazeScene extends Phaser.Scene {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
   }
 
-  // Lose a heart, unless you were just hit. A ward (first, since it fades) or a shield takes the hit instead. Zero hearts ends the level.
+  // Lose a heart, unless you were just hit. A ward (first, since it fades) or a shield takes the hit instead. Zero hearts ends the run.
+  // Losses go into the save at once, so closing the app can't undo them.
   private hurt() {
     if (this.done || this.time.now < this.invulnUntil) return;
     if (this.wardLeft > 0) {
@@ -710,6 +709,8 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.shield) {
       this.shield = false;
+      this.saved.shield = false;
+      this.save();
       this.shieldBubble.setVisible(false);
       this.invulnUntil = this.time.now + INVULN_MS;
       this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0], 14);
@@ -717,6 +718,8 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.hearts--;
+    this.saved.hearts = Math.max(1, this.saved.hearts - 1);
+    if (this.hearts > 0) this.save();
     this.updateHearts();
     const lost = this.heartImgs[this.hearts];
     if (lost) this.tweens.add({ targets: lost, scale: 4.2, duration: 120, yoyo: true });
@@ -729,17 +732,16 @@ export class MazeScene extends Phaser.Scene {
 
   private buildGameOverUi() {
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
-    const title = this.add.text(360, 440, 'Out of hearts', { fontFamily: 'Georgia, serif', fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
-    const sub = this.add.text(360, 520, `Fell on level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
-    const retry = this.makeButton(360, 660, 420, 100, 'Retry level', 38, () =>
-      this.scene.restart({ level: this.level, ...this.atStart, hearts: MAX_HEARTS }),
-    );
+    const title = this.add.text(360, 440, 'Your run is over', { fontFamily: 'Georgia, serif', fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
+    const sub = this.add.text(360, 530, `You made it to level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
+    const again = this.makeButton(360, 660, 420, 100, 'New run', 38, () => this.scene.restart({ level: 1 }));
     const quit = this.makeButton(360, 790, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
-    this.gameOverMenu = this.add.container(0, 0, [shade, title, sub, retry, quit]).setDepth(DEPTH_MENU).setVisible(false);
+    this.gameOverMenu = this.add.container(0, 0, [shade, title, sub, again, quit]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private gameOver() {
     this.done = true;
+    clearRun();
     this.armed = null;
     this.stopPicking();
     this.refreshSpellBar();
@@ -1356,6 +1358,13 @@ export class MazeScene extends Phaser.Scene {
     this.refreshBag();
   }
 
+  // Takes a used item out of the save too, if you arrived on this floor with one. Otherwise a reload would hand it back.
+  private spendSaved(item: Item) {
+    const i = this.saved.bag.indexOf(item);
+    if (i >= 0) this.saved.bag.splice(i, 1);
+    return i >= 0;
+  }
+
   private useHeart(i: number) {
     if (this.hearts >= MAX_HEARTS) {
       this.flashHint('Your hearts are already full', '#ff8a9a');
@@ -1363,6 +1372,8 @@ export class MazeScene extends Phaser.Scene {
     }
     this.bag.splice(i, 1);
     this.hearts++;
+    if (this.spendSaved('heart')) this.saved.hearts = Math.min(MAX_HEARTS, this.saved.hearts + 1);
+    this.save();
     this.updateHearts();
     this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
     this.burst(this.player.x, this.player.y, [0xe8384f, 0xffb3bf], 10);
@@ -1377,6 +1388,8 @@ export class MazeScene extends Phaser.Scene {
     }
     this.bag.splice(i, 1);
     this.shield = true;
+    if (this.spendSaved('shield')) this.saved.shield = true;
+    this.save();
     this.shieldBubble.setVisible(true).setScale(0.2);
     this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
   }
@@ -1403,8 +1416,9 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
     this.hintTimer?.remove();
     this.hintText.setText(`Level ${this.level} cleared!`).setColor('#ffd166');
-    this.time.delayedCall(900, () =>
-      this.scene.restart({ level: this.level + 1, ...this.carry(), hearts: Math.min(MAX_HEARTS, this.hearts + 1) }),
-    );
+    // Saved now rather than after the delay, so closing the app here doesn't cost you the level.
+    const next = { level: this.level + 1, ...this.carry(), hearts: Math.min(MAX_HEARTS, this.hearts + 1) };
+    saveRun(next);
+    this.time.delayedCall(900, () => this.scene.restart(next));
   }
 }

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BEST_KEY } from './MazeScene';
 import { HELP } from '../help';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
+import { loadRun } from '../run';
 import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 const W = 720;
@@ -59,7 +60,7 @@ export class TitleScene extends Phaser.Scene {
       this.add.text(360, 610, `Best: level ${best}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
-    // Hero picker: tap a hero to select it; tap any empty spot to start.
+    // Hero picker: tap a hero to select it; tap any empty spot to start, or to continue a saved run.
     const size = SPRITE_SIZE * HERO_SCALE;
     this.ring = this.add.ellipse(0, HERO_Y + size / 2 - 6, size * 0.9, 34, 0xb388ff, 0.35).setDepth(DEPTH_UI);
     this.heroImgs.clear();
@@ -71,22 +72,36 @@ export class TitleScene extends Phaser.Scene {
     }
     this.select(savedHero());
 
-    const prompt = this.add.text(360, 1030, 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const run = loadRun();
+    const prompt = this.add.text(360, 1030, run ? `Tap to continue: level ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
-    this.makeButton(360, 1150, 300, 76, 'How to play', () => this.openHelp());
-
     let started = false;
-    const start = () => {
+    const start = (from: object) => {
       if (started) return;
       started = true;
-      this.scene.start('MazeScene', { level: 1 });
+      this.scene.start('MazeScene', from);
     };
+    this.makeButton(run ? 525 : 360, 1150, 300, 76, 'How to play', () => this.openHelp());
+    if (run) {
+      // Starting over deletes the saved run, so it takes a second tap.
+      let sure = false;
+      const fresh = this.makeButton(195, 1150, 300, 76, 'New run', () => {
+        if (sure) return start({ level: 1 });
+        sure = true;
+        label.setText('End saved run?').setColor('#ff8a80');
+        this.time.delayedCall(3000, () => {
+          sure = false;
+          label.setText('New run').setColor('#e9d8ff');
+        });
+      });
+      const label = fresh.getAt(1) as Phaser.GameObjects.Text;
+    }
     // Scene-level pointerup runs after the objects' own handlers; `over` lists what was under the finger.
     this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.help) return;
       const hero = over.find((o) => o.getData('hero'));
       if (hero) this.select(hero.getData('hero') as Hero);
-      else if (!over.length) start();
+      else if (!over.length) start(run ?? { level: 1 });
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (this.help) {
@@ -96,7 +111,7 @@ export class TitleScene extends Phaser.Scene {
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
       else if (e.key === 'h' || e.key === '?') this.openHelp();
-      else start();
+      else start(run ?? { level: 1 });
     });
 
     this.time.addEvent({ delay: WALKER_EVERY_MS, loop: true, callback: () => this.spawnWalker() });
