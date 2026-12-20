@@ -1999,7 +1999,7 @@ export class MazeScene extends Phaser.Scene {
       const bg = frame(this, 0, 0, w, h, sp.color, STONE);
       const icon = this.add.image(-w * 0.21, -25, iconKey(key)).setScale(w < 130 ? 2.6 : 3);
       const rankText = this.add.text(w * 0.2, -25, `Rank\n${rank}`, { fontFamily: READ_FONT, fontSize: '18px', color: '#cbbbe8', align: 'center' }).setOrigin(0.5);
-      const name = this.add.text(0, 15, sp.name, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: w < 130 ? '24px' : '30px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
+      const name = this.add.text(0, 15, sp.name, { fontFamily: READ_FONT, fontSize: w < 130 ? '24px' : '28px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
       const pips = this.add.graphics();
       bg.setInteractive({ useHandCursor: true });
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -2523,7 +2523,7 @@ export class MazeScene extends Phaser.Scene {
         if (this.isTap(p)) this.buy(it.key);
       });
       const icon = this.add.image(-230, 0, it.key).setScale(5);
-      const name = this.add.text(-170, -24, it.name, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '34px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const name = this.add.text(-170, -24, it.name, { fontFamily: READ_FONT, fontSize: '32px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
       const desc = this.add.text(-170, 24, it.desc, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
       const price = this.add.text(246, -24, `${it.price}`, { fontFamily: READ_FONT, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5);
       const c = this.add.image(206, -24, 'coin').setScale(2.6);

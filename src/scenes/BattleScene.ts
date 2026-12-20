@@ -115,7 +115,7 @@ export class BattleScene extends Phaser.Scene {
     this.heroBar = this.makeBar(376, 590, 320, `You · Lv ${this.run.playerLevel}`, 0x4fd69c, b.maxHp, b.hp);
 
     this.intentBox = frame(this, BOSS_X, 112, 356, 96, VIOLET, PANEL);
-    this.intentName = this.label(BOSS_X, 94, '', 30, '#ffffff').setFontStyle('bold'); // plain, as the pixel font's C reads as an O
+    this.intentName = this.label(BOSS_X, 94, '', 30, '#ffffff').setFontStyle('bold');
     this.intentInfo = this.label(BOSS_X, 130, '', 24, '#cbbbe8');
     frame(this, 360, 774, 700, 76, DULL, PANEL);
     this.message = this.label(360, 774, fresh ? info.intro : 'The fight goes on. Your move!', 27, '#e9d8ff').setWordWrapWidth(660);
@@ -209,7 +209,7 @@ export class BattleScene extends Phaser.Scene {
       const bg = frame(this, 0, 0, w, h, color, STONE).press();
       bg.on('pointerup', () => this.act(action));
       const icon = this.add.image(-w / 2 + 40, -18, iconKey(action)).setScale(2.5);
-      const title = this.label(-w / 2 + 70, -20, name, 31, textColor, true).setOrigin(0, 0.5);
+      const title = this.label(-w / 2 + 70, -20, name, 31, textColor).setFontStyle('bold').setOrigin(0, 0.5);
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
       this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait]), wait });

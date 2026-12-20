@@ -56,7 +56,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card) : pick(card))),
         scene.add.image(112, y, iconKey(card.spell)).setScale(5),
         text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
-        text(172, y - 48, sp.name, 40, sp.text, true),
+        text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
         text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
@@ -77,7 +77,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
       parts.push(
         box(y, opts.held.length > 4 ? 106 : 136, old.color, () => pick(card, k.key)),
         scene.add.image(100, y, iconKey(k.key)).setScale(4),
-        text(150, y - 22, old.name, 34, old.text, true),
+        text(150, y - 22, old.name, 32, old.text).setFontStyle('bold'),
         text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
         text(150, y + 24, `${sp.name} arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
       );

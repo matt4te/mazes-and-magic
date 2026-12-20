@@ -277,8 +277,8 @@ export class TitleScene extends Phaser.Scene {
       const iconX = left + (line.indent ? 90 : 52);
       const textX = iconX + 40;
       const label = this.add.text(textX, y, `${line.label}  `, {
-        fontFamily: PIXEL_FONT, letterSpacing: 1,
-        fontSize: line.indent ? '27px' : '30px',
+        fontFamily: READ_FONT,
+        fontSize: line.indent ? '25px' : '28px',
         color: line.color,
         fontStyle: 'bold',
       });
