@@ -5,7 +5,8 @@ import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
-import { addXp, applyCard, Carry, endRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
+import { addXp, applyCard, Carry, endRun, Item, nextCards, recordFloor, rerollCards, Run, saveRun } from '../run';
+import { maxHearts, Perks } from '../upgrades';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
@@ -164,7 +165,12 @@ export class MazeScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Image;
   private enemies: Enemy[] = [];
   private sight = new Map<string, number>(); // cells the player can see right now
-  private hearts = MAX_HEARTS;
+  private hearts = 3;
+  private maxHearts = 3;
+  private perks: Perks = {}; // the permanent upgrades this run has
+  private wind = false; // Second wind is still to be used
+  private windIcon?: Phaser.GameObjects.Image;
+  private rerolls = 0;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
   private cleared = 0; // floors cleared and bosses beaten this run
@@ -255,7 +261,12 @@ export class MazeScene extends Phaser.Scene {
 
   init(data: { level?: number } & Partial<Carry>) {
     this.level = data.level ?? 1;
-    this.hearts = data.hearts ?? MAX_HEARTS;
+    this.perks = { ...data.perks };
+    this.maxHearts = maxHearts(this.perks);
+    this.hearts = data.hearts ?? this.maxHearts;
+    this.wind = data.wind ?? false;
+    this.windIcon = undefined;
+    this.rerolls = data.rerolls ?? 0;
     this.heartImgs = [];
     this.danger = undefined;
     this.heartbeat = undefined;
@@ -338,6 +349,9 @@ export class MazeScene extends Phaser.Scene {
       cards: [...this.cards],
       cleared: this.cleared,
       beaten: this.beaten,
+      perks: { ...this.perks },
+      wind: this.wind,
+      rerolls: this.rerolls,
     };
   }
 
@@ -368,7 +382,8 @@ export class MazeScene extends Phaser.Scene {
     slab(92, 248);
     slab(1212, 212);
     this.add.text(130, 138, `Floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '30px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_HUD);
-    for (let i = 0; i < MAX_HEARTS; i++) this.heartImgs.push(this.add.image(360 + (i - (MAX_HEARTS - 1) / 2) * 54, 145, 'heart').setScale(3).setDepth(DEPTH_HUD));
+    for (let i = 0; i < this.maxHearts; i++) this.heartImgs.push(this.add.image(360 + (i - (this.maxHearts - 1) / 2) * 54, 145, 'heart').setScale(3).setDepth(DEPTH_HUD));
+    if (this.wind) this.windIcon = this.add.image(360 + (this.maxHearts / 2) * 54 + 20, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
     this.updateHearts();
     this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6).setDepth(DEPTH_HUD);
     this.goldText = this.add.text(608, 145, '', { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
@@ -1439,7 +1454,17 @@ export class MazeScene extends Phaser.Scene {
   private openCards() {
     this.choosing = true;
     this.setFrozen(true);
-    openLevelUp(this, { cards: this.cards, held: this.spells, picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace) });
+    openLevelUp(this, { cards: this.cards, held: this.spells, picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace), rerolls: this.rerolls, onReroll: () => this.reroll() });
+  }
+
+  // Saved at once, so a reload can't bring the reroll back.
+  private reroll() {
+    const c = this.carry();
+    rerollCards(c);
+    ({ rerolls: this.rerolls, cards: this.cards } = c);
+    this.saved = this.carry();
+    this.save();
+    this.openCards();
   }
 
   // Saved after every pick, along with the next set of cards if there are more to choose.
@@ -1532,6 +1557,7 @@ export class MazeScene extends Phaser.Scene {
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
+    if (this.hearts === 0 && this.wind) this.secondWind();
     this.saved.hearts = Math.max(1, this.saved.hearts - n);
     if (this.hearts > 0) this.save();
     this.updateHearts();
@@ -1546,6 +1572,19 @@ export class MazeScene extends Phaser.Scene {
     if (big) this.burst(this.player.x, this.player.y, [0xff3b3b, 0xff8a80, 0xffffff], 18);
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 4, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver();
+  }
+
+  // The blow that would end the run leaves you on one heart instead, once. hurt() saves it.
+  private secondWind() {
+    this.hearts = 1;
+    this.wind = false;
+    this.saved.wind = false;
+    play('levelUp');
+    this.floatText(this.player.x, this.player.y, 'Second wind!', '#ffd166');
+    this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0, 0xffffff], 20);
+    const icon = this.windIcon;
+    this.windIcon = undefined;
+    if (icon) this.tweens.add({ targets: icon, y: icon.y - 40, scale: 4, alpha: 0, duration: 600, onComplete: () => icon.destroy() });
   }
 
   // A ward or shield takes the hit, if you have one up.
@@ -1588,8 +1627,6 @@ export class MazeScene extends Phaser.Scene {
         line: `You made it to floor ${this.level}`,
         run: this.saved,
         depth: DEPTH_MENU,
-        onNew: () => this.scene.restart({ level: 1 }),
-        onQuit: () => this.scene.start('TitleScene'),
       }),
     );
   }
@@ -2401,7 +2438,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private drainHeal(from: { x: number; y: number }) {
-    if (this.drainLeft <= 0 || this.hearts >= MAX_HEARTS || this.done) return;
+    if (this.drainLeft <= 0 || this.hearts >= this.maxHearts || this.done) return;
     if (--this.drainKills <= 0) this.drainLeft = 0;
     this.layoutTimers();
     this.hearts++;
@@ -2639,14 +2676,14 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private useHeart(i: number) {
-    if (this.hearts >= MAX_HEARTS) {
+    if (this.hearts >= this.maxHearts) {
       this.flashHint('Your hearts are already full', '#ff8a9a');
       return;
     }
     this.bag.splice(i, 1);
     this.hearts++;
     play('heal');
-    if (this.spendSaved('heart')) this.saved.hearts = Math.min(MAX_HEARTS, this.saved.hearts + 1);
+    if (this.spendSaved('heart')) this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
     this.save();
     this.updateHearts();
     this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
@@ -2705,7 +2742,7 @@ export class MazeScene extends Phaser.Scene {
       recordFloor(this.level);
       run.level++;
       run.cleared++;
-      run.hearts = Math.min(MAX_HEARTS, run.hearts + 1);
+      run.hearts = Math.min(this.maxHearts, run.hearts + 1);
       this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
     }
     // The hero steps through the door, then the floor closes around it. The message stays readable on top.

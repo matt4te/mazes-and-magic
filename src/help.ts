@@ -12,7 +12,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Clear all 25 floors to win.' },
   { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for a few moves, even through smoke.' },
-  { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3. Lose them all and your run is over.' },
+  { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },
   { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
   { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both. The pause menu can also turn off screen shake.' },
@@ -53,5 +53,5 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering.' },
   { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
   { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 40 XP. The first two also open a new spell slot each.' },
-  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared and 5 for each boss you beat. You keep them for good.' },
+  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared and 5 for each boss you beat. Spend them on upgrades, which you keep for good.' },
 ]];

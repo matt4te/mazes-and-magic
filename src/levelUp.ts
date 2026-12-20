@@ -11,9 +11,11 @@ type Options = {
   picks: number; // including this one
   depth: number;
   onPick: (card: Card | null, replace?: Spell) => void; // null: skipped
+  rerolls: number; // left this run
+  onReroll: () => void;
 };
 
-// It closes itself before calling onPick.
+// It closes itself before calling onPick or onReroll.
 export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
 
@@ -61,9 +63,19 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
     });
+    if (opts.rerolls > 0) {
+      parts.push(
+        box(1092, 84, VIOLET, () => {
+          view?.destroy();
+          view = undefined;
+          opts.onReroll();
+        }),
+        text(360, 1092, `New cards (${opts.rerolls} left)`, 32, '#e9d8ff').setFontStyle('bold').setOrigin(0.5),
+      );
+    }
     // With nothing left to upgrade, every card is a swap you may not want.
     if (opts.cards.every((c) => c.kind === 'new')) {
-      parts.push(box(1150, 90, VIOLET, () => pick(null)), text(360, 1150, 'Keep my spells', 34, '#e9d8ff', true).setOrigin(0.5));
+      parts.push(box(1190, 84, VIOLET, () => pick(null)), text(360, 1190, 'Keep my spells', 34, '#e9d8ff', true).setOrigin(0.5));
     }
     show(parts);
   };

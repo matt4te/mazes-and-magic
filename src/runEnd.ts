@@ -1,7 +1,8 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
-import { bankedShards, Carry, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
+import { Carry, newRun, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
 import { play } from './sound';
+import { bankedShards, canBuyAny } from './upgrades';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type RunEnd = {
@@ -10,20 +11,18 @@ type RunEnd = {
   line: string;
   run: Pick<Carry, 'cleared' | 'beaten'>; // already paid by endRun()
   depth: number;
-  onNew: () => void;
-  onQuit: () => void;
 };
 
 const SHARD_TEXT = '#9be8ff';
 
-export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, onNew, onQuit }: RunEnd) {
+export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth }: RunEnd) {
   const earned = shardsEarned(run);
   const bank = bankedShards();
   const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint, align: 'center', wordWrap: { width: 640 } }).setOrigin(originX, 0.5);
   const row = (y: number, label: string, n: number) => [text(110, y, label, 30, '#e9d8ff', 0), text(610, y, `+${n}`, 32, SHARD_TEXT, 1).setFontStyle('bold')];
-  const button = (y: number, label: string, onTap: () => void) => {
-    const bg = frame(scene, 360, y, 420, 100, VIOLET, STONE).press();
+  const button = (y: number, label: string, onTap: () => void, trim = VIOLET) => {
+    const bg = frame(scene, 360, y, 420, 100, trim, STONE).press();
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (p.getDistance() > 30) return; // the end of a swipe, not a tap
       play('tap');
@@ -46,8 +45,9 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
       gem,
       total,
-      ...button(830, 'New run', onNew),
-      ...button(960, 'Quit to title', onQuit),
+      ...button(820, 'New run', () => scene.scene.start('MazeScene', newRun())),
+      ...button(940, 'Upgrades', () => scene.scene.start('BoardScene'), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
+      ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
     ])
     .setDepth(depth)
     .setAlpha(0);

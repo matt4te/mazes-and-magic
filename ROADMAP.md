@@ -101,7 +101,7 @@ Floor 25 is the last. A stronger Goblin King (480 HP, 46 blow) stands in until t
 ## Phase 8: The roguelite loop
 Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played it all together.
 - [x] Step 1: shards, the end-of-run screen, a win at floor 25, tougher bosses, Blast gets a 1-turn cooldown in battle
-- [ ] Step 2: the upgrade board (title screen and end-of-run screen), with Body and Magic
+- [x] Step 2: the upgrade board (title screen and end-of-run screen), with Body and Magic
 - [ ] Step 3: Gear and Exploring
 - [ ] Step 4: shortcuts
 - [ ] Step 5: the evil wizard and the victory screen

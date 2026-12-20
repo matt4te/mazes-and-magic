@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, incoming, LAST_FLOOR, locked, moveShown, ready, staffDamage, startBattle, takeTurn } from '../battle';
+import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, incoming, LAST_FLOOR, locked, moveShown, ready, staffDamage, takeTurn } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
-import { addXp, applyCard, endRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
+import { addXp, applyCard, battleFor, endRun, nextCards, recordFloor, rerollCards, Run, saveRun } from '../run';
 import { openRunEnd } from '../runEnd';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
@@ -11,6 +11,7 @@ import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE, torchKey } from '../sprites';
 import { TITLE_PX } from '../titleArt';
+import { maxHearts } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
@@ -56,7 +57,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(run: Run) {
-    this.run = run;
+    this.run = { ...run, perks: run.perks ?? {} }; // jumping straight here in testing can leave them out
     this.busy = true;
     this.ended = false;
     this.playing = false; // quitting can cut a turn's animation short
@@ -95,12 +96,18 @@ export class BattleScene extends Phaser.Scene {
         saveRun(run);
         this.chooseCards();
       },
+      rerolls: run.rerolls,
+      onReroll: () => {
+        rerollCards(run);
+        saveRun(run);
+        this.chooseCards();
+      },
     });
   }
 
   private begin() {
     const fresh = !this.run.battle;
-    this.run.battle ??= startBattle(this.run.level, this.run.hearts, this.run.playerLevel);
+    this.run.battle ??= battleFor(this.run);
     const b = (this.b = this.run.battle);
     saveRun(this.run);
     const info = BOSSES[this.b!.boss];
@@ -285,7 +292,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
-    this.heroBar.status.setText(list([b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
     for (const { action, box, wait } of this.buttons) {
@@ -352,7 +359,7 @@ export class BattleScene extends Phaser.Scene {
       endRun(this.run);
       return undefined;
     }
-    const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(MAX_HEARTS, rest.hearts + 1), cleared: this.run.cleared, beaten: this.run.beaten };
+    const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(maxHearts(rest.perks), rest.hearts + 1), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
     addXp(next, XP_BOSS);
     if (next.spells.length < MAX_SPELLS) next.slotPicks++;
     nextCards(next);
@@ -479,6 +486,15 @@ export class BattleScene extends Phaser.Scene {
         this.wardRing.setVisible(false);
         await this.bossReturns();
         break;
+      case 'wind':
+        this.message.setText('Second wind! You get back up.');
+        play('levelUp');
+        this.ring(HERO_X, HERO_Y, 0xffd166);
+        this.burst(HERO_X, HERO_Y, 0xffd166, 24);
+        this.setBar(this.heroBar, e.hp);
+        this.float(HERO_X, HERO_Y - 70, 'Second wind!', '#ffd166', 46);
+        await this.wait(800);
+        break;
       case 'won':
         this.message.setText(`${boss} falls!`);
         stopMusic();
@@ -603,8 +619,6 @@ export class BattleScene extends Phaser.Scene {
       line: won ? `All ${LAST_FLOOR} floors cleared` : `The ${boss} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
-      onNew: () => this.scene.start('MazeScene', { level: 1 }),
-      onQuit: () => this.scene.start('TitleScene'),
     });
   }
 }

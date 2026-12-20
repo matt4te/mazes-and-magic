@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
-import { bankedShards, BEST_KEY, endRun, loadRun } from '../run';
+import { BEST_KEY, endRun, loadRun, newRun } from '../run';
+import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -54,13 +55,7 @@ export class TitleScene extends Phaser.Scene {
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (best > 0) {
-      const text = (msg: string, color: string) => this.add.text(0, 1108, msg, { fontFamily: READ_FONT, fontSize: '28px', color }).setOrigin(0, 0.5).setDepth(DEPTH_UI);
-      const floor = text(`Best: floor ${best}`, '#ffd166');
-      const shards = text(String(bankedShards()), '#9be8ff');
-      const left = W / 2 - (floor.width + 84 + shards.width) / 2;
-      floor.setX(left);
-      this.add.image(left + floor.width + 56, 1108, 'shard').setScale(2.4).setDepth(DEPTH_UI);
-      shards.setX(left + floor.width + 84);
+      this.add.text(360, 1092, `Best: floor ${best}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
@@ -73,7 +68,7 @@ export class TitleScene extends Phaser.Scene {
     this.select(savedHero());
 
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
-    const prompt = this.add.text(360, 1062, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const prompt = this.add.text(360, 1052, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
     const start = (from: object, scene = 'MazeScene') => {
@@ -85,8 +80,16 @@ export class TitleScene extends Phaser.Scene {
       this.tweens.add({ targets: this.hero, scale: HERO_SCALE * 0.6, y: HERO_Y - 10, duration: 340, ease: 'Sine.easeIn' });
       irisOut(this, W / 2, HERO_Y, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
     };
-    const go = () => start(run ?? { level: 1 }, boss ? 'BattleScene' : 'MazeScene');
-    this.makeButton(run ? 525 : 360, 1194, 300, 76, 'How to play', () => this.openHelp());
+    const go = () => start(run ?? newRun(), boss ? 'BattleScene' : 'MazeScene');
+    this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp());
+    // The upgrade board, with your shards on its button. Gold when you can afford something.
+    const board = this.makeButton(360, 1148, 640, 72, 'Upgrades', () => this.scene.start('BoardScene'));
+    if (canBuyAny()) (board.getAt(0) as Frame).look({ trim: GOLD });
+    const count = this.add.text(0, 0, String(bankedShards()), { fontFamily: READ_FONT, fontSize: '34px', color: '#9be8ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const word = board.getAt(1) as Phaser.GameObjects.Text;
+    const left = -(word.width + 70 + count.width) / 2;
+    word.setX(left + word.width / 2);
+    board.add([this.add.image(left + word.width + 42, 0, 'shard').setScale(2.6), count.setX(left + word.width + 70)]);
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.makeButton(x, 54, 210, 70, label(), () => {
         flip();
@@ -98,10 +101,10 @@ export class TitleScene extends Phaser.Scene {
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;
-      const fresh = this.makeButton(195, 1194, 300, 76, 'New run', () => {
+      const fresh = this.makeButton(195, 1230, 310, 72, 'New run', () => {
         if (sure) {
           if (!started) endRun(run); // it still pays its shards
-          return start({ level: 1 });
+          return start(newRun());
         }
         sure = true;
         label.setText('End saved run?').setColor('#ff8a80');

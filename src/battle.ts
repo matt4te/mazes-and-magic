@@ -184,6 +184,8 @@ export type Battle = {
   faded: number; // turns the Wraith takes half damage
   lock: { spell: Spell | null; turns: number };
   risen: boolean; // the Skeleton Warrior has used up his second life
+  wind: boolean; // Second wind: the next blow that would finish you doesn't
+  quick: boolean; // Quick cast: the next spell needs no time to recover
 };
 
 export type BattleEvent =
@@ -197,16 +199,20 @@ export type BattleEvent =
   | { type: 'hitYou'; n: number; absorbed: number }
   | { type: 'locked'; spell: Spell }
   | { type: 'rose'; hp: number }
+  | { type: 'wind'; hp: number } // Second wind got you back up
   | { type: 'won' }
   | { type: 'lost' };
 
 export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * hearts + 5 * (playerLevel - 1);
 
-export function startBattle(floor: number, hearts: number, playerLevel: number): Battle {
+const WIND_HP = 0.25; // of your full health
+
+// `perks`: what your permanent upgrades bring to the fight.
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
-  const hp = battleHp(hearts, playerLevel);
+  const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -276,7 +282,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     else {
       const rank = held.find((k) => k.key === action)?.rank ?? 1;
       const n = BATTLE_SPELLS[action].power[rank - 1];
-      b.cooldowns[action] = BATTLE_SPELLS[action].cooldown + 1; // this turn's countdown takes one off
+      b.cooldowns[action] = b.quick ? 0 : BATTLE_SPELLS[action].cooldown + 1; // this turn's countdown takes one off
+      b.quick = false;
       if (action === 'blast') hitBoss(n, action, true);
       else if (action === 'ward') b.ward = n;
       else if (action === 'freeze') {
@@ -315,6 +322,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         const absorbed = Math.min(b.ward, n);
         b.hp = Math.max(0, b.hp - (n - absorbed));
         events.push({ type: 'hitYou', n: n - absorbed, absorbed });
+        if (b.hp <= 0 && b.wind) {
+          b.wind = false;
+          b.hp = Math.ceil(b.maxHp * WIND_HP);
+          events.push({ type: 'wind', hp: b.hp });
+        }
         if (b.hp > 0 && move.locks) {
           const open = held.filter((k) => ready(b, k.key));
           if (open.length) {

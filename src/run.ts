@@ -2,10 +2,9 @@
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, BOSSES, bossOn, LAST_FLOOR, startBattle } from './battle';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
+import { addShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
-
-export const MAX_HEARTS = 3;
 
 export type Carry = {
   charges: Charges;
@@ -21,6 +20,9 @@ export type Carry = {
   cards: Card[]; // the cards on offer, saved so a reload can't reroll them
   cleared: number; // floors cleared this run, and bosses beaten: what its shards are worth
   beaten: number;
+  perks: Perks; // the permanent upgrades you owned when this run began
+  wind: boolean; // Second wind is still to be used
+  rerolls: number; // left this run
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
@@ -33,18 +35,46 @@ export function recordFloor(floor: number) {
 
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
-const SHARDS_KEY = 'mm.shards';
 export const SHARDS_FLOOR = 1;
 export const SHARDS_BOSS = 5;
 
-export const bankedShards = () => Number(localStorage.getItem(SHARDS_KEY)) || 0;
 export const shardsEarned = (c: Pick<Carry, 'cleared' | 'beaten'>) => c.cleared * SHARDS_FLOOR + c.beaten * SHARDS_BOSS;
 
 /** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
 export function endRun(c: Pick<Carry, 'cleared' | 'beaten'>) {
-  localStorage.setItem(SHARDS_KEY, String(bankedShards() + shardsEarned(c)));
+  addShards(shardsEarned(c));
   clearRun();
 }
+
+/** A run from floor 1, with everything you own. */
+export function newRun(): Run {
+  const perks = ownedPerks();
+  const spells = startingKnown();
+  const charges = { ...NO_CHARGES };
+  for (const { key } of spells) charges[key] = perks.charges ?? 0;
+  return {
+    level: 1,
+    charges,
+    hearts: maxHearts(perks),
+    gold: 0,
+    bag: [],
+    shield: false,
+    spells,
+    xp: 0,
+    playerLevel: 1,
+    picks: perks.study ?? 0,
+    slotPicks: 0,
+    cards: [],
+    cleared: 0,
+    beaten: 0,
+    perks,
+    wind: !!perks.wind,
+    rerolls: rerollsOf(perks),
+  };
+}
+
+/** The fight at the end of this floor. */
+export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks), wind: run.wind, quick: !!run.perks.quick });
 
 // Returns how many levels it gained you.
 export function addXp(c: Carry, n: number) {
@@ -62,6 +92,13 @@ export function addXp(c: Carry, n: number) {
 // Deals the cards for the next choice waiting, if there is one.
 export function nextCards(c: Carry) {
   c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells) : c.picks > 0 ? rollCards(c.spells) : [];
+}
+
+// Swaps the cards on offer for new ones.
+export function rerollCards(c: Carry) {
+  if (c.rerolls <= 0) return;
+  c.rerolls--;
+  nextCards(c);
 }
 
 // Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place and charges.
@@ -101,10 +138,11 @@ export function loadRun(): Run | null {
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
     const level = Math.min(LAST_FLOOR, r.level!); // runs used to go on for ever
+    const perks = cleanPerks(r.perks);
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
-      hearts: Math.min(MAX_HEARTS, Math.max(1, r.hearts ?? MAX_HEARTS)),
+      hearts: Math.min(maxHearts(perks), Math.max(1, r.hearts ?? maxHearts(perks))),
       gold: r.gold ?? 0,
       bag: Array.isArray(r.bag) ? r.bag : [],
       shield: r.shield ?? false,
@@ -116,12 +154,15 @@ export function loadRun(): Run | null {
       cards: (r.cards ?? []).filter((c) => isSpell(c.spell)),
       cleared: r.cleared ?? level - 1,
       beaten: r.beaten ?? Math.floor((level - 1) / 5),
+      perks,
+      wind: r.wind ?? false,
+      rerolls: r.rerolls ?? 0,
     };
     const boss = bossOn(run.level);
     if (r.atBoss && boss) {
       run.atBoss = true;
       const b = r.battle;
-      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[boss].moves[b.move]) run.battle = { ...startBattle(run.level, run.hearts, run.playerLevel), ...b };
+      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[boss].moves[b.move]) run.battle = { ...battleFor(run), ...b };
     }
     return run;
   } catch {
