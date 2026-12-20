@@ -1,6 +1,7 @@
 // The level-up screen: pick one of three cards; a new spell then asks which one it replaces, unless it fills a new slot.
 import Phaser from 'phaser';
 import { battleText } from './battle';
+import { play } from './sound';
 import { addedRank, arrivalRank, Card, Known, rankText, Spell, spellInfo } from './spells';
 
 const FONT = 'sans-serif';
@@ -34,7 +35,9 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       bg.setFillStyle(0x2a2140);
-      if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) < 30) onTap();
+      if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) >= 30) return;
+      play('tap');
+      onTap();
     });
     return bg;
   };

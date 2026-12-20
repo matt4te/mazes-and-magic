@@ -4,6 +4,7 @@ import { openLevelUp } from '../levelUp';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
+import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -468,6 +469,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.killTweensOf(t);
     this.tweens.add({ targets: t, y: t.y - this.cell * 0.5, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
     this.torchLeft = TORCH_SWIPES;
+    play('torch');
     this.updateTorchHud();
     return true;
   }
@@ -581,6 +583,7 @@ export class MazeScene extends Phaser.Scene {
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       bg.setFillStyle(0x2a2140);
       if (!this.isTap(p)) return;
+      play('tap');
       onTap();
     });
     return this.add.container(x, y, [bg, text]);
@@ -593,10 +596,14 @@ export class MazeScene extends Phaser.Scene {
     const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
     const quit = this.makeButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
+    const sound = this.makeButton(360, 860, 420, 100, soundLabel(), 38, () => {
+      toggleSound();
+      (sound.getAt(1) as Phaser.GameObjects.Text).setText(soundLabel());
+    });
     const note = this.add
-      .text(360, 830, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
+      .text(360, 960, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, sound, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -1127,6 +1134,7 @@ export class MazeScene extends Phaser.Scene {
     const img = e.img;
     this.tweens.killTweensOf(img);
     img.setVisible(true);
+    play('kill');
     if (e.ice) {
       e.ice.destroy();
       e.ice = null;
@@ -1134,6 +1142,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (e.gold > 0) {
       this.gold += e.gold;
+      play('gold');
       this.updateGold();
       this.floatText(img.x, img.y + this.cell * 0.5, `+${e.gold} gold  +${KILL_XP[e.kind]} XP`, '#ffd166');
       this.gainXp(KILL_XP[e.kind]);
@@ -1340,6 +1349,7 @@ export class MazeScene extends Phaser.Scene {
     this.playerLevel = c.playerLevel;
     this.picks = c.picks;
     if (gained) {
+      play('levelUp');
       this.burst(this.player.x, this.player.y, [0xc77dff, 0xffd166, 0xf3e8ff], 16);
       this.flashHint(`Level up! Choose your reward ${bossOn(this.level) ? 'before the boss' : 'on the next floor'}`, '#ffd166');
     }
@@ -1393,6 +1403,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.done || this.time.now < this.invulnUntil) return;
     this.thawPlayer();
     if (this.block()) return;
+    play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
     this.saved.hearts = Math.max(1, this.saved.hearts - n);
@@ -1411,6 +1422,7 @@ export class MazeScene extends Phaser.Scene {
   private block() {
     if (this.wardLeft > 0) {
       this.wardLeft = 0;
+      play('block');
       this.updateWardHud();
       this.invulnUntil = this.time.now + INVULN_MS;
       this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
@@ -1419,6 +1431,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.shield) {
       this.shield = false;
+      play('block');
       this.saved.shield = false;
       this.save();
       this.shieldBubble.setVisible(false);
@@ -1441,6 +1454,7 @@ export class MazeScene extends Phaser.Scene {
 
   private gameOver() {
     this.done = true;
+    play('gameOver');
     clearRun();
     this.armed = null;
     this.stopPicking();
@@ -1476,7 +1490,11 @@ export class MazeScene extends Phaser.Scene {
   // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, or the trader (which opens his shop).
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir) {
-    if (this.paused || this.moving || this.done || !this.open[this.py][this.px].has(d)) return;
+    if (this.paused || this.moving || this.done) return;
+    if (!this.open[this.py][this.px].has(d)) {
+      play('bump');
+      return;
+    }
     let x = this.px;
     let y = this.py;
     const path: { x: number; y: number; cx: number; cy: number }[] = [{ x: 0, y: 0, cx: x, cy: y }];
@@ -1510,6 +1528,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.moving = true;
+    play('glide', path.length - 1);
     this.slideDir = d;
     let grabbed = false;
     const burning = this.emberGlides > 0;
@@ -1517,6 +1536,7 @@ export class MazeScene extends Phaser.Scene {
     const finish = (fought: boolean) => {
       this.moving = false;
       if (this.done) return;
+      if (!fought && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d)) play('bump');
       // Each swipe burns the torch down; the swipe that grabbed one is free.
       if (!grabbed && this.torchLeft > 0) {
         this.torchLeft--;
@@ -1628,6 +1648,7 @@ export class MazeScene extends Phaser.Scene {
     }
     const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(o.weight).fill(o) as typeof open)) as (typeof open)[number];
     this.charges[sp.key]++;
+    play('orb');
     this.orbs.delete(key);
     this.tweens.killTweensOf(o);
     this.tweens.add({ targets: o, alpha: 0, scale: o.scale * 1.5, duration: 240, onComplete: () => o.destroy() });
@@ -2202,6 +2223,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.gold -= it.price;
+    play('gold');
     this.bag.push(key);
     this.updateGold();
     this.refreshBag();
@@ -2271,6 +2293,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.bag.splice(i, 1);
     this.hearts++;
+    play('heal');
     if (this.spendSaved('heart')) this.saved.hearts = Math.min(MAX_HEARTS, this.saved.hearts + 1);
     this.save();
     this.updateHearts();
@@ -2301,6 +2324,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.bag.splice(this.bag.indexOf('orb'), 1);
     this.charges[s]++;
+    play('orb');
     this.stopPicking();
     this.refreshSpellBar();
     this.floatText(this.player.x, this.player.y, `+1 ${sp.name}`, sp.text);
@@ -2314,6 +2338,7 @@ export class MazeScene extends Phaser.Scene {
     this.gainXp(XP_FLOOR);
     this.hintTimer?.remove();
     const boss = bossOn(this.level);
+    play(boss ? 'bossDoor' : 'exit');
     const run: Run = { level: this.level, ...this.carry() };
     nextCards(run);
     if (boss) {

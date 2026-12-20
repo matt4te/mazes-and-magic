@@ -2,11 +2,15 @@ import Phaser from 'phaser';
 import { BattleScene } from './scenes/BattleScene';
 import { MazeScene } from './scenes/MazeScene';
 import { TitleScene } from './scenes/TitleScene';
+import { initSound } from './sound';
+
+initSound();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#14101f',
+  audio: { noAudio: true }, // src/sound.ts makes all the sound
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
