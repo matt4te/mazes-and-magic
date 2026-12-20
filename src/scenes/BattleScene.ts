@@ -3,6 +3,7 @@ import { Action, Battle, battleText, BattleEvent, BossKey, bossMaxHp, bossName, 
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
+import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
@@ -130,6 +131,7 @@ export class BattleScene extends Phaser.Scene {
       duration: 800,
       ease: 'Cubic.easeOut',
       onComplete: () => {
+        play(b.boss);
         this.cameras.main.shake(180, 0.008);
         this.tweens.add({ targets: this.boss, scaleY: 11.6, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
@@ -225,7 +227,10 @@ export class BattleScene extends Phaser.Scene {
 
   private menuButton(x: number, y: number, w: number, h: number, msg: string, size: number, onTap: () => void) {
     const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, 0xb388ff).setInteractive({ useHandCursor: true });
-    bg.on('pointerup', onTap);
+    bg.on('pointerup', () => {
+      play('tap');
+      onTap();
+    });
     return this.add.container(x, y, [bg, this.label(0, 0, msg, size, '#e9d8ff', true)]);
   }
 
@@ -233,13 +238,18 @@ export class BattleScene extends Phaser.Scene {
     this.menuButton(60, 66, 76, 76, 'II', 34, () => this.setPaused(true));
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
     const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const sound = this.menuButton(360, 860, 420, 100, soundLabel(), 38, () => {
+      toggleSound();
+      (sound.getAt(1) as Phaser.GameObjects.Text).setText(soundLabel());
+    });
     this.pauseMenu = this.add
       .container(0, 0, [
         shade,
         title,
         this.menuButton(360, 600, 420, 100, 'Resume', 38, () => this.setPaused(false)),
         this.menuButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene')),
-        this.label(360, 845, 'The fight is saved after every turn.', 28, '#cbbbe8'),
+        sound,
+        this.label(360, 975, 'The fight is saved after every turn.', 28, '#cbbbe8'),
       ])
       .setDepth(DEPTH_MENU)
       .setVisible(false);
@@ -303,6 +313,7 @@ export class BattleScene extends Phaser.Scene {
     const releasing = this.b.charging > 0;
     if (this.busy && !releasing) return;
     if (!releasing && !ready(this.b, action)) {
+      play('deny');
       const shut = locked(this.b, action);
       const n = shut ? this.b.lock.turns : this.b.cooldowns[action as Spell]!;
       this.message.setText(`${spellInfo(action as Spell).name} is ${shut ? 'locked for' : 'ready in'} ${n} turn${n === 1 ? '' : 's'}`);
@@ -367,10 +378,12 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'release':
         this.message.setText('Banish strikes!');
+        play('banish');
         await this.bolt(0xff5fa2, 34);
         break;
       case 'hitBoss': {
         const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : '';
+        play(e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
         this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.boosted ? '#ffd166' : '#ffffff', e.boosted ? 78 : 58);
         this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? STAFF_COLOR : spellInfo(e.from).color, e.boosted ? 22 : 12);
@@ -381,6 +394,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'heal':
+        if (e.n > 0) play('heal');
         this.setBar(this.heroBar, this.heroBar.shown + e.n);
         this.float(HERO_X, HERO_Y - 70, `+${e.n}`, '#7ff0bf', 54);
         await this.wait(350);
@@ -391,6 +405,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'bossMove':
         this.message.setText(e.attack ? `${boss}: ${e.name}!` : `${boss} ${e.say ?? ''}`);
+        // bossAlpha() is below 1 when it has just slipped out of sight.
+        play(e.attack ? 'lunge' : this.bossAlpha() < 1 ? 'vanish' : 'bossWindup');
         if (e.attack) {
           await this.tween({ targets: this.boss, x: HERO_X + 130, y: HERO_Y - 110, alpha: 1, duration: 260, ease: 'Back.easeIn' });
         } else if (this.bossAlpha() < 1) {
@@ -403,6 +419,7 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       case 'locked':
+        play('lock');
         this.message.setText(`${boss} locks your ${spellInfo(e.spell).name}!`);
         this.float(HERO_X, HERO_Y - 60, `${spellInfo(e.spell).name} locked`, '#7fd8c4', 40);
         this.burst(HERO_X, HERO_Y, 0x7fd8c4, 14);
@@ -410,9 +427,11 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'rose':
         this.message.setText(`${boss} falls...`);
+        play('bossFall');
         await this.tween({ targets: this.boss, x: BOSS_X, angle: 85, y: BOSS_Y + 110, alpha: 0.5, duration: 450, ease: 'Cubic.easeIn' });
         await this.wait(650);
         this.message.setText(`...and rises again!`);
+        play(this.b!.boss);
         this.burst(BOSS_X, BOSS_Y, 0xe8e4d4, 24);
         this.cameras.main.shake(260, 0.01);
         this.setBar(this.bossBar, e.hp);
@@ -421,12 +440,15 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'dodged':
         this.message.setText('You blink out of the way!');
+        play('blink');
         this.burst(HERO_X, HERO_Y, 0xc77dff, 14);
         await this.tween({ targets: this.hero, x: HERO_X - 120, alpha: 0.2, duration: 160, yoyo: true, hold: 120 });
         await this.bossReturns();
         break;
       case 'hitYou':
         this.setBar(this.heroBar, this.heroBar.shown - e.n);
+        if (e.absorbed > 0) play('block');
+        if (e.n > 0) play(this.heavy(e.n) ? 'bigHurt' : 'hurt');
         if (e.absorbed > 0) this.float(HERO_X, HERO_Y - 120, `Blocked ${e.absorbed}`, '#7ff0bf', 40);
         if (e.n > 0) {
           this.float(HERO_X, HERO_Y - 50, `-${e.n}`, '#ff8a80', this.heavy(e.n) ? 78 : 58);
@@ -441,13 +463,16 @@ export class BattleScene extends Phaser.Scene {
         this.tweens.killTweensOf(this.boss);
         for (let i = 0; i < 4; i++) {
           this.burst(BOSS_X + Phaser.Math.Between(-90, 90), BOSS_Y + Phaser.Math.Between(-90, 90), i % 2 ? 0xffd166 : 0xff6b35, 16);
+          play('kill');
           this.cameras.main.shake(120, 0.008);
           await this.wait(200);
         }
+        play('bossFall');
         await this.tween({ targets: this.boss, angle: 85, y: BOSS_Y + 110, alpha: 0, duration: 600, ease: 'Cubic.easeIn' });
         break;
       case 'lost':
         this.message.setText('You fall...');
+        play('gameOver');
         await this.tween({ targets: this.hero, angle: -85, y: HERO_Y + 70, alpha: 0.3, duration: 600, ease: 'Cubic.easeIn' });
         break;
     }
@@ -461,6 +486,7 @@ export class BattleScene extends Phaser.Scene {
     const color = action === 'staff' ? STAFF_COLOR : spellInfo(action).color;
     const name = action === 'staff' ? 'You swing your staff!' : action === 'banish' ? 'You gather power to Banish...' : `You cast ${spellInfo(action).name}!`;
     this.message.setText(name);
+    play(action === 'banish' ? 'charge' : action);
     await this.tween({ targets: this.hero, y: HERO_Y - 26, duration: 110, yoyo: true, ease: 'Sine.easeOut' });
     if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish') {
       if (action === 'ward') this.wardRing.setVisible(true);
@@ -487,6 +513,7 @@ export class BattleScene extends Phaser.Scene {
     const ice = this.add.rectangle(BOSS_X, BOSS_Y, 300, 300, 0x8ab4ff, 0.4).setStrokeStyle(7, 0xe3f0ff).setDepth(DEPTH_FX);
     this.boss.setTint(0x9cc4ff);
     await this.wait(700);
+    play('shatter');
     this.burst(BOSS_X, BOSS_Y, 0xe3f0ff, 20);
     this.boss.clearTint();
     ice.destroy();
@@ -521,6 +548,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private showWin(next: Run) {
+    play('victory');
     const lines = [`+${XP_BOSS} XP`];
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);

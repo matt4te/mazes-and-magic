@@ -183,6 +183,78 @@ export const SOUNDS = {
     tone(o, { f: 300, to: 80, type: 'triangle', len: 0.12, vol: 0.4 });
     noise(o, { f: 2200, to: 500, type: 'bandpass', q: 0.6, at: 0.05, len: 0.8, vol: 0.45, attack: 0.06 });
   },
+
+  // Boss fights. Spells sound the same as in the maze, except that Banish has to charge first.
+  staff: (o) => {
+    noise(o, { f: 900, to: 2600, type: 'bandpass', q: 1.5, len: 0.16, vol: 0.9 });
+    tone(o, { f: 440, to: 660, type: 'triangle', len: 0.14, vol: 0.2 });
+  },
+  charge: (o) => {
+    for (const f of [220, 311]) tone(o, { f, to: f * 4, type: 'sawtooth', len: 0.6, vol: 0.12 });
+  },
+  strike: (o) => {
+    tone(o, { f: 330 * vary(), to: 80, type: 'triangle', len: 0.18, vol: 0.4 });
+    noise(o, { f: 3200, to: 400, len: 0.16, vol: 0.55 });
+  },
+  bigStrike: (o) => {
+    tone(o, { f: 420, to: 60, len: 0.35, vol: 0.3 });
+    noise(o, { f: 5000, to: 250, len: 0.4, vol: 0.7 });
+    run(o, [1568, 2093], 0.06, { type: 'triangle', len: 0.25, vol: 0.12 });
+  },
+  burn: (o) => noise(o, { f: 2600, to: 900, type: 'bandpass', q: 0.8, len: 0.3, vol: 0.5 }),
+  shatter: (o) => {
+    run(o, [2349, 1865, 2637, 1568], 0.03, { type: 'triangle', len: 0.16, vol: 0.12 });
+    noise(o, { f: 4000, type: 'highpass', len: 0.2, vol: 0.3 });
+  },
+  lunge: (o) => noise(o, { f: 300, to: 1600, type: 'bandpass', q: 1.2, len: 0.28, vol: 0.7, attack: 0.15 }),
+  // Every boss's windup sounds the same, so you learn to dread it: three rising drums under a growl.
+  bossWindup: (o) => {
+    for (const [i, f] of [150, 180, 215].entries()) {
+      tone(o, { f, to: f * 0.5, type: 'triangle', at: i * 0.22, len: 0.2, vol: 0.28 });
+      noise(o, { f: 900, to: 300, at: i * 0.22, len: 0.08, vol: 0.3 });
+    }
+    tone(o, { f: 110, to: 330, type: 'sawtooth', len: 0.8, vol: 0.11 });
+  },
+  vanish: (o) => {
+    tone(o, { f: 740, to: 185, type: 'sine', len: 0.7, vol: 0.16 });
+    noise(o, { f: 2400, to: 400, type: 'bandpass', q: 1, len: 0.7, vol: 0.35, attack: 0.1 });
+  },
+  bigHurt: (o) => {
+    tone(o, { f: 360, to: 50, type: 'sawtooth', len: 0.55, vol: 0.5 });
+    noise(o, { f: 3000, to: 150, len: 0.45, vol: 0.75 });
+  },
+  lock: (o) => {
+    run(o, [1245, 932, 622], 0.08, { type: 'triangle', len: 0.2, vol: 0.17 });
+    noise(o, { f: 2200, type: 'bandpass', q: 5, at: 0.26, len: 0.06, vol: 0.9 }); // the click
+  },
+  bossFall: (o) => {
+    tone(o, { f: 300, to: 45, type: 'sawtooth', len: 0.7, vol: 0.28 });
+    noise(o, { f: 1600, to: 120, at: 0.4, len: 0.45, vol: 0.7 });
+  },
+  victory: (o) => {
+    run(o, [523, 523, 523, 698], 0.13, { len: 0.16, vol: 0.12 });
+    for (const f of [523, 698, 880, 1047]) tone(o, { f, type: 'triangle', at: 0.54, len: 0.8, vol: 0.1 });
+  },
+  // Each boss's voice, named after it: heard as it strides in (and when the Skeleton Warrior gets back up).
+  goblinKing: (o) => {
+    tone(o, { f: 160, to: 290, type: 'sawtooth', len: 0.25, vol: 0.28 });
+    tone(o, { f: 290, to: 95, type: 'sawtooth', at: 0.22, len: 0.5, vol: 0.3 });
+    noise(o, { f: 900, to: 400, type: 'bandpass', q: 2, at: 0.1, len: 0.5, vol: 0.6 });
+  },
+  lurker: (o) => {
+    noise(o, { f: 5500, to: 2500, type: 'bandpass', q: 1.5, len: 0.7, vol: 0.5, attack: 0.25 });
+    tone(o, { f: 311, to: 294, type: 'sine', len: 0.7, vol: 0.14 });
+  },
+  skeletonWarrior: (o) => {
+    for (let i = 0; i < 7; i++) noise(o, { f: 1300 * vary(), type: 'bandpass', q: 7, at: i * 0.07, len: 0.05, vol: 1 }); // rattling bones
+    tone(o, { f: 196, to: 98, type: 'sawtooth', at: 0.3, len: 0.5, vol: 0.2 });
+  },
+  wraith: (o) => {
+    for (const f of [466, 494, 698]) {
+      tone(o, { f, to: f * 1.5, type: 'sine', len: 0.45, vol: 0.11 });
+      tone(o, { f: f * 1.5, to: f * 0.6, type: 'sine', at: 0.4, len: 0.6, vol: 0.11 });
+    }
+  },
 } satisfies Record<string, (o: Out, n: number) => void>;
 
 export type Sound = keyof typeof SOUNDS;
