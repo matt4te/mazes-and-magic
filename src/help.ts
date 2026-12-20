@@ -7,7 +7,8 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-export const HELP: HelpLine[] = [
+// Two pages, because one is taller than the screen.
+export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog.' },
   { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for a few moves.' },
@@ -18,8 +19,14 @@ export const HELP: HelpLine[] = [
   { icon: { dot: 0x4d8dff }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit for 4s.', indent: true },
   { icon: { dot: 0x4fd69c }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
   { icon: { dot: 0xff5fa2 }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
+], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Touching one costs a heart unless frozen.' },
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
   { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 heart for each level cleared, up to 3.' },
-];
+  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated. Risen skeletons pay nothing.' },
+  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3; tap an item to use it.' },
+  { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
+  { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
+  { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
+]];

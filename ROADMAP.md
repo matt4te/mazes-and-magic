@@ -30,6 +30,11 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Ward: a bubble that blocks one hit, fades after 10 swipes
 - [x] Six-spell bar in one row; 3 to 5 orbs per level, Banish half as common
 
+## Phase 5.5: Gold and items
+- [x] Gold: 1 per enemy defeated (a risen skeleton pays nothing), carried between floors
+- [x] Trader: an old man in a dead end on every floor; glide into him to open his shop
+- [x] Bag: 3 slots along the top, tap to use. Spell orb (2 gold, you pick the spell), heart refill (3), shield (4, blocks one hit and never fades)
+
 ## Phase 6: Roguelite runs
 - [ ] A run is a sequence of floors; death ends the run
 - [ ] Pick one of three perks/spells after each floor

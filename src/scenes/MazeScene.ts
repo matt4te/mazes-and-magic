@@ -41,6 +41,16 @@ const ORB_WEIGHT: Record<Spell, number> = { blast: 2, reveal: 2, blink: 2, freez
 const BAR_Y = 1200;
 const BAR_SLOTS = 6; // buttons that fit across the spell bar
 
+// Items: bought from the trader with gold, carried in the bag until tapped.
+type Item = 'orb' | 'heart' | 'shield';
+const ITEMS: { key: Item; name: string; price: number; text: string; desc: string }[] = [
+  { key: 'orb', name: 'Spell orb', price: 2, text: '#d9a6ff', desc: '+1 charge for a spell you choose' },
+  { key: 'heart', name: 'Heart refill', price: 3, text: '#ff8a9a', desc: 'Restores 1 heart' },
+  { key: 'shield', name: 'Shield', price: 4, text: '#ffd166', desc: 'Blocks 1 hit. Lasts until used' },
+];
+const BAG_SIZE = 3;
+const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows it
+
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
 type Kind = 'goblin' | 'looter' | 'skeleton';
@@ -57,6 +67,7 @@ type Enemy = {
   dead: boolean;
   frozen: number; // ms of ice left; a frozen enemy can't act and is free to hit
   ice: Phaser.GameObjects.Rectangle | null;
+  gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   img: Phaser.GameObjects.Image;
 };
@@ -71,6 +82,10 @@ const SKELETON_HUNT_MS = 450; // per cell while hunting; wandering uses looter p
 const SKELETON_RESPAWN_MS = 3000;
 const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
 const DEPTH_ENEMY = 1;
+const DEPTH_TRADER = 0.5;
+
+// What carries from floor to floor. A restart gives back what the floor started with.
+type Carry = { charges: Charges; hearts: number; gold: number; bag: Item[]; shield: boolean };
 
 export const BEST_KEY = 'mm.bestLevel';
 
@@ -86,18 +101,31 @@ export class MazeScene extends Phaser.Scene {
   private enemies: Enemy[] = [];
   private sight = new Map<string, number>(); // cells the player can see right now
   private hearts = MAX_HEARTS;
-  private heartsAtStart = MAX_HEARTS;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
   private gameOverMenu!: Phaser.GameObjects.Container;
-  private kills = 0;
-  private killText!: Phaser.GameObjects.Text;
+  private gold = 0;
+  private goldText!: Phaser.GameObjects.Text;
+  private bag: Item[] = [];
+  private bagUi: { bg: Phaser.GameObjects.Rectangle; icon: Phaser.GameObjects.Image }[] = [];
+  private pickingOrb = false; // a bag orb was tapped: the next spell tapped gets a charge
+  private shield = false;
+  private shieldBubble!: Phaser.GameObjects.Arc;
+  private atStart!: Carry;
+  private trader!: Phaser.GameObjects.Image;
+  private traderX = 0;
+  private traderY = 0;
+  private traderSeen = false; // once seen he stays on the map
+  private shopOpen = false;
+  private shopMenu!: Phaser.GameObjects.Container;
+  private shopGold!: Phaser.GameObjects.Text;
+  private shopMsg!: Phaser.GameObjects.Text;
+  private shopRows = new Map<Item, Phaser.GameObjects.Container>();
   private ox = 0;
   private oy = 0;
   private moving = false;
   private done = false;
   private paused = false;
-  private killsAtStart = 0;
   private explored: boolean[][] = [];
   private fog!: Phaser.GameObjects.Graphics;
   private door!: Phaser.GameObjects.Image;
@@ -115,7 +143,6 @@ export class MazeScene extends Phaser.Scene {
   private mazeGfx!: Phaser.GameObjects.Graphics;
   private orbs = new Map<string, Phaser.GameObjects.Image>();
   private charges: Charges = { ...NO_CHARGES };
-  private chargesAtStart: Charges = { ...NO_CHARGES };
   private armed: Spell | null = null;
   private spellUi = new Map<Spell, { bg: Phaser.GameObjects.Rectangle; pips: Phaser.GameObjects.Text; box: Phaser.GameObjects.Container }>();
   private hintText!: Phaser.GameObjects.Text;
@@ -125,18 +152,22 @@ export class MazeScene extends Phaser.Scene {
     super('MazeScene');
   }
 
-  init(data: { level?: number; kills?: number; charges?: Charges; hearts?: number }) {
+  init(data: { level?: number } & Partial<Carry>) {
     this.level = data.level ?? 1;
     this.hearts = data.hearts ?? MAX_HEARTS;
-    this.heartsAtStart = this.hearts;
     this.heartImgs = [];
     this.invulnUntil = 0;
     this.sight = new Map();
-    this.kills = data.kills ?? 0;
-    this.killsAtStart = this.kills;
-    // Charges carry over between levels; a restart gives back what the level started with.
+    this.gold = data.gold ?? 0;
+    this.bag = [...(data.bag ?? [])];
+    this.bagUi = [];
+    this.shield = data.shield ?? false;
+    this.pickingOrb = false;
+    this.traderSeen = false;
+    this.shopOpen = false;
+    this.shopRows = new Map();
     this.charges = { ...NO_CHARGES, ...data.charges };
-    this.chargesAtStart = { ...this.charges };
+    this.atStart = this.carry();
     this.armed = null;
     this.orbs = new Map();
     this.spellUi = new Map();
@@ -157,9 +188,18 @@ export class MazeScene extends Phaser.Scene {
     this.done = false;
   }
 
+  // Copies, so later changes to the charges or the bag don't leak into it.
+  private carry(): Carry {
+    return { charges: { ...this.charges }, hearts: this.hearts, gold: this.gold, bag: [...this.bag], shield: this.shield };
+  }
+
   create() {
     makeSpriteTextures(this);
-    this.generate();
+    // Nearly every maze has a spare dead end for the trader; redraw the rare one that doesn't.
+    do {
+      this.generate();
+      this.placeExit();
+    } while (!this.placeTrader());
     // Whole pixels so the fog rectangles line up without seams.
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
@@ -168,20 +208,20 @@ export class MazeScene extends Phaser.Scene {
     this.time.paused = false;
     this.tweens.resumeAll();
 
-    this.add.text(360, 80, 'Mazes and Magic', { fontFamily: 'Georgia, serif', fontSize: '48px', color: '#e9d8ff' }).setOrigin(0.5);
     this.add.text(130, 145, `Level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
     for (let i = 0; i < MAX_HEARTS; i++) this.heartImgs.push(this.add.image(360 + (i - (MAX_HEARTS - 1) / 2) * 54, 145, 'heart').setScale(3));
     this.updateHearts();
-    this.killText = this.add.text(600, 145, '', { fontFamily: 'sans-serif', fontSize: '28px', color: '#ff8a80' }).setOrigin(0.5);
-    this.updateKills();
+    this.add.image(580, 145, 'coin').setScale(2.6);
+    this.goldText = this.add.text(608, 145, '', { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    this.updateGold();
     this.torchText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffb347' }).setOrigin(0.5);
     this.wardText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#7ff0bf' }).setOrigin(0.5);
 
     this.mazeGfx = this.add.graphics();
     this.drawMaze();
-    this.placeExit();
     const goal = this.cellCenter(this.goalX, this.goalY);
     this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
+    this.addTrader();
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
@@ -190,11 +230,14 @@ export class MazeScene extends Phaser.Scene {
     this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
     this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
+    this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
     this.fog = this.add.graphics().setDepth(DEPTH_FOG);
     this.updateFog(0, 0);
     this.buildPauseUi();
     this.buildGameOverUi();
     this.buildSpellBar();
+    this.buildBag();
+    this.buildShop();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (this.paused) return;
@@ -206,7 +249,8 @@ export class MazeScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       const map: Record<string, Dir> = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E' };
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-        if (this.paused) this.resume();
+        if (this.shopOpen) this.closeShop();
+        else if (this.paused) this.resume();
         else this.pause();
         return;
       }
@@ -241,6 +285,7 @@ export class MazeScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     this.glow.setPosition(this.player.x, this.player.y);
     this.wardBubble.setPosition(this.player.x, this.player.y);
+    this.shieldBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done) return;
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
@@ -260,7 +305,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 5 || this.isGoal(x, y) || this.enemyAt(x, y)) continue;
+      if (d < 5 || this.isGoal(x, y) || this.isTrader(x, y) || this.enemyAt(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -308,7 +353,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
-  private walkDistances(sx: number, sy: number, max: number) {
+  // `avoidTrader` treats his cell as solid, as enemies do.
+  private walkDistances(sx: number, sy: number, max: number, avoidTrader = false) {
     const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
     const queue: [number, number][] = [[sx, sy]];
     while (queue.length) {
@@ -319,7 +365,7 @@ export class MazeScene extends Phaser.Scene {
         const nx = x + DELTA[dir][0];
         const ny = y + DELTA[dir][1];
         const key = `${nx},${ny}`;
-        if (dist.has(key)) continue;
+        if (dist.has(key) || (avoidTrader && this.isTrader(nx, ny))) continue;
         dist.set(key, d + 1);
         queue.push([nx, ny]);
       }
@@ -356,6 +402,12 @@ export class MazeScene extends Phaser.Scene {
     for (const [key, o] of this.orbs) o.setVisible(dist.has(key));
     const doorSeen = dist.has(`${this.goalX},${this.goalY}`);
     this.door.setVisible(doorSeen || this.exitMarked).setAlpha(doorSeen ? 1 : 0.6);
+    const traderNear = dist.has(`${this.traderX},${this.traderY}`);
+    if (traderNear && !this.traderSeen) {
+      this.traderSeen = true;
+      if (this.spellUi.size) this.flashHint('A trader! Glide into him to shop', '#ffd166');
+    }
+    this.trader.setVisible(this.traderSeen).setAlpha(traderNear ? 1 : 0.6).setDepth(traderNear ? DEPTH_TRADER : DEPTH_FX);
   }
 
   private makeButton(x: number, y: number, w: number, h: number, label: string, size: number, onTap: () => void) {
@@ -380,7 +432,7 @@ export class MazeScene extends Phaser.Scene {
     const title = this.add.text(360, 440, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
     const restart = this.makeButton(360, 730, 420, 100, 'Restart level', 38, () =>
-      this.scene.restart({ level: this.level, kills: this.killsAtStart, charges: this.chargesAtStart, hearts: this.heartsAtStart }),
+      this.scene.restart({ level: this.level, ...this.atStart }),
     );
     const quit = this.makeButton(360, 860, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     this.pauseMenu = this.add.container(0, 0, [shade, title, resume, restart, quit]).setDepth(DEPTH_MENU).setVisible(false);
@@ -388,17 +440,21 @@ export class MazeScene extends Phaser.Scene {
 
   private pause() {
     if (this.paused || this.done) return;
-    this.paused = true;
-    this.tweens.pauseAll();
-    this.time.paused = true;
+    this.setFrozen(true);
     this.pauseMenu.setVisible(true);
+  }
+
+  // Stops input, enemies, tweens and the clock (pause menu and shop).
+  private setFrozen(on: boolean) {
+    this.paused = on;
+    if (on) this.tweens.pauseAll();
+    else this.tweens.resumeAll();
+    this.time.paused = on;
   }
 
   private resume() {
     if (!this.paused) return;
-    this.paused = false;
-    this.tweens.resumeAll();
-    this.time.paused = false;
+    this.setFrozen(false);
     this.pauseMenu.setVisible(false);
   }
 
@@ -410,8 +466,8 @@ export class MazeScene extends Phaser.Scene {
     return (this.cell * 0.8) / SPRITE_SIZE;
   }
 
-  private updateKills() {
-    this.killText.setText(`Defeated: ${this.kills}`);
+  private updateGold() {
+    this.goldText.setText(`${this.gold}`);
   }
 
   // Level 1 has 2 enemies, +1 per level, capped at 8; goblins and looters alternate.
@@ -421,7 +477,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < ENEMY_SAFE || this.isGoal(x, y)) continue;
+      if (d < ENEMY_SAFE || this.isGoal(x, y) || this.isTrader(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -439,7 +495,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, ice: null, banished: false, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, ice: null, gold: 1, banished: false, img };
     this.enemies.push(e);
     img.setVisible(this.enemyInSight(e));
     return e;
@@ -451,13 +507,14 @@ export class MazeScene extends Phaser.Scene {
     const fromPlayer = this.walkDistances(this.px, this.py, Infinity);
     const free = [...fromPlayer].filter(([key]) => {
       const [x, y] = key.split(',').map(Number);
-      return !this.sight.has(key) && !this.isGoal(x, y) && !this.enemyAt(x, y);
+      return !this.sight.has(key) && !this.isGoal(x, y) && !this.isTrader(x, y) && !this.enemyAt(x, y);
     });
     if (!free.length) return;
     const far = free.filter(([, d]) => d >= SKELETON_RESPAWN_DIST);
     const [key] = far.length ? (Phaser.Utils.Array.GetRandom(far) as (typeof free)[number]) : free.sort((a, b) => b[1] - a[1])[0];
     const [x, y] = key.split(',').map(Number);
     const e = this.addEnemy('skeleton', x, y, 700); // stands still briefly while it rises
+    e.gold = 0; // only the first kill pays
     const c = this.cellCenter(x, y);
     e.img.setAlpha(0).setY(c.y + this.cell * 0.3);
     this.tweens.add({ targets: e.img, alpha: 1, y: c.y, duration: 600, ease: 'Cubic.easeOut' });
@@ -526,6 +583,7 @@ export class MazeScene extends Phaser.Scene {
       for (let i = 0; i < range && this.open[y][x].has(d); i++) {
         x += DELTA[d][0];
         y += DELTA[d][1];
+        if (this.isTrader(x, y)) break; // he blocks the view
         if (x === this.px && y === this.py) return d;
       }
     }
@@ -535,13 +593,17 @@ export class MazeScene extends Phaser.Scene {
   // Goblins charge straight: stop at a wall, wait behind another enemy.
   private goblinStep(e: Enemy): Dir | 'wait' | null {
     const d = e.dir!;
-    if (!this.open[e.y][e.x].has(d)) return null;
+    if (!this.open[e.y][e.x].has(d) || this.isTrader(e.x + DELTA[d][0], e.y + DELTA[d][1])) return null;
     return this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1]) ? 'wait' : d;
   }
 
   // Looters keep walking: random pick at junctions, never turning back unless it's a dead end or the way is blocked.
   private looterStep(e: Enemy): Dir | 'wait' {
-    const free = [...this.open[e.y][e.x]].filter((d) => !this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1]));
+    const free = [...this.open[e.y][e.x]].filter((d) => {
+      const x = e.x + DELTA[d][0];
+      const y = e.y + DELTA[d][1];
+      return !this.enemyAt(x, y) && !this.isTrader(x, y);
+    });
     const forward = free.filter((d) => !e.dir || d !== OPPOSITE[e.dir]);
     const pick = forward.length ? forward : free;
     return pick.length ? (Phaser.Utils.Array.GetRandom(pick) as Dir) : 'wait';
@@ -549,7 +611,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Next step on the shortest walk to where the skeleton last saw you.
   private huntStep(e: Enemy): Dir | 'wait' {
-    const dist = this.walkDistances(e.hunt!.x, e.hunt!.y, Infinity);
+    const dist = this.walkDistances(e.hunt!.x, e.hunt!.y, Infinity, true);
     const here = dist.get(`${e.x},${e.y}`) ?? Infinity;
     const d = [...this.open[e.y][e.x]].find((d) => (dist.get(`${e.x + DELTA[d][0]},${e.y + DELTA[d][1]}`) ?? Infinity) < here);
     if (!d || this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1])) return 'wait';
@@ -612,8 +674,11 @@ export class MazeScene extends Phaser.Scene {
       e.ice = null;
       this.burst(img.x, img.y, [0x8ab4ff, 0xe3f0ff], 8);
     }
-    this.kills++;
-    this.updateKills();
+    if (e.gold > 0) {
+      this.gold += e.gold;
+      this.updateGold();
+      this.floatText(img.x, img.y + this.cell * 0.5, `+${e.gold} gold`, '#ffd166');
+    }
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
     const colors: Record<Kind, number[]> = {
@@ -632,7 +697,7 @@ export class MazeScene extends Phaser.Scene {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
   }
 
-  // Lose a heart, unless you were just hit. A ward takes the hit instead. Zero hearts ends the level.
+  // Lose a heart, unless you were just hit. A ward (first, since it fades) or a shield takes the hit instead. Zero hearts ends the level.
   private hurt() {
     if (this.done || this.time.now < this.invulnUntil) return;
     if (this.wardLeft > 0) {
@@ -641,6 +706,14 @@ export class MazeScene extends Phaser.Scene {
       this.invulnUntil = this.time.now + INVULN_MS;
       this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
       this.floatText(this.player.x, this.player.y, 'Blocked!', '#7ff0bf');
+      return;
+    }
+    if (this.shield) {
+      this.shield = false;
+      this.shieldBubble.setVisible(false);
+      this.invulnUntil = this.time.now + INVULN_MS;
+      this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0], 14);
+      this.floatText(this.player.x, this.player.y, 'Shield broke!', '#ffd166');
       return;
     }
     this.hearts--;
@@ -659,7 +732,7 @@ export class MazeScene extends Phaser.Scene {
     const title = this.add.text(360, 440, 'Out of hearts', { fontFamily: 'Georgia, serif', fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
     const sub = this.add.text(360, 520, `Fell on level ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
     const retry = this.makeButton(360, 660, 420, 100, 'Retry level', 38, () =>
-      this.scene.restart({ level: this.level, kills: this.killsAtStart, charges: this.chargesAtStart, hearts: MAX_HEARTS }),
+      this.scene.restart({ level: this.level, ...this.atStart, hearts: MAX_HEARTS }),
     );
     const quit = this.makeButton(360, 790, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     this.gameOverMenu = this.add.container(0, 0, [shade, title, sub, retry, quit]).setDepth(DEPTH_MENU).setVisible(false);
@@ -668,6 +741,7 @@ export class MazeScene extends Phaser.Scene {
   private gameOver() {
     this.done = true;
     this.armed = null;
+    this.stopPicking();
     this.refreshSpellBar();
     this.time.delayedCall(700, () => this.gameOverMenu.setVisible(true));
   }
@@ -697,14 +771,19 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Glide straight in direction d until a wall, a side opening (junction), or the goal.
+  // Glide straight in direction d until a wall, a side opening (junction), the goal, or the trader (which opens his shop).
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir) {
     if (this.paused || this.moving || this.done || !this.open[this.py][this.px].has(d)) return;
     let x = this.px;
     let y = this.py;
     const path: { x: number; y: number; cx: number; cy: number }[] = [{ x: 0, y: 0, cx: x, cy: y }];
+    let metTrader = false;
     while (this.open[y][x].has(d)) {
+      if (this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
+        metTrader = true;
+        break;
+      }
       x += DELTA[d][0];
       y += DELTA[d][1];
       path.push({ ...this.cellCenter(x, y), cx: x, cy: y });
@@ -713,11 +792,15 @@ export class MazeScene extends Phaser.Scene {
       const sideExit = [...exits].some((e) => e !== d && e !== OPPOSITE[d]);
       if (sideExit) break;
     }
-    this.moving = true;
-    let grabbed = false;
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
-    const finish = () => {
+    if (path.length === 1) {
+      this.openShop(); // already standing next to him
+      return;
+    }
+    this.moving = true;
+    let grabbed = false;
+    const finish = (fought: boolean) => {
       this.moving = false;
       if (this.done) return;
       // Each swipe burns the torch down; the swipe that grabbed one is free.
@@ -732,6 +815,7 @@ export class MazeScene extends Phaser.Scene {
         if (this.wardLeft === 0) this.flashHint('Your ward fades', '#7ff0bf');
       }
       if (this.isGoal(this.px, this.py)) this.win();
+      else if (metTrader && !fought) this.openShop();
     };
     // path[0] is where you start; step through the rest one cell at a time. Vision follows you as you glide.
     const step = (i: number) => {
@@ -749,7 +833,7 @@ export class MazeScene extends Phaser.Scene {
           this.updateFog(p.cx, p.cy);
           const e = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (e) this.collide(e, true);
-          if (e || this.done || i === path.length - 1) finish();
+          if (e || this.done || i === path.length - 1) finish(!!e);
           else step(i + 1);
         },
       });
@@ -768,6 +852,10 @@ export class MazeScene extends Phaser.Scene {
   // A swipe casts the armed spell that way, otherwise it moves you.
   private swipe(d: Dir) {
     if (this.paused || this.moving || this.done) return;
+    if (this.pickingOrb) {
+      this.stopPicking();
+      this.refreshSpellBar();
+    }
     if (this.armed === 'blast') this.castBlast(d);
     else if (this.armed === 'blink') this.castBlink(d);
     else if (this.armed === 'banish') this.castBanish(d);
@@ -783,7 +871,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 3 || this.isGoal(x, y) || this.enemyAt(x, y) || this.torches.has(key)) continue;
+      if (d < 3 || this.isGoal(x, y) || this.isTrader(x, y) || this.enemyAt(x, y) || this.torches.has(key)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -845,6 +933,10 @@ export class MazeScene extends Phaser.Scene {
   // Reveal, Freeze and Ward cast on tap. Blast, Blink and Banish arm on tap and fire on the next swipe; tap again to cancel.
   private tapSpell(s: Spell) {
     if (this.paused || this.done) return;
+    if (this.pickingOrb) {
+      this.useOrb(s);
+      return;
+    }
     if (this.charges[s] === 0) {
       const box = this.spellUi.get(s)!.box;
       this.tweens.add({ targets: box, x: box.x + 8, duration: 40, yoyo: true, repeat: 2 });
@@ -874,12 +966,16 @@ export class MazeScene extends Phaser.Scene {
       const armed = this.armed === sp.key;
       ui.pips.setText(Array.from({ length: SPELL_CAP }, (_, i) => (i < n ? '●' : '○')).join(' '));
       ui.bg.setFillStyle(armed ? sp.dark : 0x2a2140).setStrokeStyle(armed ? 7 : 3, sp.color);
-      ui.box.setAlpha(n > 0 ? 1 : 0.45);
+      ui.box.setAlpha(this.pickingOrb ? (n < SPELL_CAP ? 1 : 0.3) : n > 0 ? 1 : 0.45);
     }
     if (!this.hintTimer) this.showArmedHint();
   }
 
   private showArmedHint() {
+    if (this.pickingOrb) {
+      this.hintText.setText('Tap a spell to charge it · tap the orb to cancel').setColor('#d9a6ff');
+      return;
+    }
     const sp = SPELLS.find((x) => x.key === this.armed);
     this.hintText.setText(sp ? `Swipe to aim ${sp.name} · tap it again to cancel` : '').setColor(sp?.text ?? '#e9d8ff');
   }
@@ -974,6 +1070,11 @@ export class MazeScene extends Phaser.Scene {
     for (let i = 0; i < BLINK_RANGE && this.inBounds(x + DELTA[d][0], y + DELTA[d][1]); i++) {
       x += DELTA[d][0];
       y += DELTA[d][1];
+    }
+    // The trader's cell is taken: land just short of him.
+    if (this.isTrader(x, y)) {
+      x -= DELTA[d][0];
+      y -= DELTA[d][1];
     }
     if (x === this.px && y === this.py) {
       this.flashHint('Nowhere to blink that way', '#d9a6ff');
@@ -1104,16 +1205,206 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: this.wardBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
   }
 
+  // ---- Trader ----
+
+  // He waits in a dead end (so he never blocks the way), away from the start if possible. False if there isn't one.
+  private placeTrader() {
+    const ends = [...this.walkDistances(0, 0, Infinity)]
+      .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
+      .filter(({ xy: [x, y], d }) => d > 0 && !this.isGoal(x, y) && this.open[y][x].size === 1);
+    if (!ends.length) return false;
+    const far = ends.filter(({ d }) => d >= TRADER_MIN_DIST);
+    const pick = Phaser.Utils.Array.GetRandom(far.length ? far : ends) as (typeof ends)[number];
+    [this.traderX, this.traderY] = pick.xy;
+    return true;
+  }
+
+  private isTrader(x: number, y: number) {
+    return x === this.traderX && y === this.traderY;
+  }
+
+  private addTrader() {
+    const c = this.cellCenter(this.traderX, this.traderY);
+    const s = this.spriteScale();
+    this.trader = this.add.image(c.x, c.y, 'trader').setScale(s).setDepth(DEPTH_TRADER);
+    this.tweens.add({ targets: this.trader, scaleY: s * 0.95, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.trader.setInteractive({ useHandCursor: true });
+    this.trader.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!this.isTap(p) || this.paused || this.moving || this.done) return;
+      if (this.besideTrader()) this.openShop();
+      else this.flashHint('Glide into the trader to shop', '#ffd166');
+    });
+  }
+
+  private besideTrader() {
+    return [...this.open[this.py][this.px]].some((d) => this.isTrader(this.px + DELTA[d][0], this.py + DELTA[d][1]));
+  }
+
+  private buildShop() {
+    const font = 'sans-serif';
+    const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
+    const panel = this.add.rectangle(360, 640, 640, 960, 0x1d1630).setStrokeStyle(4, 0xffd166);
+    const face = this.add.image(140, 262, 'trader').setScale(8);
+    const title = this.add.text(230, 225, 'The Trader', { fontFamily: 'Georgia, serif', fontSize: '48px', color: '#ffd166' }).setOrigin(0, 0.5);
+    const coin = this.add.image(250, 290, 'coin').setScale(3);
+    this.shopGold = this.add.text(284, 290, '', { fontFamily: font, fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    this.shopMsg = this.add.text(360, 380, '', { fontFamily: font, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
+    const rows = ITEMS.map((it, i) => {
+      const bg = this.add.rectangle(0, 0, 580, 140, 0x2a2140).setStrokeStyle(3, 0xb388ff).setInteractive({ useHandCursor: true });
+      bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (this.isTap(p)) this.buy(it.key);
+      });
+      const icon = this.add.image(-230, 0, it.key).setScale(5);
+      const name = this.add.text(-170, -24, it.name, { fontFamily: font, fontSize: '34px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const desc = this.add.text(-170, 24, it.desc, { fontFamily: font, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
+      const price = this.add.text(246, -24, `${it.price}`, { fontFamily: font, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5);
+      const c = this.add.image(206, -24, 'coin').setScale(2.6);
+      const row = this.add.container(360, 500 + i * 164, [bg, icon, name, desc, price, c]);
+      this.shopRows.set(it.key, row);
+      return row;
+    });
+    const leave = this.makeButton(360, 1020, 420, 100, 'Leave', 38, () => this.closeShop());
+    this.shopMenu = this.add.container(0, 0, [shade, panel, face, title, coin, this.shopGold, this.shopMsg, ...rows, leave]).setDepth(DEPTH_MENU).setVisible(false);
+  }
+
+  private openShop() {
+    if (this.paused || this.done) return;
+    this.shopOpen = true;
+    this.setFrozen(true);
+    this.refreshShop('"Gold for goods, young one."', '#e9d8ff');
+    this.shopMenu.setVisible(true);
+  }
+
+  private closeShop() {
+    if (!this.shopOpen) return;
+    this.shopOpen = false;
+    this.shopMenu.setVisible(false);
+    this.setFrozen(false);
+  }
+
+  // Rows dim when you can't buy; tapping one anyway says why.
+  private refreshShop(msg: string, color: string) {
+    this.shopGold.setText(`${this.gold}   ·   Bag ${this.bag.length}/${BAG_SIZE}`);
+    this.shopMsg.setText(msg).setColor(color);
+    for (const it of ITEMS) this.shopRows.get(it.key)!.setAlpha(this.gold >= it.price && this.bag.length < BAG_SIZE ? 1 : 0.45);
+  }
+
+  private buy(key: Item) {
+    if (!this.shopOpen) return;
+    const it = ITEMS.find((i) => i.key === key)!;
+    if (this.bag.length >= BAG_SIZE) {
+      this.refreshShop('Your bag is full. Use something first', '#ff8a80');
+      return;
+    }
+    if (this.gold < it.price) {
+      this.refreshShop(`You need ${it.price - this.gold} more gold`, '#ff8a80');
+      return;
+    }
+    this.gold -= it.price;
+    this.bag.push(key);
+    this.updateGold();
+    this.refreshBag();
+    this.refreshShop(`${it.name} added to your bag`, it.text);
+  }
+
+  // ---- Bag ----
+
+  private buildBag() {
+    for (let i = 0; i < BAG_SIZE; i++) {
+      const x = 360 + (i - (BAG_SIZE - 1) / 2) * 104;
+      const bg = this.add.rectangle(x, 66, 92, 92, 0x2a2140).setStrokeStyle(3, 0x8a6f3a).setInteractive({ useHandCursor: true });
+      bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (this.isTap(p)) this.tapBag(i);
+      });
+      const icon = this.add.image(x, 66, 'orb').setScale(4.5);
+      this.bagUi.push({ bg, icon });
+    }
+    this.refreshBag();
+  }
+
+  private refreshBag() {
+    const picked = this.pickingOrb ? this.bag.indexOf('orb') : -1;
+    this.bagUi.forEach(({ bg, icon }, i) => {
+      const item = this.bag[i];
+      bg.setAlpha(item ? 1 : 0.45).setFillStyle(i === picked ? 0x45246b : 0x2a2140).setStrokeStyle(i === picked ? 7 : 3, i === picked ? 0xc77dff : item ? 0xffd166 : 0x8a6f3a);
+      icon.setVisible(!!item);
+      if (item) icon.setTexture(item);
+    });
+  }
+
+  private tapBag(i: number) {
+    if (this.paused || this.done) return;
+    const item = this.bag[i];
+    const wasPicking = this.pickingOrb;
+    this.stopPicking();
+    this.armed = null;
+    if (!item) this.flashHint('Empty. The trader sells items for gold', '#8f7cb3');
+    else if (item === 'heart') this.useHeart(i);
+    else if (item === 'shield') this.useShield(i);
+    else if (SPELLS.every((sp) => this.charges[sp.key] >= SPELL_CAP)) this.flashHint('Spells full', '#8f7cb3');
+    else if (!wasPicking) {
+      this.pickingOrb = true;
+      this.hintTimer?.remove();
+      this.hintTimer = undefined;
+    }
+    this.refreshBag();
+    this.refreshSpellBar();
+  }
+
+  private stopPicking() {
+    this.pickingOrb = false;
+    this.refreshBag();
+  }
+
+  private useHeart(i: number) {
+    if (this.hearts >= MAX_HEARTS) {
+      this.flashHint('Your hearts are already full', '#ff8a9a');
+      return;
+    }
+    this.bag.splice(i, 1);
+    this.hearts++;
+    this.updateHearts();
+    this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
+    this.burst(this.player.x, this.player.y, [0xe8384f, 0xffb3bf], 10);
+    this.floatText(this.player.x, this.player.y, '+1 heart', '#ff8a9a');
+  }
+
+  // Unlike a ward it never fades: it stays up, even between floors, until something hits you.
+  private useShield(i: number) {
+    if (this.shield) {
+      this.flashHint('Your shield is already up', '#ffd166');
+      return;
+    }
+    this.bag.splice(i, 1);
+    this.shield = true;
+    this.shieldBubble.setVisible(true).setScale(0.2);
+    this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+  }
+
+  private useOrb(s: Spell) {
+    const sp = SPELLS.find((x) => x.key === s)!;
+    if (this.charges[s] >= SPELL_CAP) {
+      this.flashHint(`${sp.name} is full. Pick another`, '#8f7cb3');
+      return;
+    }
+    this.bag.splice(this.bag.indexOf('orb'), 1);
+    this.charges[s]++;
+    this.stopPicking();
+    this.refreshSpellBar();
+    this.floatText(this.player.x, this.player.y, `+1 ${sp.name}`, sp.text);
+  }
+
   private win() {
     this.done = true;
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (this.level > best) localStorage.setItem(BEST_KEY, String(this.level));
     this.armed = null;
+    this.stopPicking();
     this.refreshSpellBar();
     this.hintTimer?.remove();
     this.hintText.setText(`Level ${this.level} cleared!`).setColor('#ffd166');
     this.time.delayedCall(900, () =>
-      this.scene.restart({ level: this.level + 1, kills: this.kills, charges: { ...this.charges }, hearts: Math.min(MAX_HEARTS, this.hearts + 1) }),
+      this.scene.restart({ level: this.level + 1, ...this.carry(), hearts: Math.min(MAX_HEARTS, this.hearts + 1) }),
     );
   }
 }

@@ -270,7 +270,7 @@ export class TitleScene extends Phaser.Scene {
     return this.add.container(x, y, [bg, text]).setDepth(DEPTH_UI);
   }
 
-  private openHelp() {
+  private openHelp(page = 0) {
     if (this.help) return;
     const parts: Phaser.GameObjects.GameObject[] = [];
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setInteractive();
@@ -289,7 +289,7 @@ export class TitleScene extends Phaser.Scene {
     items.push(heading);
     y += 40 + heading.height + 24;
 
-    for (const line of HELP) {
+    for (const line of HELP[page]) {
       const iconX = left + (line.indent ? 90 : 52);
       const textX = iconX + 40;
       const label = this.add.text(textX, y, `${line.label}  `, {
@@ -314,6 +314,15 @@ export class TitleScene extends Phaser.Scene {
       y += rowH + (line.indent ? 12 : 18);
     }
     y += 10;
+    const turn = this.add.text(W / 2, y, page < HELP.length - 1 ? 'Next ›' : '‹ Back', { fontFamily: 'sans-serif', fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
+    turn.setInteractive(new Phaser.Geom.Rectangle(-120, -20, turn.width + 240, turn.height + 40), Phaser.Geom.Rectangle.Contains);
+    turn.on('pointerup', () => {
+      this.help?.destroy();
+      this.help = undefined;
+      this.openHelp((page + 1) % HELP.length);
+    });
+    items.push(turn);
+    y += turn.height + 14;
 
     const panelH = y + 20;
     const top = (H - panelH) / 2;
