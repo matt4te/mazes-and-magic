@@ -20,7 +20,7 @@ const WALKER_EVERY_MS = 2600;
 const WALKER_MAX = 2;
 const WALKER_STEP_MS = 480;
 const WALKER_ALPHA = 0.6;
-const WALKER_KINDS = ['looter', 'goblin', 'skeleton'];
+const WALKER_KINDS = ['looter', 'goblin', 'skeleton', 'rat'];
 
 const DEPTH_WALKER = 1;
 const DEPTH_VIGNETTE = 2;

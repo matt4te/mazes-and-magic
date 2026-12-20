@@ -33,7 +33,7 @@ export const SPELLS: SpellInfo[] = [
   { key: 'ember', name: 'Ember', color: 0xffb627, dark: 0x5e3f0a, text: '#ffc65c', weight: 2, about: 'Your next glide leaves a trail of fire that kills enemies', power: [6, 6, 9, 9, 9], rank3: 'Fire burns for 9 swipes', rank5: 'Your next 2 glides leave fire' },
   { key: 'drain', name: 'Drain', color: 0xd62246, dark: 0x560d1c, text: '#ff6f8b', weight: 1, about: 'Your next kill within 10 swipes restores a heart', power: [10, 10, 15, 15, 15], rank3: 'Lasts 15 swipes', rank5: 'Your next 2 kills each restore a heart' },
   { key: 'thorns', name: 'Thorns', color: 0x8bc34a, dark: 0x34501a, text: '#aee571', weight: 2, about: 'Grows brambles where you stand. Enemies can\'t pass', power: [0, 0, 1, 1, 2], rank3: 'Also fills the cells next to you', rank5: 'Kills enemies that touch it' },
-  { key: 'hex', name: 'Hex', color: 0xcfd3e6, dark: 0x474b61, text: '#dfe3f5', weight: 2, about: 'Goblins and skeletons in sight wander, safe to glide into, for 10s', power: [10000, 10000, 15000, 15000, Infinity], rank3: 'Lasts 15s', rank5: 'Lasts the rest of the floor' },
+  { key: 'hex', name: 'Hex', color: 0xcfd3e6, dark: 0x474b61, text: '#dfe3f5', weight: 2, about: 'Enemies in sight wander, safe to glide into, for 10s', power: [10000, 10000, 15000, 15000, Infinity], rank3: 'Lasts 15s', rank5: 'Lasts the rest of the floor' },
 ];
 
 export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;

@@ -43,6 +43,12 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
 - [ ] Meta-progression between runs (unlock spells, starting bonuses)
 
+## Phase 6.5: More monsters
+- [x] Rats (floor 4): sprint at random; head-on costs a heart, from behind or the side is free
+- [ ] Ghosts (floor 7): drift through walls; a touch freezes you for 3s and steals all charges of one random spell
+- [ ] Ogres (floor 11): a slow, telegraphed slam for 2 hearts; a miss leaves them stunned and free to kill
+- [x] Spawn table per floor (`SPAWNS`), replacing the old count formula
+
 ### Agreed design (numbers are first estimates, to tune by playing)
 Spells have a maze effect and a battle effect, and 5 ranks that improve both. Orbs charge any spell you hold. In battle, spells use cooldowns (turns), not charges.
 

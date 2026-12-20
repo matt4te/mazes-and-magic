@@ -7,7 +7,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Four pages (basics, spells, enemies and the trader, bosses), because each must fit the screen.
+// Five pages (basics, spells, enemies, the trader, bosses), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog.' },
@@ -26,12 +26,14 @@ export const HELP: HelpLine[][] = [[
   { icon: { dot: 0xffb627 }, label: 'Ember', color: '#ffc65c', text: 'Tap, then glide to leave a trail of fire that kills enemies.', indent: true },
   { icon: { dot: 0xd62246 }, label: 'Drain', color: '#ff6f8b', text: 'Tap, and your next kill within 10 swipes restores a heart.', indent: true },
   { icon: { dot: 0x8bc34a }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
-  { icon: { dot: 0xcfd3e6 }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make goblins and skeletons in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
+  { icon: { dot: 0xcfd3e6 }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
+  { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 4. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but you lose a heart.' },
   { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated. Risen skeletons pay no gold or XP.' },
+], [
   { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3; tap an item to use it.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
   { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },

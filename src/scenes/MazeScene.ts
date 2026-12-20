@@ -41,14 +41,26 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
-type Kind = 'goblin' | 'looter' | 'skeleton';
+// Rats (from level 4) sprint around at random: head-on they bite, from behind or the side they're an easy kill.
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat';
+// Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
+const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
+  { from: 1, who: { goblin: 1, looter: 1 } },
+  { from: 2, who: { goblin: 2, looter: 1 } },
+  { from: 3, who: { goblin: 2, looter: 2, skeleton: 1 } },
+  { from: 4, who: { goblin: 3, looter: 1, skeleton: 1, rat: 1 } },
+  { from: 5, who: { goblin: 3, looter: 2, skeleton: 1, rat: 1 } },
+  { from: 6, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2 } },
+  { from: 7, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2 } },
+  { from: 16, who: { goblin: 3, looter: 3, skeleton: 2, rat: 3 } },
+];
 type Enemy = {
   kind: Kind;
   x: number; // the cell it occupies (or is stepping into)
   y: number;
   fx: number; // the cell it is stepping out of
   fy: number;
-  dir: Dir | null; // looter/skeleton: last direction walked; goblin: current charge, null while idle
+  dir: Dir | null; // looter/skeleton/rat: last direction walked; goblin: current charge, null while idle
   hunt: { x: number; y: number } | null; // skeleton: where it last saw you
   wait: number; // ms before its next step
   stepping: boolean;
@@ -67,7 +79,9 @@ const GOBLIN_STEP_MS = 350;
 const GOBLIN_WINDUP = 300; // pause between spotting you and charging
 const SKELETON_SIGHT = 5; // cells, straight down a corridor
 const SKELETON_HUNT_MS = 450; // per cell while hunting; wandering uses looter pace
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, rat: 2 };
+const RAT_TURN_CHANCE = 0.1; // per step, that it stops and turns around
+const RAT_TURN_MS = 350; // it faces the new way this long before running
 const SKELETON_RESPAWN_MS = 3000;
 const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
 const DEPTH_ENEMY = 1;
@@ -121,6 +135,7 @@ export class MazeScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
   private moving = false;
+  private slideDir: Dir | null = null; // the way you're gliding
   private done = false;
   private paused = false;
   private explored: boolean[][] = [];
@@ -207,6 +222,7 @@ export class MazeScene extends Phaser.Scene {
     this.px = 0;
     this.py = 0;
     this.moving = false;
+    this.slideDir = null;
     this.done = false;
   }
 
@@ -534,10 +550,9 @@ export class MazeScene extends Phaser.Scene {
     this.goldText.setText(`${this.gold}`);
   }
 
-  // Level 1 has 2 enemies, +1 per level, capped at 8; goblins and looters alternate.
+  // SPAWNS says how many of each.
   // Never on the goal or within ENEMY_SAFE walking steps of the start (so no goblin can see you at the start).
   private spawnEnemies() {
-    const count = Math.min(this.level + 1, 8);
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
@@ -545,10 +560,10 @@ export class MazeScene extends Phaser.Scene {
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
-    // Skeletons come on top: 1 from level 3, 2 from level 6.
-    const skeletons = this.level >= 6 ? 2 : this.level >= 3 ? 1 : 0;
-    cells.slice(0, count + skeletons).forEach(([x, y], i) => {
-      const kind: Kind = i >= count ? 'skeleton' : i % 2 === 0 ? 'goblin' : 'looter';
+    const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
+    const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
+    cells.slice(0, kinds.length).forEach(([x, y], i) => {
+      const kind = kinds[i];
       this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900);
     });
   }
@@ -601,6 +616,7 @@ export class MazeScene extends Phaser.Scene {
   private stepMs(e: Enemy) {
     if (e.kind === 'goblin' && e.hexed <= 0) return GOBLIN_STEP_MS;
     if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
+    if (e.kind === 'rat' && e.hexed <= 0) return this.looterStepMs() / 2;
     return this.looterStepMs();
   }
 
@@ -615,8 +631,7 @@ export class MazeScene extends Phaser.Scene {
         e.dir = seen;
         e.wait = GOBLIN_WINDUP;
         this.floatText(e.img.x, e.img.y, '!', '#ffe14d');
-        if (seen === 'W') e.img.setFlipX(true);
-        if (seen === 'E') e.img.setFlipX(false);
+        this.face(e, seen);
       }
       if (!e.dir) return;
     } else if (e.kind === 'skeleton') {
@@ -631,6 +646,15 @@ export class MazeScene extends Phaser.Scene {
     }
     e.wait -= delta;
     if (e.wait > 0) return;
+    if (e.kind === 'rat' && e.hexed <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
+      const back = OPPOSITE[e.dir];
+      if (this.open[e.y][e.x].has(back)) {
+        e.dir = back;
+        e.wait = RAT_TURN_MS;
+        this.face(e, back);
+        return;
+      }
+    }
     const d = e.hexed > 0 ? this.looterStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : e.kind === 'skeleton' && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (d === 'wait') e.wait = 150;
     else if (d) this.stepEnemy(e, d);
@@ -691,6 +715,15 @@ export class MazeScene extends Phaser.Scene {
     return this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1]) ? 'wait' : d;
   }
 
+  // Rats also turn to point up and down, so you can always tell their back from their front.
+  private face(e: Enemy, d: Dir) {
+    if (d === 'W') e.img.setFlipX(true);
+    if (d === 'E') e.img.setFlipX(false);
+    if (e.kind !== 'rat') return;
+    if (d === 'N' || d === 'S') e.img.setFlipX(false);
+    e.img.setAngle(d === 'N' ? -90 : d === 'S' ? 90 : 0);
+  }
+
   private stepEnemy(e: Enemy, d: Dir) {
     e.fx = e.x;
     e.fy = e.y;
@@ -698,8 +731,7 @@ export class MazeScene extends Phaser.Scene {
     e.y += DELTA[d][1];
     e.dir = d;
     e.stepping = true;
-    if (d === 'W') e.img.setFlipX(true);
-    if (d === 'E') e.img.setFlipX(false);
+    this.face(e, d);
     e.img.setVisible(this.enemyInSight(e));
     const c = this.cellCenter(e.x, e.y);
     this.tweens.add({
@@ -714,8 +746,8 @@ export class MazeScene extends Phaser.Scene {
         e.img.setVisible(this.enemyInSight(e));
         // Fire and deadly brambles get it before it gets you.
         if (!e.dead && this.deadly(e.x, e.y)) this.killEnemy(e);
-        // Walked into you. If you're mid-slide it counts as your hit instead.
-        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving);
+        // Walked into you. If you're mid-slide it counts as your hit instead, except for a rat: it ran at you.
+        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'rat');
       },
     });
   }
@@ -730,11 +762,18 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // Contact always kills the enemy. It costs a heart unless it was frozen, or you slid into it (a goblin only counts as safe while hexed).
+  // Contact always kills the enemy. It costs a heart unless it was frozen, or you slid into it.
+  // Sliding into a goblin still costs one, and so does meeting a rat head-on; hexed, both are safe.
   private collide(e: Enemy, playerMoving: boolean) {
-    const costs = e.frozen <= 0 && (!playerMoving || (e.kind === 'goblin' && e.hexed <= 0));
+    const costs = e.frozen <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e);
     if (costs) this.hurt();
+  }
+
+  // Whether sliding into it hurts you.
+  private bites(e: Enemy) {
+    if (e.kind === 'goblin') return true;
+    return e.kind === 'rat' && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
   }
 
   private killEnemy(e: Enemy) {
@@ -762,6 +801,7 @@ export class MazeScene extends Phaser.Scene {
       goblin: [0x6abf4b, 0x4c9a35, 0xffe14d],
       looter: [0x8c3b3b, 0x4a4458, 0xc9a227],
       skeleton: [0xe8e4d4, 0xa8a290, 0xff4d4d],
+      rat: [0x9a7b62, 0x6b5242, 0xf2a0a8],
     };
     this.burst(img.x, img.y, colors[e.kind]);
     this.cameras.main.shake(80, 0.004);
@@ -936,6 +976,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.moving = true;
+    this.slideDir = d;
     let grabbed = false;
     const burning = this.emberGlides > 0;
     const lit = new Set<string>(); // fires started on this glide
@@ -1267,6 +1308,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.spend('blink');
     this.moving = true;
+    this.slideDir = null; // you drop onto things rather than running into them
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
     const s = this.spriteScale();
@@ -1491,12 +1533,12 @@ export class MazeScene extends Phaser.Scene {
     return this.fires.has(key) || (this.thorns.has(key) && this.power('thorns') >= 2);
   }
 
-  // Goblins and skeletons in sight forget you and wander like looters, so gliding into them is safe.
+  // Everything in sight but looters (which already wander) forgets you and wanders like one, so gliding into it is safe.
   private castHex() {
     const ms = this.power('hex');
     const targets = this.enemies.filter((e) => e.kind !== 'looter' && e.hexed < ms && this.enemyInSight(e));
     if (!targets.length) {
-      this.flashHint('No goblin or skeleton to hex in sight', spellInfo('hex').text);
+      this.flashHint('No enemy to hex in sight', spellInfo('hex').text);
       return;
     }
     this.spend('hex');

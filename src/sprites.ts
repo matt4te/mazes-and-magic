@@ -254,6 +254,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....kkk..kkk....',
     ],
   },
+  rat: {
+    palette: { b: '#9a7b62', B: '#6b5242', p: '#f2a0a8', e: '#1a1420', t: '#d98a90', w: '#e8d8c8' },
+    rows: [
+      '................',
+      '................',
+      '................',
+      '.........BB.....',
+      '........BppB....',
+      't....bbbBppbb...',
+      't...bbbbbBbbbb..',
+      't..bbbbbbbbebbb.',
+      '.t.bbbbbbbbbbbbp',
+      '.ttbbBbbbbbbbbb.',
+      '...bbBbbbbwwww..',
+      '...BbbbbwwwwB...',
+      '....BBBBBBBB....',
+      '....pp...pp.....',
+      '................',
+      '................',
+    ],
+  },
   skeleton: {
     palette: { b: '#e8e4d4', B: '#a8a290', k: '#1a1420', r: '#ff4d4d' },
     rows: [
