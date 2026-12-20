@@ -53,6 +53,7 @@ type Enemy = {
   stepping: boolean;
   dead: boolean;
   frozen: number; // ms of ice left; a frozen enemy can't act and is free to hit
+  hexed: number; // ms of Hex left: wanders like a looter
   ice: Phaser.GameObjects.Rectangle | null;
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
@@ -70,6 +71,9 @@ const SKELETON_RESPAWN_MS = 3000;
 const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
 const DEPTH_ENEMY = 1;
 const DEPTH_TRADER = 0.5;
+const DEPTH_GROUND = 0.6; // fire and brambles
+const HEX_TINT = 0xb49cff;
+const HEX_WARN_MS = 1500; // the tint flickers this long before a hex ends
 
 export const BEST_KEY = 'mm.bestLevel';
 
@@ -132,6 +136,13 @@ export class MazeScene extends Phaser.Scene {
   private wardLeft = 0;
   private wardText!: Phaser.GameObjects.Text;
   private wardBubble!: Phaser.GameObjects.Arc;
+  private emberGlides = 0; // glides still to leave fire
+  private fires = new Map<string, { img: Phaser.GameObjects.Image; left: number }>(); // left: swipes it still burns
+  private thorns = new Map<string, Phaser.GameObjects.Image>();
+  private drainLeft = 0; // swipes
+  private drainKills = 0;
+  private emberText!: Phaser.GameObjects.Text;
+  private drainText!: Phaser.GameObjects.Text;
   private glow!: Phaser.GameObjects.Arc;
   private mazeGfx!: Phaser.GameObjects.Graphics;
   private orbs = new Map<string, Phaser.GameObjects.Image>();
@@ -180,6 +191,11 @@ export class MazeScene extends Phaser.Scene {
     this.torches = new Map();
     this.torchLeft = 0;
     this.wardLeft = 0;
+    this.emberGlides = 0;
+    this.fires = new Map();
+    this.thorns = new Map();
+    this.drainLeft = 0;
+    this.drainKills = 0;
     // Grow by one column per level, keep a portrait aspect, cap so cells stay swipeable.
     this.cols = Math.min(6 + this.level, 15);
     this.rows = Math.min(Math.round(this.cols * 1.45), 22);
@@ -235,8 +251,11 @@ export class MazeScene extends Phaser.Scene {
     this.add.rectangle(XP_X, 170, XP_W, 8, 0x2a2140).setOrigin(0, 0.5);
     this.xpBar = this.add.rectangle(XP_X, 170, XP_W, 8, 0xc77dff).setOrigin(0, 0.5);
     this.updateXp();
-    this.torchText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffb347' }).setOrigin(0.5);
-    this.wardText = this.add.text(360, 188, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#7ff0bf' }).setOrigin(0.5);
+    const timer = (color: string) => this.add.text(360, 195, '', { fontFamily: 'sans-serif', fontSize: '24px', color }).setOrigin(0.5);
+    this.torchText = timer('#ffb347');
+    this.wardText = timer('#7ff0bf');
+    this.emberText = timer(spellInfo('ember').text);
+    this.drainText = timer(spellInfo('drain').text);
 
     this.mazeGfx = this.add.graphics();
     this.drawMaze();
@@ -312,8 +331,15 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done) return;
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
+      if (!e.stepping && this.deadly(e.x, e.y)) {
+        this.killEnemy(e);
+        continue;
+      }
       if (e.frozen > 0) this.tickIce(e, delta);
-      else if (!e.stepping) this.think(e, delta);
+      else {
+        if (e.hexed > 0) this.tickHex(e, delta);
+        if (!e.stepping) this.think(e, delta);
+      }
     }
   }
 
@@ -354,30 +380,36 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private updateTorchHud() {
-    const lit = this.torchLeft > 0;
-    this.glow.setVisible(lit);
-    this.torchText.setText(lit ? `Torch: ${this.torchLeft} swipe${this.torchLeft === 1 ? '' : 's'}` : '');
+    this.glow.setVisible(this.torchLeft > 0);
     this.torchText.setColor(this.torchLeft <= 2 ? '#ff6b35' : '#ffb347');
     this.layoutTimers();
   }
 
   private updateWardHud() {
-    const up = this.wardLeft > 0;
-    this.wardBubble.setVisible(up).setAlpha(this.wardLeft <= 2 ? 0.5 : 1);
-    this.wardText.setText(up ? `Ward: ${this.wardLeft} swipe${this.wardLeft === 1 ? '' : 's'}` : '');
+    this.wardBubble.setVisible(this.wardLeft > 0).setAlpha(this.wardLeft <= 2 ? 0.5 : 1);
     this.layoutTimers();
   }
 
-  // Torch and ward countdowns share a line: side by side when both are running, centred when alone.
+  // The swipe countdowns share a line, spread evenly; "swipes" is dropped when more than two are running.
   private layoutTimers() {
-    const both = this.torchLeft > 0 && this.wardLeft > 0;
-    this.torchText.setX(both ? 235 : 360);
-    this.wardText.setX(both ? 485 : 360);
+    const all: [Phaser.GameObjects.Text, string, number][] = [
+      [this.torchText, 'Torch', this.torchLeft],
+      [this.wardText, 'Ward', this.wardLeft],
+      [this.drainText, 'Drain', this.drainLeft],
+      [this.emberText, 'Ember', this.emberGlides],
+    ];
+    const on = all.filter(([, , n]) => n > 0);
+    for (const [t] of all) t.setText('');
+    const gap = on.length > 2 ? 165 : 250;
+    on.forEach(([t, name, n], i) => {
+      const unit = t === this.emberText ? 'glide' : 'swipe';
+      t.setText(on.length > 2 ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
+    });
   }
 
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
-  // `avoidTrader` treats his cell as solid, as enemies do.
-  private walkDistances(sx: number, sy: number, max: number, avoidTrader = false) {
+  // `asEnemy` treats the trader and brambles as solid, as enemies do.
+  private walkDistances(sx: number, sy: number, max: number, asEnemy = false) {
     const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
     const queue: [number, number][] = [[sx, sy]];
     while (queue.length) {
@@ -388,7 +420,7 @@ export class MazeScene extends Phaser.Scene {
         const nx = x + DELTA[dir][0];
         const ny = y + DELTA[dir][1];
         const key = `${nx},${ny}`;
-        if (dist.has(key) || (avoidTrader && this.isTrader(nx, ny))) continue;
+        if (dist.has(key) || (asEnemy && this.solid(nx, ny))) continue;
         dist.set(key, d + 1);
         queue.push([nx, ny]);
       }
@@ -522,7 +554,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, ice: null, gold: 1, banished: false, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hexed: 0, ice: null, gold: 1, banished: false, img };
     this.enemies.push(e);
     img.setVisible(this.enemyInSight(e));
     return e;
@@ -534,7 +566,7 @@ export class MazeScene extends Phaser.Scene {
     const fromPlayer = this.walkDistances(this.px, this.py, Infinity);
     const free = [...fromPlayer].filter(([key]) => {
       const [x, y] = key.split(',').map(Number);
-      return !this.sight.has(key) && !this.isGoal(x, y) && !this.isTrader(x, y) && !this.enemyAt(x, y);
+      return !this.sight.has(key) && !this.isGoal(x, y) && !this.solid(x, y) && !this.deadly(x, y) && !this.enemyAt(x, y);
     });
     if (!free.length) return;
     const far = free.filter(([, d]) => d >= SKELETON_RESPAWN_DIST);
@@ -562,14 +594,16 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private stepMs(e: Enemy) {
-    if (e.kind === 'goblin') return GOBLIN_STEP_MS;
+    if (e.kind === 'goblin' && e.hexed <= 0) return GOBLIN_STEP_MS;
     if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
     return this.looterStepMs();
   }
 
   // Called every frame for each enemy that isn't mid-step.
   private think(e: Enemy, delta: number) {
-    if (e.kind === 'goblin') {
+    if (e.hexed > 0) {
+      // Wanders like a looter: never looks for you.
+    } else if (e.kind === 'goblin') {
       const seen = this.goblinSees(e);
       if (seen && seen !== e.dir) {
         // Spotted you (or spotted you again from a new direction): a "!" and a short windup, then charge.
@@ -592,7 +626,7 @@ export class MazeScene extends Phaser.Scene {
     }
     e.wait -= delta;
     if (e.wait > 0) return;
-    const d = e.kind === 'goblin' ? this.goblinStep(e) : e.kind === 'skeleton' && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    const d = e.hexed > 0 ? this.looterStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : e.kind === 'skeleton' && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (d === 'wait') e.wait = 150;
     else if (d) this.stepEnemy(e, d);
     else e.dir = null; // a goblin's charge ends at a wall
@@ -620,7 +654,7 @@ export class MazeScene extends Phaser.Scene {
   // Goblins charge straight: stop at a wall, wait behind another enemy.
   private goblinStep(e: Enemy): Dir | 'wait' | null {
     const d = e.dir!;
-    if (!this.open[e.y][e.x].has(d) || this.isTrader(e.x + DELTA[d][0], e.y + DELTA[d][1])) return null;
+    if (!this.open[e.y][e.x].has(d) || this.solid(e.x + DELTA[d][0], e.y + DELTA[d][1])) return null;
     return this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1]) ? 'wait' : d;
   }
 
@@ -629,7 +663,7 @@ export class MazeScene extends Phaser.Scene {
     const free = [...this.open[e.y][e.x]].filter((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      return !this.enemyAt(x, y) && !this.isTrader(x, y);
+      return !this.enemyAt(x, y) && !this.solid(x, y);
     });
     const forward = free.filter((d) => !e.dir || d !== OPPOSITE[e.dir]);
     const pick = forward.length ? forward : free;
@@ -640,9 +674,16 @@ export class MazeScene extends Phaser.Scene {
   private huntStep(e: Enemy): Dir | 'wait' {
     const dist = this.walkDistances(e.hunt!.x, e.hunt!.y, Infinity, true);
     const here = dist.get(`${e.x},${e.y}`) ?? Infinity;
-    const d = [...this.open[e.y][e.x]].find((d) => (dist.get(`${e.x + DELTA[d][0]},${e.y + DELTA[d][1]}`) ?? Infinity) < here);
-    if (!d || this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1])) return 'wait';
-    return d;
+    const d = [...this.open[e.y][e.x]].find((d) => {
+      const x = e.x + DELTA[d][0];
+      const y = e.y + DELTA[d][1];
+      return !this.solid(x, y) && (dist.get(`${x},${y}`) ?? Infinity) < here;
+    });
+    if (!d) {
+      if (!this.seesPlayer(e, SKELETON_SIGHT)) e.hunt = null; // brambles cut it off: give up once you're out of sight
+      return 'wait';
+    }
+    return this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1]) ? 'wait' : d;
   }
 
   private stepEnemy(e: Enemy, d: Dir) {
@@ -666,6 +707,8 @@ export class MazeScene extends Phaser.Scene {
         e.fx = e.x;
         e.fy = e.y;
         e.img.setVisible(this.enemyInSight(e));
+        // Fire and deadly brambles get it before it gets you.
+        if (!e.dead && this.deadly(e.x, e.y)) this.killEnemy(e);
         // Walked into you. If you're mid-slide it counts as your hit instead.
         if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving);
       },
@@ -682,9 +725,9 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // Contact always kills the enemy. It costs a heart unless it was frozen, or you slid into a looter or a skeleton.
+  // Contact always kills the enemy. It costs a heart unless it was frozen, or you slid into it (a goblin only counts as safe while hexed).
   private collide(e: Enemy, playerMoving: boolean) {
-    const costs = e.frozen <= 0 && (!playerMoving || e.kind === 'goblin');
+    const costs = e.frozen <= 0 && (!playerMoving || (e.kind === 'goblin' && e.hexed <= 0));
     this.killEnemy(e);
     if (costs) this.hurt();
   }
@@ -707,6 +750,7 @@ export class MazeScene extends Phaser.Scene {
       this.floatText(img.x, img.y + this.cell * 0.5, `+${e.gold} gold  +${KILL_XP[e.kind]} XP`, '#ffd166');
       this.gainXp(KILL_XP[e.kind]);
     }
+    this.drainHeal(img);
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
     const colors: Record<Kind, number[]> = {
@@ -896,6 +940,8 @@ export class MazeScene extends Phaser.Scene {
     }
     this.moving = true;
     let grabbed = false;
+    const burning = this.emberGlides > 0;
+    const lit = new Set<string>(); // fires started on this glide
     const finish = (fought: boolean) => {
       this.moving = false;
       if (this.done) return;
@@ -910,6 +956,16 @@ export class MazeScene extends Phaser.Scene {
         this.updateWardHud();
         if (this.wardLeft === 0) this.flashHint('Your ward fades', '#7ff0bf');
       }
+      if (this.drainLeft > 0) {
+        this.drainLeft--;
+        this.layoutTimers();
+        if (this.drainLeft === 0) this.flashHint('Your drain fades', spellInfo('drain').text);
+      }
+      if (burning) {
+        this.emberGlides--;
+        this.layoutTimers();
+      }
+      this.burnDown(lit);
       if (this.isGoal(this.px, this.py)) this.win();
       else if (metTrader && !fought) this.openShop();
     };
@@ -924,6 +980,12 @@ export class MazeScene extends Phaser.Scene {
         onComplete: () => {
           this.px = p.cx;
           this.py = p.cy;
+          if (burning) {
+            // Fire fills the cells behind you, not the one you stop on.
+            const from = path[i - 1];
+            this.ignite(from.cx, from.cy);
+            lit.add(`${from.cx},${from.cy}`);
+          }
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
           this.takeOrb(`${p.cx},${p.cy}`);
           this.updateFog(p.cx, p.cy);
@@ -1036,7 +1098,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Reveal, Freeze and Ward cast on tap. Blast, Blink and Banish arm on tap and fire on the next swipe; tap again to cancel.
+  // Blast, Blink and Banish arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
     if (this.paused || this.done) return;
     if (this.pickingOrb) {
@@ -1049,17 +1111,17 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('No charges. Find a glowing orb', '#8f7cb3');
       return;
     }
-    if (s === 'reveal') {
-      this.armed = null;
-      this.castReveal();
-    } else if (s === 'freeze') {
-      this.armed = null;
-      this.castFreeze();
-    } else if (s === 'ward') {
-      this.armed = null;
-      this.castWard();
-    } else {
+    if (s === 'blast' || s === 'blink' || s === 'banish') {
       this.armed = this.armed === s ? null : s;
+    } else {
+      this.armed = null;
+      if (s === 'reveal') this.castReveal();
+      else if (s === 'freeze') this.castFreeze();
+      else if (s === 'ward') this.castWard();
+      else if (s === 'ember') this.castEmber();
+      else if (s === 'drain') this.castDrain();
+      else if (s === 'thorns') this.castThorns();
+      else this.castHex();
     }
     this.refreshSpellBar();
   }
@@ -1272,7 +1334,8 @@ export class MazeScene extends Phaser.Scene {
     e.frozen = 0;
     e.ice?.destroy();
     e.ice = null;
-    e.img.clearTint();
+    if (e.hexed > 0) e.img.setTint(HEX_TINT);
+    else e.img.clearTint();
     if (e.kind === 'goblin') e.dir = null; // it has to spot you (and wind up) again
     for (const t of this.tweens.getTweensOf(e.img)) t.resume();
   }
@@ -1332,6 +1395,134 @@ export class MazeScene extends Phaser.Scene {
     this.updateWardHud();
     this.wardBubble.setScale(0.2);
     this.tweens.add({ targets: this.wardBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+  }
+
+  // Your next glide (two at rank 5) leaves fire on every cell you pass.
+  private castEmber() {
+    if (this.emberGlides > 0) {
+      this.flashHint('Already lit. Glide to leave fire', spellInfo('ember').text);
+      return;
+    }
+    this.spend('ember');
+    this.emberGlides = this.rank('ember') >= 5 ? 2 : 1;
+    this.layoutTimers();
+    this.burst(this.player.x, this.player.y, [0xffb627, 0xff7b29, 0xfff6c2], 12);
+  }
+
+  private ignite(x: number, y: number) {
+    const key = `${x},${y}`;
+    const old = this.fires.get(key);
+    if (old) {
+      old.left = this.power('ember');
+      return;
+    }
+    const c = this.cellCenter(x, y);
+    const s = this.spriteScale();
+    const img = this.add.image(c.x, c.y, 'fire').setScale(s).setDepth(DEPTH_GROUND);
+    this.tweens.add({ targets: img, scaleX: s * 0.88, scaleY: s * 1.06, duration: 160, yoyo: true, repeat: -1, delay: Math.random() * 160 });
+    this.fires.set(key, { img, left: this.power('ember') });
+  }
+
+  // Each swipe burns the fires down, except the ones it just lit. They shrink near the end.
+  private burnDown(lit: Set<string>) {
+    for (const [key, f] of this.fires) {
+      if (lit.has(key)) continue;
+      f.left--;
+      if (f.left <= 2) f.img.setAlpha(0.55);
+      if (f.left > 0) continue;
+      this.fires.delete(key);
+      this.tweens.killTweensOf(f.img);
+      this.tweens.add({ targets: f.img, alpha: 0, scale: 0, duration: 200, onComplete: () => f.img.destroy() });
+    }
+  }
+
+  // Your next kill (two at rank 5) restores a heart. A kill at full hearts doesn't use it up.
+  private castDrain() {
+    if (this.drainLeft > 0) {
+      this.flashHint('Drain is already active', spellInfo('drain').text);
+      return;
+    }
+    this.spend('drain');
+    this.drainLeft = this.power('drain');
+    this.drainKills = this.rank('drain') >= 5 ? 2 : 1;
+    this.layoutTimers();
+    this.burst(this.player.x, this.player.y, [0xd62246, 0xff6f8b], 12);
+  }
+
+  private drainHeal(from: { x: number; y: number }) {
+    if (this.drainLeft <= 0 || this.hearts >= MAX_HEARTS || this.done) return;
+    if (--this.drainKills <= 0) this.drainLeft = 0;
+    this.layoutTimers();
+    this.hearts++;
+    this.updateHearts();
+    this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
+    this.floatText(this.player.x, this.player.y, '+1 heart', '#ff8a9a');
+    // The life flows from the kill to you.
+    for (let i = 0; i < 5; i++) {
+      const drop = this.add.circle(from.x, from.y, this.cell * 0.09, 0xd62246).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: drop, x: this.player.x, y: this.player.y, duration: 260, delay: i * 45, onComplete: () => drop.destroy() });
+    }
+  }
+
+  // Brambles on your cell for the rest of the floor: you pass, enemies can't. Rank 3 fills the cells next to you too.
+  private castThorns() {
+    const cells: [number, number][] = [[this.px, this.py]];
+    if (this.power('thorns') >= 1) for (const d of this.open[this.py][this.px]) cells.push([this.px + DELTA[d][0], this.py + DELTA[d][1]]);
+    const free = cells.filter(([x, y]) => !this.thorns.has(`${x},${y}`) && !this.isTrader(x, y) && !this.isGoal(x, y));
+    if (!free.length) {
+      this.flashHint('Brambles already grow here', spellInfo('thorns').text);
+      return;
+    }
+    this.spend('thorns');
+    const s = this.spriteScale() * 1.15;
+    for (const [x, y] of free) {
+      const c = this.cellCenter(x, y);
+      const img = this.add.image(c.x, c.y, 'bramble').setScale(0).setAlpha(0.6).setDepth(DEPTH_GROUND);
+      this.tweens.add({ targets: img, scale: s, duration: 260, ease: 'Back.easeOut' });
+      this.thorns.set(`${x},${y}`, img);
+    }
+  }
+
+  // Cells enemies can't enter: the trader's, and brambles (until rank 5, when they walk in and die).
+  private solid(x: number, y: number) {
+    return this.isTrader(x, y) || (this.thorns.has(`${x},${y}`) && this.power('thorns') < 2);
+  }
+
+  // Cells that kill an enemy: fire, and rank 5 brambles.
+  private deadly(x: number, y: number) {
+    const key = `${x},${y}`;
+    return this.fires.has(key) || (this.thorns.has(key) && this.power('thorns') >= 2);
+  }
+
+  // Goblins and skeletons in sight forget you and wander like looters, so gliding into them is safe.
+  private castHex() {
+    const ms = this.power('hex');
+    const targets = this.enemies.filter((e) => e.kind !== 'looter' && e.hexed < ms && this.enemyInSight(e));
+    if (!targets.length) {
+      this.flashHint('No goblin or skeleton to hex in sight', spellInfo('hex').text);
+      return;
+    }
+    this.spend('hex');
+    for (const e of targets) {
+      e.hexed = ms;
+      e.hunt = null;
+      e.dir = null;
+      e.wait = 400;
+      if (e.frozen <= 0) e.img.setTint(HEX_TINT);
+      this.burst(e.img.x, e.img.y, [0xcfd3e6, HEX_TINT], 8);
+      this.floatText(e.img.x, e.img.y, '?', spellInfo('hex').text);
+    }
+  }
+
+  private tickHex(e: Enemy, delta: number) {
+    e.hexed -= delta;
+    if (e.hexed > 0) {
+      if (e.hexed < HEX_WARN_MS) e.img.setTint(Math.floor(e.hexed / 130) % 2 ? HEX_TINT : 0xffffff);
+      return;
+    }
+    e.hexed = 0;
+    e.img.clearTint();
+    e.dir = null; // it has to spot you again
   }
 
   // ---- Trader ----

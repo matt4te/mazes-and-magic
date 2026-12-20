@@ -329,7 +329,7 @@ export class TitleScene extends Phaser.Scene {
       y += rowH + (line.indent ? 12 : 18);
     }
     y += 10;
-    const turn = this.add.text(W / 2, y, page < HELP.length - 1 ? 'Next ›' : '‹ Back', { fontFamily: 'sans-serif', fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
+    const turn = this.add.text(W / 2, y, page < HELP.length - 1 ? 'Next ›' : '‹ First page', { fontFamily: 'sans-serif', fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
     turn.setInteractive(new Phaser.Geom.Rectangle(-120, -20, turn.width + 240, turn.height + 40), Phaser.Geom.Rectangle.Contains);
     turn.on('pointerup', () => {
       this.help?.destroy();

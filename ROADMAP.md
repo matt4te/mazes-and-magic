@@ -38,7 +38,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 ## Phase 6: Runs, levelling and bosses
 - [x] A run saves by itself (resume at the start of the floor); any death ends it, with no retry or restart
 - [x] Loadout of 4 spells (start: Blast, Ward, Freeze, Reveal), XP, and level-up cards at the start of the next floor; ranks for the original six spells
-- [ ] Four new spells in the maze: Ember, Drain, Thorns, Hex
+- [x] Four new spells in the maze: Ember, Drain, Thorns, Hex
 - [ ] Turn-based battle screen and the Goblin King (floor 5)
 - [ ] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
 - [ ] Meta-progression between runs (unlock spells, starting bonuses)

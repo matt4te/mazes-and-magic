@@ -1,11 +1,11 @@
 // Every spell, what its ranks do in the maze, and the XP and level-up rules.
 
-export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish';
+export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'ember' | 'drain' | 'thorns' | 'hex';
 export type Charges = Record<Spell, number>;
 export type Known = { key: Spell; rank: number }; // a spell you hold
 export type Card = { kind: 'upgrade' | 'new'; spell: Spell };
 
-export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0 };
+export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, ember: 0, drain: 0, thorns: 0, hex: 0 };
 export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
 export const MAX_RANK = 5;
 
@@ -17,7 +17,7 @@ type SpellInfo = {
   text: string;
   about: string;
   weight: number; // how often an orb charges it, against the others you hold
-  power: number[]; // strength by rank: walls, swipes, ms, cells or targets (see the cast functions)
+  power: number[]; // strength by rank: walls, swipes, ms, cells, targets or a tier (see the cast functions)
   rank3: string;
   rank5: string;
 };
@@ -29,6 +29,10 @@ export const SPELLS: SpellInfo[] = [
   { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff', weight: 2, about: 'Ices enemies in sight for 4s', power: [4000, 4000, 6000, 6000, 8000], rank3: 'Ice lasts 6s', rank5: 'Ice lasts 8s' },
   { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf', weight: 2, about: 'Blocks one hit, lasts 10 swipes', power: [10, 10, 15, 15, 20], rank3: 'Lasts 15 swipes', rank5: 'Lasts 20 swipes' },
   { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf', weight: 1, about: 'Destroys an enemy for good', power: [1, 1, 2, 2, Infinity], rank3: 'Hits 2 enemies in line', rank5: 'Hits every enemy in line' },
+  { key: 'ember', name: 'Ember', color: 0xffb627, dark: 0x5e3f0a, text: '#ffc65c', weight: 2, about: 'Your next glide leaves a trail of fire that kills enemies', power: [6, 6, 9, 9, 9], rank3: 'Fire burns for 9 swipes', rank5: 'Your next 2 glides leave fire' },
+  { key: 'drain', name: 'Drain', color: 0xd62246, dark: 0x560d1c, text: '#ff6f8b', weight: 1, about: 'Your next kill within 10 swipes restores a heart', power: [10, 10, 15, 15, 15], rank3: 'Lasts 15 swipes', rank5: 'Your next 2 kills each restore a heart' },
+  { key: 'thorns', name: 'Thorns', color: 0x8bc34a, dark: 0x34501a, text: '#aee571', weight: 2, about: 'Grows brambles where you stand. Enemies can\'t pass', power: [0, 0, 1, 1, 2], rank3: 'Also fills the cells next to you', rank5: 'Kills enemies that touch it' },
+  { key: 'hex', name: 'Hex', color: 0xcfd3e6, dark: 0x474b61, text: '#dfe3f5', weight: 2, about: 'Goblins and skeletons in sight wander, safe to glide into, for 10s', power: [10000, 10000, 15000, 15000, Infinity], rank3: 'Lasts 15s', rank5: 'Lasts the rest of the floor' },
 ];
 
 export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;

@@ -55,7 +55,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         scene.add.circle(120, y, 32, sp.color).setStrokeStyle(3, 0xffffff, 0.6),
         text(185, y - 55, up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : 'NEW SPELL · REPLACES ONE OF YOURS', 22, '#ffd166', true),
         text(185, y - 5, sp.name, 42, sp.text, true),
-        text(185, y + 50, up ? rankText(card.spell, rank + 1) : sp.about, 28, '#e9d8ff'),
+        text(185, y + 50, up ? rankText(card.spell, rank + 1) : sp.about, 26, '#e9d8ff').setWordWrapWidth(465),
       );
     });
     // With nothing left to upgrade, every card is a swap you may not want.
