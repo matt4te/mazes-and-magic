@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, incoming, LAST_FLOOR, locked, moveShown, ready, staffDamage, takeTurn } from '../battle';
+import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, bossOn, comboIn, comboTimes, incoming, LAST_FLOOR, locked, moveShown, ready, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
@@ -26,7 +26,6 @@ const BUTTONS_H = 440;
 const BIG_STRIKE = 24; // damage to the boss that shakes the screen
 const DEPTH_FX = 10;
 const DEPTH_MENU = 100;
-const STAFF_COLOR = 0xe9d8ff;
 
 const BOSS_SCALE = 9;
 const UNSEEN_ALPHA = 0.3;
@@ -213,10 +212,11 @@ export class BattleScene extends Phaser.Scene {
     const rows = Math.ceil(spells.length / 2) + 1; // the staff has the last row to itself
     const gap = BUTTONS_H / rows;
     const h = Math.min(gap - 10, 118);
-    const make = (action: Action, x: number, y: number, w: number, name: string, info: string, color: number, textColor: string) => {
+    const weapon = WEAPONS[this.b!.weapon];
+    const make = (action: Action, x: number, y: number, w: number, name: string, info: string, color: number, textColor: string, sprite = iconKey(action)) => {
       const bg = frame(this, 0, 0, w, h, color, STONE).press();
       bg.on('pointerup', () => this.act(action));
-      const icon = this.add.image(-w / 2 + 40, -18, iconKey(action)).setScale(2.5);
+      const icon = this.add.image(-w / 2 + 40, -18, sprite).setScale(2.5);
       const title = this.label(-w / 2 + 70, -20, name, 31, textColor).setFontStyle('bold').setOrigin(0, 0.5);
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
@@ -227,7 +227,7 @@ export class BattleScene extends Phaser.Scene {
       const alone = i === spells.length - 1 && i % 2 === 0;
       make(key, alone ? 360 : i % 2 ? 538 : 182, BUTTONS_TOP + gap * (Math.floor(i / 2) + 0.5), alone ? 698 : 342, sp.name, battleText(key, rank), sp.color, sp.text);
     });
-    make('staff', 360, BUTTONS_TOP + gap * (rows - 0.5), 698, 'Staff', `${staffDamage(playerLevel)} damage, always ready`, STAFF_COLOR, '#e9d8ff');
+    make('staff', 360, BUTTONS_TOP + gap * (rows - 0.5), 698, weapon.name, `${staffDamage(playerLevel, this.b!.weapon)} damage, always ready`, weapon.color, '#e9d8ff', weapon.icon);
   }
 
   private menuButton(x: number, y: number, w: number, h: number, msg: string, size: number, onTap: () => void) {
@@ -299,6 +299,7 @@ export class BattleScene extends Phaser.Scene {
       const left = action === 'staff' ? 0 : (b.cooldowns[action] ?? 0);
       const shut = locked(b, action);
       wait.setText(shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(shut ? '#7fd8c4' : '#ffd166');
+      if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       box.setAlpha(this.busy ? 0.5 : shut || left > 0 ? 0.4 : 1);
     }
   }
@@ -406,7 +407,7 @@ export class BattleScene extends Phaser.Scene {
         play(e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
         this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.boosted ? '#ffd166' : '#ffffff', e.boosted ? 78 : 58);
-        this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? STAFF_COLOR : spellInfo(e.from).color, e.boosted ? 22 : 12);
+        this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? WEAPONS[this.b!.weapon].color : spellInfo(e.from).color, e.boosted ? 22 : 12);
         this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         if (e.boosted || e.n >= BIG_STRIKE) {
           shake(this, 200, 0.011);
@@ -532,8 +533,9 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async showCast(action: Action) {
-    const color = action === 'staff' ? STAFF_COLOR : spellInfo(action).color;
-    const name = action === 'staff' ? 'You swing your staff!' : action === 'banish' ? 'You gather power to Banish...' : `You cast ${spellInfo(action).name}!`;
+    const weapon = WEAPONS[this.b!.weapon];
+    const color = action === 'staff' ? weapon.color : spellInfo(action).color;
+    const name = action === 'staff' ? `You strike with your ${weapon.name}!` : action === 'banish' ? 'You gather power to Banish...' : `You cast ${spellInfo(action).name}!`;
     this.message.setText(name);
     play(action === 'banish' ? 'charge' : action);
     await this.tween({ targets: this.hero, y: HERO_Y - 26, duration: 110, yoyo: true, ease: 'Sine.easeOut' });

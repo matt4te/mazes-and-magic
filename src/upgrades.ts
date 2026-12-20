@@ -1,10 +1,11 @@
 // Permanent upgrades, bought with shards and shared by every hero. No drawing here: BoardScene shows them.
 // A run keeps its own copy of what you owned when it began (`perks` in Carry), so buying never changes a run in progress.
+import { WEAPONS } from './battle';
 import { Known, Spell, SPELLS, START_SPELLS } from './spells';
 
-export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll';
+export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll' | 'weapon' | 'bag' | 'purse' | 'trade' | 'sight' | 'torch' | 'ladder';
 export type Perks = Partial<Record<UpgradeKey, number>>; // how many times each has been bought
-export type Group = 'Body' | 'Magic';
+export type Group = 'Body' | 'Magic' | 'Gear' | 'Explore';
 
 type Upgrade = {
   key: UpgradeKey;
@@ -13,9 +14,11 @@ type Upgrade = {
   icon: string; // a sprite
   costs: number[]; // one per purchase
   texts: string[]; // what you have after each purchase
+  names?: string[]; // when each purchase is a thing of its own: its name and sprite
+  icons?: string[];
 };
 
-export const GROUPS: Group[] = ['Body', 'Magic'];
+export const GROUPS: Group[] = ['Body', 'Magic', 'Gear', 'Explore'];
 export const UPGRADES: Upgrade[] = [
   { key: 'hearts', group: 'Body', name: 'Extra heart', icon: 'heart', costs: [35, 65], texts: ['4 hearts instead of 3', '5 hearts instead of 3'] },
   { key: 'wind', group: 'Body', name: 'Second wind', icon: 'feather', costs: [50], texts: ['Once per run, survive a blow that would end it'] },
@@ -25,12 +28,36 @@ export const UPGRADES: Upgrade[] = [
   { key: 'charges', group: 'Magic', name: 'Charged up', icon: 'orb', costs: [10, 20], texts: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell'] },
   { key: 'study', group: 'Magic', name: 'Early study', icon: 'scroll', costs: [20, 40], texts: ['Start with a level-up card to pick', 'Start with 2 level-up cards to pick'] },
   { key: 'reroll', group: 'Magic', name: 'New cards', icon: 'dice', costs: [15, 25], texts: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones'] },
+  {
+    key: 'weapon',
+    group: 'Gear',
+    name: 'Weapon',
+    icon: 'icon-staff',
+    costs: [25, 40, 55, 70, 90],
+    texts: [
+      '+2 damage. Replaces your staff in boss fights',
+      '+4 damage, and every 3rd hit does double',
+      '+6 damage, and the double hit also brings your spells back a turn sooner',
+      '+8 damage, and every 3rd hit does triple',
+      '+10 damage, and each hit heals you for a quarter of its damage',
+    ],
+    names: WEAPONS.slice(1).map((w) => w.name),
+    icons: WEAPONS.slice(1).map((w) => w.icon),
+  },
+  { key: 'bag', group: 'Gear', name: 'Bigger bag', icon: 'satchel', costs: [20], texts: ['A 4th slot in your bag'] },
+  { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20], texts: ['Start with 3 gold', 'Start with 6 gold'] },
+  { key: 'trade', group: 'Gear', name: 'Rare goods', icon: 'trader', costs: [25], texts: ['The trader also sells a level-up card, one per floor'] },
+  { key: 'sight', group: 'Explore', name: 'Keen eyes', icon: 'icon-reveal', costs: [30], texts: ['See 1 step farther'] },
+  { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'] },
+  { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape to the next floor, with +1 heart', '2 ladders per run', '3 ladders per run'] },
 ];
 
 // ---- What each is worth, given how many times it was bought ----
 
 export const maxHearts = (p: Perks) => 3 + (p.hearts ?? 0);
 export const bonusHp = (p: Perks) => 10 * (p.vigor ?? 0);
+export const bagSize = (p: Perks) => 3 + (p.bag ?? 0);
+export const startGold = (p: Perks) => 3 * (p.purse ?? 0);
 export const rerollsOf = (p: Perks) => [0, 1, 3][p.reroll ?? 0];
 
 // ---- What you own ----

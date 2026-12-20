@@ -2,7 +2,7 @@
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, BOSSES, bossOn, LAST_FLOOR, startBattle } from './battle';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
-import { addShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startingKnown } from './upgrades';
+import { addShards, bagSize, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
 
@@ -23,6 +23,7 @@ export type Carry = {
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
+  ladders: number; // left this run
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
@@ -56,7 +57,7 @@ export function newRun(): Run {
     level: 1,
     charges,
     hearts: maxHearts(perks),
-    gold: 0,
+    gold: startGold(perks),
     bag: [],
     shield: false,
     spells,
@@ -70,11 +71,12 @@ export function newRun(): Run {
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
+    ladders: perks.ladder ?? 0,
   };
 }
 
 /** The fight at the end of this floor. */
-export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks), wind: run.wind, quick: !!run.perks.quick });
+export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon });
 
 // Returns how many levels it gained you.
 export function addXp(c: Carry, n: number) {
@@ -144,7 +146,7 @@ export function loadRun(): Run | null {
       charges: { ...NO_CHARGES, ...r.charges },
       hearts: Math.min(maxHearts(perks), Math.max(1, r.hearts ?? maxHearts(perks))),
       gold: r.gold ?? 0,
-      bag: Array.isArray(r.bag) ? r.bag : [],
+      bag: Array.isArray(r.bag) ? r.bag.slice(0, bagSize(perks)) : [],
       shield: r.shield ?? false,
       spells: spells.length ? spells : START_SPELLS.map((k) => ({ ...k })),
       xp: r.xp ?? 0,
@@ -157,6 +159,7 @@ export function loadRun(): Run | null {
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
+      ladders: r.ladders ?? 0,
     };
     const boss = bossOn(run.level);
     if (r.atBoss && boss) {

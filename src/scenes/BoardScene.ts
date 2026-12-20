@@ -80,18 +80,18 @@ export class BoardScene extends Phaser.Scene {
     const left = 360 - (count.width + 56) / 2;
     parts.push(this.add.image(left + 18, 152, 'shard').setScale(3.4), count.setX(left + 56));
 
-    const w = 640 / GROUPS.length;
+    const w = 688 / GROUPS.length;
     GROUPS.forEach((g, i) => {
       const on = g === this.tab;
-      const x = 40 + w * (i + 0.5);
+      const x = 16 + w * (i + 0.5);
       parts.push(
-        this.box(x, 242, w - 12, 76, on ? GOLD : DULL, () => {
+        this.box(x, 242, w - 8, 76, on ? GOLD : DULL, () => {
           play('tap');
           this.tab = g;
           this.disarm();
           this.draw();
         }, on ? STONE : PANEL),
-        this.title(242, g, 40, on ? '#ffd166' : '#8f7cb3').setX(x),
+        this.title(242, g, 32, on ? '#ffd166' : '#8f7cb3').setX(x),
       );
     });
     UPGRADES.filter((u) => u.group === this.tab).forEach((u, i) => parts.push(...this.row(u, ROWS_TOP + ROW_H / 2 + i * (ROW_H + ROW_GAP))));
@@ -108,14 +108,15 @@ export class BoardScene extends Phaser.Scene {
     const cost = nextCost(u);
     const full = cost === null;
     const open = canBuy(u);
+    const shown = full ? owned - 1 : owned; // what the next purchase brings, or the last one if you have them all
     const parts: Phaser.GameObjects.GameObject[] = [
       frame(this, 360, y, 680, ROW_H, full ? GOLD : DULL, PANEL),
-      this.add.image(84, y - 14, u.icon).setScale(4),
-      this.text(146, y - 46, u.name, 32, full ? '#ffd166' : '#ffffff').setFontStyle('bold'),
-      this.text(146, y + 20, u.texts[full ? owned - 1 : owned], 24, '#cbbbe8').setWordWrapWidth(370),
+      this.add.image(84, y - 14, u.icons?.[shown] ?? u.icon).setScale(4),
+      this.text(146, y - 46, u.names?.[shown] ?? u.name, 32, full ? '#ffd166' : '#ffffff').setFontStyle('bold'),
+      this.text(146, y + 20, u.texts[shown], 24, '#cbbbe8').setWordWrapWidth(370),
     ];
     // A stud for each purchase, filled once it's made.
-    u.costs.forEach((_, i) => parts.push(this.add.rectangle(84 + (i - (u.costs.length - 1) / 2) * 24, y + 48, 14, 14, i < owned ? 0xffd166 : 0x0b0813).setStrokeStyle(3, i < owned ? 0xfff3a0 : DULL)));
+    u.costs.forEach((_, i) => parts.push(this.add.rectangle(84 + (i - (u.costs.length - 1) / 2) * Math.min(24, 96 / u.costs.length), y + 48, 14, 14, i < owned ? 0xffd166 : 0x0b0813).setStrokeStyle(3, i < owned ? 0xfff3a0 : DULL)));
 
     const choose = u.key === 'loadout' && owned > 0;
     const h = choose ? 60 : 92;

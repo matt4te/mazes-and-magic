@@ -6,7 +6,7 @@ import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, endRun, Item, nextCards, recordFloor, rerollCards, Run, saveRun } from '../run';
-import { maxHearts, Perks } from '../upgrades';
+import { bagSize, maxHearts, Perks } from '../upgrades';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
@@ -22,6 +22,7 @@ const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
 const VISION = 3; // walking steps you can see
 const TORCH_BONUS = 2; // extra vision while a torch burns
+const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 8; // swipes a torch lasts
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
@@ -33,6 +34,7 @@ const DEPTH_FLY = 80; // coins and sparks on their way to the HUD
 const DEPTH_IRIS = 90; // the circle that opens and closes each floor, under the menus
 const DEPTH_MENU = 100;
 
+const CLIMB_SURE_MS = 2500; // a ladder takes a second tap within this long
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
@@ -45,7 +47,9 @@ const ITEMS: { key: Item; name: string; price: number; text: string; desc: strin
   { key: 'heart', name: 'Heart refill', price: 3, text: '#ff8a9a', desc: 'Restores 1 heart' },
   { key: 'shield', name: 'Shield', price: 4, text: '#ffd166', desc: 'Blocks 1 hit. Lasts until used' },
 ];
-const BAG_SIZE = 3;
+// Sold once per floor, if you have the Rare goods upgrade. Not a bag item: the card waits for you on the next floor.
+const SCROLL = { key: 'scroll' as const, name: 'Level-up card', price: 10, text: '#7bdff2', desc: 'Pick a card when you leave this floor' };
+type Ware = Item | 'scroll';
 const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows it
 
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
@@ -171,6 +175,12 @@ export class MazeScene extends Phaser.Scene {
   private wind = false; // Second wind is still to be used
   private windIcon?: Phaser.GameObjects.Image;
   private rerolls = 0;
+  private ladders = 0;
+  private ladderUi?: { bg: Frame; icon: Phaser.GameObjects.Image; count: Phaser.GameObjects.Text };
+  private climbing = false; // the ladder button is waiting for its second tap
+  private climbTimer?: Phaser.Time.TimerEvent;
+  private scrollSold = false;
+  private bagSize = 3;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
   private cleared = 0; // floors cleared and bosses beaten this run
@@ -204,7 +214,7 @@ export class MazeScene extends Phaser.Scene {
   private shopMenu!: Phaser.GameObjects.Container;
   private shopGold!: Phaser.GameObjects.Text;
   private shopMsg!: Phaser.GameObjects.Text;
-  private shopRows = new Map<Item, Phaser.GameObjects.Container>();
+  private shopRows = new Map<Ware, Phaser.GameObjects.Container>();
   private ox = 0;
   private oy = 0;
   private moving = false;
@@ -267,6 +277,12 @@ export class MazeScene extends Phaser.Scene {
     this.wind = data.wind ?? false;
     this.windIcon = undefined;
     this.rerolls = data.rerolls ?? 0;
+    this.ladders = data.ladders ?? 0;
+    this.ladderUi = undefined;
+    this.climbing = false;
+    this.climbTimer = undefined;
+    this.scrollSold = false;
+    this.bagSize = bagSize(this.perks);
     this.heartImgs = [];
     this.danger = undefined;
     this.heartbeat = undefined;
@@ -305,7 +321,9 @@ export class MazeScene extends Phaser.Scene {
     this.paused = false;
     this.enemies = [];
     this.torches = new Map();
-    this.torchLeft = 0;
+    // The Torches upgrade: lit at the start of the run, then of every floor.
+    const lit = this.perks.torch ?? 0;
+    this.torchLeft = lit >= 2 || (lit === 1 && this.level === 1) ? TORCH_SWIPES : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
     this.fires = new Map();
@@ -352,6 +370,7 @@ export class MazeScene extends Phaser.Scene {
       perks: { ...this.perks },
       wind: this.wind,
       rerolls: this.rerolls,
+      ladders: this.ladders,
     };
   }
 
@@ -426,6 +445,8 @@ export class MazeScene extends Phaser.Scene {
     this.buildPauseUi();
     this.buildSpellBar();
     this.buildBag();
+    this.buildLadder();
+    this.updateTorchHud();
     this.buildShop();
     // Opens from the hero. Level-up cards pause it, so the floor waits in the dark until they're picked.
     irisIn(this, start.x, start.y, 420, DEPTH_IRIS);
@@ -502,7 +523,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private vision() {
-    return VISION + (this.torchLeft > 0 ? TORCH_BONUS : 0);
+    const torch = (this.perks.torch ?? 0) >= 3 ? TORCH_BONUS_BEST : TORCH_BONUS;
+    return VISION + (this.perks.sight ?? 0) + (this.torchLeft > 0 ? torch : 0);
   }
 
   // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6. Never within 5 steps of the start, on the goal or on an enemy.
@@ -2560,8 +2582,10 @@ export class MazeScene extends Phaser.Scene {
     const coin = this.add.image(250, 290, 'coin').setScale(3);
     this.shopGold = this.add.text(284, 290, '', { fontFamily: READ_FONT, fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
     this.shopMsg = this.add.text(360, 380, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
-    const rows = ITEMS.map((it, i) => {
-      const bg = frame(this, 0, 0, 588, 144, VIOLET, STONE).press();
+    const wares = this.wares();
+    const gap = wares.length > 3 ? 136 : 164;
+    const rows = wares.map((it, i) => {
+      const bg = frame(this, 0, 0, 588, gap - 20, VIOLET, STONE).press();
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.buy(it.key);
       });
@@ -2570,7 +2594,7 @@ export class MazeScene extends Phaser.Scene {
       const desc = this.add.text(-170, 24, it.desc, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
       const price = this.add.text(246, -24, `${it.price}`, { fontFamily: READ_FONT, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5);
       const c = this.add.image(206, -24, 'coin').setScale(2.6);
-      const row = this.add.container(360, 500 + i * 164, [bg, icon, name, desc, price, c]);
+      const row = this.add.container(360, (wares.length > 3 ? 482 : 500) + i * gap, [bg, icon, name, desc, price, c]);
       this.shopRows.set(it.key, row);
       return row;
     });
@@ -2595,15 +2619,26 @@ export class MazeScene extends Phaser.Scene {
 
   // Rows dim when you can't buy; tapping one anyway says why.
   private refreshShop(msg: string, color: string) {
-    this.shopGold.setText(`${this.gold}   ·   Bag ${this.bag.length}/${BAG_SIZE}`);
+    this.shopGold.setText(`${this.gold}   ·   Bag ${this.bag.length}/${this.bagSize}`);
     this.shopMsg.setText(msg).setColor(color);
-    for (const it of ITEMS) this.shopRows.get(it.key)!.setAlpha(this.gold >= it.price && this.bag.length < BAG_SIZE ? 1 : 0.45);
+    for (const it of this.wares()) {
+      const room = it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
+      this.shopRows.get(it.key)!.setAlpha(this.gold >= it.price && room ? 1 : 0.45);
+    }
   }
 
-  private buy(key: Item) {
+  private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
+    return this.perks.trade ? [...ITEMS, SCROLL] : ITEMS;
+  }
+
+  private buy(key: Ware) {
     if (!this.shopOpen) return;
-    const it = ITEMS.find((i) => i.key === key)!;
-    if (this.bag.length >= BAG_SIZE) {
+    const it = this.wares().find((i) => i.key === key)!;
+    if (key === 'scroll' && this.scrollSold) {
+      this.refreshShop('"Only the one, I\'m afraid."', '#ff8a80');
+      return;
+    }
+    if (key !== 'scroll' && this.bag.length >= this.bagSize) {
       this.refreshShop('Your bag is full. Use something first', '#ff8a80');
       return;
     }
@@ -2613,17 +2648,94 @@ export class MazeScene extends Phaser.Scene {
     }
     this.gold -= it.price;
     play('gold');
-    this.bag.push(key);
     this.updateGold();
+    if (key === 'scroll') {
+      // Like a level-up, it's picked at the start of the next floor. That also keeps this floor's save as it was.
+      this.scrollSold = true;
+      this.picks++;
+      this.refreshShop('Your card is waiting on the next floor', it.text);
+      return;
+    }
+    this.bag.push(key);
     this.refreshBag();
     this.refreshShop(`${it.name} added to your bag`, it.text);
+  }
+
+  // ---- Ladder ----
+
+  // Its button, if this run came with any. It takes a second tap, so you can't waste one by accident.
+  private buildLadder() {
+    if (!this.perks.ladder) return;
+    const bg = frame(this, 652, 66, 92, 92, DULL, STONE).setInteractive({ useHandCursor: true }).setDepth(DEPTH_HUD);
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.isTap(p)) this.tapLadder();
+    });
+    const icon = this.add.image(644, 62, 'ladder').setScale(4).setDepth(DEPTH_HUD);
+    const count = this.add.text(686, 94, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#ffd166', fontStyle: 'bold', stroke: '#14101f', strokeThickness: 6 }).setOrigin(1, 0.5).setDepth(DEPTH_HUD);
+    this.ladderUi = { bg, icon, count };
+    this.refreshLadder();
+  }
+
+  private refreshLadder() {
+    if (!this.ladderUi) return;
+    const { bg, icon, count } = this.ladderUi;
+    const usable = this.ladders > 0 && !bossOn(this.level);
+    bg.look({ trim: usable ? GOLD : DULL, fill: this.climbing ? 0x5e3f0a : usable ? STONE : PANEL, heavy: this.climbing });
+    icon.setAlpha(usable ? 1 : 0.35);
+    count.setText(String(this.ladders));
+  }
+
+  private tapLadder() {
+    if (this.paused || this.moving || this.chill > 0 || this.done) return;
+    if (this.ladders <= 0) return this.flashHint('No ladders left this run', '#8f7cb3');
+    if (bossOn(this.level)) return this.flashHint("Ladders can't get you past a boss", '#8f7cb3');
+    this.climbTimer?.remove();
+    if (!this.climbing) {
+      this.climbing = true;
+      this.refreshLadder();
+      play('tap');
+      this.flashHint('Tap again to climb to the next floor', '#ffd166');
+      this.climbTimer = this.time.delayedCall(CLIMB_SURE_MS, () => {
+        this.climbing = false;
+        this.refreshLadder();
+      });
+      return;
+    }
+    this.climb();
+  }
+
+  // Up and out. The floor doesn't count as cleared, so it pays no XP and no shards, but you do get the heart.
+  private climb() {
+    this.done = true;
+    this.climbing = false;
+    this.ladders--;
+    this.refreshLadder();
+    this.armed = null;
+    this.stopPicking();
+    this.refreshSpellBar();
+    this.hintTimer?.remove();
+    play('exit');
+    const run: Run = { level: this.level, ...this.carry() };
+    nextCards(run);
+    run.level++;
+    run.hearts = Math.min(this.maxHearts, run.hearts + 1);
+    saveRun(run); // at once, so closing the app here doesn't undo it
+    this.hintText.setText(`Up the ladder to floor ${run.level}!`).setColor('#ffd166').setDepth(DEPTH_IRIS + 1);
+    this.settle();
+    const { x, y } = this.player;
+    const ladder = this.add.image(x, y - this.cell * 0.4, 'ladder').setScale(this.spriteScale() * 1.4).setDepth(DEPTH_PLAYER - 0.1);
+    this.tweens.add({ targets: ladder, alpha: { from: 0, to: 1 }, duration: 120 });
+    this.tweens.add({ targets: this.player, y: y - this.cell * 1.1, alpha: 0, delay: 120, duration: 420, ease: 'Sine.easeIn' });
+    this.tweens.add({ targets: [this.wardBubble, this.shieldBubble, this.glow], alpha: 0, duration: 200 });
+    this.time.delayedCall(400, () => irisOut(this, x, y, 500, DEPTH_IRIS));
+    this.time.delayedCall(1000, () => this.scene.restart(run));
   }
 
   // ---- Bag ----
 
   private buildBag() {
-    for (let i = 0; i < BAG_SIZE; i++) {
-      const x = 360 + (i - (BAG_SIZE - 1) / 2) * 104;
+    for (let i = 0; i < this.bagSize; i++) {
+      const x = 360 + (i - (this.bagSize - 1) / 2) * 104;
       const bg = frame(this, x, 66, 92, 92, DULL, STONE).setInteractive({ useHandCursor: true }).setDepth(DEPTH_HUD);
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.tapBag(i);

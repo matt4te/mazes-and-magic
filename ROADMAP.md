@@ -102,7 +102,7 @@ Floor 25 is the last. A stronger Goblin King (480 HP, 46 blow) stands in until t
 Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played it all together.
 - [x] Step 1: shards, the end-of-run screen, a win at floor 25, tougher bosses, Blast gets a 1-turn cooldown in battle
 - [x] Step 2: the upgrade board (title screen and end-of-run screen), with Body and Magic
-- [ ] Step 3: Gear and Exploring
+- [x] Step 3: Gear and Exploring (shown as "Explore")
 - [ ] Step 4: shortcuts
 - [ ] Step 5: the evil wizard and the victory screen
 
@@ -121,12 +121,12 @@ Shards: 1 per floor cleared, 5 per boss, paid when a run ends (dying, winning, o
 | Gear | Weapon: five, replacing the staff in turn | see below |
 | Gear | 4th bag slot | 20 |
 | Gear | Start with 3 gold, then 6 | 10, 20 |
-| Gear | Trader sells a level-up card | 25 |
+| Gear | Trader sells a level-up card (10 gold, one per floor, picked on leaving the floor) | 25 |
 | Exploring | See 1 step farther | 30 |
 | Exploring | Torch: lit at the start of the run, then of every floor, then +4 steps instead of +2 | 10, 25, 40 |
 | Exploring | Ladders: 1, 2, then 3 per run | 30, 45, 60 |
 
-Weapons (names and order agreed; numbers and perks are a draft). The staff tops out at 11. Each keeps the perks before it.
+Weapons (names and order agreed; numbers and perks to tune by playing). Each adds 2 damage over the staff, which tops out at 11, and keeps the perks before it.
 
 | Weapon | Max damage | Perk | Cost |
 |---|---|---|---|

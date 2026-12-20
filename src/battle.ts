@@ -161,7 +161,21 @@ export function battleText(key: Spell, rank: number) {
 }
 
 // Always available, so you can't run out of things to do while your spells recover. Capped just under a rank 1 Blast.
-export const staffDamage = (playerLevel: number) => Math.min(11, 5 + playerLevel);
+// The staff, then the weapons that replace it (bought on the upgrade board). Each adds 2 damage and keeps the perks before it.
+export const WEAPONS = [
+  { name: 'Staff', icon: 'icon-staff', color: 0xe9d8ff },
+  { name: 'Mystic Dagger', icon: 'icon-dagger', color: 0xc77dff },
+  { name: 'Storm Hammer', icon: 'icon-hammer', color: 0x7bdff2 }, // every 3rd hit does double
+  { name: 'Rune Sword', icon: 'icon-sword', color: 0x8ab4ff }, // and that hit takes a turn off your cooldowns
+  { name: 'Orb of Power', icon: 'icon-power', color: 0xffb627 }, // and it does triple
+  { name: 'Soul Scythe', icon: 'icon-scythe', color: 0x7ff0bf }, // and every hit heals you
+];
+const COMBO = 3;
+const SCYTHE_HEAL = 0.25;
+export const comboTimes = (weapon: number) => (weapon >= 4 ? 3 : weapon >= 2 ? 2 : 1);
+/** Weapon hits until the one that does more, counting it; 0 if the weapon has none. */
+export const comboIn = (b: Battle) => (b.weapon >= 2 ? COMBO - b.swings : 0);
+export const staffDamage = (playerLevel: number, weapon = 0) => Math.min(11, 5 + playerLevel) + 2 * weapon;
 
 // ---- The fight ----
 
@@ -186,6 +200,8 @@ export type Battle = {
   risen: boolean; // the Skeleton Warrior has used up his second life
   wind: boolean; // Second wind: the next blow that would finish you doesn't
   quick: boolean; // Quick cast: the next spell needs no time to recover
+  weapon: number; // which of WEAPONS you hold
+  swings: number; // its hits since the last strong one
 };
 
 export type BattleEvent =
@@ -208,11 +224,11 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0 };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -241,7 +257,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   const boss = BOSSES[b.boss];
   let lastHit: Action = 'staff';
   let rose = false;
-  const hitBoss = (n: number, from: Action, useBoost = false) => {
+  const hitBoss = (n: number, from: Action, useBoost = false, strong = false) => {
     const boosted = useBoost && b.boost > 0;
     if (boosted) {
       n = Math.round(n * (1 + b.boost / 100));
@@ -250,8 +266,20 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     if (b.faded > 0) n = Math.ceil(n / 2);
     lastHit = from;
     b.bossHp = Math.max(0, b.bossHp - n);
-    events.push({ type: 'hitBoss', n, from, boosted });
+    events.push({ type: 'hitBoss', n, from, boosted: boosted || strong });
     return n;
+  };
+  const healBy = (n: number) => {
+    const heal = Math.min(b.maxHp - b.hp, n);
+    b.hp += heal;
+    events.push({ type: 'heal', n: heal });
+  };
+  const swing = () => {
+    b.swings = (b.swings + 1) % COMBO;
+    const strong = b.weapon >= 2 && b.swings === 0;
+    const n = hitBoss(staffDamage(playerLevel, b.weapon) * (strong ? comboTimes(b.weapon) : 1), 'staff', true, strong);
+    if (strong && b.weapon >= 3) for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);
+    if (b.weapon >= 5 && b.hp < b.maxHp) healBy(Math.ceil(n * SCYTHE_HEAL));
   };
   const over = () => {
     if (b.hp <= 0) events.push({ type: 'lost' });
@@ -278,7 +306,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     hitBoss(n, 'banish', true);
   } else {
     events.push({ type: 'cast', spell: action });
-    if (action === 'staff') hitBoss(staffDamage(playerLevel), 'staff', true);
+    if (action === 'staff') swing();
     else {
       const rank = held.find((k) => k.key === action)?.rank ?? 1;
       const n = BATTLE_SPELLS[action].power[rank - 1];
@@ -296,11 +324,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       } else if (action === 'blink') b.dodge = n;
       else if (action === 'banish') b.charging = n;
       else if (action === 'ember') b.burn = { turns: BURN_TURNS, power: n };
-      else if (action === 'drain') {
-        const heal = Math.min(b.maxHp - b.hp, hitBoss(n, action, true));
-        b.hp += heal;
-        events.push({ type: 'heal', n: heal });
-      } else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
+      else if (action === 'drain') healBy(hitBoss(n, action, true));
+      else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
       else b.hex = { turns: HEX_TURNS, power: n };
     }
   }
