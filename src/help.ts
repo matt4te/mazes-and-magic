@@ -3,7 +3,7 @@
 
 export type HelpIcon =
   | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero)
-  | { dot: number }; // a coloured dot (spells)
+  | { dot: number }; // a coloured dot
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
@@ -18,16 +18,16 @@ export const HELP: HelpLine[][] = [[
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both. The pause menu can also turn off screen shake.' },
 ], [
   { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random. Tap a spell to use it.' },
-  { icon: { dot: 0xff6b35 }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
-  { icon: { dot: 0x7bdff2 }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
-  { icon: { dot: 0xc77dff }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to jump 3 cells through walls.', indent: true },
-  { icon: { dot: 0x4d8dff }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit until they thaw.', indent: true },
-  { icon: { dot: 0x4fd69c }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
-  { icon: { dot: 0xff5fa2 }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
-  { icon: { dot: 0xffb627 }, label: 'Ember', color: '#ffc65c', text: 'Tap, then glide to leave a trail of fire that kills enemies.', indent: true },
-  { icon: { dot: 0xd62246 }, label: 'Drain', color: '#ff6f8b', text: 'Tap, and your next kill within 10 swipes restores a heart.', indent: true },
-  { icon: { dot: 0x8bc34a }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
-  { icon: { dot: 0xcfd3e6 }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
+  { icon: { sprite: 'icon-blast' }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
+  { icon: { sprite: 'icon-reveal' }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
+  { icon: { sprite: 'icon-blink' }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to jump 3 cells through walls.', indent: true },
+  { icon: { sprite: 'icon-freeze' }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit until they thaw.', indent: true },
+  { icon: { sprite: 'icon-ward' }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
+  { icon: { sprite: 'icon-banish' }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
+  { icon: { sprite: 'icon-ember' }, label: 'Ember', color: '#ffc65c', text: 'Tap, then glide to leave a trail of fire that kills enemies.', indent: true },
+  { icon: { sprite: 'icon-drain' }, label: 'Drain', color: '#ff6f8b', text: 'Tap, and your next kill within 10 swipes restores a heart.', indent: true },
+  { icon: { sprite: 'icon-thorns' }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
+  { icon: { sprite: 'icon-hex' }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },

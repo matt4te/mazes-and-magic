@@ -8,6 +8,7 @@ import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordF
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
+import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { blinkKey, canBlink, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -23,6 +24,7 @@ const TORCH_SWIPES = 8; // swipes a torch lasts
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
+const DEPTH_HUD = 5.3; // over the fog, whose dark edge reaches past the maze
 const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const DEPTH_FLY = 80; // coins and sparks on their way to the HUD
@@ -181,7 +183,7 @@ export class MazeScene extends Phaser.Scene {
   private xpText!: Phaser.GameObjects.Text;
   private orbsMarked = false; // Reveal at rank 5 leaves the orbs visible through the fog
   private bag: Item[] = [];
-  private bagUi: { bg: Phaser.GameObjects.Rectangle; icon: Phaser.GameObjects.Image }[] = [];
+  private bagUi: { bg: Frame; icon: Phaser.GameObjects.Image }[] = [];
   private pickingOrb = false; // a bag orb was tapped: the next spell tapped gets a charge
   private shield = false;
   private shieldBubble!: Phaser.GameObjects.Arc;
@@ -241,7 +243,7 @@ export class MazeScene extends Phaser.Scene {
   private orbs = new Map<string, Phaser.GameObjects.Image>();
   private charges: Charges = { ...NO_CHARGES };
   private armed: Spell | null = null;
-  private spellUi = new Map<Spell, { bg: Phaser.GameObjects.Rectangle; pips: Phaser.GameObjects.Text; box: Phaser.GameObjects.Container }>();
+  private spellUi = new Map<Spell, { bg: Frame; pips: Phaser.GameObjects.Graphics; box: Phaser.GameObjects.Container }>();
   private hintText!: Phaser.GameObjects.Text;
   private hintTimer?: Phaser.Time.TimerEvent;
 
@@ -355,17 +357,22 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.resumeAll();
     clearStop(this);
 
-    this.add.text(130, 136, `Floor ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5);
-    for (let i = 0; i < MAX_HEARTS; i++) this.heartImgs.push(this.add.image(360 + (i - (MAX_HEARTS - 1) / 2) * 54, 145, 'heart').setScale(3));
+    // Stone slabs behind the HUD and the spell bar, in the colours of this part of the dungeon.
+    const slab = (y: number, h: number) => frame(this, 360, y, 752, h, this.theme.brick, blend(this.theme.dark, 0xffffff, 0.05)).setDepth(DEPTH_HUD);
+    slab(92, 248);
+    slab(1212, 212);
+    this.add.text(130, 138, `Floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '30px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_HUD);
+    for (let i = 0; i < MAX_HEARTS; i++) this.heartImgs.push(this.add.image(360 + (i - (MAX_HEARTS - 1) / 2) * 54, 145, 'heart').setScale(3).setDepth(DEPTH_HUD));
     this.updateHearts();
-    this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6);
-    this.goldText = this.add.text(608, 145, '', { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6).setDepth(DEPTH_HUD);
+    this.goldText = this.add.text(608, 145, '', { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
     this.updateGold();
-    this.xpText = this.add.text(38, 170, '', { fontFamily: 'sans-serif', fontSize: '20px', color: '#d9a6ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
-    this.add.rectangle(XP_X, 170, XP_W, 8, 0x2a2140).setOrigin(0, 0.5);
-    this.xpBar = this.add.rectangle(XP_X, 170, XP_W, 8, 0xc77dff).setOrigin(0, 0.5);
+    this.xpText = this.add.text(30, 170, '', { fontFamily: READ_FONT, fontSize: '20px', color: '#d9a6ff', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
+    this.add.rectangle(XP_X - 4, 170, XP_W + 8, 20, 0x0b0813).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
+    this.add.rectangle(XP_X, 170, XP_W, 12, 0x2a2140).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
+    this.xpBar = this.add.rectangle(XP_X, 170, XP_W, 12, 0xc77dff).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
     this.updateXp();
-    const timer = (color: string) => this.add.text(360, 195, '', { fontFamily: 'sans-serif', fontSize: '24px', color }).setOrigin(0.5);
+    const timer = (color: string) => this.add.text(360, 192, '', { fontFamily: READ_FONT, fontSize: '24px', color }).setOrigin(0.5).setDepth(DEPTH_HUD);
     this.torchText = timer('#ffb347');
     this.wardText = timer('#7ff0bf');
     this.emberText = timer(spellInfo('ember').text);
@@ -430,7 +437,7 @@ export class MazeScene extends Phaser.Scene {
   // The floor's name, big for a moment. It doesn't block input.
   private showBanner() {
     const line = (y: number, msg: string, size: number, color: string) =>
-      this.add.text(0, y, msg, { fontFamily: 'Georgia, serif', fontSize: `${size}px`, color, stroke: '#14101f', strokeThickness: 12 }).setOrigin(0.5);
+      this.add.text(0, y, msg, { ...headingFont(msg), fontSize: `${size}px`, color, fontStyle: 'bold', stroke: '#14101f', strokeThickness: 12 }).setOrigin(0.5);
     const lines = [line(0, `Floor ${this.level}`, 84, '#ffd166')];
     // A new part of the dungeon gives its name, and stays up long enough to read.
     const arriving = themeStarts(this.level);
@@ -611,14 +618,10 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private makeButton(x: number, y: number, w: number, h: number, label: string, size: number, onTap: () => void) {
-    const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, 0xb388ff);
-    const text = this.add.text(0, 0, label, { fontFamily: 'sans-serif', fontSize: `${size}px`, color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
-    bg.setInteractive({ useHandCursor: true });
-    bg.on('pointerdown', () => bg.setFillStyle(0x45366b));
-    bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
+    const bg = frame(this, 0, 0, w, h, VIOLET, STONE).press();
+    const text = this.add.text(0, 0, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: `${Math.round(size * 1.15)}px`, color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
     // Fire on release, so the lifting finger doesn't land on the next scene. A swipe that ends here isn't a tap.
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
-      bg.setFillStyle(0x2a2140);
       if (!this.isTap(p)) return;
       play('tap');
       onTap();
@@ -627,10 +630,10 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private buildPauseUi() {
-    this.makeButton(60, 80, 76, 76, 'II', 34, () => this.pause());
+    this.makeButton(60, 76, 76, 76, 'II', 34, () => this.pause()).setDepth(DEPTH_HUD);
 
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
-    const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const title = this.add.text(360, 400, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
     const quit = this.makeButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     const toggle = (x: number, label: () => string, flip: () => void) => {
@@ -646,7 +649,7 @@ export class MazeScene extends Phaser.Scene {
       (shaking.getAt(1) as Phaser.GameObjects.Text).setText(shakeLabel());
     });
     const note = this.add
-      .text(360, 1070, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
+      .text(360, 1070, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
     this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, shaking, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
@@ -972,7 +975,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     e.stunned = OGRE_STUN_MS;
-    e.marks.push(this.add.text(e.img.x, e.img.y - this.cell * 0.6, '★ ★ ★', { fontFamily: 'sans-serif', fontSize: `${Math.round(this.cell * 0.3)}px`, color: '#ffe14d', stroke: '#14101f', strokeThickness: 4 }).setOrigin(0.5).setDepth(DEPTH_FX).setVisible(e.img.visible));
+    e.marks.push(this.add.text(e.img.x, e.img.y - this.cell * 0.6, '★ ★ ★', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.3)}px`, color: '#ffe14d', stroke: '#14101f', strokeThickness: 4 }).setOrigin(0.5).setDepth(DEPTH_FX).setVisible(e.img.visible));
   }
 
   private tickStun(e: Enemy, delta: number) {
@@ -1410,7 +1413,7 @@ export class MazeScene extends Phaser.Scene {
 
   private updateXp() {
     this.xpText.setText(`Lv ${this.playerLevel}`);
-    this.xpBar.setSize(Math.max(1, (XP_W * this.xp) / xpNeeded(this.playerLevel)), 8);
+    this.xpBar.setSize(Math.max(1, (XP_W * this.xp) / xpNeeded(this.playerLevel)), 12);
   }
 
   // Levelling up mid-floor banks a pick; the cards come up at the start of the next floor, so they never interrupt a chase.
@@ -1567,8 +1570,8 @@ export class MazeScene extends Phaser.Scene {
 
   private buildGameOverUi() {
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
-    const title = this.add.text(360, 440, 'Your run is over', { fontFamily: 'Georgia, serif', fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
-    const sub = this.add.text(360, 530, `You made it to floor ${this.level}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
+    const title = this.add.text(360, 440, 'Your run is over', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '68px', color: '#ff8a80' }).setOrigin(0.5);
+    const sub = this.add.text(360, 530, `You made it to floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5);
     const again = this.makeButton(360, 660, 420, 100, 'New run', 38, () => this.scene.restart({ level: 1 }));
     const quit = this.makeButton(360, 790, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
     this.gameOverMenu = this.add.container(0, 0, [shade, title, sub, again, quit]).setDepth(DEPTH_MENU).setVisible(false);
@@ -1971,7 +1974,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private floatText(x: number, y: number, msg: string, color: string) {
-    const t = this.add.text(x, y - this.cell * 0.4, msg, { fontFamily: 'sans-serif', fontSize: '28px', color, fontStyle: 'bold', stroke: '#14101f', strokeThickness: 5 })
+    const t = this.add.text(x, y - this.cell * 0.4, msg, { fontFamily: READ_FONT, fontSize: '28px', color, fontStyle: 'bold', stroke: '#14101f', strokeThickness: 5 })
       .setOrigin(0.5)
       .setDepth(DEPTH_PLAYER + 1);
     this.tweens.add({ targets: t, y: t.y - this.cell * 0.8, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
@@ -1980,7 +1983,7 @@ export class MazeScene extends Phaser.Scene {
   // ---- Spell bar ----
 
   private buildSpellBar() {
-    this.hintText = this.add.text(360, BAR_Y - 86, '', { fontFamily: 'sans-serif', fontSize: '24px', color: '#e9d8ff' }).setOrigin(0.5);
+    this.hintText = this.add.text(360, BAR_Y - 76, '', { fontFamily: READ_FONT, fontSize: '24px', color: '#e9d8ff' }).setOrigin(0.5).setDepth(DEPTH_HUD);
     this.buildSpellButtons();
   }
 
@@ -1993,15 +1996,16 @@ export class MazeScene extends Phaser.Scene {
     const h = 116;
     this.spells.forEach(({ key, rank }, i) => {
       const sp = spellInfo(key);
-      const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, sp.color);
-      const name = this.add.text(0, -30, sp.name, { fontFamily: 'sans-serif', fontSize: '28px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
-      const pips = this.add.text(0, 5, '', { fontFamily: 'sans-serif', fontSize: '22px', color: sp.text }).setOrigin(0.5);
-      const rankText = this.add.text(0, 38, `Rank ${rank}`, { fontFamily: 'sans-serif', fontSize: '20px', color: '#cbbbe8' }).setOrigin(0.5);
+      const bg = frame(this, 0, 0, w, h, sp.color, STONE);
+      const icon = this.add.image(-w * 0.21, -25, iconKey(key)).setScale(w < 130 ? 2.6 : 3);
+      const rankText = this.add.text(w * 0.2, -25, `Rank\n${rank}`, { fontFamily: READ_FONT, fontSize: '18px', color: '#cbbbe8', align: 'center' }).setOrigin(0.5);
+      const name = this.add.text(0, 15, sp.name, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: w < 130 ? '24px' : '30px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
+      const pips = this.add.graphics();
       bg.setInteractive({ useHandCursor: true });
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.tapSpell(key);
       });
-      const box = this.add.container(360 + (i - (this.spells.length - 1) / 2) * slot, BAR_Y, [bg, name, pips, rankText]);
+      const box = this.add.container(360 + (i - (this.spells.length - 1) / 2) * slot, BAR_Y, [bg, icon, name, pips, rankText]).setDepth(DEPTH_HUD);
       this.spellUi.set(key, { bg, pips, box });
     });
     this.refreshSpellBar();
@@ -2046,8 +2050,16 @@ export class MazeScene extends Phaser.Scene {
       if (!ui) continue;
       const n = this.charges[sp.key];
       const armed = this.armed === sp.key;
-      ui.pips.setText(Array.from({ length: this.cap(key) }, (_, i) => (i < n ? '●' : '○')).join(' '));
-      ui.bg.setFillStyle(armed ? sp.dark : 0x2a2140).setStrokeStyle(armed ? 7 : 3, sp.color);
+      // A row of small gems, lit for each charge.
+      const cap = this.cap(key);
+      ui.pips.clear();
+      for (let i = 0; i < cap; i++) {
+        const x = (i - (cap - 1) / 2) * 18;
+        ui.pips.fillStyle(0x0b0813).fillRect(x - 7, 31, 14, 14);
+        ui.pips.fillStyle(i < n ? sp.color : blend(sp.dark, 0x0b0813, 0.3)).fillRect(x - 5, 33, 10, 10);
+        if (i < n) ui.pips.fillStyle(0xffffff, 0.75).fillRect(x - 5, 33, 4, 4);
+      }
+      ui.bg.look({ fill: armed ? sp.dark : STONE, heavy: armed });
       ui.box.setAlpha(this.pickingOrb ? (n < this.cap(key) ? 1 : 0.3) : n > 0 ? 1 : 0.45);
     }
     if (!this.hintTimer) this.showArmedHint();
@@ -2498,23 +2510,22 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private buildShop() {
-    const font = 'sans-serif';
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
-    const panel = this.add.rectangle(360, 640, 640, 960, 0x1d1630).setStrokeStyle(4, 0xffd166);
+    const panel = frame(this, 360, 640, 660, 968, GOLD, PANEL).setInteractive();
     const face = this.add.image(140, 262, 'trader').setScale(8);
-    const title = this.add.text(230, 225, 'The Trader', { fontFamily: 'Georgia, serif', fontSize: '48px', color: '#ffd166' }).setOrigin(0, 0.5);
+    const title = this.add.text(230, 225, 'The Trader', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '48px', color: '#ffd166' }).setOrigin(0, 0.5);
     const coin = this.add.image(250, 290, 'coin').setScale(3);
-    this.shopGold = this.add.text(284, 290, '', { fontFamily: font, fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
-    this.shopMsg = this.add.text(360, 380, '', { fontFamily: font, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
+    this.shopGold = this.add.text(284, 290, '', { fontFamily: READ_FONT, fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    this.shopMsg = this.add.text(360, 380, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
     const rows = ITEMS.map((it, i) => {
-      const bg = this.add.rectangle(0, 0, 580, 140, 0x2a2140).setStrokeStyle(3, 0xb388ff).setInteractive({ useHandCursor: true });
+      const bg = frame(this, 0, 0, 588, 144, VIOLET, STONE).press();
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.buy(it.key);
       });
       const icon = this.add.image(-230, 0, it.key).setScale(5);
-      const name = this.add.text(-170, -24, it.name, { fontFamily: font, fontSize: '34px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
-      const desc = this.add.text(-170, 24, it.desc, { fontFamily: font, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
-      const price = this.add.text(246, -24, `${it.price}`, { fontFamily: font, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5);
+      const name = this.add.text(-170, -24, it.name, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '34px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const desc = this.add.text(-170, 24, it.desc, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
+      const price = this.add.text(246, -24, `${it.price}`, { fontFamily: READ_FONT, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5);
       const c = this.add.image(206, -24, 'coin').setScale(2.6);
       const row = this.add.container(360, 500 + i * 164, [bg, icon, name, desc, price, c]);
       this.shopRows.set(it.key, row);
@@ -2570,11 +2581,11 @@ export class MazeScene extends Phaser.Scene {
   private buildBag() {
     for (let i = 0; i < BAG_SIZE; i++) {
       const x = 360 + (i - (BAG_SIZE - 1) / 2) * 104;
-      const bg = this.add.rectangle(x, 66, 92, 92, 0x2a2140).setStrokeStyle(3, 0x8a6f3a).setInteractive({ useHandCursor: true });
+      const bg = frame(this, x, 66, 92, 92, DULL, STONE).setInteractive({ useHandCursor: true }).setDepth(DEPTH_HUD);
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.tapBag(i);
       });
-      const icon = this.add.image(x, 66, 'orb').setScale(4.5);
+      const icon = this.add.image(x, 66, 'orb').setScale(4.5).setDepth(DEPTH_HUD);
       this.bagUi.push({ bg, icon });
     }
     this.refreshBag();
@@ -2584,7 +2595,7 @@ export class MazeScene extends Phaser.Scene {
     const picked = this.pickingOrb ? this.bag.indexOf('orb') : -1;
     this.bagUi.forEach(({ bg, icon }, i) => {
       const item = this.bag[i];
-      bg.setAlpha(item ? 1 : 0.45).setFillStyle(i === picked ? 0x45246b : 0x2a2140).setStrokeStyle(i === picked ? 7 : 3, i === picked ? 0xc77dff : item ? 0xffd166 : 0x8a6f3a);
+      bg.look({ fill: i === picked ? 0x45246b : item ? STONE : PANEL, trim: i === picked ? 0xc77dff : item ? GOLD : DULL, heavy: i === picked });
       icon.setVisible(!!item);
       if (item) icon.setTexture(item);
     });

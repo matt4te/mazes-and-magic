@@ -5,9 +5,12 @@ import { TitleScene } from './scenes/TitleScene';
 import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
 import { soundOn } from './sound';
+import { loadFonts } from './ui';
 
 initAudio(() => soundOn() || musicOn());
 initMusic();
+
+await loadFonts();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

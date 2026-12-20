@@ -3,8 +3,7 @@ import Phaser from 'phaser';
 import { battleText } from './battle';
 import { play } from './sound';
 import { addedRank, arrivalRank, Card, Known, rankText, Spell, spellInfo } from './spells';
-
-const FONT = 'sans-serif';
+import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
   cards: Card[];
@@ -24,17 +23,14 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     view = scene.add.container(0, 0, [shade, ...parts]).setDepth(opts.depth);
   };
   const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
-    scene.add.text(x, y, msg, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
+    scene.add.text(x, y, msg, { fontFamily: bold ? PIXEL_FONT : READ_FONT, letterSpacing: bold ? 1 : 0, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
   const heading = (msg: string, sub: string) => [
-    scene.add.text(360, 190, msg, { fontFamily: 'Georgia, serif', fontSize: '68px', color: '#ffd166' }).setOrigin(0.5),
-    scene.add.text(360, 265, sub, { fontFamily: FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' }).setOrigin(0.5),
+    scene.add.text(360, 190, msg, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '76px', color: '#ffd166' }).setOrigin(0.5),
+    scene.add.text(360, 265, sub, { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' }).setOrigin(0.5),
   ];
   const box = (y: number, h: number, color: number, onTap: () => void) => {
-    const bg = scene.add.rectangle(360, y, 620, h, 0x2a2140).setStrokeStyle(4, color).setInteractive({ useHandCursor: true });
-    bg.on('pointerdown', () => bg.setFillStyle(0x45366b));
-    bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
+    const bg = frame(scene, 360, y, 640, h, color, STONE).press();
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
-      bg.setFillStyle(0x2a2140);
       if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) >= 30) return;
       play('tap');
       onTap();
@@ -58,8 +54,8 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
       const shownRank = up ? rank + 1 : card.kind === 'add' ? addedRank(opts.held) : 1;
       parts.push(
         box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card) : pick(card))),
-        scene.add.circle(112, y, 32, sp.color).setStrokeStyle(3, 0xffffff, 0.6),
-        text(172, y - 88, tag, 22, '#ffd166', true),
+        scene.add.image(112, y, iconKey(card.spell)).setScale(5),
+        text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
         text(172, y - 48, sp.name, 40, sp.text, true),
         text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
@@ -67,7 +63,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     });
     // With nothing left to upgrade, every card is a swap you may not want.
     if (opts.cards.every((c) => c.kind === 'new')) {
-      parts.push(box(1150, 90, 0xb388ff, () => pick(null)), text(360, 1150, 'Keep my spells', 34, '#e9d8ff', true).setOrigin(0.5));
+      parts.push(box(1150, 90, VIOLET, () => pick(null)), text(360, 1150, 'Keep my spells', 34, '#e9d8ff', true).setOrigin(0.5));
     }
     show(parts);
   };
@@ -80,12 +76,13 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
       const y = 390 + i * (opts.held.length > 4 ? 120 : 160);
       parts.push(
         box(y, opts.held.length > 4 ? 106 : 136, old.color, () => pick(card, k.key)),
-        scene.add.circle(105, y, 22, old.color).setStrokeStyle(3, 0xffffff, 0.6),
-        text(150, y - 22, `${old.name} · rank ${k.rank}`, 34, old.text, true),
+        scene.add.image(100, y, iconKey(k.key)).setScale(4),
+        text(150, y - 22, old.name, 34, old.text, true),
+        text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
         text(150, y + 24, `${sp.name} arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
       );
     });
-    parts.push(box(1150, 90, 0xb388ff, showCards), text(360, 1150, 'Back', 34, '#e9d8ff', true).setOrigin(0.5));
+    parts.push(box(1150, 90, VIOLET, showCards), text(360, 1150, 'Back', 34, '#e9d8ff', true).setOrigin(0.5));
     show(parts);
   };
 

@@ -7,6 +7,7 @@ import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
+import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 const W = 720;
 const H = 1280;
@@ -57,13 +58,13 @@ export class TitleScene extends Phaser.Scene {
     this.buildBackground();
     this.buildSparkles();
 
-    const title = this.add.text(360, 380, 'Mazes', { fontFamily: 'Georgia, serif', fontSize: '110px', color: '#e9d8ff' }).setOrigin(0.5).setDepth(DEPTH_UI);
-    const sub = this.add.text(360, 490, 'and Magic', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#b388ff' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const title = this.add.text(360, 380, 'Mazes', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '110px', color: '#e9d8ff' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const sub = this.add.text(360, 490, 'and Magic', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#b388ff' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.pulseGlow([title, sub]);
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (best > 0) {
-      this.add.text(360, 610, `Best: floor ${best}`, { fontFamily: 'sans-serif', fontSize: '32px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      this.add.text(360, 610, `Best: floor ${best}`, { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
     // Hero picker: tap a hero to select it; tap any empty spot to start, or to continue a saved run.
@@ -80,7 +81,7 @@ export class TitleScene extends Phaser.Scene {
 
     const run = loadRun();
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
-    const prompt = this.add.text(360, 1030, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const prompt = this.add.text(360, 1030, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
     const start = (from: object, scene = 'MazeScene') => {
@@ -291,13 +292,9 @@ export class TitleScene extends Phaser.Scene {
   // --- Buttons and help ----------------------------------------------------
 
   private makeButton(x: number, y: number, w: number, h: number, label: string, onTap: () => void) {
-    const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, 0xb388ff);
-    const text = this.add.text(0, 0, label, { fontFamily: 'sans-serif', fontSize: '32px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
-    bg.setInteractive({ useHandCursor: true });
-    bg.on('pointerdown', () => bg.setFillStyle(0x45366b));
-    bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
+    const bg = frame(this, 0, 0, w, h, VIOLET, STONE).press();
+    const text = this.add.text(0, 0, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '36px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
     bg.on('pointerup', () => {
-      bg.setFillStyle(0x2a2140);
       if (!this.help) onTap();
     });
     return this.add.container(x, y, [bg, text]).setDepth(DEPTH_UI);
@@ -311,14 +308,11 @@ export class TitleScene extends Phaser.Scene {
     parts.push(dim);
 
     const panelW = 660;
-    const panel = this.add.rectangle(W / 2, H / 2, panelW, 100, 0x1d1630).setStrokeStyle(3, 0xb388ff);
-    panel.setInteractive(); // taps on the panel itself don't close it
-    parts.push(panel);
 
     const left = (W - panelW) / 2;
     let y = 0; // laid out from the panel's top, then shifted to centre it
     const items: Phaser.GameObjects.GameObject[] = [];
-    const heading = this.add.text(W / 2, y + 40, 'How to play', { fontFamily: 'Georgia, serif', fontSize: '48px', color: '#e9d8ff' }).setOrigin(0.5, 0);
+    const heading = this.add.text(W / 2, y + 40, 'How to play', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '48px', color: '#e9d8ff' }).setOrigin(0.5, 0);
     items.push(heading);
     y += 40 + heading.height + 24;
 
@@ -326,13 +320,13 @@ export class TitleScene extends Phaser.Scene {
       const iconX = left + (line.indent ? 90 : 52);
       const textX = iconX + 40;
       const label = this.add.text(textX, y, `${line.label}  `, {
-        fontFamily: 'sans-serif',
-        fontSize: line.indent ? '24px' : '27px',
+        fontFamily: PIXEL_FONT, letterSpacing: 1,
+        fontSize: line.indent ? '27px' : '30px',
         color: line.color,
         fontStyle: 'bold',
       });
       const body = this.add.text(textX, y + label.height, line.text, {
-        fontFamily: 'sans-serif',
+        fontFamily: READ_FONT,
         fontSize: line.indent ? '22px' : '24px',
         color: '#cbbbe8',
         wordWrap: { width: left + panelW - 30 - textX },
@@ -347,7 +341,7 @@ export class TitleScene extends Phaser.Scene {
       y += rowH + (line.indent ? 12 : 18);
     }
     y += 10;
-    const turn = this.add.text(W / 2, y, page < HELP.length - 1 ? 'Next ›' : '‹ First page', { fontFamily: 'sans-serif', fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
+    const turn = this.add.text(W / 2, y, page < HELP.length - 1 ? 'Next ›' : '‹ First page', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
     turn.setInteractive(new Phaser.Geom.Rectangle(-120, -20, turn.width + 240, turn.height + 40), Phaser.Geom.Rectangle.Contains);
     turn.on('pointerup', () => {
       this.help?.destroy();
@@ -359,11 +353,10 @@ export class TitleScene extends Phaser.Scene {
 
     const panelH = y + 20;
     const top = (H - panelH) / 2;
-    panel.setSize(panelW, panelH).setPosition(W / 2, H / 2);
-    panel.input?.hitArea.setTo(0, 0, panelW, panelH);
+    parts.push(frame(this, W / 2, H / 2, panelW, panelH, GOLD, PANEL).setInteractive()); // taps on the panel itself don't close it
     for (const it of items) (it as unknown as Phaser.GameObjects.Components.Transform).y += top;
 
-    const close = this.add.text(left + panelW - 24, top + 18, '✕', { fontFamily: 'sans-serif', fontSize: '44px', color: '#e9d8ff' }).setOrigin(1, 0);
+    const close = this.add.text(left + panelW - 24, top + 18, '✕', { fontFamily: READ_FONT, fontSize: '44px', color: '#e9d8ff' }).setOrigin(1, 0);
     close.setInteractive(new Phaser.Geom.Rectangle(-30, -30, close.width + 60, close.height + 60), Phaser.Geom.Rectangle.Contains);
     close.on('pointerup', () => this.closeHelp());
 

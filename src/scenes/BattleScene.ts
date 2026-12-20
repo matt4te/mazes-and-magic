@@ -7,11 +7,11 @@ import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
 // The fight is saved as soon as a turn is decided, before it's animated, so closing the app can't undo one.
 
-const FONT = 'sans-serif';
 const BOSS_X = 515;
 const BOSS_Y = 335;
 const HERO_X = 185;
@@ -45,7 +45,7 @@ export class BattleScene extends Phaser.Scene {
   private boss!: Phaser.GameObjects.Image;
   private bossBar!: Bar;
   private heroBar!: Bar;
-  private intentBox!: Phaser.GameObjects.Rectangle;
+  private intentBox!: Frame;
   private intentName!: Phaser.GameObjects.Text;
   private intentInfo!: Phaser.GameObjects.Text;
   private message!: Phaser.GameObjects.Text;
@@ -117,10 +117,10 @@ export class BattleScene extends Phaser.Scene {
     this.bossBar = this.makeBar(24, 128, 320, bossName(this.run.level), 0xe8384f, bossMaxHp(b), b.bossHp);
     this.heroBar = this.makeBar(376, 590, 320, `You · Lv ${this.run.playerLevel}`, 0x4fd69c, b.maxHp, b.hp);
 
-    this.intentBox = this.add.rectangle(BOSS_X, 112, 340, 88, 0x1d1630, 0.95).setStrokeStyle(4, 0xb388ff);
+    this.intentBox = frame(this, BOSS_X, 112, 356, 96, VIOLET, PANEL);
     this.intentName = this.label(BOSS_X, 94, '', 28, '#ffffff', true);
     this.intentInfo = this.label(BOSS_X, 130, '', 24, '#cbbbe8');
-    this.add.rectangle(360, 774, 690, 68, 0x1d1630, 0.95).setStrokeStyle(3, 0x5a4a8a);
+    frame(this, 360, 774, 700, 76, DULL, PANEL);
     this.message = this.label(360, 774, fresh ? info.intro : 'The fight goes on. Your move!', 27, '#e9d8ff').setWordWrapWidth(660);
     this.buildButtons();
     this.buildPause();
@@ -149,7 +149,7 @@ export class BattleScene extends Phaser.Scene {
   // ---- Drawing ----
 
   private label(x: number, y: number, msg: string, size: number, color: string, bold = false) {
-    return this.add.text(x, y, msg, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5);
+    return this.add.text(x, y, msg, { ...(bold ? headingFont(msg) : { fontFamily: READ_FONT }), fontSize: `${bold ? Math.round(size * 1.12) : size}px`, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5);
   }
 
   // The boss's hall: pillars, banners and torches over a stone floor.
@@ -181,9 +181,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private makeBar(x: number, y: number, width: number, name: string, color: number, max: number, value: number): Bar {
-    this.add.rectangle(x, y, width, 122, 0x1d1630, 0.95).setOrigin(0).setStrokeStyle(3, 0x5a4a8a);
-    this.label(x + 14, y + 24, name, name.length > 12 ? 21 : 27, '#ffffff', true).setOrigin(0, 0.5);
-    this.add.rectangle(x + 14, y + 56, width - 28, 20, 0x0b0814).setOrigin(0, 0.5);
+    frame(this, x, y, width, 124, DULL, PANEL).setOrigin(0);
+    const title = this.label(x + 14, y + 24, name, 27, '#ffffff', true).setOrigin(0, 0.5);
+    title.setScale(Math.min(1, (width - 126) / title.width)); // clear of the numbers
+    this.add.rectangle(x + 10, y + 56, width - 20, 28, 0x0b0814).setOrigin(0, 0.5);
     const bar: Bar = {
       fill: this.add.rectangle(x + 14, y + 56, width - 28, 20, color).setOrigin(0, 0.5),
       text: this.label(x + width - 14, y + 24, '', 23, '#e9d8ff').setOrigin(1, 0.5),
@@ -210,17 +211,13 @@ export class BattleScene extends Phaser.Scene {
     const gap = BUTTONS_H / rows;
     const h = Math.min(gap - 10, 118);
     const make = (action: Action, x: number, y: number, w: number, name: string, info: string, color: number, textColor: string) => {
-      const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(4, color).setInteractive({ useHandCursor: true });
-      bg.on('pointerdown', () => bg.setFillStyle(0x45366b));
-      bg.on('pointerout', () => bg.setFillStyle(0x2a2140));
-      bg.on('pointerup', () => {
-        bg.setFillStyle(0x2a2140);
-        this.act(action);
-      });
-      const title = this.label(-w / 2 + 18, -20, name, 31, textColor, true).setOrigin(0, 0.5);
+      const bg = frame(this, 0, 0, w, h, color, STONE).press();
+      bg.on('pointerup', () => this.act(action));
+      const icon = this.add.image(-w / 2 + 40, -18, iconKey(action)).setScale(2.5);
+      const title = this.label(-w / 2 + 70, -20, name, 31, textColor, true).setOrigin(0, 0.5);
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
-      const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166', true).setOrigin(1, 0.5);
-      this.buttons.push({ action, box: this.add.container(x, y, [bg, title, desc, wait]), wait });
+      const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
+      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait]), wait });
     };
     spells.forEach(({ key, rank }, i) => {
       const sp = spellInfo(key);
@@ -231,7 +228,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private menuButton(x: number, y: number, w: number, h: number, msg: string, size: number, onTap: () => void) {
-    const bg = this.add.rectangle(0, 0, w, h, 0x2a2140).setStrokeStyle(3, 0xb388ff).setInteractive({ useHandCursor: true });
+    const bg = frame(this, 0, 0, w, h, VIOLET, STONE).press();
     bg.on('pointerup', () => {
       play('tap');
       onTap();
@@ -242,7 +239,7 @@ export class BattleScene extends Phaser.Scene {
   private buildPause() {
     this.menuButton(60, 66, 76, 76, 'II', 34, () => this.setPaused(true));
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
-    const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const title = this.add.text(360, 400, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.menuButton(x, 860, 202, 100, label(), 32, () => {
         flip();
@@ -288,7 +285,7 @@ export class BattleScene extends Phaser.Scene {
       .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : ' to you'}` : (move.info ?? ''))
       .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
       .setFontSize(shown && n > 0 ? 24 : 21);
-    this.intentBox.setStrokeStyle(big ? 7 : 4, big ? 0xff3b4e : !shown || n > 0 ? 0xb388ff : 0xffd166);
+    this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
@@ -579,7 +576,7 @@ export class BattleScene extends Phaser.Scene {
   private showEnd(title: string, color: string, lines: string, buttons: [string, () => void][]) {
     this.pauseMenu.setVisible(false);
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.82).setInteractive();
-    const head = this.add.text(360, 400, title, { fontFamily: 'Georgia, serif', fontSize: '62px', color, align: 'center', wordWrap: { width: 660 } }).setOrigin(0.5);
+    const head = this.add.text(360, 400, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 660 } }).setOrigin(0.5);
     const menu = this.add
       .container(0, 0, [shade, head, this.label(360, 540, lines, 32, '#e9d8ff').setLineSpacing(10), ...buttons.map(([msg, go], i) => this.menuButton(360, 710 + i * 130, 460, 100, msg, 38, go))])
       .setDepth(DEPTH_MENU)
