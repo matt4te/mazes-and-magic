@@ -42,7 +42,8 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
 // Rats (from level 4) sprint around at random: head-on they bite, from behind or the side they're an easy kill.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat';
+// Ghosts (from level 7) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost';
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 1, who: { goblin: 1, looter: 1 } },
@@ -51,8 +52,9 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 4, who: { goblin: 3, looter: 1, skeleton: 1, rat: 1 } },
   { from: 5, who: { goblin: 3, looter: 2, skeleton: 1, rat: 1 } },
   { from: 6, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2 } },
-  { from: 7, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2 } },
-  { from: 16, who: { goblin: 3, looter: 3, skeleton: 2, rat: 3 } },
+  { from: 7, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ghost: 1 } },
+  { from: 16, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ghost: 1 } },
+  { from: 21, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ghost: 2 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -61,7 +63,7 @@ type Enemy = {
   fx: number; // the cell it is stepping out of
   fy: number;
   dir: Dir | null; // looter/skeleton/rat: last direction walked; goblin: current charge, null while idle
-  hunt: { x: number; y: number } | null; // skeleton: where it last saw you
+  hunt: { x: number; y: number } | null; // skeleton: where it last saw you; ghost: set while it's after you
   wait: number; // ms before its next step
   stepping: boolean;
   dead: boolean;
@@ -79,7 +81,12 @@ const GOBLIN_STEP_MS = 350;
 const GOBLIN_WINDUP = 300; // pause between spotting you and charging
 const SKELETON_SIGHT = 5; // cells, straight down a corridor
 const SKELETON_HUNT_MS = 450; // per cell while hunting; wandering uses looter pace
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, rat: 2 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, rat: 2, ghost: 3 };
+const GHOST_SIGHT = 5; // cells, walls ignored: closer than this it comes for you
+const GHOST_GLIMPSE = 3; // you see it this many cells away, even inside the walls
+const GHOST_DRIFT_MS = 950;
+const GHOST_HUNT_MS = 650;
+const CHILL_MS = 3000; // how long its touch freezes you
 const RAT_TURN_CHANCE = 0.1; // per step, that it stops and turns around
 const RAT_TURN_MS = 350; // it faces the new way this long before running
 const SKELETON_RESPAWN_MS = 3000;
@@ -136,6 +143,8 @@ export class MazeScene extends Phaser.Scene {
   private oy = 0;
   private moving = false;
   private slideDir: Dir | null = null; // the way you're gliding
+  private chill = 0; // ms a ghost's touch still holds you
+  private chillIce: Phaser.GameObjects.Rectangle | null = null;
   private done = false;
   private paused = false;
   private explored: boolean[][] = [];
@@ -223,6 +232,8 @@ export class MazeScene extends Phaser.Scene {
     this.py = 0;
     this.moving = false;
     this.slideDir = null;
+    this.chill = 0;
+    this.chillIce = null;
     this.done = false;
   }
 
@@ -350,9 +361,10 @@ export class MazeScene extends Phaser.Scene {
     this.wardBubble.setPosition(this.player.x, this.player.y);
     this.shieldBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done) return;
+    if (this.chill > 0) this.tickChill(delta);
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
-      if (!e.stepping && this.deadly(e.x, e.y)) {
+      if (!e.stepping && e.kind !== 'ghost' && this.deadly(e.x, e.y)) {
         this.killEnemy(e);
         continue;
       }
@@ -473,7 +485,7 @@ export class MazeScene extends Phaser.Scene {
       }
     }
     this.sight = dist;
-    for (const e of this.enemies) e.img.setVisible(this.enemyInSight(e));
+    for (const e of this.enemies) this.showEnemy(e);
     for (const [key, t] of this.torches) t.setVisible(dist.has(key));
     for (const [key, o] of this.orbs) {
       const near = dist.has(key);
@@ -564,6 +576,8 @@ export class MazeScene extends Phaser.Scene {
     const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
     cells.slice(0, kinds.length).forEach(([x, y], i) => {
       const kind = kinds[i];
+      // Walls don't stop a ghost, so it also has to start out of reach as the crow flies.
+      if (kind === 'ghost') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => gx + gy > GHOST_SIGHT + 1 && !this.enemyAt(gx, gy)) ?? [x, y];
       this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900);
     });
   }
@@ -576,7 +590,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
     const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hexed: 0, ice: null, gold: 1, banished: false, img };
     this.enemies.push(e);
-    img.setVisible(this.enemyInSight(e));
+    this.showEnemy(e);
     return e;
   }
 
@@ -604,7 +618,20 @@ export class MazeScene extends Phaser.Scene {
     return this.enemies.find((e) => !e.dead && e.x === x && e.y === y);
   }
 
+  // A ghost inside the walls glimmers through the fog, so it can't reach you unseen.
+  private showEnemy(e: Enemy) {
+    e.img.setVisible(this.enemyInSight(e));
+    if (e.kind !== 'ghost') return;
+    const clear = this.sight.has(`${e.x},${e.y}`);
+    e.img.setDepth(clear ? DEPTH_ENEMY : DEPTH_FX).setAlpha(clear ? 0.9 : 0.5);
+  }
+
+  private steps(e: Enemy) {
+    return Math.abs(e.x - this.px) + Math.abs(e.y - this.py);
+  }
+
   private enemyInSight(e: Enemy) {
+    if (e.kind === 'ghost' && this.steps(e) <= GHOST_GLIMPSE) return true;
     return this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
   }
 
@@ -616,6 +643,7 @@ export class MazeScene extends Phaser.Scene {
   private stepMs(e: Enemy) {
     if (e.kind === 'goblin' && e.hexed <= 0) return GOBLIN_STEP_MS;
     if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
+    if (e.kind === 'ghost') return e.hunt ? GHOST_HUNT_MS : GHOST_DRIFT_MS;
     if (e.kind === 'rat' && e.hexed <= 0) return this.looterStepMs() / 2;
     return this.looterStepMs();
   }
@@ -643,6 +671,11 @@ export class MazeScene extends Phaser.Scene {
       } else if (e.hunt && e.x === e.hunt.x && e.y === e.hunt.y) {
         e.hunt = null;
       }
+    } else if (e.kind === 'ghost') {
+      // It leaves you be while you're frozen.
+      const near = this.chill <= 0 && this.steps(e) <= GHOST_SIGHT;
+      if (near && !e.hunt && e.img.visible) this.floatText(e.img.x, e.img.y, '!', '#bfefff');
+      e.hunt = near ? { x: this.px, y: this.py } : null;
     }
     e.wait -= delta;
     if (e.wait > 0) return;
@@ -655,7 +688,7 @@ export class MazeScene extends Phaser.Scene {
         return;
       }
     }
-    const d = e.hexed > 0 ? this.looterStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : e.kind === 'skeleton' && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : e.kind === 'skeleton' && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (d === 'wait') e.wait = 150;
     else if (d) this.stepEnemy(e, d);
     else e.dir = null; // a goblin's charge ends at a wall
@@ -699,6 +732,25 @@ export class MazeScene extends Phaser.Scene {
     return pick.length ? (Phaser.Utils.Array.GetRandom(pick) as Dir) : 'wait';
   }
 
+  // Ghosts ignore walls, fire and brambles. They drift mostly straight, or close in along the longer side.
+  private ghostStep(e: Enemy): Dir | 'wait' {
+    const free = (Object.keys(DELTA) as Dir[]).filter((d) => {
+      const x = e.x + DELTA[d][0];
+      const y = e.y + DELTA[d][1];
+      return this.inBounds(x, y) && !this.isTrader(x, y) && !this.enemyAt(x, y);
+    });
+    if (!e.hunt) {
+      if (e.dir && free.includes(e.dir) && Math.random() < 0.7) return e.dir;
+      return free.length ? (Phaser.Utils.Array.GetRandom(free) as Dir) : 'wait';
+    }
+    const dx = this.px - e.x;
+    const dy = this.py - e.y;
+    const across: Dir[] = dx ? [dx > 0 ? 'E' : 'W'] : [];
+    const down: Dir[] = dy ? [dy > 0 ? 'S' : 'N'] : [];
+    const want = Math.abs(dx) >= Math.abs(dy) ? [...across, ...down] : [...down, ...across];
+    return want.find((d) => free.includes(d)) ?? 'wait';
+  }
+
   // Next step on the shortest walk to where the skeleton last saw you.
   private huntStep(e: Enemy): Dir | 'wait' {
     const dist = this.walkDistances(e.hunt!.x, e.hunt!.y, Infinity, true);
@@ -732,7 +784,7 @@ export class MazeScene extends Phaser.Scene {
     e.dir = d;
     e.stepping = true;
     this.face(e, d);
-    e.img.setVisible(this.enemyInSight(e));
+    this.showEnemy(e);
     const c = this.cellCenter(e.x, e.y);
     this.tweens.add({
       targets: e.img,
@@ -743,11 +795,11 @@ export class MazeScene extends Phaser.Scene {
         e.stepping = false;
         e.fx = e.x;
         e.fy = e.y;
-        e.img.setVisible(this.enemyInSight(e));
+        this.showEnemy(e);
         // Fire and deadly brambles get it before it gets you.
-        if (!e.dead && this.deadly(e.x, e.y)) this.killEnemy(e);
-        // Walked into you. If you're mid-slide it counts as your hit instead, except for a rat: it ran at you.
-        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'rat');
+        if (!e.dead && e.kind !== 'ghost' && this.deadly(e.x, e.y)) this.killEnemy(e);
+        // Walked into you. If you're mid-slide it counts as your hit instead, except for a rat or ghost: it came at you.
+        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'rat' && e.kind !== 'ghost');
       },
     });
   }
@@ -762,12 +814,70 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // Contact always kills the enemy. It costs a heart unless it was frozen, or you slid into it.
+  // Contact always kills the enemy (a ghost vanishes after its touch). It costs a heart unless it was frozen, or you slid into it.
   // Sliding into a goblin still costs one, and so does meeting a rat head-on; hexed, both are safe.
   private collide(e: Enemy, playerMoving: boolean) {
+    if (e.kind === 'ghost' && e.frozen <= 0 && !(playerMoving && e.hexed > 0)) {
+      this.haunt(e);
+      return;
+    }
     const costs = e.frozen <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e);
     if (costs) this.hurt();
+  }
+
+  // A ghost's touch: no heart lost, but you're frozen and one random spell loses all its charges. Then it's gone.
+  // A ward or shield takes it like any hit. The theft goes into the save at once, so a reload can't undo it.
+  private haunt(e: Enemy) {
+    e.dead = true;
+    this.enemies = this.enemies.filter((o) => o !== e);
+    const img = e.img;
+    this.tweens.killTweensOf(img);
+    img.setVisible(true).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.8, y: img.y - this.cell * 0.6, duration: 600, onComplete: () => img.destroy() });
+    if (this.block()) return;
+    this.freezePlayer();
+    const held = this.spells.filter((k) => this.charges[k.key] > 0);
+    if (!held.length) {
+      this.flashHint('Frozen! The ghost found no charges to steal', '#bfefff');
+      return;
+    }
+    const sp = spellInfo((Phaser.Utils.Array.GetRandom(held) as Known).key);
+    this.charges[sp.key] = 0;
+    this.saved.charges[sp.key] = 0;
+    this.save();
+    if (this.armed === sp.key) this.armed = null;
+    this.flashHint(`Frozen! The ghost stole your ${sp.name} charges`, '#bfefff');
+    this.floatText(this.player.x, this.player.y, `-${sp.name}`, sp.text);
+    this.refreshSpellBar();
+  }
+
+  // No moves, spells or items until it wears off or something hits you.
+  private freezePlayer() {
+    this.chill = CHILL_MS;
+    this.player.setTint(0x9cc4ff);
+    const size = this.cell * 0.9;
+    this.chillIce ??= this.add.rectangle(this.player.x, this.player.y, size, size, 0x8ab4ff, 0.4).setStrokeStyle(4, 0xe3f0ff).setDepth(DEPTH_PLAYER + 0.2);
+    this.burst(this.player.x, this.player.y, [0x8ab4ff, 0xe3f0ff], 12);
+  }
+
+  private tickChill(delta: number) {
+    this.chill -= delta;
+    if (this.chill <= 0) {
+      this.thawPlayer();
+      return;
+    }
+    const flicker = this.chill < THAW_WARN_MS && Math.floor(this.chill / 110) % 2 === 0;
+    this.chillIce?.setPosition(this.player.x, this.player.y).setAlpha(flicker ? 0.35 : 1);
+  }
+
+  private thawPlayer() {
+    if (!this.chillIce) return;
+    this.chill = 0;
+    this.chillIce.destroy();
+    this.chillIce = null;
+    this.player.clearTint();
+    this.burst(this.player.x, this.player.y, [0x8ab4ff, 0xe3f0ff], 8);
   }
 
   // Whether sliding into it hurts you.
@@ -802,6 +912,7 @@ export class MazeScene extends Phaser.Scene {
       looter: [0x8c3b3b, 0x4a4458, 0xc9a227],
       skeleton: [0xe8e4d4, 0xa8a290, 0xff4d4d],
       rat: [0x9a7b62, 0x6b5242, 0xf2a0a8],
+      ghost: [0xdff6ff, 0x9fd4e8, 0x5f8fb0],
     };
     this.burst(img.x, img.y, colors[e.kind]);
     this.cameras.main.shake(80, 0.004);
@@ -874,24 +985,8 @@ export class MazeScene extends Phaser.Scene {
   // Losses go into the save at once, so closing the app can't undo them.
   private hurt() {
     if (this.done || this.time.now < this.invulnUntil) return;
-    if (this.wardLeft > 0) {
-      this.wardLeft = 0;
-      this.updateWardHud();
-      this.invulnUntil = this.time.now + INVULN_MS;
-      this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
-      this.floatText(this.player.x, this.player.y, 'Blocked!', '#7ff0bf');
-      return;
-    }
-    if (this.shield) {
-      this.shield = false;
-      this.saved.shield = false;
-      this.save();
-      this.shieldBubble.setVisible(false);
-      this.invulnUntil = this.time.now + INVULN_MS;
-      this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0], 14);
-      this.floatText(this.player.x, this.player.y, 'Shield broke!', '#ffd166');
-      return;
-    }
+    this.thawPlayer();
+    if (this.block()) return;
     this.hearts--;
     this.saved.hearts = Math.max(1, this.saved.hearts - 1);
     if (this.hearts > 0) this.save();
@@ -903,6 +998,29 @@ export class MazeScene extends Phaser.Scene {
     this.cameras.main.shake(160, 0.008);
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 4, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver();
+  }
+
+  // A ward or shield takes the hit, if you have one up.
+  private block() {
+    if (this.wardLeft > 0) {
+      this.wardLeft = 0;
+      this.updateWardHud();
+      this.invulnUntil = this.time.now + INVULN_MS;
+      this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
+      this.floatText(this.player.x, this.player.y, 'Blocked!', '#7ff0bf');
+      return true;
+    }
+    if (this.shield) {
+      this.shield = false;
+      this.saved.shield = false;
+      this.save();
+      this.shieldBubble.setVisible(false);
+      this.invulnUntil = this.time.now + INVULN_MS;
+      this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0], 14);
+      this.floatText(this.player.x, this.player.y, 'Shield broke!', '#ffd166');
+      return true;
+    }
+    return false;
   }
 
   private buildGameOverUi() {
@@ -1029,7 +1147,8 @@ export class MazeScene extends Phaser.Scene {
           this.updateFog(p.cx, p.cy);
           const e = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (e) this.collide(e, true);
-          if (e || this.done || i === path.length - 1) finish(!!e);
+          const held = this.chill > 0; // a ghost caught you mid-glide
+          if (e || held || this.done || i === path.length - 1) finish(!!e || held);
           else step(i + 1);
         },
       });
@@ -1047,7 +1166,7 @@ export class MazeScene extends Phaser.Scene {
 
   // A swipe casts the armed spell that way, otherwise it moves you.
   private swipe(d: Dir) {
-    if (this.paused || this.moving || this.done) return;
+    if (this.paused || this.moving || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
       this.stopPicking();
       this.refreshSpellBar();
@@ -1138,7 +1257,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Blast, Blink and Banish arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
-    if (this.paused || this.done) return;
+    if (this.paused || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
       this.useOrb(s);
       return;
@@ -1368,7 +1487,7 @@ export class MazeScene extends Phaser.Scene {
   private tickIce(e: Enemy, delta: number) {
     e.frozen -= delta;
     const flicker = e.frozen < THAW_WARN_MS && Math.floor(e.frozen / 110) % 2 === 0;
-    e.ice?.setVisible(e.img.visible).setAlpha(flicker ? 0.35 : 1);
+    e.ice?.setVisible(e.img.visible).setDepth(e.img.depth + 0.1).setAlpha(flicker ? 0.35 : 1);
     if (e.frozen > 0) return;
     e.frozen = 0;
     e.ice?.destroy();
@@ -1692,7 +1811,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private tapBag(i: number) {
-    if (this.paused || this.done) return;
+    if (this.paused || this.chill > 0 || this.done) return;
     const item = this.bag[i];
     const wasPicking = this.pickingOrb;
     this.stopPicking();

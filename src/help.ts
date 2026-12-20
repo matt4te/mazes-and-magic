@@ -32,6 +32,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
   { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 4. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but you lose a heart.' },
+  { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 7. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, or glide into it while it\'s frozen or hexed.' },
   { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated. Risen skeletons pay no gold or XP.' },
 ], [
   { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3; tap an item to use it.' },
