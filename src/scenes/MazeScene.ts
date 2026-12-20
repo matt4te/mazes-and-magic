@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { openLevelUp } from '../levelUp';
-import { shake, shakeLabel, toggleShake } from '../juice';
+import { irisIn, irisOut, shake, shakeLabel, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
@@ -25,6 +25,7 @@ const FOG_EXPLORED = 0.72; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
 const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
+const DEPTH_IRIS = 90; // the circle that opens and closes each floor, under the menus
 const DEPTH_MENU = 100;
 
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
@@ -374,6 +375,9 @@ export class MazeScene extends Phaser.Scene {
     this.buildSpellBar();
     this.buildBag();
     this.buildShop();
+    // Opens from the hero. Level-up cards pause it, so the floor waits in the dark until they're picked.
+    irisIn(this, start.x, start.y, 420, DEPTH_IRIS);
+    this.showBanner();
     if (this.picks + this.slotPicks > 0) this.openCards();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -396,6 +400,18 @@ export class MazeScene extends Phaser.Scene {
       if (spell) this.tapSpell(spell.key);
       if (map[e.key]) this.swipe(map[e.key]);
     });
+  }
+
+  // The floor's name, big for a moment. It doesn't block input.
+  private showBanner() {
+    const t = this.add
+      .text(360, 600, `Floor ${this.level}`, { fontFamily: 'Georgia, serif', fontSize: '84px', color: '#ffd166', stroke: '#14101f', strokeThickness: 12 })
+      .setOrigin(0.5)
+      .setDepth(DEPTH_IRIS + 1)
+      .setScale(0.7)
+      .setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, y: 560, delay: 750, duration: 300, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 
   private generate() {
@@ -2479,6 +2495,14 @@ export class MazeScene extends Phaser.Scene {
       run.level++;
       run.hearts = Math.min(MAX_HEARTS, run.hearts + 1);
       this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
+    }
+    // The hero steps through the door, then the floor closes around it. The message stays readable on top.
+    this.pose?.stop();
+    this.tweens.add({ targets: this.player, x: this.door.x, y: this.door.y, scale: 0, angle: 0, duration: 300, ease: 'Back.easeIn' });
+    this.tweens.add({ targets: [this.wardBubble, this.shieldBubble, this.glow], alpha: 0, duration: 200 });
+    if (!boss) {
+      this.hintText.setDepth(DEPTH_IRIS + 1);
+      this.time.delayedCall(300, () => irisOut(this, this.door.x, this.door.y, 500, DEPTH_IRIS));
     }
     // Saved now rather than after the delay, so closing the app here doesn't cost you the floor.
     saveRun(run);

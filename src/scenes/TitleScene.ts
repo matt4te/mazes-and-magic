@@ -3,6 +3,7 @@ import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { BEST_KEY, loadRun } from '../run';
+import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
@@ -29,6 +30,7 @@ const DEPTH_VIGNETTE = 2;
 const DEPTH_SPARKLE = 3;
 const DEPTH_UI = 5;
 const DEPTH_HELP = 100;
+const DEPTH_IRIS = 110;
 
 type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir | null; steps: number };
 
@@ -50,6 +52,7 @@ export class TitleScene extends Phaser.Scene {
     this.walkers = [];
     this.help = undefined;
     playMusic('title');
+    this.cameras.main.fadeIn(300, 7, 5, 13);
 
     this.buildBackground();
     this.buildSparkles();
@@ -84,7 +87,8 @@ export class TitleScene extends Phaser.Scene {
       if (started) return;
       started = true;
       play('tap');
-      this.scene.start(scene, from);
+      const hero = this.heroImgs.get(savedHero())!;
+      irisOut(this, hero.x, HERO_Y, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
     };
     const go = () => start(run ?? { level: 1 }, boss ? 'BattleScene' : 'MazeScene');
     this.makeButton(run ? 525 : 360, 1150, 300, 76, 'How to play', () => this.openHelp());
