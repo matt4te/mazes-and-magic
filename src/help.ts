@@ -38,6 +38,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for an ogre. Risen skeletons pay no gold or XP.' },
 ], [
   { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 7. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
+  { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },
 ], [
   { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3; tap an item to use it.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },

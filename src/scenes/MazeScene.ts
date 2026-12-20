@@ -85,16 +85,23 @@ type Enemy = {
 };
 // Traps. Same idea as SPAWNS: the last row whose `from` you've reached.
 // Spikes (from level 7) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
-type Trap = 'spikes';
+// Arrow slits (from level 9) sit in a wall at the end of a corridor and shoot slow arrows at you, which also hit monsters.
+type Trap = 'spikes' | 'arrows';
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 7, what: { spikes: 1 } },
-  { from: 9, what: { spikes: 2 } },
-  { from: 16, what: { spikes: 3 } },
+  { from: 9, what: { spikes: 2, arrows: 1 } },
+  { from: 16, what: { spikes: 3, arrows: 2 } },
+  { from: 21, what: { spikes: 3, arrows: 3 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
 const SPIKES_WARN_MS = 1200; // they shake this long before sinking
+const ARROW_MIN_LINE = 4; // cells of straight corridor a slit needs, counting its own
+const ARROW_SIGHT = 6; // cells down the corridor it notices you
+const ARROW_AIM_MS = 500; // it glows red this long before each shot
+const ARROW_GAP_MS = 3000; // between shots
+const ARROW_MS = 330; // per cell
 const INVULN_MS = 1000; // after a hit, no further hearts lost for this long
 const ENEMY_SAFE = 5; // enemies spawn at least this many walking steps from the start
 const GOBLIN_SIGHT = 4; // cells, straight down a corridor
@@ -108,6 +115,7 @@ const ROGUE_ALERT_MS = 800; // from spotting you to raising its arm
 const ROGUE_WINDUP_MS = 400; // arm up: the only time touching it hurts
 const ROGUE_GAP_MS = 1400; // after a throw
 const DAGGER_MS = 110; // per cell
+const DIR_ANGLE: Record<Dir, number> = { N: -90, E: 0, S: 90, W: 180 }; // for sprites drawn pointing east
 const OGRE_STEP_MS = 900;
 const OGRE_REACH = 2; // cells its slam covers, straight down a corridor
 const OGRE_WINDUP_MS = 1000;
@@ -174,7 +182,8 @@ export class MazeScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
   private moving = false;
-  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number }[] = []; // left: pixels to the wall
+  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell
+  private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
   private spikes = new Map<string, { img: Phaser.GameObjects.Image; up: number }>(); // up: ms until they sink, 0 while down
   private slideDir: Dir | null = null; // the way you're gliding
   private chill = 0; // ms a ghost's touch still holds you
@@ -270,6 +279,7 @@ export class MazeScene extends Phaser.Scene {
     this.chillIce = null;
     this.daggers = [];
     this.spikes = new Map();
+    this.slits = [];
     this.done = false;
   }
 
@@ -402,6 +412,7 @@ export class MazeScene extends Phaser.Scene {
     this.tickDaggers(delta);
     if (this.done) return;
     this.tickSpikes(delta);
+    this.tickSlits(delta);
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
       if (!e.stepping && e.kind !== 'ghost' && this.deadly(e.x, e.y)) {
@@ -806,32 +817,34 @@ export class MazeScene extends Phaser.Scene {
 
   // Flies down the corridor to the first wall (or the trader), whoever is in the way.
   private throwDagger(e: Enemy) {
-    const d = e.dir!;
-    let { x, y } = e;
-    let cells = 0;
-    while (this.open[y][x].has(d) && !this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
-      x += DELTA[d][0];
-      y += DELTA[d][1];
-      cells++;
-    }
-    const c = this.cellCenter(e.x, e.y);
-    const img = this.add.image(c.x, c.y, 'dagger').setScale(this.spriteScale() * 0.8).setDepth(DEPTH_FX);
-    img.setAngle({ N: -90, E: 0, S: 90, W: 180 }[d]);
-    this.daggers.push({ img, dir: d, left: (cells + 0.4) * this.cell });
+    this.launch('dagger', e.x, e.y, e.dir!, DAGGER_MS, 0);
+  }
+
+  // `back`: how far behind the cell's centre it starts, in cells.
+  private launch(key: 'dagger' | 'arrow', x: number, y: number, d: Dir, ms: number, back: number) {
+    const cells = this.lineFrom(x, y, d).length - 1;
+    const c = this.cellCenter(x, y);
+    const img = this.add.image(c.x - DELTA[d][0] * back * this.cell, c.y - DELTA[d][1] * back * this.cell, key).setScale(this.spriteScale() * 0.8).setDepth(DEPTH_FX);
+    img.setAngle(DIR_ANGLE[d]);
+    this.daggers.push({ img, dir: d, left: (cells + 0.4 + back) * this.cell, ms, arrow: key === 'arrow' });
   }
 
   // Moved here rather than by tweens, so contact is checked against where you really are, even mid-glide.
   private tickDaggers(delta: number) {
     for (const k of [...this.daggers]) {
-      const go = Math.min(k.left, (this.cell * delta) / DAGGER_MS);
+      const go = Math.min(k.left, (this.cell * delta) / k.ms);
       k.left -= go;
       k.img.x += DELTA[k.dir][0] * go;
       k.img.y += DELTA[k.dir][1] * go;
-      const hit = Phaser.Math.Distance.Between(k.img.x, k.img.y, this.player.x, this.player.y) < this.cell * 0.5;
-      if (!hit && k.left > 0) continue;
+      const near = (o: Phaser.GameObjects.Image) => Phaser.Math.Distance.Between(k.img.x, k.img.y, o.x, o.y) < this.cell * 0.5;
+      const hit = near(this.player);
+      // An arrow also takes out the first monster in its way; ghosts let it through, and it can't give away an unseen rogue.
+      const struck = !hit && k.arrow ? this.enemies.find((e) => !e.dead && !e.banished && !e.hidden && e.kind !== 'ghost' && near(e.img)) : undefined;
+      if (!hit && !struck && k.left > 0) continue;
       this.daggers = this.daggers.filter((o) => o !== k);
       this.burst(k.img.x, k.img.y, [0xcfd6dd, 0x8d96a6], 5);
       k.img.destroy();
+      if (struck) this.killEnemy(struck);
       if (hit && this.chill <= 0) this.hurt(); // a ghost's ice stops it
     }
   }
@@ -1146,6 +1159,78 @@ export class MazeScene extends Phaser.Scene {
       const c = this.cellCenter(x, y);
       const img = this.add.image(c.x, c.y, 'spikesDown').setScale(this.spriteScale()).setDepth(DEPTH_GROUND);
       this.spikes.set(`${x},${y}`, { img, up: 0 });
+    }
+    this.spawnSlits(what.arrows ?? 0, fromStart);
+  }
+
+  // A slit goes in an inner wall (so Blast can break it) facing a straight corridor that stays clear of the start and the trader.
+  private spawnSlits(count: number, fromStart: Map<string, number>) {
+    const spots: { x: number; y: number; dir: Dir }[] = [];
+    for (let y = 0; y < this.rows; y++) {
+      for (let x = 0; x < this.cols; x++) {
+        for (const dir of Object.keys(DELTA) as Dir[]) {
+          const back = OPPOSITE[dir];
+          if (this.open[y][x].has(back) || !this.inBounds(x + DELTA[back][0], y + DELTA[back][1])) continue;
+          const line = this.lineFrom(x, y, dir);
+          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.isTrader(x, y) || this.isGoal(x, y)) continue;
+          spots.push({ x, y, dir });
+        }
+      }
+    }
+    Phaser.Utils.Array.Shuffle(spots);
+    const taken = new Set<string>(); // no two slits cover the same cell, so you never face two at once
+    for (const { x, y, dir } of spots) {
+      if (this.slits.length >= count) break;
+      const line = this.lineFrom(x, y, dir).map((c) => `${c.x},${c.y}`);
+      if (line.some((k) => taken.has(k))) continue;
+      for (const k of line) taken.add(k);
+      const c = this.cellCenter(x, y);
+      const img = this.add.image(c.x, c.y, 'slit').setScale(this.cell / SPRITE_SIZE).setAngle(DIR_ANGLE[dir]).setDepth(DEPTH_GROUND);
+      this.slits.push({ img, x, y, dir, wait: 0, aim: 0 });
+    }
+  }
+
+  // The cells from (x, y) straight on to the first wall, or to the trader.
+  private lineFrom(x: number, y: number, d: Dir) {
+    const line = [{ x, y }];
+    while (this.open[y][x].has(d) && !this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+      line.push({ x, y });
+    }
+    return line;
+  }
+
+  // Stepping into its line makes a slit glow red, then shoot. Like the rogue, it holds back while a ghost has you frozen.
+  private tickSlits(delta: number) {
+    for (const s of this.slits) {
+      s.wait = Math.max(0, s.wait - delta);
+      if (this.chill > 0) {
+        s.aim = 0;
+        s.img.setTexture('slit');
+        continue;
+      }
+      if (s.aim > 0) {
+        s.aim -= delta;
+        if (s.aim > 0) continue;
+        s.aim = 0;
+        s.wait = ARROW_GAP_MS - ARROW_AIM_MS;
+        s.img.setTexture('slit');
+        this.launch('arrow', s.x, s.y, s.dir, ARROW_MS, 0.35);
+        continue;
+      }
+      if (s.wait > 0 || !this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === this.px && c.y === this.py)) continue;
+      s.aim = ARROW_AIM_MS;
+      s.img.setTexture('slitHot');
+    }
+  }
+
+  // Blast broke the wall on side `d` of (x, y): a slit in it goes too.
+  private breakSlit(x: number, y: number, d: Dir) {
+    for (const s of this.slits.filter((o) => o.x === x && o.y === y && OPPOSITE[o.dir] === d)) {
+      this.slits = this.slits.filter((o) => o !== s);
+      s.img.destroy();
+      this.floatText(this.cellCenter(x, y).x, this.cellCenter(x, y).y, 'Trap destroyed!', '#ff8a5c');
     }
   }
 
@@ -1653,6 +1738,8 @@ export class MazeScene extends Phaser.Scene {
         onComplete: () => {
           this.open[wall.y][wall.x].add(d);
           this.open[wall.ny][wall.nx].add(OPPOSITE[d]);
+          this.breakSlit(wall.x, wall.y, d);
+          this.breakSlit(wall.nx, wall.ny, OPPOSITE[d]);
           this.drawMaze();
           this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
           this.cameras.main.shake(120, 0.006);
