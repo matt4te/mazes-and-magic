@@ -83,6 +83,18 @@ type Enemy = {
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   img: Phaser.GameObjects.Image;
 };
+// Traps. Same idea as SPAWNS: the last row whose `from` you've reached.
+// Spikes (from level 7) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
+type Trap = 'spikes';
+const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
+  { from: 1, what: {} },
+  { from: 7, what: { spikes: 1 } },
+  { from: 9, what: { spikes: 2 } },
+  { from: 16, what: { spikes: 3 } },
+];
+const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
+const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
+const SPIKES_WARN_MS = 1200; // they shake this long before sinking
 const INVULN_MS = 1000; // after a hit, no further hearts lost for this long
 const ENEMY_SAFE = 5; // enemies spawn at least this many walking steps from the start
 const GOBLIN_SIGHT = 4; // cells, straight down a corridor
@@ -163,6 +175,7 @@ export class MazeScene extends Phaser.Scene {
   private oy = 0;
   private moving = false;
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number }[] = []; // left: pixels to the wall
+  private spikes = new Map<string, { img: Phaser.GameObjects.Image; up: number }>(); // up: ms until they sink, 0 while down
   private slideDir: Dir | null = null; // the way you're gliding
   private chill = 0; // ms a ghost's touch still holds you
   private chillIce: Phaser.GameObjects.Rectangle | null = null;
@@ -256,6 +269,7 @@ export class MazeScene extends Phaser.Scene {
     this.chill = 0;
     this.chillIce = null;
     this.daggers = [];
+    this.spikes = new Map();
     this.done = false;
   }
 
@@ -319,6 +333,7 @@ export class MazeScene extends Phaser.Scene {
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
+    this.spawnTraps();
     const start = this.cellCenter(0, 0);
     // Warm light around the player while a torch burns.
     this.glow = this.add.circle(start.x, start.y, this.cell * 1.3, 0xffb347, 0.1).setDepth(DEPTH_FOG - 1).setVisible(false);
@@ -386,6 +401,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.chill > 0) this.tickChill(delta);
     this.tickDaggers(delta);
     if (this.done) return;
+    this.tickSpikes(delta);
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
       if (!e.stepping && e.kind !== 'ghost' && this.deadly(e.x, e.y)) {
@@ -1108,6 +1124,81 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
   }
 
+  // ---- Traps ----
+
+  private spawnTraps() {
+    const { what } = TRAPS.filter((t) => t.from <= this.level).pop()!;
+    // Never near the start, in a dead end, or on the exit, the trader or an item.
+    const cells: [number, number][] = [];
+    for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
+      const [x, y] = key.split(',').map(Number);
+      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isTrader(x, y) || this.torches.has(key) || this.orbs.has(key)) continue;
+      cells.push([x, y]);
+    }
+    Phaser.Utils.Array.Shuffle(cells);
+    // The first spikes go on the way to the exit, so you're sure to meet them.
+    const fromStart = this.walkDistances(0, 0, Infinity);
+    const toGoal = this.walkDistances(this.goalX, this.goalY, Infinity);
+    const onRoute = ([x, y]: [number, number]) => fromStart.get(`${x},${y}`)! + toGoal.get(`${x},${y}`)! === fromStart.get(`${this.goalX},${this.goalY}`);
+    for (let i = 0; i < (what.spikes ?? 0) && cells.length; i++) {
+      const at = i === 0 ? Math.max(0, cells.findIndex(onRoute)) : 0;
+      const [x, y] = cells.splice(at, 1)[0];
+      const c = this.cellCenter(x, y);
+      const img = this.add.image(c.x, c.y, 'spikesDown').setScale(this.spriteScale()).setDepth(DEPTH_GROUND);
+      this.spikes.set(`${x},${y}`, { img, up: 0 });
+    }
+  }
+
+  private spiked(x: number, y: number) {
+    return (this.spikes.get(`${x},${y}`)?.up ?? 0) > 0;
+  }
+
+  // You just left (x, y): spikes there shoot up, unless that would cut you off from the exit.
+  private springSpikes(x: number, y: number) {
+    const s = this.spikes.get(`${x},${y}`);
+    if (!s || s.up > 0) return;
+    s.up = SPIKES_MS;
+    if (!this.canReachExit()) {
+      s.up = 0;
+      return;
+    }
+    const size = this.spriteScale();
+    s.img.setTexture('spikesUp').setScale(size, size * 0.3);
+    this.tweens.add({ targets: s.img, scaleY: size, duration: 140, ease: 'Back.easeOut' });
+    this.burst(s.img.x, s.img.y, [0xcfd6dd, 0x8d96a6], 6);
+    this.cameras.main.shake(80, 0.004);
+  }
+
+  private canReachExit() {
+    const seen = new Set([`${this.px},${this.py}`]);
+    const queue: [number, number][] = [[this.px, this.py]];
+    while (queue.length) {
+      const [x, y] = queue.shift()!;
+      if (this.isGoal(x, y)) return true;
+      for (const d of this.open[y][x]) {
+        const nx = x + DELTA[d][0];
+        const ny = y + DELTA[d][1];
+        if (seen.has(`${nx},${ny}`) || this.isTrader(nx, ny) || this.spiked(nx, ny)) continue;
+        seen.add(`${nx},${ny}`);
+        queue.push([nx, ny]);
+      }
+    }
+    return false;
+  }
+
+  private tickSpikes(delta: number) {
+    for (const [key, s] of this.spikes) {
+      if (s.up <= 0) continue;
+      s.up = Math.max(0, s.up - delta);
+      const [x, y] = key.split(',').map(Number);
+      const c = this.cellCenter(x, y);
+      s.img.setX(c.x + (s.up > 0 && s.up < SPIKES_WARN_MS ? Math.sin(s.up / 25) * this.cell * 0.03 : 0));
+      if (s.up > 0) continue;
+      this.tweens.killTweensOf(s.img);
+      s.img.setTexture('spikesDown').setScale(this.spriteScale());
+    }
+  }
+
   // ---- XP and level-ups ----
 
   private updateXp() {
@@ -1256,7 +1347,7 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Glide straight in direction d until a wall, a side opening (junction), the goal, or the trader (which opens his shop).
+  // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, or the trader (which opens his shop).
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir) {
     if (this.paused || this.moving || this.done || !this.open[this.py][this.px].has(d)) return;
@@ -1264,9 +1355,14 @@ export class MazeScene extends Phaser.Scene {
     let y = this.py;
     const path: { x: number; y: number; cx: number; cy: number }[] = [{ x: 0, y: 0, cx: x, cy: y }];
     let metTrader = false;
+    let metSpikes = false;
     while (this.open[y][x].has(d)) {
       if (this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
         metTrader = true;
+        break;
+      }
+      if (this.spiked(x + DELTA[d][0], y + DELTA[d][1])) {
+        metSpikes = true;
         break;
       }
       x += DELTA[d][0];
@@ -1280,6 +1376,10 @@ export class MazeScene extends Phaser.Scene {
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
     if (path.length === 1) {
+      if (metSpikes) {
+        this.flashHint('Spikes! They sink after a few seconds', '#cfd6dd');
+        return;
+      }
       this.openShop(); // already standing next to him
       return;
     }
@@ -1326,6 +1426,7 @@ export class MazeScene extends Phaser.Scene {
         onComplete: () => {
           this.px = p.cx;
           this.py = p.cy;
+          this.springSpikes(path[i - 1].cx, path[i - 1].cy);
           if (burning) {
             // Fire fills the cells behind you, not the one you stop on.
             const from = path[i - 1];
@@ -1606,8 +1707,8 @@ export class MazeScene extends Phaser.Scene {
       x += DELTA[d][0];
       y += DELTA[d][1];
     }
-    // The trader's cell is taken: land just short of him.
-    if (this.isTrader(x, y)) {
+    // The trader's cell is taken, and so are raised spikes: land just short.
+    while (this.isTrader(x, y) || this.spiked(x, y)) {
       x -= DELTA[d][0];
       y -= DELTA[d][1];
     }
