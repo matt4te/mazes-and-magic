@@ -86,13 +86,15 @@ type Enemy = {
 // Traps. Same idea as SPAWNS: the last row whose `from` you've reached.
 // Spikes (from level 7) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
 // Arrow slits (from level 9) sit in a wall at the end of a corridor and shoot slow arrows at you, which also hit monsters.
-type Trap = 'spikes' | 'arrows';
+// Smoke bombs (from level 12) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
+type Trap = 'spikes' | 'arrows' | 'smoke';
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 7, what: { spikes: 1 } },
   { from: 9, what: { spikes: 2, arrows: 1 } },
-  { from: 16, what: { spikes: 3, arrows: 2 } },
-  { from: 21, what: { spikes: 3, arrows: 3 } },
+  { from: 12, what: { spikes: 2, arrows: 1, smoke: 1 } },
+  { from: 16, what: { spikes: 3, arrows: 2, smoke: 1 } },
+  { from: 21, what: { spikes: 3, arrows: 3, smoke: 2 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
@@ -102,6 +104,9 @@ const ARROW_SIGHT = 6; // cells down the corridor it notices you
 const ARROW_AIM_MS = 500; // it glows red this long before each shot
 const ARROW_GAP_MS = 3000; // between shots
 const ARROW_MS = 330; // per cell
+const SMOKE_REACH = 3; // walking steps the smoke spreads
+const SMOKE = 0x3b3649;
+const SMOKE_PUFF = 0x4a445b;
 const INVULN_MS = 1000; // after a hit, no further hearts lost for this long
 const ENEMY_SAFE = 5; // enemies spawn at least this many walking steps from the start
 const GOBLIN_SIGHT = 4; // cells, straight down a corridor
@@ -184,6 +189,8 @@ export class MazeScene extends Phaser.Scene {
   private moving = false;
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
+  private bombs = new Set<string>(); // unseen smoke bombs
+  private smoke = new Set<string>(); // cells full of smoke
   private spikes = new Map<string, { img: Phaser.GameObjects.Image; up: number }>(); // up: ms until they sink, 0 while down
   private slideDir: Dir | null = null; // the way you're gliding
   private chill = 0; // ms a ghost's touch still holds you
@@ -280,6 +287,8 @@ export class MazeScene extends Phaser.Scene {
     this.daggers = [];
     this.spikes = new Map();
     this.slits = [];
+    this.bombs = new Set();
+    this.smoke = new Set();
     this.done = false;
   }
 
@@ -492,19 +501,19 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
-  // `asEnemy` treats the trader and brambles as solid, as enemies do.
-  private walkDistances(sx: number, sy: number, max: number, asEnemy = false) {
+  // `asEnemy` treats the trader and brambles as solid, as enemies do. `bySight` stops at smoke, showing it only right next to you.
+  private walkDistances(sx: number, sy: number, max: number, asEnemy = false, bySight = false) {
     const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
     const queue: [number, number][] = [[sx, sy]];
     while (queue.length) {
       const [x, y] = queue.shift()!;
       const d = dist.get(`${x},${y}`)!;
-      if (d === max) continue;
+      if (d === max || (bySight && this.smoke.has(`${x},${y}`))) continue;
       for (const dir of this.open[y][x]) {
         const nx = x + DELTA[dir][0];
         const ny = y + DELTA[dir][1];
         const key = `${nx},${ny}`;
-        if (dist.has(key) || (asEnemy && this.solid(nx, ny))) continue;
+        if (dist.has(key) || (asEnemy && this.solid(nx, ny)) || (bySight && d > 0 && this.smoke.has(key))) continue;
         dist.set(key, d + 1);
         queue.push([nx, ny]);
       }
@@ -516,14 +525,16 @@ export class MazeScene extends Phaser.Scene {
   // Enemies and the door only show while in sight (the door also once Reveal marks it).
   private updateFog(cx: number, cy: number) {
     const vision = this.vision();
-    const dist = this.walkDistances(cx, cy, vision);
+    const dist = this.look(cx, cy);
     const c = this.cell;
     const g = this.fog.clear();
     for (let y = 0; y < this.rows; y++) {
       for (let x = 0; x < this.cols; x++) {
         const d = dist.get(`${x},${y}`);
         if (d !== undefined) this.explored[y][x] = true;
-        const alpha = d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
+        const smoky = this.smoke.has(`${x},${y}`);
+        // Smoke hides even the cells you've mapped; where you can see into it, it's a haze (thinner by torchlight).
+        const alpha = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
         if (alpha === 0) continue;
         // Unknown cells bleed 1px so no seams show; on the maze border, pad over the outer wall too.
         const pad = alpha === 1 ? 1 : 0;
@@ -532,7 +543,14 @@ export class MazeScene extends Phaser.Scene {
         const t = this.oy + y * c - (y === 0 ? edge : pad);
         const r = this.ox + (x + 1) * c + (x === this.cols - 1 ? edge : pad);
         const b = this.oy + (y + 1) * c + (y === this.rows - 1 ? edge : pad);
-        g.fillStyle(BG, alpha).fillRect(l, t, r - l, b - t);
+        g.fillStyle(smoky ? SMOKE : BG, alpha).fillRect(l, t, r - l, b - t);
+        if (!smoky || d !== undefined) continue;
+        // Puffs, placed by cell so they don't jump about as you move.
+        g.fillStyle(SMOKE_PUFF, 1);
+        for (let i = 0; i < 3; i++) {
+          const n = x * 7 + y * 13 + i * 5;
+          g.fillCircle(this.ox + (x + 0.28 + (n % 5) * 0.11) * c, this.oy + (y + 0.28 + ((n * 3) % 5) * 0.11) * c, c * (0.15 + (n % 3) * 0.04));
+        }
       }
     }
     this.sight = dist;
@@ -1161,6 +1179,7 @@ export class MazeScene extends Phaser.Scene {
       this.spikes.set(`${x},${y}`, { img, up: 0 });
     }
     this.spawnSlits(what.arrows ?? 0, fromStart);
+    for (const [x, y] of cells.slice(0, what.smoke ?? 0)) this.bombs.add(`${x},${y}`);
   }
 
   // A slit goes in an inner wall (so Blast can break it) facing a straight corridor that stays clear of the start and the trader.
@@ -1232,6 +1251,28 @@ export class MazeScene extends Phaser.Scene {
       s.img.destroy();
       this.floatText(this.cellCenter(x, y).x, this.cellCenter(x, y).y, 'Trap destroyed!', '#ff8a5c');
     }
+  }
+
+  // Stepping on a bomb, or blinking onto one. Call updateFog() after it.
+  private tripBomb(x: number, y: number) {
+    if (!this.bombs.delete(`${x},${y}`)) return;
+    for (const key of this.walkDistances(x, y, SMOKE_REACH).keys()) {
+      this.smoke.add(key);
+      const [sx, sy] = key.split(',').map(Number);
+      const c = this.cellCenter(sx, sy);
+      const puff = this.add.circle(c.x, c.y, this.cell * 0.5, 0x8a8296, 0.8).setDepth(DEPTH_FX).setScale(0.3);
+      this.tweens.add({ targets: puff, scale: 1.5, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => puff.destroy() });
+    }
+    this.cameras.main.shake(140, 0.006);
+    this.flashHint(this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
+  }
+
+  // What you can see from (cx, cy). Without a torch you see one step while in smoke, and only the near edge of it from outside.
+  private look(cx: number, cy: number) {
+    const all = this.walkDistances(cx, cy, this.vision());
+    if (this.torchLeft > 0 || !this.smoke.size) return all;
+    if (this.smoke.has(`${cx},${cy}`)) return this.walkDistances(cx, cy, 1);
+    return this.walkDistances(cx, cy, this.vision(), false, true);
   }
 
   private spiked(x: number, y: number) {
@@ -1520,6 +1561,7 @@ export class MazeScene extends Phaser.Scene {
           }
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
           this.takeOrb(`${p.cx},${p.cy}`);
+          this.tripBomb(p.cx, p.cy);
           this.updateFog(p.cx, p.cy);
           const e = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (e) this.collide(e, true);
@@ -1824,6 +1866,7 @@ export class MazeScene extends Phaser.Scene {
         this.burst(c.x, c.y, colors, 8);
         this.takeTorch(`${x},${y}`);
         this.takeOrb(`${x},${y}`);
+        this.tripBomb(x, y);
         this.updateFog(x, y);
         this.tweens.add({
           targets: this.player,

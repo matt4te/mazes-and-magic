@@ -699,6 +699,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  // Only shown in the help: in the maze the bomb is unseen.
+  smokeBomb: {
+    palette: { s: '#8a8296', S: '#b9b3c6', f: '#ffb347', k: '#3d3852', K: '#7d7698' },
+    rows: [
+      '................',
+      '.....ss.........',
+      '...ssSSs..ss....',
+      '..sSSSSSssSSs...',
+      '..sSSSSSSSSSSs..',
+      '...sSSSSSSSSSs..',
+      '....ssSSSSSss...',
+      '......sSSs......',
+      '.......ff.......',
+      '.....kkkkkk.....',
+      '....kKKkkkkk....',
+      '....kKkkkkkk....',
+      '....kkkkkkkk....',
+      '....kkkkkkkk....',
+      '.....kkkkkk.....',
+      '................',
+    ],
+  },
   heartEmpty: {
     palette: { k: '#5a4a6e', d: '#261d36' },
     rows: [

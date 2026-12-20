@@ -54,7 +54,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 ## Phase 6.6: Traps
 - [x] Floor spikes (floor 7): rise behind you for 8s, never between you and the exit; monsters cross them
 - [x] Wall arrows (floor 9): a slit that shoots slow arrows down its corridor; they hit monsters too
-- [ ] Smoke bombs (floor 12): hidden; the smoke lasts all floor and only a torch sees through it
+- [x] Smoke bombs (floor 12): hidden; the smoke lasts all floor and only a torch sees through it
 
 ### Agreed design (numbers are first estimates, to tune by playing)
 Spells have a maze effect and a battle effect, and 5 ranks that improve both. Orbs charge any spell you hold. In battle, spells use cooldowns (turns), not charges.
