@@ -1,0 +1,160 @@
+// Paints the title screen: the logo, and the hall with its lit archway. Four screen pixels to one art pixel, like the menus.
+import Phaser from 'phaser';
+import { Theme } from './dungeon';
+import { blend } from './ui';
+
+export const TITLE_PX = 4;
+export const HALL = 'title-hall';
+export const LOGO = 'title-logo';
+
+// The hall, in art pixels. The arch is a half circle on straight sides.
+const W = 180;
+const H = 320;
+export const ARCH = { x: 90, y: 156, r: 34, floor: 215 };
+const RIM = 7;
+const GOLD = 0xffd166;
+const INK = 0x0b0813;
+const TORCHES = [24, 156]; // x of each wall torch
+const TORCH_Y = 150;
+/** Where the wall torches hang, in screen pixels. */
+export const TORCH_SPOTS = TORCHES.map((x) => ({ x: x * TITLE_PX, y: TORCH_Y * TITLE_PX }));
+
+function noise(x: number, y: number) {
+  let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+// Replaces any canvas of that name, painting each pixel from a function; undefined leaves it clear.
+function paint(scene: Phaser.Scene, key: string, w: number, h: number, at: (x: number, y: number) => number | undefined) {
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const tex = scene.textures.createCanvas(key, w, h)!;
+  const ctx = tex.getContext();
+  const data = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = at(x, y);
+      if (c !== undefined) data.data.set([c >> 16, (c >> 8) & 255, c & 255, 255], (y * w + x) * 4);
+    }
+  }
+  ctx.putImageData(data, 0, 0);
+  tex.refresh();
+  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+}
+
+// How far outside the arch's opening a point is; negative inside it.
+const outside = (x: number, y: number, r: number) => (y < ARCH.y ? Math.hypot(x - ARCH.x, y - ARCH.y) : Math.abs(x - ARCH.x)) - r;
+
+export function makeHall(scene: Phaser.Scene, t: Theme) {
+  // Light in four flat steps, with a speckled edge between them, so it looks painted rather than airbrushed.
+  const step = (v: number, x: number, y: number) => Math.min(1, Math.floor(v * 8 + noise(x, y) * 0.6) / 8);
+  const pool = (x: number, y: number, cx: number, cy: number, reach: number) => Math.max(0, 1 - Math.hypot(x - cx, y - cy) / reach) ** 1.5;
+  const lit = (c: number, x: number, y: number) => {
+    const torch = Math.max(...TORCHES.map((tx) => pool(x, y, tx, TORCH_Y - 8, 70)));
+    const v = step(torch * 0.9 + pool(x, y, ARCH.x, 190, 110) * 0.8, x, y);
+    return blend(blend(t.dark, c, 0.3 + v * 0.7), 0xffa040, v * 0.22);
+  };
+  paint(scene, HALL, W, H, (x, y) => {
+    const out = outside(x + 0.5, y + 0.5, ARCH.r);
+    if (y < ARCH.floor && out < 0) {
+      // Through the arch: a passage with two more arches in it, brighter the deeper it goes.
+      const deep = Math.hypot(x - ARCH.x, (y - 186) * 0.8) / 44;
+      const glow = blend(0xfff0b8, 0xb5521c, Math.min(1, step(deep, x, y)));
+      for (const r of [26, 18]) {
+        const edge = outside(x + 0.5, y + 0.5 - (ARCH.r - r) * 0.4, r);
+        if (edge >= 0 && edge < 2) return blend(glow, 0x5a2414, 0.45);
+      }
+      return out > -3 ? blend(glow, INK, 0.5) : glow;
+    }
+    if (y < ARCH.floor && out < RIM) {
+      // The stones round the arch, wedge by wedge, with a gold keystone.
+      if (out < 1 || out >= RIM - 1) return INK;
+      const key = y < ARCH.y && Math.abs(x + 0.5 - ARCH.x) < 5;
+      if (key) return Math.abs(x + 0.5 - ARCH.x) > 4 ? INK : out > RIM - 2.5 ? 0xfff0b8 : out < 2.5 ? 0xa9762a : GOLD;
+      const along = y < ARCH.y ? (Math.atan2(ARCH.y - y, Math.abs(x + 0.5 - ARCH.x)) * ARCH.r) / 9 : (y - ARCH.y) / 9;
+      if (along % 1 < 0.12) return lit(t.mortar, x, y);
+      return lit(out > RIM - 2.5 ? t.capLight : out < 2.5 ? t.capDark : t.cap, x, y);
+    }
+    if (y >= ARCH.floor) {
+      // The floor: rows of flagstones that widen towards you, with light spilling from the arch.
+      const d = y - ARCH.floor;
+      if (d < 2) return lit(t.capDark, x, y);
+      const row = Math.floor(Math.sqrt(d) * 1.15);
+      const joint = row !== Math.floor(Math.sqrt(d - 1) * 1.15);
+      const wide = 1 + d / 60;
+      const across = (x - ARCH.x) / wide / 22 + (row % 2) * 0.5 + 50;
+      const seam = (across % 1) * 22 * wide < 1;
+      const stone = joint || seam ? t.grout : t.tiles[Math.floor(noise(Math.floor(across), row) * t.tiles.length)];
+      const spill = Math.abs(x - ARCH.x) < ARCH.r + d * 0.45 ? Math.max(0, 1 - d / 62) : 0;
+      return blend(lit(blend(stone, t.cap, 0.18), x, y), 0xffb045, step(spill, x, y) * 0.42);
+    }
+    // The wall: bricks, darker in the shadow of the arch.
+    const course = Math.floor(y / 8);
+    const bx = x + (course % 2) * 8;
+    const worn = noise(x, y + 900);
+    const brick = noise(Math.floor(bx / 16), course + 300) < 0.35 ? t.brickDark : t.brick;
+    const c = y % 8 === 7 || bx % 16 === 15 ? t.mortar : y % 8 === 0 ? blend(brick, t.cap, 0.35) : worn < 0.05 ? t.brickDark : brick;
+    return lit(out < RIM + 3 ? blend(c, INK, 0.5) : c, x, y);
+  });
+}
+
+const GLYPHS: Record<string, string[]> = {
+  M: ['##.....##', '###...###', '####.####', '#########', '##.###.##', '##..#..##', '##.....##', '##.....##', '##.....##', '##.....##', '##.....##'],
+  A: ['..#####..', '.#######.', '###...###', '##.....##', '##.....##', '#########', '#########', '##.....##', '##.....##', '##.....##', '##.....##'],
+  Z: ['#########', '#########', '......###', '.....###.', '....###..', '...###...', '..###....', '.###.....', '###......', '#########', '#########'],
+  E: ['#########', '#########', '##.......', '##.......', '#######..', '#######..', '##.......', '##.......', '##.......', '#########', '#########'],
+  S: ['.#######.', '#########', '##.....##', '##.......', '########.', '.########', '.......##', '.......##', '##.....##', '#########', '.#######.'],
+  G: ['.#######.', '#########', '##.....##', '##.......', '##.......', '##..#####', '##..#####', '##.....##', '##.....##', '#########', '.#######.'],
+  I: ['####', '####', '.##.', '.##.', '.##.', '.##.', '.##.', '.##.', '.##.', '####', '####'],
+  C: ['.#######.', '#########', '##.....##', '##.......', '##.......', '##.......', '##.......', '##.......', '##.....##', '#########', '.#######.'],
+  N: ['##.....##', '###....##', '####...##', '#####..##', '##.###.##', '##..#####', '##...####', '##....###', '##.....##', '##.....##', '##.....##'],
+  D: ['#######..', '########.', '##....###', '##.....##', '##.....##', '##.....##', '##.....##', '##.....##', '##....###', '########.', '#######..'],
+};
+
+type Line = { text: string; cell: number; y: number; colors: [number, number, number, number] }; // colours: lit edge, top, bottom, shade
+
+const LOGO_W = 170;
+const LOGO_H = 86;
+// MAZES is cut from the dungeon's stone, MAGIC is gold.
+const LINES: Line[] = [
+  { text: 'MAZES', cell: 3, y: 3, colors: [0xf6eeff, 0xcdb6f7, 0x8868c8, 0x4a3484] },
+  { text: 'AND', cell: 1, y: 43, colors: [0xffffff, 0xe9d8ff, 0xb79ae6, 0x6a4fa8] },
+  { text: 'MAGIC', cell: 2, y: 59, colors: [0xfffbe0, 0xffdf7a, 0xe0902c, 0x8f4a17] },
+];
+
+export function makeLogo(scene: Phaser.Scene) {
+  if (scene.textures.exists(LOGO)) return;
+  const ink = new Int8Array(LOGO_W * LOGO_H).fill(-1); // which line each pixel belongs to
+  LINES.forEach(({ text, cell, y }, n) => {
+    const letters = [...text].map((ch) => GLYPHS[ch]);
+    const width = letters.reduce((sum, g) => sum + g[0].length + 2, -2) * cell;
+    let left = Math.floor((LOGO_W - width) / 2);
+    for (const g of letters) {
+      g.forEach((row, j) => [...row].forEach((ch, i) => {
+        if (ch !== '#') return;
+        for (let k = 0; k < cell * cell; k++) ink[(y + j * cell + Math.floor(k / cell)) * LOGO_W + left + i * cell + (k % cell)] = n;
+      }));
+      left += (g[0].length + 2) * cell;
+    }
+  });
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= LOGO_W || y >= LOGO_H ? -1 : ink[y * LOGO_W + x]);
+  paint(scene, LOGO, LOGO_W, LOGO_H, (x, y) => {
+    const n = at(x, y);
+    if (n >= 0) {
+      const { cell, y: top, colors: [edge, high, low, shade] } = LINES[n];
+      if (at(x, y - 1) < 0 || (cell > 1 && at(x - 1, y) < 0)) return edge;
+      if (cell > 1 && (at(x, y + 1) < 0 || at(x + 1, y) < 0)) return shade;
+      const down = (y - top) / (11 * cell);
+      const c = blend(high, low, Math.round(down * 5 + noise(x, y) * 0.6) / 5);
+      return noise(x, y + 70) < 0.05 ? blend(c, shade, 0.4) : c; // chips in the stone
+    }
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (at(x + i, y + j) >= 0) return INK;
+    if (at(x, y - 2) >= 0 || at(x - 1, y - 2) >= 0 || at(x + 1, y - 2) >= 0) return INK;
+    // A rule either side of AND.
+    const fromMiddle = Math.abs(x + 0.5 - LOGO_W / 2);
+    if (y === 48 && fromMiddle > 22 && fromMiddle < 62) return GOLD;
+    if (Math.abs(y - 48) + Math.abs(fromMiddle - 64.5) < 2.5) return GOLD;
+    if (y === 49 && fromMiddle > 22 && fromMiddle < 62) return 0x8f5a1e;
+    return undefined;
+  });
+}

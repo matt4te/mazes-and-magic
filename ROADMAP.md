@@ -105,7 +105,7 @@ From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest
   - [x] Depth themes, named on arrival: Violet Crypt (1-5), Goblin Warrens (6-10), Frozen Catacombs (11-15), Ember Ossuary (16-20), Spectral Deep (21+)
   - [x] Sprites: outlines, shading, shadows, idle movement (heroes keep their designs)
   - [x] Menus and HUD: stone and gold frames, spell icons, Pixelify Sans for headings and buttons
-  - [ ] Title screen: logo and dungeon archway
+  - [x] Title screen: logo and dungeon archway
   - [ ] Boss halls and more detailed bosses
 - [x] Core sound effects, made in code (src/sound.ts), with an on/off button on the title screen and in the pause menu
 - [x] Spell sounds and warning cues (only for monsters you can see)

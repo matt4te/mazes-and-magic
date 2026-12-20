@@ -1,46 +1,40 @@
 import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
-import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
+import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
 import { BEST_KEY, loadRun } from '../run';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
-import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
+import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { ARCH, HALL, LOGO, makeHall, makeLogo, TITLE_PX, TORCH_SPOTS } from '../titleArt';
+import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 const W = 720;
 const H = 1280;
-const HERO_Y = 830;
-const HERO_SCALE = 8;
-const HERO_GAP = 168; // heroes sit in one centred row, in HEROES order
+const FLOOR_Y = ARCH.floor * TITLE_PX; // where the hall's wall meets its floor
+const HERO_SCALE = 10; // the chosen hero, standing in the archway
+const HERO_Y = FLOOR_Y + 6 - (SPRITE_SIZE / 2) * HERO_SCALE;
+const PICK_Y = 955; // the row of portraits, in HEROES order
+const PICK_GAP = 156;
 
-// Background maze: a dim maze fills the screen, monsters wander across it now and then.
-const BG_CELL = 80;
-const BG_COLS = W / BG_CELL;
-const BG_ROWS = H / BG_CELL;
-const BG_WALL_ALPHA = 0.22;
-const WALKER_EVERY_MS = 2600;
-const WALKER_MAX = 2;
-const WALKER_STEP_MS = 480;
-const WALKER_ALPHA = 0.6;
+// Monsters cross the hall now and then, behind the hero.
+const WALKER_EVERY_MS = 4200;
+const WALKER_SCALE = 5;
+const WALKER_MS = 5200; // to cross the screen
 const WALKER_KINDS = ['looter', 'goblin', 'skeleton', 'rat', 'ghost', 'ogre'];
 
 const DEPTH_WALKER = 1;
-const DEPTH_VIGNETTE = 2;
+const DEPTH_HERO = 2;
 const DEPTH_SPARKLE = 3;
 const DEPTH_UI = 5;
 const DEPTH_HELP = 100;
 const DEPTH_IRIS = 110;
 
-type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir | null; steps: number };
-
 export class TitleScene extends Phaser.Scene {
-  private heroImgs = new Map<Hero, Phaser.GameObjects.Image>();
-  private ring!: Phaser.GameObjects.Ellipse;
+  private hero!: Phaser.GameObjects.Image;
+  private picks = new Map<Hero, { box: Frame; face: Phaser.GameObjects.Image }>();
   private bounce?: Phaser.Tweens.Tween;
-  private open: Set<Dir>[][] = [];
-  private walkers: Walker[] = [];
   private help?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -50,51 +44,45 @@ export class TitleScene extends Phaser.Scene {
   create() {
     makeSpriteTextures(this);
     this.makeFxTextures();
-    this.walkers = [];
     this.help = undefined;
     playMusic('title');
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
-    this.buildBackground();
+    const run = loadRun();
+    this.buildHall(run?.level ?? 1);
     this.buildSparkles();
-
-    const title = this.add.text(360, 380, 'Mazes', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '110px', color: '#e9d8ff' }).setOrigin(0.5).setDepth(DEPTH_UI);
-    const sub = this.add.text(360, 490, 'and Magic', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#b388ff' }).setOrigin(0.5).setDepth(DEPTH_UI);
-    this.pulseGlow([title, sub]);
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
     if (best > 0) {
-      this.add.text(360, 610, `Best: floor ${best}`, { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      this.add.text(360, 1108, `Best: floor ${best}`, { fontFamily: READ_FONT, fontSize: '28px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
     }
 
-    // Hero picker: tap a hero to select it; tap any empty spot to start, or to continue a saved run.
-    const size = SPRITE_SIZE * HERO_SCALE;
-    this.ring = this.add.ellipse(0, HERO_Y + size / 2 - 6, size * 0.9, 34, 0xb388ff, 0.35).setDepth(DEPTH_UI);
-    this.heroImgs.clear();
+    // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
+    this.picks.clear();
     for (const [i, h] of HEROES.entries()) {
-      const x = W / 2 + (i - (HEROES.length - 1) / 2) * HERO_GAP;
-      const img = this.add.image(x, HERO_Y, h).setScale(HERO_SCALE).setData('hero', h).setDepth(DEPTH_UI);
-      img.setInteractive(new Phaser.Geom.Rectangle(SPRITE_PAD - 2, SPRITE_PAD - 2, SPRITE_SIZE + 4, SPRITE_SIZE + 4), Phaser.Geom.Rectangle.Contains);
-      this.heroImgs.set(h, img);
+      const x = W / 2 + (i - (HEROES.length - 1) / 2) * PICK_GAP;
+      const box = frame(this, x, PICK_Y, 136, 136, DULL, PANEL).setInteractive({ useHandCursor: true }).setData('hero', h).setDepth(DEPTH_UI);
+      this.picks.set(h, { box, face: this.add.image(x, PICK_Y, h).setScale(6).setDepth(DEPTH_UI) });
     }
     this.select(savedHero());
 
-    const run = loadRun();
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
-    const prompt = this.add.text(360, 1030, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const prompt = this.add.text(360, 1062, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
     const start = (from: object, scene = 'MazeScene') => {
       if (started) return;
       started = true;
       play('tap');
-      const hero = this.heroImgs.get(savedHero())!;
-      irisOut(this, hero.x, HERO_Y, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
+      // The hero walks off into the light.
+      this.bounce?.stop();
+      this.tweens.add({ targets: this.hero, scale: HERO_SCALE * 0.6, y: HERO_Y - 10, duration: 340, ease: 'Sine.easeIn' });
+      irisOut(this, W / 2, HERO_Y, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
     };
     const go = () => start(run ?? { level: 1 }, boss ? 'BattleScene' : 'MazeScene');
-    this.makeButton(run ? 525 : 360, 1150, 300, 76, 'How to play', () => this.openHelp());
+    this.makeButton(run ? 525 : 360, 1194, 300, 76, 'How to play', () => this.openHelp());
     const toggle = (x: number, label: () => string, flip: () => void) => {
-      const button = this.makeButton(x, 80, 210, 70, label(), () => {
+      const button = this.makeButton(x, 54, 210, 70, label(), () => {
         flip();
         (button.getAt(1) as Phaser.GameObjects.Text).setText(label());
       });
@@ -104,7 +92,7 @@ export class TitleScene extends Phaser.Scene {
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;
-      const fresh = this.makeButton(195, 1150, 300, 76, 'New run', () => {
+      const fresh = this.makeButton(195, 1194, 300, 76, 'New run', () => {
         if (sure) return start({ level: 1 });
         sure = true;
         label.setText('End saved run?').setColor('#ff8a80');
@@ -144,13 +132,21 @@ export class TitleScene extends Phaser.Scene {
 
   private select(h: Hero) {
     localStorage.setItem(HERO_KEY, h);
-    this.bounce?.stop();
-    for (const [key, img] of this.heroImgs) {
-      img.setY(HERO_Y).setAlpha(key === h ? 1 : 0.4);
+    for (const [key, { box, face }] of this.picks) {
+      const on = key === h;
+      box.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL, heavy: on });
+      face.setAlpha(on ? 1 : 0.55);
     }
-    const img = this.heroImgs.get(h)!;
-    this.ring.setX(img.x);
-    this.bounce = this.tweens.add({ targets: img, y: HERO_Y - 18, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // Hops into the archway, then breathes.
+    this.bounce?.stop();
+    this.hero.setTexture(h).setScale(HERO_SCALE).setY(HERO_Y - 26);
+    this.bounce = this.tweens.add({
+      targets: this.hero,
+      y: HERO_Y,
+      duration: 260,
+      ease: 'Bounce.easeOut',
+      onComplete: () => (this.bounce = this.tweens.add({ targets: this.hero, y: HERO_Y - 6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })),
+    });
   }
 
   // --- Flare -------------------------------------------------------------
@@ -163,38 +159,32 @@ export class TitleScene extends Phaser.Scene {
       g.generateTexture('spark', 16, 16);
       g.destroy();
     }
-    if (!this.textures.exists('vignette')) {
-      const tex = this.textures.createCanvas('vignette', W, H);
-      if (tex) {
-        const ctx = tex.getContext();
-        const grad = ctx.createRadialGradient(W / 2, H * 0.5, 160, W / 2, H * 0.5, H * 0.62);
-        const rgb = '20, 16, 31'; // the game's background colour (0x14101f)
-        grad.addColorStop(0, `rgba(${rgb}, 0.15)`);
-        grad.addColorStop(0.55, `rgba(${rgb}, 0.6)`);
-        grad.addColorStop(1, `rgba(${rgb}, 1)`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
-        tex.refresh();
-      }
-    }
   }
 
-  private buildBackground() {
-    this.open = generateMaze(BG_COLS, BG_ROWS);
-    const g = this.add.graphics();
-    g.lineStyle(5, 0xb388ff, BG_WALL_ALPHA);
-    for (let y = 0; y < BG_ROWS; y++) {
-      for (let x = 0; x < BG_COLS; x++) {
-        const left = x * BG_CELL;
-        const top = y * BG_CELL;
-        const o = this.open[y][x];
-        if (!o.has('N')) g.lineBetween(left, top, left + BG_CELL, top);
-        if (!o.has('W')) g.lineBetween(left, top, left, top + BG_CELL);
-        if (x === BG_COLS - 1 && !o.has('E')) g.lineBetween(left + BG_CELL, top, left + BG_CELL, top + BG_CELL);
-        if (y === BG_ROWS - 1 && !o.has('S')) g.lineBetween(left, top + BG_CELL, left + BG_CELL, top + BG_CELL);
-      }
+  // The stone is that of the floor you left off on, so coming back feels like coming back.
+  private buildHall(floor: number) {
+    makeHall(this, themeOf(floor));
+    makeLogo(this);
+    makeLightTexture(this);
+    this.add.image(0, 0, HALL).setOrigin(0).setScale(TITLE_PX);
+    const light = (x: number, y: number, radius: number, color: number, alpha: number, depth: number) =>
+      this.add.image(x, y, LIGHT).setScale(lightScale(radius)).setTint(color).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth);
+
+    const glow = light(W / 2, FLOOR_Y - 110, 330, 0xffa53a, 0.3, 0);
+    this.tweens.add({ targets: glow, alpha: 0.42, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    for (const { x, y } of TORCH_SPOTS) {
+      const flame = light(x, y - 24, 170, 0xff9a3c, 0.5, 0);
+      this.tweens.add({ targets: flame, alpha: 0.36, scale: flame.scale * 0.94, duration: 150 + x / 8, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const torch = this.add.image(x, y, 'torch').setScale(6);
+      this.tweens.add({ targets: torch, scaleX: 6.3, duration: 190 + x / 8, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    this.add.image(0, 0, 'vignette').setOrigin(0).setDepth(DEPTH_VIGNETTE);
+
+    const halo = light(W / 2, 290, 330, 0x9a6bff, 0.2, DEPTH_SPARKLE);
+    this.tweens.add({ targets: halo, alpha: 0.4, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.add.image(W / 2, 290, LOGO).setScale(TITLE_PX).setDepth(DEPTH_UI);
+
+    this.add.ellipse(W / 2, FLOOR_Y + 6, 150, 26, 0x000000, 0.45).setDepth(DEPTH_HERO);
+    this.hero = this.add.image(W / 2, HERO_Y, savedHero()).setScale(HERO_SCALE).setDepth(DEPTH_HERO);
   }
 
   private buildSparkles() {
@@ -215,10 +205,10 @@ export class TitleScene extends Phaser.Scene {
       })
       .setDepth(DEPTH_SPARKLE);
 
-    // Twinkling stars, mostly near the top.
-    for (let i = 0; i < 26; i++) {
+    // Sparks of magic round the logo.
+    for (let i = 0; i < 18; i++) {
       const star = this.add
-        .image(Phaser.Math.Between(10, W - 10), Phaser.Math.Between(10, 700), 'spark')
+        .image(Phaser.Math.Between(10, W - 10), Phaser.Math.Between(120, 470), 'spark')
         .setScale(Phaser.Math.FloatBetween(0.25, 0.6))
         .setTint(Phaser.Utils.Array.GetRandom([0xffffff, 0xffd166, 0xc77dff]))
         .setAlpha(0.15)
@@ -237,56 +227,23 @@ export class TitleScene extends Phaser.Scene {
     }
   }
 
-  private pulseGlow(texts: Phaser.GameObjects.Text[]) {
-    const glow = { blur: 6 };
-    const apply = () => texts.forEach((t) => t.setShadow(0, 0, '#c77dff', glow.blur, false, true));
-    apply();
-    this.tweens.add({ targets: glow, blur: 26, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', onUpdate: apply });
-  }
-
-  private cellCenter(x: number, y: number) {
-    return { x: x * BG_CELL + BG_CELL / 2, y: y * BG_CELL + BG_CELL / 2 };
-  }
-
+  // A monster wanders from one side of the hall to the other.
   private spawnWalker() {
-    if (this.walkers.length >= WALKER_MAX) return;
-    // Keep them below the title, around the hero row and lower, where the fog is thinnest... but not on the heroes.
-    const x = Phaser.Math.Between(0, BG_COLS - 1);
-    const y = Phaser.Math.Between(2, BG_ROWS - 3);
-    const p = this.cellCenter(x, y);
-    const img = this.add
-      .image(p.x, p.y, Phaser.Utils.Array.GetRandom(WALKER_KINDS))
-      .setScale(4)
-      .setAlpha(0)
-      .setDepth(DEPTH_WALKER);
-    const w: Walker = { img, x, y, dir: null, steps: Phaser.Math.Between(8, 16) };
-    this.walkers.push(w);
-    this.tweens.add({ targets: img, alpha: WALKER_ALPHA, duration: 500, onComplete: () => this.stepWalker(w) });
-  }
-
-  private stepWalker(w: Walker) {
-    if (w.steps-- <= 0) {
-      this.tweens.add({
-        targets: w.img,
-        alpha: 0,
-        duration: 600,
-        onComplete: () => {
-          w.img.destroy();
-          this.walkers = this.walkers.filter((o) => o !== w);
-        },
-      });
-      return;
-    }
-    const exits = [...this.open[w.y][w.x]];
-    const forward = exits.filter((d) => !w.dir || d !== OPPOSITE[w.dir]);
-    const d = Phaser.Utils.Array.GetRandom(forward.length ? forward : exits) as Dir;
-    w.dir = d;
-    w.x += DELTA[d][0];
-    w.y += DELTA[d][1];
-    if (d === 'W') w.img.setFlipX(true);
-    else if (d === 'E') w.img.setFlipX(false);
-    const p = this.cellCenter(w.x, w.y);
-    this.tweens.add({ targets: w.img, x: p.x, y: p.y, duration: WALKER_STEP_MS, onComplete: () => this.stepWalker(w) });
+    const kind = Phaser.Utils.Array.GetRandom(WALKER_KINDS) as string;
+    const east = Math.random() < 0.5;
+    const y = FLOOR_Y + 4 - (SPRITE_SIZE / 2) * WALKER_SCALE - (kind === 'ghost' ? 24 : 0);
+    const img = this.add.image(east ? -60 : W + 60, y, kind).setScale(WALKER_SCALE).setFlipX(!east).setTint(0xb0a4c8).setDepth(DEPTH_WALKER);
+    const ms = kind === 'rat' ? WALKER_MS * 0.55 : WALKER_MS;
+    const hop = this.tweens.add({ targets: img, y: y - (kind === 'ghost' ? 14 : 6), duration: kind === 'ghost' ? 700 : 170, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({
+      targets: img,
+      x: east ? W + 60 : -60,
+      duration: ms,
+      onComplete: () => {
+        hop.stop();
+        img.destroy();
+      },
+    });
   }
 
   // --- Buttons and help ----------------------------------------------------
