@@ -101,7 +101,7 @@ export function loadRun(): Run | null {
     if (r.atBoss && boss) {
       run.atBoss = true;
       const b = r.battle;
-      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[boss].moves[b.move]) run.battle = { ...startBattle(boss, run.hearts, run.playerLevel), ...b };
+      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[boss].moves[b.move]) run.battle = { ...startBattle(run.level, run.hearts, run.playerLevel), ...b };
     }
     return run;
   } catch {

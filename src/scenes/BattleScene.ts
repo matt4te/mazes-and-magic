@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, BOSSES, bossOn, incoming, ready, staffDamage, startBattle, takeTurn } from '../battle';
+import { Action, Battle, battleText, BattleEvent, BossKey, bossMaxHp, bossName, BOSSES, bossOn, incoming, locked, moveShown, ready, staffDamage, startBattle, takeTurn } from '../battle';
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
@@ -18,6 +18,15 @@ const BUTTONS_H = 440;
 const DEPTH_FX = 10;
 const DEPTH_MENU = 100;
 const STAFF_COLOR = 0xe9d8ff;
+
+// Each boss's hall: wall, floor and pillar colours, the banners, and the tint of the flames.
+const HALLS: Record<BossKey, { wall: number; wallLow: number; floor: number; floorLow: number; pillar: number; banner: number; trim: number; flame: number }> = {
+  goblinKing: { wall: 0x3a1430, wallLow: 0x1c1024, floor: 0x3b2d4d, floorLow: 0x1a1426, pillar: 0x4a3860, banner: 0x8c1f35, trim: 0xc9a227, flame: 0xffffff },
+  lurker: { wall: 0x0f2a2e, wallLow: 0x0a1418, floor: 0x23363a, floorLow: 0x0f181b, pillar: 0x2c474c, banner: 0x24443a, trim: 0x5c7a52, flame: 0xb8ff9c },
+  skeletonWarrior: { wall: 0x262c42, wallLow: 0x12141f, floor: 0x41465a, floorLow: 0x191b26, pillar: 0x59607a, banner: 0x2f4a7a, trim: 0xe8e4d4, flame: 0x9cc4ff },
+  wraith: { wall: 0x1c1440, wallLow: 0x0b0a1e, floor: 0x26305a, floorLow: 0x0f1226, pillar: 0x3a3a72, banner: 0x3b2170, trim: 0x7fd8c4, flame: 0x8cffe0 },
+};
+const UNSEEN_ALPHA = 0.3;
 
 type Bar = { fill: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; status: Phaser.GameObjects.Text; width: number; max: number; shown: number };
 type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: Phaser.GameObjects.Text };
@@ -88,7 +97,7 @@ export class BattleScene extends Phaser.Scene {
 
   private begin() {
     const fresh = !this.run.battle;
-    this.run.battle ??= startBattle(bossOn(this.run.level) ?? 'goblinKing', this.run.hearts, this.run.playerLevel);
+    this.run.battle ??= startBattle(this.run.level, this.run.hearts, this.run.playerLevel);
     const b = (this.b = this.run.battle);
     saveRun(this.run);
     const info = BOSSES[this.b!.boss];
@@ -99,7 +108,7 @@ export class BattleScene extends Phaser.Scene {
     this.hero = this.add.image(HERO_X, HERO_Y, savedHero()).setScale(224 / SPRITE_SIZE);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
-    this.bossBar = this.makeBar(24, 128, 320, info.name, 0xe8384f, info.hp, b.bossHp);
+    this.bossBar = this.makeBar(24, 128, 320, bossName(this.run.level), 0xe8384f, bossMaxHp(b), b.bossHp);
     this.heroBar = this.makeBar(376, 590, 320, `You · Lv ${this.run.playerLevel}`, 0x4fd69c, b.maxHp, b.hp);
 
     this.intentBox = this.add.rectangle(BOSS_X, 112, 340, 88, 0x1d1630, 0.95).setStrokeStyle(4, 0xb388ff);
@@ -136,35 +145,37 @@ export class BattleScene extends Phaser.Scene {
     return this.add.text(x, y, msg, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5);
   }
 
-  // The king's hall: pillars, banners and torches over a stone floor.
+  // The boss's hall: pillars, banners and torches over a stone floor.
   private drawHall() {
+    const c = HALLS[bossOn(this.run.level) ?? 'goblinKing'];
+    const shade = (color: number, by: number) => Phaser.Display.Color.ValueToColor(color).lighten(by).color;
     const g = this.add.graphics();
-    g.fillGradientStyle(0x3a1430, 0x3a1430, 0x1c1024, 0x1c1024, 1).fillRect(0, 0, 720, 440);
-    g.fillGradientStyle(0x3b2d4d, 0x3b2d4d, 0x1a1426, 0x1a1426, 1).fillRect(0, 440, 720, 400);
+    g.fillGradientStyle(c.wall, c.wall, c.wallLow, c.wallLow, 1).fillRect(0, 0, 720, 440);
+    g.fillGradientStyle(c.floor, c.floor, c.floorLow, c.floorLow, 1).fillRect(0, 440, 720, 400);
     g.fillStyle(0x14101f, 1).fillRect(0, 735, 720, 545);
-    g.lineStyle(3, 0x1a1426, 0.7);
+    g.lineStyle(3, c.floorLow, 0.7);
     for (const y of [475, 530, 615]) g.lineBetween(0, y, 720, y);
     for (let i = -6; i <= 6; i++) g.lineBetween(360 + i * 70, 440, 360 + i * 190, 735);
     for (const x of [0, 340, 660]) {
-      g.fillStyle(0x4a3860, 1).fillRect(x, 0, 60, 440);
-      g.fillStyle(0x5d4a78, 1).fillRect(x, 0, 14, 440);
-      g.fillStyle(0x392b4c, 1).fillRect(x - 10, 415, 80, 28);
+      g.fillStyle(c.pillar, 1).fillRect(x, 0, 60, 440);
+      g.fillStyle(shade(c.pillar, 12), 1).fillRect(x, 0, 14, 440);
+      g.fillStyle(shade(c.pillar, 5), 1).fillRect(x - 10, 415, 80, 28);
     }
     for (const x of [130, 480]) {
-      g.fillStyle(0x8c1f35, 1).fillRect(x, 0, 120, 250);
-      g.fillStyle(0x8c1f35, 1).fillTriangle(x, 250, x + 120, 250, x + 60, 300);
-      g.lineStyle(5, 0xc9a227, 1).strokeRect(x + 8, -10, 104, 250);
+      g.fillStyle(c.banner, 1).fillRect(x, 0, 120, 250);
+      g.fillStyle(c.banner, 1).fillTriangle(x, 250, x + 120, 250, x + 60, 300);
+      g.lineStyle(5, c.trim, 1).strokeRect(x + 8, -10, 104, 250);
     }
     for (const x of [370, 690]) {
-      const flame = this.add.image(x, 285, 'fire').setScale(5);
-      this.add.circle(x, 285, 80, 0xffb347, 0.1);
+      const flame = this.add.image(x, 285, 'fire').setScale(5).setTint(c.flame);
+      this.add.circle(x, 285, 80, c.flame === 0xffffff ? 0xffb347 : c.flame, 0.1);
       this.tweens.add({ targets: flame, scaleX: 4.4, scaleY: 5.5, duration: 190, yoyo: true, repeat: -1, delay: x });
     }
   }
 
   private makeBar(x: number, y: number, width: number, name: string, color: number, max: number, value: number): Bar {
     this.add.rectangle(x, y, width, 122, 0x1d1630, 0.95).setOrigin(0).setStrokeStyle(3, 0x5a4a8a);
-    this.label(x + 14, y + 24, name, 27, '#ffffff', true).setOrigin(0, 0.5);
+    this.label(x + 14, y + 24, name, name.length > 12 ? 21 : 27, '#ffffff', true).setOrigin(0, 0.5);
     this.add.rectangle(x + 14, y + 56, width - 28, 20, 0x0b0814).setOrigin(0, 0.5);
     const bar: Bar = {
       fill: this.add.rectangle(x + 14, y + 56, width - 28, 20, color).setOrigin(0, 0.5),
@@ -245,20 +256,38 @@ export class BattleScene extends Phaser.Scene {
     const b = this.b!;
     const move = BOSSES[b.boss].moves[b.move];
     const n = incoming(b);
-    const big = n >= 20;
-    this.intentName.setText(`Next: ${move.name}`);
-    this.intentInfo.setText(n > 0 ? `${n} damage to you` : 'A big attack is coming').setColor(n > 0 ? '#ff8a80' : '#ffd166');
-    this.intentBox.setStrokeStyle(big ? 7 : 4, big ? 0xff3b4e : n > 0 ? 0xb388ff : 0xffd166);
+    const shown = moveShown(b);
+    const big = shown && this.heavy(n);
+    const hint = this.run.spells.some((k) => k.key === 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
+    this.intentName.setText(shown ? `Next: ${move.name}` : 'Next: ???');
+    this.intentInfo
+      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : ' to you'}` : (move.info ?? ''))
+      .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
+      .setFontSize(shown && n > 0 ? 24 : 21);
+    this.intentBox.setStrokeStyle(big ? 7 : 4, big ? 0xff3b4e : !shown || n > 0 ? 0xb388ff : 0xffd166);
+    this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    this.bossBar.status.setText(list([b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
     this.heroBar.status.setText(list([b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
     for (const { action, box, wait } of this.buttons) {
       const left = action === 'staff' ? 0 : (b.cooldowns[action] ?? 0);
-      wait.setText(left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '');
-      box.setAlpha(this.busy ? 0.5 : left > 0 ? 0.4 : 1);
+      const shut = locked(b, action);
+      wait.setText(shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(shut ? '#7fd8c4' : '#ffd166');
+      box.setAlpha(this.busy ? 0.5 : shut || left > 0 ? 0.4 : 1);
     }
+  }
+
+  // A blow worth saving a defence for.
+  private heavy(n: number) {
+    return n >= this.b!.maxHp * 0.2;
+  }
+
+  // See-through while faded, and while out of sight before a backstab.
+  private bossAlpha() {
+    const b = this.b!;
+    return b.bossHp > 0 && (b.faded > 0 || BOSSES[b.boss].moves[b.move].unseen) ? UNSEEN_ALPHA : 1;
   }
 
   // ---- Turns ----
@@ -274,8 +303,9 @@ export class BattleScene extends Phaser.Scene {
     const releasing = this.b.charging > 0;
     if (this.busy && !releasing) return;
     if (!releasing && !ready(this.b, action)) {
-      const n = this.b.cooldowns[action as Spell]!;
-      this.message.setText(`${spellInfo(action as Spell).name} is ready in ${n} turn${n === 1 ? '' : 's'}`);
+      const shut = locked(this.b, action);
+      const n = shut ? this.b.lock.turns : this.b.cooldowns[action as Spell]!;
+      this.message.setText(`${spellInfo(action as Spell).name} is ${shut ? 'locked for' : 'ready in'} ${n} turn${n === 1 ? '' : 's'}`);
       return;
     }
     if (this.playing) return;
@@ -330,7 +360,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async show(e: BattleEvent) {
-    const bossName = BOSSES[this.b!.boss].name;
+    const boss = bossName(this.run.level);
     switch (e.type) {
       case 'cast':
         await this.showCast(e.spell);
@@ -356,17 +386,38 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(350);
         break;
       case 'cancelled':
-        this.message.setText(`${bossName} is frozen and loses its move!`);
+        this.message.setText(`${boss} is frozen and loses its move!`);
         await this.showIce();
         break;
       case 'bossMove':
-        this.message.setText(e.attack ? `${bossName}: ${e.name}!` : `${bossName} is winding up. Get ready!`);
-        if (e.attack) await this.tween({ targets: this.boss, x: HERO_X + 130, y: HERO_Y - 110, duration: 260, ease: 'Back.easeIn' });
-        else {
+        this.message.setText(e.attack ? `${boss}: ${e.name}!` : `${boss} ${e.say ?? ''}`);
+        if (e.attack) {
+          await this.tween({ targets: this.boss, x: HERO_X + 130, y: HERO_Y - 110, alpha: 1, duration: 260, ease: 'Back.easeIn' });
+        } else if (this.bossAlpha() < 1) {
+          await this.tween({ targets: this.boss, alpha: UNSEEN_ALPHA, duration: 500 });
+          await this.wait(350);
+        } else {
           this.boss.setTint(0xff8a80);
           await this.tween({ targets: this.boss, x: BOSS_X + 40, duration: 300, yoyo: true, hold: 250, ease: 'Sine.easeInOut' });
           this.boss.clearTint();
         }
+        break;
+      case 'locked':
+        this.message.setText(`${boss} locks your ${spellInfo(e.spell).name}!`);
+        this.float(HERO_X, HERO_Y - 60, `${spellInfo(e.spell).name} locked`, '#7fd8c4', 40);
+        this.burst(HERO_X, HERO_Y, 0x7fd8c4, 14);
+        await this.wait(750);
+        break;
+      case 'rose':
+        this.message.setText(`${boss} falls...`);
+        await this.tween({ targets: this.boss, x: BOSS_X, angle: 85, y: BOSS_Y + 110, alpha: 0.5, duration: 450, ease: 'Cubic.easeIn' });
+        await this.wait(650);
+        this.message.setText(`...and rises again!`);
+        this.burst(BOSS_X, BOSS_Y, 0xe8e4d4, 24);
+        this.cameras.main.shake(260, 0.01);
+        this.setBar(this.bossBar, e.hp);
+        await this.tween({ targets: this.boss, angle: 0, y: BOSS_Y, alpha: 1, duration: 450, ease: 'Back.easeOut' });
+        await this.wait(450);
         break;
       case 'dodged':
         this.message.setText('You blink out of the way!');
@@ -378,15 +429,15 @@ export class BattleScene extends Phaser.Scene {
         this.setBar(this.heroBar, this.heroBar.shown - e.n);
         if (e.absorbed > 0) this.float(HERO_X, HERO_Y - 120, `Blocked ${e.absorbed}`, '#7ff0bf', 40);
         if (e.n > 0) {
-          this.float(HERO_X, HERO_Y - 50, `-${e.n}`, '#ff8a80', e.n >= 20 ? 78 : 58);
-          this.cameras.main.shake(e.n >= 20 ? 260 : 140, e.n >= 20 ? 0.016 : 0.007);
+          this.float(HERO_X, HERO_Y - 50, `-${e.n}`, '#ff8a80', this.heavy(e.n) ? 78 : 58);
+          this.cameras.main.shake(this.heavy(e.n) ? 260 : 140, this.heavy(e.n) ? 0.016 : 0.007);
           this.cameras.main.flash(150, 160, 20, 40);
         }
         this.wardRing.setVisible(false);
         await this.bossReturns();
         break;
       case 'won':
-        this.message.setText(`${bossName} falls!`);
+        this.message.setText(`${boss} falls!`);
         this.tweens.killTweensOf(this.boss);
         for (let i = 0; i < 4; i++) {
           this.burst(BOSS_X + Phaser.Math.Between(-90, 90), BOSS_Y + Phaser.Math.Between(-90, 90), i % 2 ? 0xffd166 : 0xff6b35, 16);
@@ -472,11 +523,11 @@ export class BattleScene extends Phaser.Scene {
   private showWin(next: Run) {
     const lines = [`+${XP_BOSS} XP`];
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
-    this.showEnd(`${BOSSES[this.b!.boss].name} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);
+    this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);
   }
 
   private showLoss() {
-    this.showEnd('Your run is over', '#ff8a80', `The ${BOSSES[this.b!.boss].name} beat you on floor ${this.run.level}`, [
+    this.showEnd('Your run is over', '#ff8a80', `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`, [
       ['New run', () => this.scene.start('MazeScene', { level: 1 })],
       ['Quit to title', () => this.scene.start('TitleScene')],
     ]);

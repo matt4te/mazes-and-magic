@@ -37,10 +37,10 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
 ], [
-  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of floor 5. You take turns, and it always shows its next move.' },
+  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every fifth floor. You take turns, and most show you their next move. Each has its own trick.' },
   { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },
   { icon: { sprite: 'orb' }, label: 'Spells in a fight', color: '#c77dff', text: 'Every spell has a battle effect, shown on its button. They need no charges, but most take a few turns to recover.' },
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready.' },
   { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
-  { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 40 XP and a new spell slot, up to 6.' },
+  { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 40 XP. The first two also open a new spell slot each.' },
 ]];

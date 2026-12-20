@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BOSSES, bossOn } from '../battle';
+import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { BEST_KEY, loadRun } from '../run';
@@ -73,8 +73,8 @@ export class TitleScene extends Phaser.Scene {
     this.select(savedHero());
 
     const run = loadRun();
-    const boss = run?.atBoss ? bossOn(run.level) : null;
-    const prompt = this.add.text(360, 1030, boss ? `Tap to face the ${BOSSES[boss].name}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
+    const prompt = this.add.text(360, 1030, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: 'sans-serif', fontSize: '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
     const start = (from: object, scene = 'MazeScene') => {

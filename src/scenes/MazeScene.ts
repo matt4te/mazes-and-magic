@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { openLevelUp } from '../levelUp';
-import { bossOn, BOSSES } from '../battle';
+import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
@@ -1735,7 +1735,7 @@ export class MazeScene extends Phaser.Scene {
     if (boss) {
       // The door leads to the boss; the floor only counts once it's beaten.
       run.atBoss = true;
-      this.hintText.setText(`The ${BOSSES[boss].name} awaits...`).setColor('#ff8a80');
+      this.hintText.setText(`The ${bossName(this.level)} awaits...`).setColor('#ff8a80');
       this.cameras.main.fadeOut(900, 60, 0, 10);
     } else {
       recordFloor(this.level);

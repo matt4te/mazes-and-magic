@@ -40,7 +40,7 @@ Build order: each phase is a set of small, phone-testable commits. Later phases 
 - [x] Loadout of 4 spells (start: Blast, Ward, Freeze, Reveal), XP, and level-up cards at the start of the next floor; ranks for the original six spells
 - [x] Four new spells in the maze: Ember, Drain, Thorns, Hex
 - [x] Turn-based battle screen and the Goblin King (floor 5), and the spell slot for beating him
-- [ ] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
+- [x] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
 - [ ] Meta-progression between runs (unlock spells, starting bonuses)
 
 ### Agreed design (numbers are first estimates, to tune by playing)
@@ -72,16 +72,18 @@ Levelling:
 - Three cards, at least one upgrade and one new spell when available. You pick which spell to replace; the new one arrives one rank below it (minimum 1).
 - Beating the Goblin King opens a 5th spell slot and the Lurker a 6th. Each comes with a choice of three new spells to fill it.
 
-A staff attack (5 + your level) is always ready, for when every spell is recovering.
+A staff attack (5 + your level, at most 11) is always ready, for when every spell is recovering.
 
 Battles: the floor's exit door leads to the boss. The bag stays closed. You have 60 HP, +10 per heart, +5 per level gained. The boss shows its next move. Save every turn, so closing the app can't undo a loss.
 
 | Floor | Boss | HP | Trick |
 |---|---|---|---|
 | 5 | Goblin King | 130 | Swipes for 10, winds up, then charges for 28 |
-| 10 | Lurker | 190 | Hides his next move; Reveal exposes it |
-| 15 | Skeleton Warrior | 260 | Rises once at 30% HP unless Banish lands the final blow |
-| 20 | Wraith | 340 | Fades to take half damage; locks one of your spells for 2 turns |
+| 10 | Lurker | 190 | Hides his next move; Reveal exposes it for 3 turns. Vanishes, then backstabs for 36 at once or a turn later |
+| 15 | Skeleton Warrior | 260 | Cleaves for 34. Rises once at 30% HP unless Banish lands the final blow |
+| 20 | Wraith | 340 | Fades to take half damage; its wail locks one of your spells for 2 turns; rends for 34 |
+
+From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest blow (34 + 0.8 per floor) depend on the floor, so each is tougher than the last.
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
