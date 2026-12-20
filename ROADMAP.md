@@ -104,6 +104,6 @@ From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest
 - [x] Core sound effects, made in code (src/sound.ts), with an on/off button on the title screen and in the pause menu
 - [x] Spell sounds and warning cues (only for monsters you can see)
 - [x] Boss fight sounds
-- [ ] Music: title theme, sparse eerie maze loop that darkens on deeper floors, boss theme. On by default, quieter than the effects, with its own on/off button
+- [x] Music (src/music.ts): title theme, sparse eerie maze music that darkens after each boss, boss theme. On by default, quieter than the effects, with its own on/off button
 - [ ] Juice: particles, screen shake, transitions
 - [ ] Capacitor wrap for App Store / Play Store

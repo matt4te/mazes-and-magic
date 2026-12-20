@@ -3,6 +3,7 @@ import { Action, Battle, battleText, BattleEvent, BossKey, bossMaxHp, bossName, 
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
+import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
@@ -102,6 +103,7 @@ export class BattleScene extends Phaser.Scene {
     const b = (this.b = this.run.battle);
     saveRun(this.run);
     const info = BOSSES[this.b!.boss];
+    playMusic(b.boss);
 
     this.add.ellipse(BOSS_X, BOSS_Y + 140, 330, 64, 0x000000, 0.4);
     this.add.ellipse(HERO_X, HERO_Y + 108, 270, 54, 0x000000, 0.4);
@@ -238,17 +240,21 @@ export class BattleScene extends Phaser.Scene {
     this.menuButton(60, 66, 76, 76, 'II', 34, () => this.setPaused(true));
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
     const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
-    const sound = this.menuButton(360, 860, 420, 100, soundLabel(), 38, () => {
-      toggleSound();
-      (sound.getAt(1) as Phaser.GameObjects.Text).setText(soundLabel());
-    });
+    const toggle = (x: number, label: () => string, flip: () => void) => {
+      const button = this.menuButton(x, 860, 202, 100, label(), 32, () => {
+        flip();
+        (button.getAt(1) as Phaser.GameObjects.Text).setText(label());
+      });
+      return button;
+    };
     this.pauseMenu = this.add
       .container(0, 0, [
         shade,
         title,
         this.menuButton(360, 600, 420, 100, 'Resume', 38, () => this.setPaused(false)),
         this.menuButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene')),
-        sound,
+        toggle(251, musicLabel, toggleMusic),
+        toggle(469, soundLabel, toggleSound),
         this.label(360, 975, 'The fight is saved after every turn.', 28, '#cbbbe8'),
       ])
       .setDepth(DEPTH_MENU)
@@ -460,6 +466,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'won':
         this.message.setText(`${boss} falls!`);
+        stopMusic();
         this.tweens.killTweensOf(this.boss);
         for (let i = 0; i < 4; i++) {
           this.burst(BOSS_X + Phaser.Math.Between(-90, 90), BOSS_Y + Phaser.Math.Between(-90, 90), i % 2 ? 0xffd166 : 0xff6b35, 16);
@@ -472,6 +479,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'lost':
         this.message.setText('You fall...');
+        stopMusic();
         play('gameOver');
         await this.tween({ targets: this.hero, angle: -85, y: HERO_Y + 70, alpha: 0.3, duration: 600, ease: 'Cubic.easeIn' });
         break;

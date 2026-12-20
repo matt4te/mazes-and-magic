@@ -1,0 +1,258 @@
+// The music, also made in code. Scenes call playMusic() when they start; the same theme just carries on.
+// A theme is a function called once per step (a short, fixed slice of time) that plays whatever falls on it.
+import type { BossKey } from './battle';
+import { context, noise, Out, tone, wake } from './audio';
+
+const MUSIC_KEY = 'mm.music'; // 'off' when muted
+const VOLUME = 0.5; // well under the effects
+const AHEAD = 0.6; // seconds of music queued up, so a slow frame can't make it stutter
+const FADE = 1.2;
+
+export type Theme = 'title' | 'maze' | BossKey;
+type Score = { step: number; echo: number; play: (o: Out, i: number) => void }; // step and echo in seconds
+
+const hz = (note: number) => 440 * 2 ** ((note - 69) / 12); // MIDI note numbers: 69 is A4, 12 to an octave
+const _ = null; // a rest
+
+// A music-box note.
+function bell(o: Out, note: number, vol: number, len = 1.8) {
+  tone(o, { f: hz(note), type: 'triangle', len, vol });
+  tone(o, { f: hz(note) * 3, type: 'sine', len: len * 0.3, vol: vol * 0.18 });
+}
+
+// A held note that swells and fades.
+function pad({ ctx, dest, t }: Out, note: number, len: number, vol: number, type: OscillatorType = 'triangle') {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + len * 0.4);
+  g.gain.linearRampToValueAtTime(0, t + len);
+  g.connect(dest);
+  // Two voices a touch out of tune with each other, for a slow shimmer.
+  for (const cents of [-5, 5]) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = hz(note);
+    osc.detune.value = cents;
+    osc.connect(g);
+    osc.start(t);
+    osc.stop(t + len + 0.02);
+  }
+}
+
+// ---- Title: a slow, uneasy music-box waltz in A minor ----
+
+const WALTZ: { bass: number; chord: [number, number]; tune: (number | null)[] }[] = [
+  { bass: 45, chord: [60, 64], tune: [69, _, 72, _, 76, _] },
+  { bass: 41, chord: [57, 60], tune: [77, _, 76, _, 72, _] },
+  { bass: 48, chord: [60, 64], tune: [79, _, 76, _, 72, _] },
+  { bass: 43, chord: [59, 62], tune: [74, _, _, _, 71, _] },
+  { bass: 45, chord: [60, 64], tune: [72, _, 76, _, 81, _] },
+  { bass: 50, chord: [57, 65], tune: [77, _, 74, _, 77, _] },
+  { bass: 40, chord: [56, 62], tune: [76, _, 71, _, 68, _] },
+  { bass: 45, chord: [60, 64], tune: [69, _, _, _, _, _] },
+  { bass: 41, chord: [57, 60], tune: [81, _, 77, _, 72, _] },
+  { bass: 48, chord: [60, 64], tune: [79, _, 76, _, 72, _] },
+  { bass: 50, chord: [57, 65], tune: [77, _, 74, _, 69, _] },
+  { bass: 40, chord: [59, 62], tune: [71, _, 76, _, 80, _] },
+  { bass: 45, chord: [60, 64], tune: [81, _, _, 79, 76, _] },
+  { bass: 41, chord: [57, 60], tune: [77, _, 76, _, 72, _] },
+  { bass: 40, chord: [56, 62], tune: [71, _, 74, _, 68, _] },
+  { bass: 45, chord: [60, 64], tune: [69, _, _, _, _, _] },
+];
+
+function titleScore(): Score {
+  return {
+    step: 0.31,
+    echo: 0.46,
+    play: (o, i) => {
+      const bar = WALTZ[Math.floor(i / 6) % WALTZ.length];
+      const at = i % 6;
+      if (at === 0) pad(o, bar.bass + 12, 2.6, 0.1);
+      if (at === 2 || at === 4) for (const n of bar.chord) bell(o, n, 0.05, 0.9);
+      const n = bar.tune[at];
+      if (n !== null) bell(o, n, 0.2);
+    },
+  };
+}
+
+// ---- Maze: sparse and eerie, darker after each boss ----
+
+// Lower, more crooked scales as you go down. `heart`: a slow heartbeat. `chill`: a sour note hanging over it all.
+const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number }[] = [
+  { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], heart: 0, chill: 0, rest: 0.25 }, // floors 1 to 5: A minor
+  { root: 55, scale: [0, 1, 3, 5, 7, 8, 10], heart: 0, chill: 0.02, rest: 0.3 }, // 6 to 10
+  { root: 54, scale: [0, 1, 3, 5, 6, 8, 10], heart: 0.22, chill: 0.03, rest: 0.35 }, // 11 to 15
+  { root: 52, scale: [0, 1, 3, 4, 6, 8, 11], heart: 0.32, chill: 0.045, rest: 0.4 }, // 16 and deeper
+];
+export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, Math.floor((floor - 1) / 5));
+
+// Phrases, as places in the scale (7 is the first note again, an octave up). They're dealt at random, with silences
+// between them, so the maze never quite repeats itself.
+const PHRASES: (number | null)[][] = [
+  [7, _, _, 4, _, _, 5, _, 4, _, _, _, _, _, _, _],
+  [4, _, 5, _, 4, _, _, 2, _, _, 0, _, _, _, _, _],
+  [9, _, _, _, 8, _, _, _, 7, _, _, _, 4, _, _, _],
+  [2, _, _, 4, _, _, 8, _, _, _, 7, _, _, _, _, _],
+  [0, _, 4, _, 7, _, _, _, _, _, 8, _, 7, _, _, _],
+  [5, _, _, _, _, _, 4, _, _, _, _, _, _, _, 1, _],
+  [11, _, _, _, _, 9, _, _, _, _, 8, _, _, _, _, _],
+];
+
+function mazeScore(depth: number): Score {
+  const { root, scale, heart, chill, rest } = DEPTHS[depth];
+  const note = (at: number) => root + scale[at % 7] + 12 * Math.floor(at / 7);
+  let last = -1;
+  let phrase: (number | null)[] | null = null;
+  let up = 0;
+  return {
+    step: 0.5,
+    echo: 0.75,
+    play: (o, i) => {
+      const at = i % 16;
+      if (at === 0) {
+        // Never the same phrase twice running, and never two silences.
+        const silent = i > 0 && phrase !== null && Math.random() < rest;
+        if (silent) phrase = null;
+        else {
+          let pick = Math.floor(Math.random() * (PHRASES.length - 1));
+          if (pick >= last && last >= 0) pick++;
+          last = pick;
+          phrase = PHRASES[pick];
+          up = depth < 2 && Math.random() < 0.4 ? 12 : 0;
+        }
+      }
+      if (at % 8 === 0) {
+        pad(o, root, 5.5, 0.09);
+        pad(o, root - 12, 5.5, 0.09);
+        pad(o, note(Math.floor(i / 16) % 2 ? 5 : 4), 5.5, 0.05); // the top of the chord leans up and back
+        if (chill) pad(o, note(8) + 12, 5.5, chill, 'sine');
+      }
+      if (at === 0 && Math.random() < 0.5) noise(o, { f: 500, to: 900, type: 'bandpass', q: 3, len: 6, vol: 0.12, attack: 2.5 }); // a draught
+      if (heart && at % 4 === 0) for (const beat of [0, 0.28]) tone(o, { f: 150, to: 65, type: 'triangle', at: beat, len: 0.16, vol: beat ? heart * 0.7 : heart });
+      const n = phrase?.[at] ?? null;
+      if (n !== null) bell(o, note(n) + up, 0.15 + Math.random() * 0.05, 2.4);
+    },
+  };
+}
+
+// ---- Bosses: one driving theme in E minor, pitched differently for each ----
+
+const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, lurker: -2, skeletonWarrior: 3, wraith: 1 };
+const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
+const MARCH: { root: number; tune: (number | null)[] }[] = [
+  { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
+  { root: 40, tune: [76, _, 71, _, _, _, _, _] },
+  { root: 36, tune: [72, _, _, 76, _, _, 79, _] },
+  { root: 38, tune: [78, _, 74, _, _, _, 75, _] },
+  { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
+  { root: 40, tune: [76, _, 83, _, _, _, 82, _] },
+  { root: 36, tune: [84, _, 83, _, 79, _, 76, _] },
+  { root: 47, tune: [78, _, _, _, 75, _, _, _] },
+  { root: 45, tune: [81, _, 76, _, 72, _, 76, _] },
+  { root: 36, tune: [79, _, 76, _, 72, _, 76, _] },
+  { root: 41, tune: [77, _, 72, _, 69, _, 72, _] },
+  { root: 47, tune: [75, _, 78, _, 83, _, _, _] },
+  { root: 45, tune: [_, _, _, _, _, _, _, _] },
+  { root: 36, tune: [_, _, _, _, 72, _, 76, _] },
+  { root: 41, tune: [77, _, _, _, 76, _, 72, _] },
+  { root: 47, tune: [75, _, 71, _, 75, _, 78, _] },
+];
+
+function bossScore(boss: BossKey): Score {
+  const shift = BOSS_SHIFT[boss];
+  return {
+    step: 0.21,
+    echo: 0.315,
+    play: (o, i) => {
+      const bar = MARCH[Math.floor(i / 8) % MARCH.length];
+      const at = i % 8;
+      tone(o, { f: hz(bar.root + BASS[at] + shift), type: 'sawtooth', len: 0.19, vol: at % 4 ? 0.1 : 0.14 });
+      if (at === 0) pad(o, bar.root + 19 + shift, 1.9, 0.04);
+      if (at % 4 === 0) tone(o, { f: 170, to: 50, type: 'triangle', len: 0.15, vol: 0.22 });
+      if (at % 4 === 2) noise(o, { f: 2200, to: 900, type: 'bandpass', q: 0.8, len: 0.12, vol: 0.2 });
+      if (at % 2) noise(o, { f: 7000, type: 'highpass', len: 0.03, vol: 0.06 });
+      const n = bar.tune[at];
+      if (n !== null) tone(o, { f: hz(n + shift), len: 0.34, vol: 0.07 });
+    },
+  };
+}
+
+export function compose(theme: Theme, floor = 1): Score {
+  return theme === 'title' ? titleScore() : theme === 'maze' ? mazeScore(depthOf(floor)) : bossScore(theme);
+}
+
+// The theme's way out: its own volume (for fading) and an echo.
+export function stage(ctx: BaseAudioContext, dest: AudioNode, echo: number) {
+  const input = ctx.createGain();
+  const volume = ctx.createGain();
+  volume.gain.value = VOLUME;
+  const delay = ctx.createDelay(1);
+  delay.delayTime.value = echo;
+  const back = ctx.createGain();
+  back.gain.value = 0.35;
+  const dull = ctx.createBiquadFilter(); // each echo is darker than the last
+  dull.frequency.value = 1800;
+  input.connect(volume);
+  input.connect(delay).connect(dull).connect(back);
+  back.connect(delay);
+  back.connect(volume);
+  volume.connect(dest);
+  return { input, volume };
+}
+
+// ---- Playing it ----
+
+type Playing = { key: string; score: Score; i: number; next: number } & ReturnType<typeof stage>;
+let on = localStorage.getItem(MUSIC_KEY) !== 'off';
+let want: { key: string; theme: Theme; floor: number } | null = null;
+let now: Playing | null = null;
+
+// Runs several times a second: switches theme if needed, then queues the next few notes.
+function pump() {
+  const ctx = context();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime;
+  const next = on ? want : null;
+  let start = t + 0.1;
+  if (now && now.key !== next?.key) {
+    const { volume } = now;
+    volume.gain.setValueAtTime(VOLUME, t);
+    volume.gain.linearRampToValueAtTime(0, t + FADE);
+    setTimeout(() => volume.disconnect(), FADE * 1000 + 500);
+    now = null;
+    start = t + FADE * 0.6;
+  }
+  if (!next) return;
+  if (!now) {
+    const score = compose(next.theme, next.floor);
+    now = { key: next.key, score, i: 0, next: start, ...stage(ctx, ctx.destination, score.echo) };
+  }
+  if (now.next < t) now.next = t + 0.05; // the timer was held up: carry on from here rather than rushing to catch up
+  while (now.next < t + AHEAD) {
+    now.score.play({ ctx, dest: now.input, t: now.next }, now.i++);
+    now.next += now.score.step;
+  }
+}
+
+export function initMusic() {
+  setInterval(pump, 150);
+}
+
+// `floor` sets how dark the maze theme is.
+export function playMusic(theme: Theme, floor = 1) {
+  want = { key: theme === 'maze' ? `maze${depthOf(floor)}` : theme, theme, floor };
+}
+
+// Fades out, and stays quiet until the next playMusic().
+export function stopMusic() {
+  want = null;
+}
+
+export const musicOn = () => on;
+export const musicLabel = () => `Music: ${on ? 'on' : 'off'}`;
+
+export function toggleMusic() {
+  on = !on;
+  localStorage.setItem(MUSIC_KEY, on ? 'on' : 'off');
+  if (on) wake();
+}

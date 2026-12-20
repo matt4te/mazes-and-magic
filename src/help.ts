@@ -15,7 +15,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3. Lose them all and your run is over.' },
   { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
   { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
-  { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn it on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes it too.' },
+  { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both.' },
 ], [
   { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random. Tap a spell to use it.' },
   { icon: { dot: 0xff6b35 }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },

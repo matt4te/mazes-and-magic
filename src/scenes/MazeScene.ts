@@ -4,6 +4,7 @@ import { openLevelUp } from '../levelUp';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
+import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
@@ -316,6 +317,7 @@ export class MazeScene extends Phaser.Scene {
 
   create() {
     makeSpriteTextures(this);
+    playMusic('maze', this.level);
     // Nearly every maze has a spare dead end for the trader; redraw the rare one that doesn't.
     do {
       this.generate();
@@ -596,14 +598,18 @@ export class MazeScene extends Phaser.Scene {
     const title = this.add.text(360, 400, 'Paused', { fontFamily: 'Georgia, serif', fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
     const quit = this.makeButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
-    const sound = this.makeButton(360, 860, 420, 100, soundLabel(), 38, () => {
-      toggleSound();
-      (sound.getAt(1) as Phaser.GameObjects.Text).setText(soundLabel());
-    });
+    const toggle = (x: number, label: () => string, flip: () => void) => {
+      const button = this.makeButton(x, 860, 202, 100, label(), 32, () => {
+        flip();
+        (button.getAt(1) as Phaser.GameObjects.Text).setText(label());
+      });
+      return button;
+    };
+    const toggles = [toggle(251, musicLabel, toggleMusic), toggle(469, soundLabel, toggleSound)];
     const note = this.add
       .text(360, 960, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, sound, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -1475,6 +1481,7 @@ export class MazeScene extends Phaser.Scene {
 
   private gameOver() {
     this.done = true;
+    stopMusic();
     play('gameOver');
     clearRun();
     this.armed = null;
@@ -2374,6 +2381,7 @@ export class MazeScene extends Phaser.Scene {
     this.hintTimer?.remove();
     const boss = bossOn(this.level);
     play(boss ? 'bossDoor' : 'exit');
+    if (boss) stopMusic();
     const run: Run = { level: this.level, ...this.carry() };
     nextCards(run);
     if (boss) {

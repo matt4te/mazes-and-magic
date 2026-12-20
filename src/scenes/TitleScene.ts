@@ -3,6 +3,7 @@ import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { BEST_KEY, loadRun } from '../run';
+import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 
@@ -48,6 +49,7 @@ export class TitleScene extends Phaser.Scene {
     this.makeFxTextures();
     this.walkers = [];
     this.help = undefined;
+    playMusic('title');
 
     this.buildBackground();
     this.buildSparkles();
@@ -86,10 +88,14 @@ export class TitleScene extends Phaser.Scene {
     };
     const go = () => start(run ?? { level: 1 }, boss ? 'BattleScene' : 'MazeScene');
     this.makeButton(run ? 525 : 360, 1150, 300, 76, 'How to play', () => this.openHelp());
-    const sound = this.makeButton(590, 80, 210, 70, soundLabel(), () => {
-      toggleSound();
-      (sound.getAt(1) as Phaser.GameObjects.Text).setText(soundLabel());
-    });
+    const toggle = (x: number, label: () => string, flip: () => void) => {
+      const button = this.makeButton(x, 80, 210, 70, label(), () => {
+        flip();
+        (button.getAt(1) as Phaser.GameObjects.Text).setText(label());
+      });
+    };
+    toggle(130, musicLabel, toggleMusic);
+    toggle(590, soundLabel, toggleSound);
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;
