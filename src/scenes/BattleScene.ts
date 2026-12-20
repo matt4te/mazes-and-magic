@@ -3,7 +3,7 @@ import { Action, Battle, battleText, BattleEvent, BossKey, bossMaxHp, bossName, 
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
-import { shake, shakeLabel, toggleShake } from '../juice';
+import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
@@ -18,6 +18,7 @@ const HERO_X = 185;
 const HERO_Y = 575;
 const BUTTONS_TOP = 828;
 const BUTTONS_H = 440;
+const BIG_STRIKE = 24; // damage to the boss that shakes the screen
 const DEPTH_FX = 10;
 const DEPTH_MENU = 100;
 const STAFF_COLOR = 0xe9d8ff;
@@ -68,6 +69,7 @@ export class BattleScene extends Phaser.Scene {
   create() {
     makeSpriteTextures(this);
     this.drawHall();
+    clearStop(this);
     this.cameras.main.fadeIn(500, 60, 0, 10);
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Escape') this.setPaused(!this.pauseMenu?.visible);
@@ -400,6 +402,11 @@ export class BattleScene extends Phaser.Scene {
         this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.boosted ? '#ffd166' : '#ffffff', e.boosted ? 78 : 58);
         this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? STAFF_COLOR : spellInfo(e.from).color, e.boosted ? 22 : 12);
         this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        if (e.boosted || e.n >= BIG_STRIKE) {
+          shake(this, 200, 0.011);
+          this.ring(BOSS_X, BOSS_Y, e.boosted ? 0xffd166 : 0xffffff);
+          hitStop(this, 80);
+        } else hitStop(this, 35);
         await this.tween({ targets: this.boss, x: BOSS_X + 14, duration: 45, yoyo: true, repeat: 2 });
         this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
         await this.wait(220);
@@ -466,6 +473,9 @@ export class BattleScene extends Phaser.Scene {
           this.float(HERO_X, HERO_Y - 50, `-${e.n}`, '#ff8a80', this.heavy(e.n) ? 78 : 58);
           shake(this, this.heavy(e.n) ? 260 : 140, this.heavy(e.n) ? 0.016 : 0.007);
           this.cameras.main.flash(150, 160, 20, 40);
+          this.burst(HERO_X, HERO_Y, 0xff5a5a, this.heavy(e.n) ? 22 : 10);
+          if (this.heavy(e.n)) this.ring(HERO_X, HERO_Y, 0xff5a5a);
+          hitStop(this, this.heavy(e.n) ? 110 : 45);
         }
         this.wardRing.setVisible(false);
         await this.bossReturns();
@@ -474,12 +484,22 @@ export class BattleScene extends Phaser.Scene {
         this.message.setText(`${boss} falls!`);
         stopMusic();
         this.tweens.killTweensOf(this.boss);
+        // The last blow hangs for a beat, then the boss comes apart.
+        this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        hitStop(this, 220);
+        await this.wait(220);
+        this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
         for (let i = 0; i < 4; i++) {
           this.burst(BOSS_X + Phaser.Math.Between(-90, 90), BOSS_Y + Phaser.Math.Between(-90, 90), i % 2 ? 0xffd166 : 0xff6b35, 16);
           play('kill');
           shake(this, 120, 0.008);
           await this.wait(200);
         }
+        this.cameras.main.flash(350, 255, 240, 200);
+        shake(this, 420, 0.018);
+        this.ring(BOSS_X, BOSS_Y, 0xffd166);
+        this.ring(BOSS_X, BOSS_Y, 0xffffff, 130);
+        this.burst(BOSS_X, BOSS_Y, 0xffd166, 40);
         play('bossFall');
         await this.tween({ targets: this.boss, angle: 85, y: BOSS_Y + 110, alpha: 0, duration: 600, ease: 'Cubic.easeIn' });
         break;
@@ -537,6 +557,12 @@ export class BattleScene extends Phaser.Scene {
     const t = this.label(x, y, msg, size, color, true).setStroke('#14101f', 9).setDepth(DEPTH_FX + 1);
     this.tweens.add({ targets: t, y: y - 110, duration: 950, ease: 'Cubic.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: 550, duration: 400, onComplete: () => t.destroy() });
+  }
+
+  // A shockwave.
+  private ring(x: number, y: number, color: number, delay = 0) {
+    const r = this.add.circle(x, y, 120).setStrokeStyle(12, color).setDepth(DEPTH_FX).setScale(0.3).setAlpha(0);
+    this.tweens.add({ targets: r, scale: 2.2, alpha: { from: 0.9, to: 0 }, delay, duration: 420, ease: 'Cubic.easeOut', onComplete: () => r.destroy() });
   }
 
   private burst(x: number, y: number, color: number, count: number) {

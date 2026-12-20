@@ -125,6 +125,7 @@ const ROGUE_ALERT_MS = 800; // from spotting you to raising its arm
 const ROGUE_WINDUP_MS = 400; // arm up: the only time touching it hurts
 const ROGUE_GAP_MS = 1400; // after a throw
 const DAGGER_MS = 110; // per cell
+const EMBER_MS = 90; // between embers rising off torches and fires
 const DANGER = 'danger'; // the red screen edge at one heart
 const DIR_ANGLE: Record<Dir, number> = { N: -90, E: 0, S: 90, W: 180 }; // for sprites drawn pointing east
 const OGRE_STEP_MS = 900;
@@ -197,6 +198,7 @@ export class MazeScene extends Phaser.Scene {
   private oy = 0;
   private moving = false;
   private pose?: Phaser.Tweens.Tween; // the hero's lean or squash
+  private emberWait = 0; // ms until the next ember
   private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
@@ -296,6 +298,7 @@ export class MazeScene extends Phaser.Scene {
     this.moving = false;
     this.pose = undefined;
     this.nudge = undefined;
+    this.emberWait = 0;
     this.slideDir = null;
     this.chill = 0;
     this.chillIce = null;
@@ -450,6 +453,7 @@ export class MazeScene extends Phaser.Scene {
     this.shieldBubble.setPosition(this.player.x, this.player.y);
     if (this.paused || this.done || stopped(this)) return;
     if (this.chill > 0) this.tickChill(delta);
+    this.tickEmbers(delta);
     this.tickDaggers(delta);
     if (this.done) return;
     this.tickSpikes(delta);
@@ -1777,6 +1781,42 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // Embers rise off your torch, and off one torch or fire in sight at a time. Those out of sight stay dark, so they give nothing away.
+  private tickEmbers(delta: number) {
+    this.emberWait -= delta;
+    if (this.emberWait > 0) return;
+    this.emberWait = EMBER_MS;
+    const lit = [...[...this.torches].map(([key, img]) => ({ key, img })), ...[...this.fires].map(([key, f]) => ({ key, img: f.img }))].filter((o) => this.sight.has(o.key));
+    if (lit.length) {
+      const { img } = Phaser.Utils.Array.GetRandom(lit) as (typeof lit)[number];
+      this.ember(img.x, img.y);
+    }
+    if (this.torchLeft > 0 && Math.random() < 0.6) this.ember(this.player.x, this.player.y);
+  }
+
+  private ember(x: number, y: number) {
+    const { cell } = this;
+    const size = Math.max(3, cell * 0.06);
+    const e = this.add.rectangle(x + (Math.random() - 0.5) * cell * 0.5, y - cell * 0.1, size, size, Phaser.Utils.Array.GetRandom([0xffb627, 0xff7b29, 0xfff3a0]) as number).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: e, x: e.x + (Math.random() - 0.5) * cell * 0.3, y: e.y - cell * (0.4 + Math.random() * 0.35), alpha: 0, duration: 450 + Math.random() * 250, onComplete: () => e.destroy() });
+  }
+
+  // Chunks of a broken wall: thrown out both sides, then they drop.
+  private rubble(x: number, y: number, way: Dir) {
+    const { cell } = this;
+    for (let i = 0; i < 12; i++) {
+      const a = Phaser.Math.DegToRad(DIR_ANGLE[i % 3 ? way : OPPOSITE[way]] + (Math.random() - 0.5) * 120);
+      const far = cell * (0.35 + Math.random() * 0.7);
+      const w = cell * (0.08 + Math.random() * 0.1);
+      const chunk = this.add.rectangle(x, y, w, w * 0.75, Phaser.Utils.Array.GetRandom([0xb388ff, 0x7d5cc0, 0x5a4a8a]) as number).setDepth(DEPTH_FX);
+      const land = { x: x + Math.cos(a) * far, y: y + Math.sin(a) * far };
+      this.tweens.add({ targets: chunk, x: land.x, angle: Math.random() * 360 - 180, duration: 420 });
+      this.tweens.add({ targets: chunk, y: land.y - cell * 0.25, duration: 170, ease: 'Sine.easeOut' });
+      this.tweens.add({ targets: chunk, y: land.y + cell * 0.15, delay: 170, duration: 250, ease: 'Bounce.easeOut' });
+      this.tweens.add({ targets: chunk, alpha: 0, delay: 420, duration: 260, onComplete: () => chunk.destroy() });
+    }
+  }
+
   // A fading copy of the hero.
   private afterimage(x: number, y: number, alpha = 0.28, ms = 200) {
     const { player } = this;
@@ -2018,7 +2058,9 @@ export class MazeScene extends Phaser.Scene {
           this.breakSlit(wall.nx, wall.ny, OPPOSITE[d]);
           this.drawMaze();
           this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
-          shake(this, 120, 0.006);
+          this.rubble(hit.x, hit.y, d);
+          hitStop(this, 40);
+          shake(this, 140, 0.008);
           this.updateFog(this.px, this.py);
           if (i < walls.length - 1) {
             fly(i + 1);
@@ -2097,7 +2139,14 @@ export class MazeScene extends Phaser.Scene {
       duration: 130,
       onComplete: () => {
         const c = this.cellCenter(x, y);
-        this.player.setPosition(c.x, c.y);
+        // A streak from where you were to where you land.
+        const was = { x: this.player.x, y: this.player.y };
+        const streak = this.add.line(0, 0, was.x, was.y, c.x, c.y, 0xc77dff, 0.8).setOrigin(0).setLineWidth(this.cell * 0.09).setDepth(DEPTH_FX);
+        this.tweens.add({ targets: streak, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => streak.destroy() });
+        const hops = Math.round(Math.hypot(c.x - was.x, c.y - was.y) / this.cell);
+        this.player.setPosition(c.x, c.y).setScale(s);
+        for (let i = 0; i < hops; i++) this.afterimage(was.x + ((c.x - was.x) * i) / hops, was.y + ((c.y - was.y) * i) / hops, 0.2 + (0.35 * i) / hops, 220 + i * 60);
+        this.player.setScale(s * 0.2);
         this.px = x;
         this.py = y;
         this.burst(c.x, c.y, colors, 8);

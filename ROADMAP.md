@@ -105,5 +105,5 @@ From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest
 - [x] Spell sounds and warning cues (only for monsters you can see)
 - [x] Boss fight sounds
 - [x] Music (src/music.ts): title theme, sparse eerie maze music that darkens after each boss, boss theme. On by default, quieter than the effects, with its own on/off button
-- [ ] Juice: particles, screen shake, transitions
+- [x] Juice: movement lean, dust and afterimages; floor transitions; impact freezes, flying coins and a last-heart warning; spell and boss effects; screen shake on/off in the pause menu
 - [ ] Capacitor wrap for App Store / Play Store
