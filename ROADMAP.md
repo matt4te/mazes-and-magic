@@ -103,7 +103,7 @@ From floor 25 they repeat. Their health (340 + 6 per floor past 20) and heaviest
 - [ ] Art direction pass: a lantern-lit storybook dungeon
   - [x] Maze: stone walls, textured floors, soft fog and lantern light (src/dungeon.ts)
   - [x] Depth themes, named on arrival: Violet Crypt (1-5), Goblin Warrens (6-10), Frozen Catacombs (11-15), Ember Ossuary (16-20), Spectral Deep (21+)
-  - [ ] Sprites: outlines, shading, shadows, idle movement (heroes keep their designs)
+  - [x] Sprites: outlines, shading, shadows, idle movement (heroes keep their designs)
   - [ ] Menus and HUD: stone and gold frames, spell icons, Pixelify Sans for headings and buttons
   - [ ] Title screen: logo and dungeon archway
   - [ ] Boss halls and more detailed bosses

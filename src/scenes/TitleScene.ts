@@ -6,7 +6,7 @@ import { BEST_KEY, loadRun } from '../run';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 
 const W = 720;
 const H = 1280;
@@ -73,7 +73,7 @@ export class TitleScene extends Phaser.Scene {
     for (const [i, h] of HEROES.entries()) {
       const x = W / 2 + (i - (HEROES.length - 1) / 2) * HERO_GAP;
       const img = this.add.image(x, HERO_Y, h).setScale(HERO_SCALE).setData('hero', h).setDepth(DEPTH_UI);
-      img.setInteractive(new Phaser.Geom.Rectangle(-2, -2, SPRITE_SIZE + 4, SPRITE_SIZE + 4), Phaser.Geom.Rectangle.Contains);
+      img.setInteractive(new Phaser.Geom.Rectangle(SPRITE_PAD - 2, SPRITE_PAD - 2, SPRITE_SIZE + 4, SPRITE_SIZE + 4), Phaser.Geom.Rectangle.Contains);
       this.heroImgs.set(h, img);
     }
     this.select(savedHero());

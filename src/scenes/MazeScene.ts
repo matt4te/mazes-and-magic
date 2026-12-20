@@ -8,7 +8,7 @@ import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordF
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
-import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { blinkKey, canBlink, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -86,6 +86,7 @@ type Enemy = {
   ice: Phaser.GameObjects.Rectangle | null;
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
+  phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
 };
 // Traps. Same idea as SPAWNS: the last row whose `from` you've reached.
@@ -232,6 +233,8 @@ export class MazeScene extends Phaser.Scene {
   private emberText!: Phaser.GameObjects.Text;
   private drainText!: Phaser.GameObjects.Text;
   private glow!: Phaser.GameObjects.Image;
+  private shadows!: Phaser.GameObjects.Graphics;
+  private halos: { of: Phaser.GameObjects.Image; light: Phaser.GameObjects.Image; alpha: number }[] = [];
   private glowScale = 1;
   private theme!: Theme; // how this part of the dungeon looks
   private art!: DungeonArt;
@@ -369,18 +372,23 @@ export class MazeScene extends Phaser.Scene {
     this.drainText = timer(spellInfo('drain').text);
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(Math.random() * 1e6));
+    makeLightTexture(this);
+    const start = this.cellCenter(0, 0);
+    // The hero's own light; a torch makes it wider and warmer. It and the shadows are made before everything that
+    // stands on the floor, so they lie beneath it.
+    this.glow = this.add.image(start.x, start.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD);
+    this.updateGlow();
+    this.shadows = this.add.graphics();
+    this.halos = [];
     const goal = this.cellCenter(this.goalX, this.goalY);
+    const doorLight = this.halo(goal.x, goal.y, 0xffc766);
     this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
+    this.halos.push({ of: this.door, light: doorLight, alpha: 0.4 });
     this.addTrader();
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
     this.spawnTraps();
-    const start = this.cellCenter(0, 0);
-    // The hero's own light; a torch makes it wider and warmer.
-    makeLightTexture(this);
-    this.glow = this.add.image(start.x, start.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH_FOG - 1);
-    this.updateGlow();
     this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
@@ -443,8 +451,10 @@ export class MazeScene extends Phaser.Scene {
     cropLight(this.glow, this.ox, this.oy, this.cols * this.cell, this.rows * this.cell);
     this.wardBubble.setPosition(this.player.x, this.player.y);
     this.shieldBubble.setPosition(this.player.x, this.player.y);
+    this.drawShadows(time);
     if (this.paused || this.done || stopped(this)) return;
     if (this.chill > 0) this.tickChill(delta);
+    this.idle(time);
     this.tickEmbers(delta);
     this.tickDaggers(delta);
     if (this.done) return;
@@ -482,7 +492,9 @@ export class MazeScene extends Phaser.Scene {
     const s = this.spriteScale();
     for (const [x, y] of cells.slice(0, count)) {
       const c = this.cellCenter(x, y);
+      const light = this.halo(c.x, c.y, 0xff9a3c);
       const t = this.add.image(c.x, c.y, 'torch').setScale(s);
+      this.halos.push({ of: t, light, alpha: 0.55 });
       this.tweens.add({ targets: t, scaleX: s * 1.08, scaleY: s * 0.94, duration: 180, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 180 });
       this.torches.set(`${x},${y}`, t);
     }
@@ -699,7 +711,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, banished: false, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -1712,6 +1724,68 @@ export class MazeScene extends Phaser.Scene {
     step(1);
   }
 
+  // ---- Light, shadows and idling (looks only) ----
+
+  // A pool of light on the floor under something. Make it before the thing it belongs to, so it lies beneath.
+  private halo(x: number, y: number, color: number) {
+    const light = this.add.image(x, y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * 0.95));
+    cropLight(light, this.ox, this.oy, this.cols * this.cell, this.rows * this.cell);
+    return light;
+  }
+
+  // Redrawn every frame: a shadow at the feet of everything in sight, and the lights, which hide and vanish with their owners.
+  private drawShadows(time: number) {
+    const g = this.shadows.clear();
+    const c = this.cell;
+    const under = (x: number, y: number, w: number, alpha: number) => g.fillStyle(0x000000, alpha).fillEllipse(x, y + c * 0.37, c * w, c * w * 0.36, 16);
+    for (const e of this.enemies) {
+      if (e.dead || !e.img.visible) continue;
+      // A ghost floats, so its shadow is fainter; none while it's inside a wall you can't see into.
+      if (e.kind === 'ghost' && e.img.depth !== DEPTH_ENEMY) continue;
+      under(e.img.x, e.img.y, e.kind === 'ogre' ? 0.8 : e.kind === 'ghost' ? 0.4 : 0.6, (e.kind === 'ghost' ? 0.25 : 0.45) * e.img.alpha);
+    }
+    for (const [key, o] of this.orbs) if (this.sight.has(key)) under(o.x, this.cellCenter(...(key.split(',').map(Number) as [number, number])).y, 0.4, 0.4);
+    for (const t of this.torches.values()) if (t.visible) under(t.x, t.y, 0.3, 0.4);
+    if (this.trader.visible) under(this.trader.x, this.trader.y, 0.7, 0.45 * this.trader.alpha);
+    const size = this.player.scaleX / this.spriteScale(); // shrinks away as the hero goes through the door
+    if (!this.done || this.hearts > 0) under(this.player.x, this.player.y, 0.6 * size, 0.45);
+    this.halos = this.halos.filter(({ of, light, alpha }) => {
+      if (!of.active) light.destroy();
+      else light.setVisible(of.visible && of.alpha > 0.9).setAlpha(alpha * (0.9 + 0.1 * Math.sin(time / 170 + of.x)));
+      return of.active;
+    });
+  }
+
+  // Keeps feet on the floor as a sprite breathes, and lifts it by some art pixels. It moves the origin,
+  // which nothing else uses, so it can't fight the tweens on x, y and scale.
+  private stand(img: Phaser.GameObjects.Image, lift: number) {
+    const feet = SPRITE_SIZE / 2;
+    img.setOrigin(0.5, 0.5 + (feet - (feet * img.scaleX) / img.scaleY + lift) / (SPRITE_SIZE + SPRITE_PAD * 2));
+  }
+
+  // Small signs of life: blinking, a hop in each step, a ghost's drift.
+  private idle(time: number) {
+    for (const e of this.enemies) {
+      if (e.dead || e.frozen > 0 || !e.img.visible) continue;
+      const t = time + e.phase * 1000;
+      if (canBlink(e.kind)) {
+        const key = t % 3400 < 130 ? blinkKey(e.kind) : e.kind;
+        if (e.img.texture.key !== key) e.img.setTexture(key);
+      }
+      if (e.kind === 'rat') continue; // turns on its side to run up and down
+      if (e.kind === 'ghost') this.stand(e.img, Math.sin(t / 420) * 1.2);
+      else {
+        const pace = e.kind === 'ogre' ? 150 : 85;
+        this.stand(e.img, e.stepping ? Math.abs(Math.sin(t / pace)) * 1.2 : 0);
+        // An ogre's and a rogue's angle belong to their attacks.
+        if (e.kind !== 'ogre' && e.kind !== 'rogue') e.img.setAngle(e.stepping ? Math.sin(t / pace) * 4 : 0);
+      }
+    }
+    const key = time % 4100 < 130 ? blinkKey('trader') : 'trader';
+    if (this.trader.texture.key !== key) this.trader.setTexture(key);
+    this.stand(this.trader, 0);
+  }
+
   // ---- How movement feels (looks only) ----
 
   // Leans and stretches the hero along the glide.
@@ -1857,7 +1931,9 @@ export class MazeScene extends Phaser.Scene {
     const s = this.spriteScale();
     for (const [x, y] of cells.slice(0, count)) {
       const c = this.cellCenter(x, y);
+      const light = this.halo(c.x, c.y, 0xb06bff);
       const o = this.add.image(c.x, c.y, 'orb').setScale(s);
+      this.halos.push({ of: o, light, alpha: 0.5 });
       this.tweens.add({ targets: o, y: c.y - this.cell * 0.08, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 700 });
       this.orbs.set(`${x},${y}`, o);
     }
@@ -2405,7 +2481,9 @@ export class MazeScene extends Phaser.Scene {
   private addTrader() {
     const c = this.cellCenter(this.traderX, this.traderY);
     const s = this.spriteScale();
+    const light = this.halo(c.x + this.cell * 0.25, c.y + this.cell * 0.1, 0xffc766);
     this.trader = this.add.image(c.x, c.y, 'trader').setScale(s).setDepth(DEPTH_TRADER);
+    this.halos.push({ of: this.trader, light, alpha: 0.45 });
     this.tweens.add({ targets: this.trader, scaleY: s * 0.95, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.trader.setInteractive({ useHandCursor: true });
     this.trader.on('pointerup', (p: Phaser.Input.Pointer) => {
