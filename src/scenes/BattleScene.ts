@@ -3,6 +3,7 @@ import { Action, Battle, battleText, BattleEvent, BossKey, bossMaxHp, bossName, 
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, clearRun, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
+import { shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
@@ -134,7 +135,7 @@ export class BattleScene extends Phaser.Scene {
       ease: 'Cubic.easeOut',
       onComplete: () => {
         play(b.boss);
-        this.cameras.main.shake(180, 0.008);
+        shake(this, 180, 0.008);
         this.tweens.add({ targets: this.boss, scaleY: 11.6, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
         else this.yourTurn(false);
@@ -247,6 +248,10 @@ export class BattleScene extends Phaser.Scene {
       });
       return button;
     };
+    const shaking = this.menuButton(360, 980, 420, 100, shakeLabel(), 32, () => {
+      toggleShake(this);
+      (shaking.getAt(1) as Phaser.GameObjects.Text).setText(shakeLabel());
+    });
     this.pauseMenu = this.add
       .container(0, 0, [
         shade,
@@ -255,7 +260,8 @@ export class BattleScene extends Phaser.Scene {
         this.menuButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene')),
         toggle(251, musicLabel, toggleMusic),
         toggle(469, soundLabel, toggleSound),
-        this.label(360, 975, 'The fight is saved after every turn.', 28, '#cbbbe8'),
+        shaking,
+        this.label(360, 1090, 'The fight is saved after every turn.', 28, '#cbbbe8'),
       ])
       .setDepth(DEPTH_MENU)
       .setVisible(false);
@@ -439,7 +445,7 @@ export class BattleScene extends Phaser.Scene {
         this.message.setText(`...and rises again!`);
         play(this.b!.boss);
         this.burst(BOSS_X, BOSS_Y, 0xe8e4d4, 24);
-        this.cameras.main.shake(260, 0.01);
+        shake(this, 260, 0.01);
         this.setBar(this.bossBar, e.hp);
         await this.tween({ targets: this.boss, angle: 0, y: BOSS_Y, alpha: 1, duration: 450, ease: 'Back.easeOut' });
         await this.wait(450);
@@ -458,7 +464,7 @@ export class BattleScene extends Phaser.Scene {
         if (e.absorbed > 0) this.float(HERO_X, HERO_Y - 120, `Blocked ${e.absorbed}`, '#7ff0bf', 40);
         if (e.n > 0) {
           this.float(HERO_X, HERO_Y - 50, `-${e.n}`, '#ff8a80', this.heavy(e.n) ? 78 : 58);
-          this.cameras.main.shake(this.heavy(e.n) ? 260 : 140, this.heavy(e.n) ? 0.016 : 0.007);
+          shake(this, this.heavy(e.n) ? 260 : 140, this.heavy(e.n) ? 0.016 : 0.007);
           this.cameras.main.flash(150, 160, 20, 40);
         }
         this.wardRing.setVisible(false);
@@ -471,7 +477,7 @@ export class BattleScene extends Phaser.Scene {
         for (let i = 0; i < 4; i++) {
           this.burst(BOSS_X + Phaser.Math.Between(-90, 90), BOSS_Y + Phaser.Math.Between(-90, 90), i % 2 ? 0xffd166 : 0xff6b35, 16);
           play('kill');
-          this.cameras.main.shake(120, 0.008);
+          shake(this, 120, 0.008);
           await this.wait(200);
         }
         play('bossFall');

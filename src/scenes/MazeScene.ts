@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { openLevelUp } from '../levelUp';
+import { shake, shakeLabel, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
 import { addXp, applyCard, Carry, clearRun, Item, MAX_HEARTS, nextCards, recordFloor, Run, saveRun } from '../run';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
@@ -189,6 +190,8 @@ export class MazeScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
   private moving = false;
+  private pose?: Phaser.Tweens.Tween; // the hero's lean or squash
+  private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
   private bombs = new Set<string>(); // unseen smoke bombs
@@ -283,6 +286,8 @@ export class MazeScene extends Phaser.Scene {
     this.px = 0;
     this.py = 0;
     this.moving = false;
+    this.pose = undefined;
+    this.nudge = undefined;
     this.slideDir = null;
     this.chill = 0;
     this.chillIce = null;
@@ -606,10 +611,14 @@ export class MazeScene extends Phaser.Scene {
       return button;
     };
     const toggles = [toggle(251, musicLabel, toggleMusic), toggle(469, soundLabel, toggleSound)];
+    const shaking = this.makeButton(360, 980, 420, 100, shakeLabel(), 32, () => {
+      toggleShake(this);
+      (shaking.getAt(1) as Phaser.GameObjects.Text).setText(shakeLabel());
+    });
     const note = this.add
-      .text(360, 960, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
+      .text(360, 1070, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: 'sans-serif', fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, shaking, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -926,7 +935,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.calm(e);
     this.cue(e, 'slam');
-    if (this.enemyInSight(e)) this.cameras.main.shake(140, 0.007);
+    if (this.enemyInSight(e)) shake(this, 140, 0.007);
     if (hit) {
       e.wait = OGRE_REST_MS;
       this.hurt(OGRE_DAMAGE);
@@ -1184,7 +1193,7 @@ export class MazeScene extends Phaser.Scene {
       rogue: [0x45a08f, 0x2b6a5f, 0xcfd6dd],
     };
     this.burst(img.x, img.y, colors[e.kind]);
-    this.cameras.main.shake(80, 0.004);
+    shake(this, 80, 0.004);
     if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
   }
 
@@ -1298,7 +1307,7 @@ export class MazeScene extends Phaser.Scene {
       const puff = this.add.circle(c.x, c.y, this.cell * 0.5, 0x8a8296, 0.8).setDepth(DEPTH_FX).setScale(0.3);
       this.tweens.add({ targets: puff, scale: 1.5, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => puff.destroy() });
     }
-    this.cameras.main.shake(140, 0.006);
+    shake(this, 140, 0.006);
     this.flashHint(this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
   }
 
@@ -1328,7 +1337,7 @@ export class MazeScene extends Phaser.Scene {
     s.img.setTexture('spikesUp').setScale(size, size * 0.3);
     this.tweens.add({ targets: s.img, scaleY: size, duration: 140, ease: 'Back.easeOut' });
     this.burst(s.img.x, s.img.y, [0xcfd6dd, 0x8d96a6], 6);
-    this.cameras.main.shake(80, 0.004);
+    shake(this, 80, 0.004);
   }
 
   private canReachExit() {
@@ -1440,7 +1449,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: lost, scale: 4.2, duration: 120, yoyo: true });
     this.invulnUntil = this.time.now + INVULN_MS;
     this.cameras.main.flash(200, 200, 30, 50);
-    this.cameras.main.shake(160, 0.008);
+    shake(this, 160, 0.008);
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 4, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver();
   }
@@ -1521,6 +1530,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.moving || this.done) return;
     if (!this.open[this.py][this.px].has(d)) {
       play('bump');
+      this.bumpWall(d);
       return;
     }
     let x = this.px;
@@ -1556,6 +1566,9 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.moving = true;
+    this.settle();
+    this.leanInto(d);
+    this.dust(d, 4);
     play('glide', path.length - 1);
     this.slideDir = d;
     let grabbed = false;
@@ -1563,8 +1576,10 @@ export class MazeScene extends Phaser.Scene {
     const lit = new Set<string>(); // fires started on this glide
     const finish = (fought: boolean) => {
       this.moving = false;
+      const hitWall = !fought && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d);
+      this.land(d, hitWall);
       if (this.done) return;
-      if (!fought && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d)) play('bump');
+      if (hitWall) play('bump');
       // Each swipe burns the torch down; the swipe that grabbed one is free.
       if (!grabbed && this.torchLeft > 0) {
         this.torchLeft--;
@@ -1592,6 +1607,7 @@ export class MazeScene extends Phaser.Scene {
     // path[0] is where you start; step through the rest one cell at a time. Vision follows you as you glide.
     const step = (i: number) => {
       const p = path[i];
+      this.afterimage(this.player.x, this.player.y);
       this.tweens.add({
         targets: this.player,
         x: p.x,
@@ -1620,6 +1636,72 @@ export class MazeScene extends Phaser.Scene {
       });
     };
     step(1);
+  }
+
+  // ---- How movement feels (looks only) ----
+
+  // Leans and stretches the hero along the glide.
+  private leanInto(d: Dir) {
+    const side = d === 'E' || d === 'W';
+    this.strikePose(side ? 1.12 : 0.9, side ? 0.92 : 1.12, d === 'E' ? 9 : d === 'W' ? -9 : 0, 70, 'Sine.easeOut');
+  }
+
+  // Stands back up, squashed flat for a moment if a wall stopped you.
+  private land(d: Dir, hitWall: boolean) {
+    if (hitWall) {
+      const s = this.spriteScale();
+      const side = d === 'E' || d === 'W';
+      this.pose?.stop();
+      this.player.setScale(s * (side ? 0.74 : 1.2), s * (side ? 1.16 : 0.74)).setAngle(0);
+      this.dust(OPPOSITE[d], 4);
+    }
+    this.strikePose(1, 1, 0, hitWall ? 190 : 110, hitWall ? 'Back.easeOut' : 'Sine.easeOut');
+  }
+
+  private strikePose(sx: number, sy: number, angle: number, duration: number, ease: string) {
+    this.pose?.stop();
+    const s = this.spriteScale();
+    this.pose = this.tweens.add({ targets: this.player, scaleX: s * sx, scaleY: s * sy, angle, duration, ease });
+  }
+
+  // A swipe into the wall beside you: lean against it and bounce back.
+  private bumpWall(d: Dir) {
+    this.settle();
+    const { x, y } = this.player;
+    this.nudge = this.tweens.add({ targets: this.player, x: x + DELTA[d][0] * this.cell * 0.12, y: y + DELTA[d][1] * this.cell * 0.12, duration: 45, yoyo: true, ease: 'Sine.easeOut' });
+  }
+
+  // Ends a bump early, so a quick next move starts from the middle of the cell.
+  private settle() {
+    if (!this.nudge?.isPlaying()) return;
+    this.nudge.stop();
+    const c = this.cellCenter(this.px, this.py);
+    this.player.setPosition(c.x, c.y);
+  }
+
+  // Dust kicked up at your feet, drifting away from the way you're heading.
+  private dust(d: Dir, count: number) {
+    const { cell, player } = this;
+    for (let i = 0; i < count; i++) {
+      const puff = this.add.circle(player.x + (Math.random() - 0.5) * cell * 0.4, player.y + cell * 0.3, cell * (0.05 + Math.random() * 0.05), 0xa99cc8, 0.55).setDepth(DEPTH_FX);
+      this.tweens.add({
+        targets: puff,
+        x: puff.x - DELTA[d][0] * cell * (0.2 + Math.random() * 0.3) + (Math.random() - 0.5) * cell * 0.2,
+        y: puff.y - DELTA[d][1] * cell * 0.25 - cell * Math.random() * 0.15,
+        scale: 1.9,
+        alpha: 0,
+        duration: 260 + Math.random() * 120,
+        ease: 'Cubic.easeOut',
+        onComplete: () => puff.destroy(),
+      });
+    }
+  }
+
+  // A fading copy of the hero.
+  private afterimage(x: number, y: number, alpha = 0.28, ms = 200) {
+    const { player } = this;
+    const ghost = this.add.image(x, y, player.texture.key).setScale(player.scaleX, player.scaleY).setAngle(player.angle).setFlipX(player.flipX).setTint(0xb388ff).setAlpha(alpha).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: ghost, alpha: 0, duration: ms, onComplete: () => ghost.destroy() });
   }
 
   private isTap(p: Phaser.Input.Pointer) {
@@ -1845,7 +1927,7 @@ export class MazeScene extends Phaser.Scene {
           this.breakSlit(wall.nx, wall.ny, OPPOSITE[d]);
           this.drawMaze();
           this.burst(hit.x, hit.y, [0xb388ff, 0xff6b35, 0xfff3a0], 12);
-          this.cameras.main.shake(120, 0.006);
+          shake(this, 120, 0.006);
           this.updateFog(this.px, this.py);
           if (i < walls.length - 1) {
             fly(i + 1);
@@ -1908,6 +1990,9 @@ export class MazeScene extends Phaser.Scene {
     }
     this.spend('blink');
     this.moving = true;
+    this.settle();
+    this.pose?.stop();
+    this.player.setAngle(0);
     this.slideDir = null; // you drop onto things rather than running into them
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
