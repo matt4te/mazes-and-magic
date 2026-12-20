@@ -5,7 +5,8 @@ import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
-import { addXp, applyCard, Carry, endRun, Item, nextCards, recordFloor, rerollCards, Run, saveRun } from '../run';
+import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, zoneOf } from '../run';
+import type { BetData } from './OutcastScene';
 import { bagSize, maxHearts, Perks } from '../upgrades';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -211,6 +212,12 @@ export class MazeScene extends Phaser.Scene {
   private traderX = 0;
   private traderY = 0;
   private traderSeen = false; // once seen he stays on the map
+  private spot!: OutcastSpot; // the floor the Outcast waits on, in this part of the dungeon
+  private outcast: Phaser.GameObjects.Image | null = null; // null on floors without him, and once you've taken his bet
+  private outcastX = -1;
+  private outcastY = -1;
+  private outcastSeen = false;
+  private bets = 0; // won this run
   private shopOpen = false;
   private shopMenu!: Phaser.GameObjects.Container;
   private shopGold!: Phaser.GameObjects.Text;
@@ -307,6 +314,11 @@ export class MazeScene extends Phaser.Scene {
     this.cards = [...(data.cards ?? [])];
     this.cleared = data.cleared ?? 0;
     this.beaten = data.beaten ?? 0;
+    this.bets = data.bets ?? 0;
+    this.spot = data.outcast && zoneOf(data.outcast.floor) === zoneOf(this.level) ? { ...data.outcast } : placeOutcast(this.level);
+    this.outcast = null;
+    this.outcastX = this.outcastY = -1;
+    this.outcastSeen = false;
     this.choosing = false;
     this.orbsMarked = false;
     this.saved = this.carry();
@@ -369,6 +381,8 @@ export class MazeScene extends Phaser.Scene {
       cards: [...this.cards],
       cleared: this.cleared,
       beaten: this.beaten,
+      bets: this.bets,
+      outcast: { ...this.spot },
       perks: { ...this.perks },
       wind: this.wind,
       rerolls: this.rerolls,
@@ -386,11 +400,11 @@ export class MazeScene extends Phaser.Scene {
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
-    // Nearly every maze has a spare dead end for the trader; redraw the rare one that doesn't.
+    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't.
     do {
       this.generate();
       this.placeExit();
-    } while (!this.placeTrader());
+    } while (!this.placeTrader() || !this.placeOutcast());
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -435,6 +449,7 @@ export class MazeScene extends Phaser.Scene {
     this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
     this.halos.push({ of: this.door, light: doorLight, alpha: 0.4 });
     this.addTrader();
+    this.addOutcast();
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
@@ -537,7 +552,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 5 || this.isGoal(x, y) || this.isTrader(x, y) || this.enemyAt(x, y)) continue;
+      if (d < 5 || this.isGoal(x, y) || this.isNpc(x, y) || this.enemyAt(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -600,7 +615,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
-  // `asEnemy` treats the trader and brambles as solid, as enemies do. `bySight` stops at smoke, showing it only right next to you.
+  // `asEnemy` treats the trader, the Outcast and brambles as solid, as enemies do. `bySight` stops at smoke, showing it only right next to you.
   private walkDistances(sx: number, sy: number, max: number, asEnemy = false, bySight = false) {
     const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
     const queue: [number, number][] = [[sx, sy]];
@@ -660,6 +675,13 @@ export class MazeScene extends Phaser.Scene {
       if (this.spellUi.size) this.flashHint('A trader! Glide into him to shop', '#ffd166');
     }
     this.trader.setVisible(this.traderSeen).setAlpha(traderNear ? 1 : 0.6).setDepth(traderNear ? DEPTH_TRADER : DEPTH_FX);
+    if (!this.outcast) return;
+    const outcastNear = dist.has(`${this.outcastX},${this.outcastY}`);
+    if (outcastNear && !this.outcastSeen) {
+      this.outcastSeen = true;
+      if (this.spellUi.size) this.flashHint('A stranger in rags... Glide into him', '#d9a6ff');
+    }
+    this.outcast.setVisible(this.outcastSeen).setAlpha(outcastNear ? 1 : 0.6).setDepth(outcastNear ? DEPTH_TRADER : DEPTH_FX);
   }
 
   private makeButton(x: number, y: number, w: number, h: number, label: string, size: number, onTap: () => void) {
@@ -737,7 +759,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < ENEMY_SAFE || this.isGoal(x, y) || this.isTrader(x, y)) continue;
+      if (d < ENEMY_SAFE || this.isGoal(x, y) || this.isNpc(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -989,7 +1011,7 @@ export class MazeScene extends Phaser.Scene {
     e.windup = OGRE_WINDUP_MS;
     e.slam = [];
     let { x, y } = e;
-    while (e.slam.length < OGRE_REACH && this.open[y][x].has(d) && !this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
+    while (e.slam.length < OGRE_REACH && this.open[y][x].has(d) && !this.isNpc(x + DELTA[d][0], y + DELTA[d][1])) {
       x += DELTA[d][0];
       y += DELTA[d][1];
       e.slam.push({ x, y });
@@ -1053,7 +1075,7 @@ export class MazeScene extends Phaser.Scene {
       for (let i = 0; i < range && this.open[y][x].has(d); i++) {
         x += DELTA[d][0];
         y += DELTA[d][1];
-        if (this.isTrader(x, y)) break; // he blocks the view
+        if (this.isNpc(x, y)) break; // he blocks the view
         if (x === this.px && y === this.py) return d;
       }
     }
@@ -1084,7 +1106,7 @@ export class MazeScene extends Phaser.Scene {
     const free = (Object.keys(DELTA) as Dir[]).filter((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      return this.inBounds(x, y) && !this.isTrader(x, y) && !this.enemyAt(x, y);
+      return this.inBounds(x, y) && !this.isNpc(x, y) && !this.enemyAt(x, y);
     });
     if (!e.hunt) {
       if (e.dir && free.includes(e.dir) && Math.random() < 0.7) return e.dir;
@@ -1289,7 +1311,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isTrader(x, y) || this.torches.has(key) || this.orbs.has(key)) continue;
+      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -1317,7 +1339,7 @@ export class MazeScene extends Phaser.Scene {
           const back = OPPOSITE[dir];
           if (this.open[y][x].has(back) || !this.inBounds(x + DELTA[back][0], y + DELTA[back][1])) continue;
           const line = this.lineFrom(x, y, dir);
-          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.isTrader(x, y) || this.isGoal(x, y)) continue;
+          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.isNpc(x, y) || this.isGoal(x, y)) continue;
           spots.push({ x, y, dir });
         }
       }
@@ -1338,7 +1360,7 @@ export class MazeScene extends Phaser.Scene {
   // The cells from (x, y) straight on to the first wall, or to the trader.
   private lineFrom(x: number, y: number, d: Dir) {
     const line = [{ x, y }];
-    while (this.open[y][x].has(d) && !this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
+    while (this.open[y][x].has(d) && !this.isNpc(x + DELTA[d][0], y + DELTA[d][1])) {
       x += DELTA[d][0];
       y += DELTA[d][1];
       line.push({ x, y });
@@ -1433,7 +1455,7 @@ export class MazeScene extends Phaser.Scene {
       for (const d of this.open[y][x]) {
         const nx = x + DELTA[d][0];
         const ny = y + DELTA[d][1];
-        if (seen.has(`${nx},${ny}`) || this.isTrader(nx, ny) || this.spiked(nx, ny)) continue;
+        if (seen.has(`${nx},${ny}`) || this.isNpc(nx, ny) || this.spiked(nx, ny)) continue;
         seen.add(`${nx},${ny}`);
         queue.push([nx, ny]);
       }
@@ -1681,7 +1703,7 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, or the trader (which opens his shop).
+  // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, or someone to talk to (the trader or the Outcast).
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir) {
     if (this.paused || this.moving || this.done) return;
@@ -1693,11 +1715,11 @@ export class MazeScene extends Phaser.Scene {
     let x = this.px;
     let y = this.py;
     const path: { x: number; y: number; cx: number; cy: number }[] = [{ x: 0, y: 0, cx: x, cy: y }];
-    let metTrader = false;
+    let met: { x: number; y: number } | null = null;
     let metSpikes = false;
     while (this.open[y][x].has(d)) {
-      if (this.isTrader(x + DELTA[d][0], y + DELTA[d][1])) {
-        metTrader = true;
+      if (this.isNpc(x + DELTA[d][0], y + DELTA[d][1])) {
+        met = { x: x + DELTA[d][0], y: y + DELTA[d][1] };
         break;
       }
       if (this.spiked(x + DELTA[d][0], y + DELTA[d][1])) {
@@ -1719,7 +1741,7 @@ export class MazeScene extends Phaser.Scene {
         this.flashHint('Spikes! They sink after a few seconds', '#cfd6dd');
         return;
       }
-      this.openShop(); // already standing next to him
+      this.meet(met); // already standing next to him
       return;
     }
     this.moving = true;
@@ -1759,7 +1781,7 @@ export class MazeScene extends Phaser.Scene {
       }
       this.burnDown(lit);
       if (this.isGoal(this.px, this.py)) this.win();
-      else if (metTrader && !fought) this.openShop();
+      else if (met && !fought) this.meet(met);
     };
     // path[0] is where you start; step through the rest one cell at a time. Vision follows you as you glide.
     const step = (i: number) => {
@@ -1818,6 +1840,7 @@ export class MazeScene extends Phaser.Scene {
     for (const [key, o] of this.orbs) if (this.sight.has(key)) under(o.x, this.cellCenter(...(key.split(',').map(Number) as [number, number])).y, 0.4, 0.4);
     for (const t of this.torches.values()) if (t.visible) under(t.x, t.y, 0.3, 0.4);
     if (this.trader.visible) under(this.trader.x, this.trader.y, 0.7, 0.45 * this.trader.alpha);
+    if (this.outcast?.visible) under(this.outcast.x, this.outcast.y, 0.6, 0.45 * this.outcast.alpha);
     const size = this.player.scaleX / this.spriteScale(); // shrinks away as the hero goes through the door
     if (!this.done || this.hearts > 0) under(this.player.x, this.player.y, 0.6 * size, 0.45);
     this.halos = this.halos.filter(({ of, light, alpha }) => {
@@ -1852,9 +1875,12 @@ export class MazeScene extends Phaser.Scene {
         if (e.kind !== 'ogre' && e.kind !== 'rogue') e.img.setAngle(e.stepping ? Math.sin(t / pace) * 4 : 0);
       }
     }
-    const key = time % 4100 < 130 ? blinkKey('trader') : 'trader';
-    if (this.trader.texture.key !== key) this.trader.setTexture(key);
-    this.stand(this.trader, 0);
+    for (const [npc, name, every] of [[this.trader, 'trader', 4100], [this.outcast, 'outcast', 2900]] as const) {
+      if (!npc) continue;
+      const key = time % every < 130 ? blinkKey(name) : name;
+      if (npc.texture.key !== key) npc.setTexture(key);
+      this.stand(npc, 0);
+    }
   }
 
   // ---- How movement feels (looks only) ----
@@ -1995,7 +2021,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 3 || this.isGoal(x, y) || this.isTrader(x, y) || this.enemyAt(x, y) || this.torches.has(key)) continue;
+      if (d < 3 || this.isGoal(x, y) || this.isNpc(x, y) || this.enemyAt(x, y) || this.torches.has(key)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -2259,8 +2285,8 @@ export class MazeScene extends Phaser.Scene {
       x += DELTA[d][0];
       y += DELTA[d][1];
     }
-    // The trader's cell is taken, and so are raised spikes: land just short.
-    while (this.isTrader(x, y) || this.spiked(x, y)) {
+    // The trader's and the Outcast's cells are taken, and so are raised spikes: land just short.
+    while (this.isNpc(x, y) || this.spiked(x, y)) {
       x -= DELTA[d][0];
       y -= DELTA[d][1];
     }
@@ -2482,7 +2508,7 @@ export class MazeScene extends Phaser.Scene {
   private castThorns() {
     const cells: [number, number][] = [[this.px, this.py]];
     if (this.power('thorns') >= 1) for (const d of this.open[this.py][this.px]) cells.push([this.px + DELTA[d][0], this.py + DELTA[d][1]]);
-    const free = cells.filter(([x, y]) => !this.thorns.has(`${x},${y}`) && !this.isTrader(x, y) && !this.isGoal(x, y));
+    const free = cells.filter(([x, y]) => !this.thorns.has(`${x},${y}`) && !this.isNpc(x, y) && !this.isGoal(x, y));
     if (!free.length) {
       this.flashHint('Brambles already grow here', spellInfo('thorns').text);
       return;
@@ -2497,9 +2523,9 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
-  // Cells enemies can't enter: the trader's, and brambles (until rank 5, when they walk in and die).
+  // Cells enemies can't enter: the trader's, the Outcast's, and brambles (until rank 5, when they walk in and die).
   private solid(x: number, y: number) {
-    return this.isTrader(x, y) || (this.thorns.has(`${x},${y}`) && this.power('thorns') < 2);
+    return this.isNpc(x, y) || (this.thorns.has(`${x},${y}`) && this.power('thorns') < 2);
   }
 
   // Cells that kill an enemy: fire, and rank 5 brambles.
@@ -2542,20 +2568,31 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Trader ----
 
-  // He waits in a dead end (so he never blocks the way), away from the start if possible. False if there isn't one.
   private placeTrader() {
-    const ends = [...this.walkDistances(0, 0, Infinity)]
-      .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
-      .filter(({ xy: [x, y], d }) => d > 0 && !this.isGoal(x, y) && this.open[y][x].size === 1);
-    if (!ends.length) return false;
-    const far = ends.filter(({ d }) => d >= TRADER_MIN_DIST);
-    const pick = Phaser.Utils.Array.GetRandom(far.length ? far : ends) as (typeof ends)[number];
-    [this.traderX, this.traderY] = pick.xy;
-    return true;
+    const spot = this.npcSpot();
+    if (spot) [this.traderX, this.traderY] = spot;
+    return !!spot;
   }
 
-  private isTrader(x: number, y: number) {
-    return x === this.traderX && y === this.traderY;
+  // A free dead end (so nobody blocks the way), away from the start if possible. Null if there isn't one.
+  private npcSpot() {
+    const ends = [...this.walkDistances(0, 0, Infinity)]
+      .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
+      .filter(({ xy: [x, y], d }) => d > 0 && !this.isGoal(x, y) && !this.isNpc(x, y) && this.open[y][x].size === 1);
+    if (!ends.length) return null;
+    const far = ends.filter(({ d }) => d >= TRADER_MIN_DIST);
+    const pick = Phaser.Utils.Array.GetRandom(far.length ? far : ends) as (typeof ends)[number];
+    return pick.xy;
+  }
+
+  // The trader or the Outcast stands here. Their cells are solid, to you and to enemies.
+  private isNpc(x: number, y: number) {
+    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY);
+  }
+
+  private meet(at: { x: number; y: number } | null) {
+    if (at && at.x === this.outcastX && at.y === this.outcastY) this.openBet();
+    else this.openShop();
   }
 
   private addTrader() {
@@ -2568,13 +2605,14 @@ export class MazeScene extends Phaser.Scene {
     this.trader.setInteractive({ useHandCursor: true });
     this.trader.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (!this.isTap(p) || this.paused || this.moving || this.done) return;
-      if (this.besideTrader()) this.openShop();
+      if (this.beside(this.traderX, this.traderY)) this.openShop();
       else this.flashHint('Glide into the trader to shop', '#ffd166');
     });
   }
 
-  private besideTrader() {
-    return [...this.open[this.py][this.px]].some((d) => this.isTrader(this.px + DELTA[d][0], this.py + DELTA[d][1]));
+  // You're one open step away.
+  private beside(x: number, y: number) {
+    return [...this.open[this.py][this.px]].some((d) => this.px + DELTA[d][0] === x && this.py + DELTA[d][1] === y);
   }
 
   private buildShop() {
@@ -2662,6 +2700,82 @@ export class MazeScene extends Phaser.Scene {
     this.bag.push(key);
     this.refreshBag();
     this.refreshShop(`${it.name} added to your bag`, it.text);
+  }
+
+  // ---- The Outcast ----
+
+  // True if he isn't on this floor, or has a dead end to stand in. Forgets his last try first, as the maze may be a new one.
+  private placeOutcast() {
+    this.outcastX = this.outcastY = -1;
+    if (this.spot.floor !== this.level || this.spot.played) return true;
+    const spot = this.npcSpot();
+    if (spot) [this.outcastX, this.outcastY] = spot;
+    return !!spot;
+  }
+
+  private addOutcast() {
+    if (this.outcastX < 0) return;
+    const c = this.cellCenter(this.outcastX, this.outcastY);
+    const s = this.spriteScale();
+    const light = this.halo(c.x, c.y, 0x9a78dc);
+    const img = this.add.image(c.x, c.y, 'outcast').setScale(s).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
+    this.halos.push({ of: img, light, alpha: 0.4 });
+    this.tweens.add({ targets: img, scaleY: s * 0.94, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    img.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!this.isTap(p) || this.paused || this.moving || this.done) return;
+      if (this.beside(this.outcastX, this.outcastY)) this.openBet();
+      else this.flashHint('Glide into the stranger to talk', '#d9a6ff');
+    });
+    this.outcast = img;
+  }
+
+  // His bet plays out in its own scene, with this one paused underneath.
+  private openBet() {
+    if (this.paused || this.done) return;
+    const before = this.saved.hearts;
+    const bet: BetData = {
+      floor: this.level,
+      hearts: this.hearts,
+      // The save counts it as lost until you win, so closing the app can't undo a bet that's going badly.
+      onBet: () => {
+        this.spot.played = this.saved.outcast.played = true;
+        this.saved.hearts = Math.max(1, before - 1);
+        this.save();
+      },
+      onDone: (won) => {
+        if (won === null) return;
+        if (won) {
+          this.bets++;
+          this.saved.bets = this.bets;
+          this.saved.hearts = before;
+          this.save();
+          this.floatText(this.player.x, this.player.y, `+${SHARDS_BET} shards`, '#9be8ff');
+        } else this.payBet();
+        this.outcastLeaves();
+      },
+    };
+    this.scene.launch('OutcastScene', bet);
+    this.scene.pause();
+  }
+
+  // A lost bet isn't a hit: no ward or shield stops it. He never plays for your last heart, so it can't end the run.
+  private payBet() {
+    play('hurt');
+    this.hearts--;
+    this.updateHearts();
+    this.tweens.add({ targets: this.heartImgs[this.hearts], scale: 4.2, duration: 120, yoyo: true });
+    this.cameras.main.flash(200, 200, 30, 50);
+    this.floatText(this.player.x, this.player.y, '-1 heart', '#ff8a9a');
+  }
+
+  // One bet each: he goes up in smoke, and his cell is free to walk on.
+  private outcastLeaves() {
+    const img = this.outcast;
+    if (!img) return;
+    this.outcast = null;
+    this.outcastX = this.outcastY = -1;
+    this.burst(img.x, img.y, [0x9a78dc, 0x4a445b, 0xcbbbe8], 14);
+    img.destroy();
   }
 
   // ---- Ladder ----

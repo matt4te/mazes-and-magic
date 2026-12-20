@@ -106,9 +106,14 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
 - [x] Step 3: Gear and Exploring (shown as "Explore")
 - [x] Step 4: shortcuts (offered whenever you start a new run)
 - [x] Step 5: the evil wizard and the victory screen
+- [ ] The Outcast: waits on one random floor in every five (never floor 1) and bets 5 shards against a heart on a minigame. One try, no hint that he's there, not on your last heart. Aim: about a 50% win rate
+  - [x] Step 1: the Outcast, the bet and Lights Out (memorise a small maze, then walk it in the dark)
+  - [ ] Step 2: Three Skulls (follow the skull hiding the shard), with the game picked at random and no repeats until you've seen them all
+  - [ ] Step 3: Knife Dance (dodge daggers across three lanes)
+  - [ ] Step 4: tune the difficulty by playing
 - [ ] Full balance pass, once Matt has played it all together
 
-Shards: 1 per floor cleared, 5 per boss, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
+Shards: 1 per floor cleared, 5 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50, plus up to 25 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
 
 | Group | Upgrade | Cost |
 |---|---|---|

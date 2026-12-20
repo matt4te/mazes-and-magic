@@ -20,6 +20,8 @@ export type Carry = {
   cards: Card[]; // the cards on offer, saved so a reload can't reroll them
   cleared: number; // floors cleared this run, and bosses beaten: what its shards are worth
   beaten: number;
+  bets: number; // won against the Outcast this run
+  outcast: OutcastSpot;
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
@@ -27,6 +29,18 @@ export type Carry = {
   start: number; // the floor this run began on: 1, or later by a shortcut
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
+
+// The Outcast waits on one floor in every five. `played`: you took his bet, so he's gone.
+export type OutcastSpot = { floor: number; played: boolean };
+
+export const zoneOf = (floor: number) => Math.floor((floor - 1) / 5);
+
+/** Picks his floor among those left in this part of the dungeon. Never floor 1. */
+export function placeOutcast(level: number): OutcastSpot {
+  const first = Math.max(2, level);
+  const last = zoneOf(level) * 5 + 5;
+  return { floor: first + Math.floor(Math.random() * (last - first + 1)), played: false };
+}
 
 const RUN_KEY = 'mm.run';
 export const BEST_KEY = 'mm.bestLevel';
@@ -43,11 +57,14 @@ export const recordWin = () => localStorage.setItem(WINS_KEY, String(wins() + 1)
 
 export const SHARDS_FLOOR = 1;
 export const SHARDS_BOSS = 5;
+export const SHARDS_BET = 5;
 
-export const shardsEarned = (c: Pick<Carry, 'cleared' | 'beaten'>) => c.cleared * SHARDS_FLOOR + c.beaten * SHARDS_BOSS;
+export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets'>;
+
+export const shardsEarned = (c: Earnings) => c.cleared * SHARDS_FLOOR + c.beaten * SHARDS_BOSS + c.bets * SHARDS_BET;
 
 /** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
-export function endRun(c: Pick<Carry, 'cleared' | 'beaten'>) {
+export function endRun(c: Earnings) {
   addShards(shardsEarned(c));
   clearRun();
 }
@@ -106,6 +123,8 @@ export function newRun(from?: Shortcut): Run {
     cards: [],
     cleared: 0,
     beaten: 0,
+    bets: 0,
+    outcast: placeOutcast(from?.floor ?? 1),
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
@@ -195,6 +214,8 @@ export function loadRun(): Run | null {
       cards: (r.cards ?? []).filter((c) => isSpell(c.spell)),
       cleared: r.cleared ?? level - 1,
       beaten: r.beaten ?? Math.floor((level - 1) / 5),
+      bets: r.bets ?? 0,
+      outcast: r.outcast ?? placeOutcast(level),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,

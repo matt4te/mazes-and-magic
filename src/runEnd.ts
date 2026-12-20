@@ -1,6 +1,6 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
-import { Carry, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
+import { Earnings, SHARDS_BET, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
 import { play } from './sound';
 import { chooseStart } from './startRun';
 import { bankedShards, canBuyAny } from './upgrades';
@@ -10,7 +10,7 @@ type RunEnd = {
   title: string;
   color: string;
   line: string;
-  run: Pick<Carry, 'cleared' | 'beaten'>; // already paid by endRun()
+  run: Earnings; // already paid by endRun()
   depth: number;
   low?: boolean; // the victory screen draws its own picture and title above this
 };
@@ -33,6 +33,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
     return [bg, scene.add.text(360, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '44px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5)];
   };
 
+  const rowY = (i: number) => (run.bets ? 480 + i * 45 : 495 + i * 55);
   const total = text(375, 676, String(bank - earned), 48, SHARD_TEXT, 0).setFontStyle('bold');
   const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
   const menu = scene.add
@@ -41,8 +42,9 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       scene.add.text(360, 300, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5),
       text(360, 390, line, 30, '#e9d8ff'),
       frame(scene, 360, 590, 580, 290, GOLD, PANEL),
-      ...row(495, `Floors cleared: ${run.cleared}`, run.cleared * SHARDS_FLOOR),
-      ...row(550, `Bosses beaten: ${run.beaten}`, run.beaten * SHARDS_BOSS),
+      ...row(rowY(0), `Floors cleared: ${run.cleared}`, run.cleared * SHARDS_FLOOR),
+      ...row(rowY(1), `Bosses beaten: ${run.beaten}`, run.beaten * SHARDS_BOSS),
+      ...(run.bets ? row(rowY(2), `Bets won: ${run.bets}`, run.bets * SHARDS_BET) : []),
       scene.add.rectangle(360, 600, 500, 4, GOLD, 0.6),
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
       gem,
