@@ -137,7 +137,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, lurker: -2, skeletonWarrior: 3, wraith: 1, wizard: -4 };
+const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, wraith: 1, wizard: -4 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },

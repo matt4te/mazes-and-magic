@@ -33,7 +33,7 @@ function loadout(set: Spell[], floor: number): Known[] {
   return held;
 }
 
-const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms] });
+const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms] });
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const choices = (b: Battle, held: Known[]): Action[] => ['staff', ...held.map((k) => k.key).filter((k) => ready(b, k))];
 

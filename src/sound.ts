@@ -190,11 +190,22 @@ export const SOUNDS = {
     run(o, [523, 523, 523, 698], 0.13, { len: 0.16, vol: 0.12 });
     for (const f of [523, 698, 880, 1047]) tone(o, { f, type: 'triangle', at: 0.54, len: 0.8, vol: 0.1 });
   },
+  venom: (o) => {
+    tone(o, { f: 330, to: 140, type: 'sine', len: 0.18, vol: 0.3 });
+    tone(o, { f: 520, to: 210, type: 'sine', at: 0.09, len: 0.16, vol: 0.2 });
+    noise(o, { f: 2600, to: 900, type: 'bandpass', q: 3, len: 0.22, vol: 0.4 });
+  },
   // Each boss's voice, named after it: heard as it strides in (and when the Skeleton Warrior gets back up).
   goblinKing: (o) => {
     tone(o, { f: 160, to: 290, type: 'sawtooth', len: 0.25, vol: 0.28 });
     tone(o, { f: 290, to: 95, type: 'sawtooth', at: 0.22, len: 0.5, vol: 0.3 });
     noise(o, { f: 900, to: 400, type: 'bandpass', q: 2, at: 0.1, len: 0.5, vol: 0.6 });
+  },
+  // Clicking legs, then a hiss.
+  spiderQueen: (o) => {
+    for (let i = 0; i < 8; i++) noise(o, { f: 3600 * vary(), type: 'bandpass', q: 9, at: i * 0.045, len: 0.03, vol: 1 });
+    noise(o, { f: 4200, to: 7000, type: 'highpass', at: 0.32, len: 0.5, vol: 0.4, attack: 0.1 });
+    tone(o, { f: 370, to: 185, type: 'sawtooth', at: 0.32, len: 0.5, vol: 0.12 });
   },
   lurker: (o) => {
     noise(o, { f: 5500, to: 2500, type: 'bandpass', q: 1.5, len: 0.7, vol: 0.5, attack: 0.25 });

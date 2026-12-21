@@ -9,6 +9,7 @@ type Hall = { dark: number; brick: number; brickDark: number; mortar: number; ca
 
 const HALLS: Record<BossKey, Hall> = {
   goblinKing: { dark: 0x150a18, brick: 0x6b2f4a, brickDark: 0x57253f, mortar: 0x33152a, cap: 0xa67a9a, tiles: [0x4a3350, 0x523958, 0x432d49], grout: 0x2b1b32, trim: 0xffd166, banner: 0xa3243f, light: 0xffa040, deep: 0x2a0d1c },
+  spiderQueen: { dark: 0x100b14, brick: 0x5a4450, brickDark: 0x4a3742, mortar: 0x271b24, cap: 0x9a94a2, tiles: [0x3a3038, 0x42363f, 0x332a31], grout: 0x211a20, trim: 0xcfcbd6, banner: 0x5a2f66, light: 0xff86a4, deep: 0x120a14 },
   lurker: { dark: 0x070f12, brick: 0x2c5353, brickDark: 0x234444, mortar: 0x12282b, cap: 0x6f9a8a, tiles: [0x28423f, 0x2d4a45, 0x233a39], grout: 0x142624, trim: 0x8fbf5c, banner: 0x2f5a3f, light: 0x9cff7a, deep: 0x050b0d },
   skeletonWarrior: { dark: 0x0b0e1a, brick: 0x4a5880, brickDark: 0x3d496d, mortar: 0x222a45, cap: 0x9fb0d6, tiles: [0x3a4463, 0x414c6e, 0x343d5a], grout: 0x1f263c, trim: 0xe8e4d4, banner: 0x35589a, light: 0x7fb4ff, deep: 0x10162a },
   wraith: { dark: 0x0a0718, brick: 0x43357a, brickDark: 0x372b68, mortar: 0x1d163d, cap: 0x8a78c8, tiles: [0x2d2a5a, 0x343064, 0x27244f], grout: 0x17153a, trim: 0x8cffe0, banner: 0x4b2a8c, light: 0x6fffe0, deep: 0x0d0a26 },
@@ -44,6 +45,22 @@ const NOOKS: Record<BossKey, Nook> = {
       return (Math.floor(d) + y) % 10 === 0 ? 0xe0a83c : (Math.floor(d) + y) % 10 === 5 ? 0x7a1a30 : h.banner;
     }
     return undefined;
+  },
+  // Her web, with egg sacs hung at the bottom of it.
+  spiderQueen: (x, y) => {
+    for (const [ex, ey, r] of [[-22, 98, 9], [21, 101, 8], [-7, 106, 6]]) {
+      const dx = (x + 0.5 - NOOK.x - ex) / r;
+      const dy = (y + 0.5 - ey) / (r * 1.25);
+      const d = dx * dx + dy * dy;
+      if (d < 1) return (x + y * 2) % 7 === 0 ? 0x8f8894 : dx + dy < -0.5 ? 0xf4eef2 : dx + dy > 0.6 ? 0x8f8894 : 0xc9c1cb;
+    }
+    const dx = x + 0.5 - NOOK.x;
+    const dy = y + 0.5 - 72;
+    const r = Math.hypot(dx, dy);
+    const turn = ((Math.atan2(dy, dx) / Math.PI + 1) * 6) % 1; // twelve spokes
+    const off = Math.min(turn, 1 - turn);
+    if (off * r * 0.52 < 0.55) return 0xb8b0bd;
+    return (r - 9 * off * (r / 20)) % 7 < 1 ? 0x857d8b : undefined; // the rings sag between them
   },
   // The mouth of a drain: bars, slime, and eyes in the dark.
   lurker: (x, y) => {

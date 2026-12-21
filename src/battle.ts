@@ -2,7 +2,7 @@
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { Known, Spell } from './spells';
 
-export type BossKey = 'goblinKing' | 'lurker' | 'skeletonWarrior' | 'wraith' | 'wizard';
+export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'wraith' | 'wizard';
 export type FormKey = Exclude<BossKey, 'wizard'>; // the shapes the Evil Wizard can take
 export type Action = Spell | 'staff';
 
@@ -14,6 +14,7 @@ type Move = {
   windup?: boolean; // if cancelled it has to be repeated, so the attack it sets up is delayed rather than skipped
   unseen?: boolean; // the boss is out of sight while this is its next move
   fades?: boolean; // it takes half damage for your next FADE_TURNS turns
+  venom?: number; // if any of it gets through, you lose this much more health a turn for VENOM_TURNS turns; bites add up
   locks?: boolean; // if it hits, one of your spells is locked for LOCK_TURNS turns
 };
 
@@ -31,6 +32,7 @@ type Boss = {
 
 const FADE_TURNS = 2;
 const LOCK_TURNS = 2;
+const VENOM_TURNS = 3; // counting the turn it bites; every bite starts the count again
 const EXPOSED_TURNS = 3; // long enough that casting Reveal whenever it's ready keeps the Lurker exposed
 const RISE_HP = 0.3;
 const BRACE_TURNS = 4; // after a full dodge or cancel, Blink and Freeze only halve its attacks for this long
@@ -56,6 +58,24 @@ export const BOSSES: Record<BossKey, Boss> = {
       if (move === 'windup') return 'charge';
       if (move === 'charge') return 'swipe';
       return move === 'swipe' && coin() ? 'swipe2' : 'windup';
+    },
+  },
+  spiderQueen: {
+    name: 'Spider Queen',
+    hp: 168,
+    sprite: 'spiderQueen',
+    intro: '"Hush, little fly. Hold still."',
+    first: 'bite',
+    moves: {
+      bite: { name: 'Venom bite', damage: 7, venom: 2 },
+      bite2: { name: 'Venom bite', damage: 7, venom: 2 },
+      windup: { name: 'Rearing up', damage: 0, windup: true, say: 'rears up, fangs dripping!', info: 'A big attack is coming' },
+      strike: { name: 'Fang strike', damage: 22, venom: 3 },
+    },
+    next: (move) => {
+      if (move === 'windup') return 'strike';
+      if (move === 'strike') return 'bite';
+      return move === 'bite' && coin() ? 'bite2' : 'windup';
     },
   },
   lurker: {
@@ -144,7 +164,7 @@ export const LAST_FLOOR = 24;
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;
-const ORDER: (BossKey | null)[] = ['goblinKing', null, 'lurker', 'skeletonWarrior', null, 'wraith', null, 'wizard']; // null: still to come, so the exit just leads on
+const ORDER: (BossKey | null)[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', null, 'wraith', null, 'wizard']; // null: still to come, so the exit just leads on
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
 
@@ -153,6 +173,7 @@ export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
 // He takes an earlier boss's shape for a few turns: its looks, its trick, and then its heaviest blow. One of these plans each time.
 const PLANS: Record<FormKey, string[][]> = {
   goblinKing: [['swipe', 'windup', 'charge']],
+  spiderQueen: [['bite', 'windup', 'strike']],
   lurker: [['slash', 'vanish', 'backstab'], ['vanish', 'stalk', 'backstab']],
   skeletonWarrior: [['slash', 'windup', 'cleave'], ['bash', 'windup', 'cleave']],
   wraith: [['fade', 'wail', 'rend']],
@@ -160,7 +181,7 @@ const PLANS: Record<FormKey, string[][]> = {
 const FORM_HP = 120; // damage that breaks a form early
 const FORM_RISE = 0.4; // the share of that the Skeleton Warrior's form gets back, once
 const FORM_BLOW = 56; // every form's heaviest blow
-const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, lurker: 1.33, skeletonWarrior: 1.44, wraith: 1.33 }; // what its other attacks are multiplied by
+const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, spiderQueen: 1.5, lurker: 1.33, skeletonWarrior: 1.44, wraith: 1.33 }; // what its other attacks are multiplied by
 
 function shuffledForms(last?: FormKey): FormKey[] {
   const forms = Object.keys(PLANS) as FormKey[];
@@ -240,6 +261,7 @@ export type Battle = {
   braced: number; // turns Blink and Freeze only halve its attacks
   faded: number; // turns the Wraith takes half damage
   lock: { spell: Spell | null; turns: number };
+  venom: { turns: number; power: number }; // power: the health you lose each turn
   risen: boolean; // the Skeleton Warrior has used up his second life
   wind: boolean; // Second wind: the next blow that would finish you doesn't
   quick: boolean; // Quick cast: the next spell needs no time to recover
@@ -260,6 +282,8 @@ export type BattleEvent =
   | { type: 'dodged' }
   | { type: 'hitYou'; n: number; absorbed: number }
   | { type: 'locked'; spell: Spell }
+  | { type: 'bitten'; n: number } // venom got in: you now lose n a turn
+  | { type: 'venom'; n: number } // and it does its work
   | { type: 'rose'; hp: number }
   | { type: 'form'; key: FormKey } // the Evil Wizard takes a shape
   | { type: 'unform'; broken: boolean } // and loses it: you broke it, or its time was up
@@ -276,7 +300,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -326,6 +350,16 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     const heal = Math.min(b.maxHp - b.hp, n);
     b.hp += heal;
     events.push({ type: 'heal', n: heal });
+  };
+  // Second wind saves you from the first thing that would finish you.
+  const lose = (n: number) => {
+    b.hp = Math.max(0, b.hp - n);
+    return () => {
+      if (b.hp > 0 || !b.wind) return;
+      b.wind = false;
+      b.hp = Math.ceil(b.maxHp * WIND_HP);
+      events.push({ type: 'wind', hp: b.hp });
+    };
   };
   const swing = () => {
     b.swings = (b.swings + 1) % COMBO;
@@ -431,12 +465,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       } else if (attack) {
         const n = Math.round(incoming(b) * (chilled || grazed ? BRACED_BLOW : 1));
         const absorbed = Math.min(b.ward, n);
-        b.hp = Math.max(0, b.hp - (n - absorbed));
+        const saved = lose(n - absorbed);
         events.push({ type: 'hitYou', n: n - absorbed, absorbed });
-        if (b.hp <= 0 && b.wind) {
-          b.wind = false;
-          b.hp = Math.ceil(b.maxHp * WIND_HP);
-          events.push({ type: 'wind', hp: b.hp });
+        saved();
+        if (b.hp > 0 && move.venom && n > absorbed) {
+          b.venom = { turns: VENOM_TURNS, power: b.venom.power + Math.round(move.venom * (b.form ? FORM_GROWTH[b.form.key] : 1)) };
+          events.push({ type: 'bitten', n: b.venom.power });
         }
         if (b.hp > 0 && move.locks) {
           const open = held.filter((k) => ready(b, k.key));
@@ -466,6 +500,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   if (b.burn.turns > 0) {
     b.burn.turns--;
     hitBoss(b.burn.power, 'ember');
+    if (over()) return events;
+  }
+  if (b.venom.turns > 0) {
+    const n = b.venom.power;
+    if (--b.venom.turns === 0) b.venom.power = 0;
+    const saved = lose(n);
+    events.push({ type: 'venom', n });
+    saved();
     if (over()) return events;
   }
   b.ward = 0;

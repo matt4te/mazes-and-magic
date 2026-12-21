@@ -29,6 +29,7 @@ const DEPTH_MENU = 100;
 
 const BOSS_SCALE = 9;
 const UNSEEN_ALPHA = 0.3;
+const VENOM = 0xa8f05a;
 const FORM_TINT = 0xe6b8ff; // the Evil Wizard's magic shows through every shape he takes
 
 type Bar = { fill: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; status: Phaser.GameObjects.Text; width: number; max: number; shown: number };
@@ -319,15 +320,15 @@ export class BattleScene extends Phaser.Scene {
     const hint = this.run.spells.some((k) => k.key === 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
     this.intentName.setText(shown ? `Next: ${move.name}` : 'Next: ???');
     this.intentInfo
-      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : ' to you'}` : moveInfo(b))
+      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : move.venom ? ', then venom' : ' to you'}` : moveInfo(b))
       .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
       .setFontSize(shown && n > 0 ? 24 : 21);
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
-    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
-    this.bossBar.status.setScale(Math.min(1, this.bossBar.width / this.bossBar.status.width));
+    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
@@ -490,6 +491,21 @@ export class BattleScene extends Phaser.Scene {
         this.float(HERO_X, HERO_Y - 60, `${spellInfo(e.spell).name} locked`, '#7fd8c4', 40);
         this.burst(HERO_X, HERO_Y, 0x7fd8c4, 14);
         await this.wait(750);
+        break;
+      case 'bitten':
+        play('venom');
+        this.message.setText(`Venom! You lose ${e.n} health a turn`);
+        this.burst(HERO_X, HERO_Y, VENOM, 14);
+        this.hero.setTint(VENOM);
+        await this.wait(650);
+        this.hero.clearTint();
+        break;
+      case 'venom':
+        play('venom');
+        this.setBar(this.heroBar, this.heroBar.shown - e.n);
+        this.float(HERO_X, HERO_Y - 50, `Venom -${e.n}`, '#a8f05a', 46);
+        this.burst(HERO_X, HERO_Y, VENOM, 8);
+        await this.wait(450);
         break;
       case 'rose':
         this.message.setText(`${boss} falls...`);
