@@ -63,8 +63,8 @@ type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre' | 'rogue
 // Rogues (from level 11) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
-  { from: 1, who: { goblin: 1, looter: 2 } },
-  { from: 2, who: { goblin: 2, looter: 2 } },
+  { from: 1, who: { looter: 3 } },
+  { from: 2, who: { goblin: 1, looter: 3 } },
   { from: 3, who: { goblin: 3, looter: 3, skeleton: 1 } },
   { from: 4, who: { goblin: 3, looter: 2, skeleton: 1, rat: 2 } },
   { from: 5, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2 } },

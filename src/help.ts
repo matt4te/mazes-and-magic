@@ -30,7 +30,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'icon-hex' }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
-  { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
+  { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'From floor 2. Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
   { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 4. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but you lose a heart.' },
   { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 6. Slow, but a slam or a touch costs 2 hearts. When the floor glows red, get off it: a miss stuns the ogre, and then you can kill it safely.' },
