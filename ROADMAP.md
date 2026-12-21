@@ -180,7 +180,7 @@ Step 1: quick fixes and tuning
   - You glide into it head-on: it steals 1 gold and runs on past you. Kill it to get the gold back
   - You glide into it from behind or the side: it dies, and nothing happens to you
   - It runs into you while you stand still: costs 1 heart, from any side
-- [ ] Torches last longer (8 swipes today; try 15)
+- [x] Torches last longer (15 swipes, was 8)
 - [ ] Mazes grow more slowly. Today they gain a column every floor and reach full size (15x22) on floor 9. Try a column every two floors, full size on floor 17, and check that monsters don't get too crowded
 - [ ] Trader: a "Use now" button beside "Buy" for spell orbs and heart refills, which works even with a full bag. For an orb you pick the spell in the shop
 - [ ] Harder Outcast games, all three (replaces "tune the difficulty" in Phase 8). Each already gets harder by zone (`LEVELS`, `SHUFFLES`, `DANCES`), but starts too easy. Aim stays about a 50% win rate
