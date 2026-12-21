@@ -192,7 +192,9 @@ Step 2: ogres
 - [x] It dies to a glide only while stunned, frozen or hexed. Spells, fire and arrows still kill it
 
 Step 3: Blink and Freeze in boss fights
-- [ ] Stop the two from cancelling every big attack, and make fights winnable without them. Do both together: see the numbers below
+- [x] After a full dodge or cancel the boss is braced for 4 turns, and both spells only halve its attacks until then
+- [x] Ward absorbs more (20 to 48, was 14 to 34), the Lurker's and Skeleton Warrior's big attacks are smaller, and every boss but the Lurker and Evil Wizard has more health
+- For step 7: Freeze without Blink is now the strongest setup, Blink without Freeze is weak against the Skeleton Warrior, and a loadout with no Ward, Blink or Freeze still loses most fights
 
 Step 4: more bosses and zones
 - [ ] 24 floors with 8 bosses, one every 3 floors, each ending its own zone with its own look. The Evil Wizard moves to floor 24 and stays last
@@ -209,17 +211,15 @@ Step 6: spells
 
 Step 7: full balance pass (the one listed in Phase 8)
 
-Boss fight numbers: simulated wins at 3 hearts with no upgrades, 4,000 fights each. The simulated player is simple and the spell ranks are guesses, so compare the columns rather than trusting any one figure.
+Boss fight numbers after step 3: simulated wins at 3 hearts with no upgrades, 300 fights each, before and after. The simulated player makes almost no mistakes and the spell ranks are guesses, so compare the columns rather than trusting any one figure.
 
 | Floor | Blink and Freeze | Blink only | Freeze only | Neither |
 |---|---|---|---|---|
-| 5 | 100% | 87% | 25% | 0% |
-| 10 | 86% | 51% | 2% | 0% |
-| 15 | 100% | 71% | 13% | 0% |
-| 20 | 100% | 97% | 91% | 26% |
-| 25 | 95% | 13% | 0% | 0% |
-
-Proposed fix: once a boss is dodged or cancelled it is "braced", and neither works on it for the next few turns (shown on screen). In the same simulation, 4 braced turns cut the wins with both spells to 0%, 31%, 98%, 93% and 9%. So big attacks also have to come down, or the other defences go up, in the same change.
+| 5 | 100% → 87% | 100% → 98% | 100% → 99% | 54% → 70% |
+| 10 | 99% → 97% | 82% → 98% | 65% → 94% | 9% → 61% |
+| 15 | 100% → 98% | 28% → 48% | 95% → 100% | 15% → 62% |
+| 20 | 98% → 81% | 74% → 67% | 91% → 94% | 65% → 66% |
+| 25 | 92% → 34% | 31% → 33% | 41% → 66% | 16% → 33% |
 
 ## Phase 10: Packaging
 - [ ] Capacitor wrap for App Store / Play Store

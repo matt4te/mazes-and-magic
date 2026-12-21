@@ -60,6 +60,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'orb' }, label: 'Spells in a fight', color: '#c77dff', text: 'Every spell has a battle effect, shown on its button. They need no charges, but most take a few turns to recover.' },
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons.' },
   { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
+  { icon: { sprite: 'icon-freeze' }, label: 'Braced', color: '#8ab4ff', text: 'Dodge an attack with Blink, or cancel a move with Freeze, and the boss braces for 4 turns. Until then both spells only halve its attacks, so mix in Ward and Hex.' },
   { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 40 XP. The first two also open a new spell slot each.' },
   { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 25 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
 ]];

@@ -33,13 +33,15 @@ const FADE_TURNS = 2;
 const LOCK_TURNS = 2;
 const EXPOSED_TURNS = 3; // long enough that casting Reveal whenever it's ready keeps the Lurker exposed
 const RISE_HP = 0.3;
+const BRACE_TURNS = 4; // after a full dodge or cancel, Blink and Freeze only halve its attacks for this long
+const BRACED_BLOW = 0.5;
 
 const coin = () => Math.random() < 0.5;
 
 export const BOSSES: Record<BossKey, Boss> = {
   goblinKing: {
     name: 'Goblin King',
-    hp: 147,
+    hp: 176,
     sprite: 'goblinKing',
     intro: '"Who dares glide into MY hall?"',
     first: 'swipe',
@@ -68,7 +70,7 @@ export const BOSSES: Record<BossKey, Boss> = {
       slash2: { name: 'Knife slash', damage: 16 },
       vanish: { name: 'Vanish', damage: 0, windup: true, say: 'slips into the shadows...', info: 'A backstab will follow' },
       stalk: { name: 'Stalk', damage: 0, windup: true, unseen: true, say: 'circles you in the dark...', info: 'The backstab comes after this' },
-      backstab: { name: 'Backstab', damage: 42, unseen: true },
+      backstab: { name: 'Backstab', damage: 29, unseen: true },
     },
     // You always see him vanish; what you can't see is whether the backstab comes at once or a turn later.
     next: (move) => {
@@ -80,7 +82,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   skeletonWarrior: {
     name: 'Skeleton Warrior',
-    hp: 296,
+    hp: 326,
     sprite: 'skeletonWarrior',
     intro: '"I have died before. It did not take."',
     first: 'slash',
@@ -89,7 +91,7 @@ export const BOSSES: Record<BossKey, Boss> = {
       slash: { name: 'Sword slash', damage: 16 },
       bash: { name: 'Shield bash', damage: 10 },
       windup: { name: 'Raising his sword', damage: 0, windup: true, say: 'raises his sword high!', info: 'A big attack is coming' },
-      cleave: { name: 'Grave cleave', damage: 39 },
+      cleave: { name: 'Grave cleave', damage: 30 },
     },
     next: (move) => {
       if (move === 'slash') return coin() ? 'bash' : 'windup';
@@ -99,7 +101,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   wraith: {
     name: 'Wraith',
-    hp: 425,
+    hp: 489,
     sprite: 'wraith',
     intro: '"Your magic... I will have it."',
     first: 'touch',
@@ -156,7 +158,8 @@ const PLANS: Record<FormKey, string[][]> = {
 };
 const FORM_HP = 120; // damage that breaks a form early
 const FORM_RISE = 0.4; // the share of that the Skeleton Warrior's form gets back, once
-const FORM_BLOW = 56; // every form's heaviest blow; its other attacks grow to match
+const FORM_BLOW = 56; // every form's heaviest blow
+const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, lurker: 1.33, skeletonWarrior: 1.44, wraith: 1.33 }; // what its other attacks are multiplied by
 
 function shuffledForms(last?: FormKey): FormKey[] {
   const forms = Object.keys(PLANS) as FormKey[];
@@ -177,7 +180,7 @@ type BattleSpell = { power: number[]; cooldown: number; text: (n: number) => str
 const REVEAL_BOOST = [75, 85, 100, 115, 130]; // % on your next hit
 export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   blast: { power: [12, 15, 19, 24, 30], cooldown: 1, text: (n) => `${n} damage` },
-  ward: { power: [14, 18, 22, 27, 34], cooldown: 2, text: (n) => `Absorbs ${n} this turn` },
+  ward: { power: [20, 25, 31, 38, 48], cooldown: 2, text: (n) => `Absorbs ${n} this turn` },
   freeze: { power: [8, 10, 12, 15, 19], cooldown: 5, text: (n) => `${n} damage, cancels its move` },
   reveal: { power: [6, 8, 10, 12, 15], cooldown: 2, text: () => '' },
   blink: { power: [5, 7, 9, 11, 14], cooldown: 4, text: (n) => `Dodge next attack, hit for ${n}` },
@@ -191,8 +194,10 @@ const BURN_TURNS = 4;
 const THORN_TURNS = 3;
 const HEX_TURNS = 3;
 
-export function battleText(key: Spell, rank: number) {
+export function battleText(key: Spell, rank: number, braced = false) {
   const n = BATTLE_SPELLS[key].power[rank - 1];
+  if (braced && key === 'blink') return `Halve next attack, hit for ${n}`;
+  if (braced && key === 'freeze') return `${n} damage, halves its attack`;
   return key === 'reveal' ? `${n} damage, next hit +${REVEAL_BOOST[rank - 1]}%` : BATTLE_SPELLS[key].text(n);
 }
 
@@ -231,6 +236,7 @@ export type Battle = {
   thorns: { turns: number; power: number };
   hex: { turns: number; power: number };
   exposed: number; // turns the Lurker's next move stays visible
+  braced: number; // turns Blink and Freeze only halve its attacks
   faded: number; // turns the Wraith takes half damage
   lock: { spell: Spell | null; turns: number };
   risen: boolean; // the Skeleton Warrior has used up his second life
@@ -249,6 +255,7 @@ export type BattleEvent =
   | { type: 'heal'; n: number }
   | { type: 'bossMove'; name: string; attack: boolean; say?: string }
   | { type: 'cancelled' }
+  | { type: 'braced'; attack: boolean } // Blink or Freeze met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
   | { type: 'hitYou'; n: number; absorbed: number }
   | { type: 'locked'; spell: Spell }
@@ -268,7 +275,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, faded: 0, lock: { spell: null, turns: 0 }, risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -278,8 +285,9 @@ export const bossMaxHp = (b: Battle) => BOSSES[b.boss].hp;
 // The damage the boss's next move would do, before any ward.
 export function incoming(b: Battle) {
   const { moves } = BOSSES[shape(b)];
-  const scale = b.form ? FORM_BLOW / Math.max(...Object.values(moves).map((m) => m.damage)) : 1;
-  return Math.round(moves[b.move].damage * scale * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
+  let n = moves[b.move].damage;
+  if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
+  return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
 // Whether you can see the boss's next move.
@@ -368,6 +376,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
 
   // Your action.
   let cancelled = false;
+  let chilled = false; // Freeze on a braced boss: its attack is only halved
   if (b.charging > 0) {
     events.push({ type: 'release' });
     const n = b.charging;
@@ -385,7 +394,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       else if (action === 'ward') b.ward = n;
       else if (action === 'freeze') {
         hitBoss(n, action, true);
-        cancelled = true;
+        if (b.braced > 0) chilled = true;
+        else cancelled = true;
       } else if (action === 'reveal') {
         hitBoss(n, action, true);
         b.boost = REVEAL_BOOST[rank - 1];
@@ -403,16 +413,22 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // The boss's move. Getting back up takes his whole turn, and so does losing a form you broke.
   if (!down) {
     const move = boss.moves[b.move];
-    if (cancelled) events.push({ type: 'cancelled' });
-    else {
+    if (cancelled) {
+      events.push({ type: 'cancelled' });
+      b.braced = BRACE_TURNS + 1; // this turn's countdown takes one off
+    } else {
       events.push({ type: 'bossMove', name: move.name, attack: move.damage > 0, say: move.say });
       if (move.fades) b.faded = FADE_TURNS + 1;
-      if (move.damage > 0 && b.dodge > 0) {
+      const attack = move.damage > 0;
+      const grazed = attack && b.dodge > 0 && b.braced > 0;
+      if (chilled || grazed) events.push({ type: 'braced', attack });
+      if (attack && b.dodge > 0 && !grazed) {
         events.push({ type: 'dodged' });
         hitBoss(b.dodge, 'blink');
         b.dodge = 0;
-      } else if (move.damage > 0) {
-        const n = incoming(b);
+        b.braced = BRACE_TURNS + 1;
+      } else if (attack) {
+        const n = Math.round(incoming(b) * (chilled || grazed ? BRACED_BLOW : 1));
         const absorbed = Math.min(b.ward, n);
         b.hp = Math.max(0, b.hp - (n - absorbed));
         events.push({ type: 'hitYou', n: n - absorbed, absorbed });
@@ -429,6 +445,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
             events.push({ type: 'locked', spell });
           }
         }
+        if (b.hp > 0 && grazed) hitBoss(b.dodge, 'blink');
+        if (grazed) b.dodge = 0;
         if (b.hp > 0 && b.thorns.turns > 0) hitBoss(b.thorns.power, 'thorns');
       }
     }
@@ -454,6 +472,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   if (b.hex.turns > 0) b.hex.turns--;
   if (b.lock.turns > 0) b.lock.turns--;
   if (b.exposed > 0) b.exposed--;
+  if (b.braced > 0) b.braced--;
   if (b.faded > 0) b.faded--;
   for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);
   return events;

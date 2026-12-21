@@ -32,7 +32,7 @@ const UNSEEN_ALPHA = 0.3;
 const FORM_TINT = 0xe6b8ff; // the Evil Wizard's magic shows through every shape he takes
 
 type Bar = { fill: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; status: Phaser.GameObjects.Text; width: number; max: number; shown: number };
-type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: Phaser.GameObjects.Text };
+type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: Phaser.GameObjects.Text; desc: Phaser.GameObjects.Text };
 
 export class BattleScene extends Phaser.Scene {
   private run!: Run;
@@ -254,7 +254,7 @@ export class BattleScene extends Phaser.Scene {
       const title = this.label(-w / 2 + 70, -20, name, 31, textColor).setFontStyle('bold').setOrigin(0, 0.5);
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
-      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait]), wait });
+      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait]), wait, desc });
     };
     spells.forEach(({ key, rank }, i) => {
       const sp = spellInfo(key);
@@ -325,13 +325,14 @@ export class BattleScene extends Phaser.Scene {
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
     this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     this.bossBar.status.setScale(Math.min(1, this.bossBar.width / this.bossBar.status.width));
     this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
-    for (const { action, box, wait } of this.buttons) {
+    for (const { action, box, wait, desc } of this.buttons) {
+      if (action === 'blink' || action === 'freeze') desc.setText(battleText(action, this.run.spells.find((k) => k.key === action)!.rank, b.braced > 0));
       const left = action === 'staff' ? 0 : (b.cooldowns[action] ?? 0);
       const shut = locked(b, action);
       wait.setText(shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(shut ? '#7fd8c4' : '#ffd166');
@@ -523,6 +524,11 @@ export class BattleScene extends Phaser.Scene {
         }
         await this.changeShape('wizard');
         await this.wait(e.broken ? 800 : 450);
+        break;
+      case 'braced':
+        this.message.setText(e.attack ? `${boss} is braced! You only halve the blow.` : `${boss} is braced and shrugs off the ice!`);
+        play('block');
+        await this.wait(e.attack ? 450 : 800);
         break;
       case 'dodged':
         this.message.setText('You blink out of the way!');
