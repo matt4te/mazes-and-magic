@@ -177,7 +177,7 @@ Step 1: quick fixes and tuning
 - [x] Bug: on iPhone, sound is gone after leaving Chrome and coming back. The first tap after coming back now starts a new audio connection (still to be proved on an iPhone)
 - [x] Goblins start on floor 2
 - [x] Nerf rats:
-  - You glide into it head-on: it steals 1 gold and runs on past you. Kill it to get the gold back
+  - You glide into it head-on: it dies, but takes 1 of your gold and pays none
   - You glide into it from behind or the side: it dies, and nothing happens to you
   - It runs into you while you stand still: costs 1 heart, from any side
 - [x] Torches last longer (15 swipes, was 8)
