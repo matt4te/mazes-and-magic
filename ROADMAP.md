@@ -110,8 +110,8 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
   - [x] Step 1: the Outcast, the bet and Lights Out (memorise a small maze, then walk it in the dark)
   - [x] Step 2: Three Skulls (follow the skull hiding the shard), with the game picked at random and no repeats until you've seen them all
   - [x] Step 3: Knife Dance (dodge daggers across three lanes)
-  - [ ] Step 4: tune the difficulty by playing
-- [ ] Full balance pass, once Matt has played it all together
+  - [ ] Step 4: tune the difficulty by playing (too easy so far: see Phase 9)
+- [ ] Full balance pass, once Phase 9 is in
 
 Shards: 1 per floor cleared, 5 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50, plus up to 25 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
 
@@ -169,4 +169,57 @@ Evil wizard (floor 25): takes a past boss's form for 3 turns, with its moves and
 - [x] Boss fight sounds
 - [x] Music (src/music.ts): title theme, sparse eerie maze music that darkens after each boss, boss theme. On by default, quieter than the effects, with its own on/off button
 - [x] Juice: movement lean, dust and afterimages; floor transitions; impact freezes, flying coins and a last-heart warning; spell and boss effects; screen shake on/off in the pause menu
+
+## Phase 9: Changes from the first long playthrough
+All of this comes before the App Store. Listed in build order.
+
+Step 1: quick fixes and tuning
+- [ ] Bug: on iPhone, sound is gone after leaving Chrome and coming back, and tapping doesn't bring it back. Suspected, not confirmed: iOS says the audio is running when it isn't, so `wake()` in `src/audio.ts` returns early. If so, check that its clock really moves and build a new `AudioContext` if not (`sound.ts` and `music.ts` both hold on to nodes from the old one). Only an iPhone can prove the fix
+- [ ] Goblins start on floor 2 (floor 1 has one today)
+- [ ] Nerf rats (today a head-on glide, or a rat running into you, costs a heart):
+  - You glide into it head-on: it steals 1 gold, no heart lost
+  - You glide into it from behind or the side: nothing happens to you, as now
+  - It runs into you from behind: costs 1 heart
+  - Not decided: it runs into you from the front or side while you stand still. Suggested: steals 1 gold, like head-on
+- [ ] Torches last longer (8 swipes today; try 15)
+- [ ] Mazes grow more slowly. Today they gain a column every floor and reach full size (15x22) on floor 9. Try a column every two floors, full size on floor 17, and check that monsters don't get too crowded
+- [ ] Trader: a "Use now" button beside "Buy" for spell orbs and heart refills, which works even with a full bag. For an orb you pick the spell in the shop
+- [ ] Harder Outcast games, all three (replaces "tune the difficulty" in Phase 8). Each already gets harder by zone (`LEVELS`, `SHUFFLES`, `DANCES`), but starts too easy. Aim stays about a 50% win rate
+
+Step 2: ogres
+- [ ] Bump: gliding into an ogre you couldn't see in the fog, or into any ogre from behind, bounces you back unhurt. It wakes and winds up its slam, so you have a moment to get away
+- [ ] A bump never kills it: the only way to kill an ogre by gliding into it is while it's stunned
+- Not decided: gliding head-on into one you can see (today: 2 hearts, and it dies). Suggested: still 2 hearts, but it survives. Also whether a frozen or hexed ogre stays free to hit, and whether spells, fire and arrows still kill it (suggested: yes to all)
+
+Step 3: Blink and Freeze in boss fights
+- [ ] Stop the two from cancelling every big attack, and make fights winnable without them. Do both together: see the numbers below
+
+Step 4: more bosses and zones
+- [ ] 24 floors with 8 bosses, one every 3 floors, each ending its own zone with its own look. The Evil Wizard moves to floor 24 and stays last
+- [ ] Rework what assumes a boss every 5 floors: zones, monster and trap tables, spell slots, shortcuts, shards, the Outcast's floors and his games' difficulty (five steps today, one per zone), music, old saves
+- [ ] 3 new bosses, one at a time
+
+Step 5: more to fight and avoid
+- [ ] More monsters
+- [ ] More traps
+
+Step 6: spells
+- [ ] More spells
+- [ ] Spell synergies: pairs that do something extra together
+
+Step 7: full balance pass (the one listed in Phase 8)
+
+Boss fight numbers: simulated wins at 3 hearts with no upgrades, 4,000 fights each. The simulated player is simple and the spell ranks are guesses, so compare the columns rather than trusting any one figure.
+
+| Floor | Blink and Freeze | Blink only | Freeze only | Neither |
+|---|---|---|---|---|
+| 5 | 100% | 87% | 25% | 0% |
+| 10 | 86% | 51% | 2% | 0% |
+| 15 | 100% | 71% | 13% | 0% |
+| 20 | 100% | 97% | 91% | 26% |
+| 25 | 95% | 13% | 0% | 0% |
+
+Proposed fix: once a boss is dodged or cancelled it is "braced", and neither works on it for the next few turns (shown on screen). In the same simulation, 4 braced turns cut the wins with both spells to 0%, 31%, 98%, 93% and 9%. So big attacks also have to come down, or the other defences go up, in the same change.
+
+## Phase 10: Packaging
 - [ ] Capacitor wrap for App Store / Play Store
