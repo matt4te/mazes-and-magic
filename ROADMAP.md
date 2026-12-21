@@ -182,7 +182,7 @@ Step 1: quick fixes and tuning
   - It runs into you while you stand still: costs 1 heart, from any side
 - [x] Torches last longer (15 swipes, was 8)
 - [x] Mazes grow more slowly: a column every two floors, full size (15x22) on floor 17. Floors 3-12 have fewer monsters to match, so they pay a little less XP and gold (check in step 7)
-- [ ] Trader: a "Use now" button beside "Buy" for spell orbs and heart refills, which works even with a full bag. For an orb you pick the spell in the shop
+- [x] Trader: a "Use now" button beside "Buy" for spell orbs and heart refills, which works even with a full bag. For an orb you pick the spell in the shop
 - [ ] Harder Outcast games, all three (replaces "tune the difficulty" in Phase 8). Each already gets harder by zone (`LEVELS`, `SHUFFLES`, `DANCES`), but starts too easy. Aim stays about a 50% win rate
 
 Step 2: ogres

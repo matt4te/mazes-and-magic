@@ -45,12 +45,12 @@ const BAR_Y = 1200;
 
 // Items: bought from the trader with gold, carried in the bag until tapped.
 const ITEMS: { key: Item; name: string; price: number; text: string; desc: string }[] = [
-  { key: 'orb', name: 'Spell orb', price: 2, text: '#d9a6ff', desc: '+1 charge for a spell you choose' },
-  { key: 'heart', name: 'Heart refill', price: 3, text: '#ff8a9a', desc: 'Restores 1 heart' },
-  { key: 'shield', name: 'Shield', price: 4, text: '#ffd166', desc: 'Blocks 1 hit. Lasts until used' },
+  { key: 'orb', name: 'Spell orb', price: 2, text: '#d9a6ff', desc: '+1 spell charge' },
+  { key: 'heart', name: 'Heart refill', price: 3, text: '#ff8a9a', desc: '+1 heart' },
+  { key: 'shield', name: 'Shield', price: 4, text: '#ffd166', desc: 'Blocks 1 hit' },
 ];
 // Sold once per floor, if you have the Rare goods upgrade. Not a bag item: the card waits for you on the next floor.
-const SCROLL = { key: 'scroll' as const, name: 'Level-up card', price: 10, text: '#7bdff2', desc: 'Pick a card when you leave this floor' };
+const SCROLL = { key: 'scroll' as const, name: 'Level-up card', price: 10, text: '#7bdff2', desc: 'Pick it next floor' };
 type Ware = Item | 'scroll';
 const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows it
 
@@ -230,7 +230,9 @@ export class MazeScene extends Phaser.Scene {
   private shopMenu!: Phaser.GameObjects.Container;
   private shopGold!: Phaser.GameObjects.Text;
   private shopMsg!: Phaser.GameObjects.Text;
-  private shopRows = new Map<Ware, Phaser.GameObjects.Container>();
+  private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
+  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
+  private shopSpells: Phaser.GameObjects.Container | null = null; // choosing the spell for an orb used in the shop
   private ox = 0;
   private oy = 0;
   private moving = false;
@@ -313,6 +315,7 @@ export class MazeScene extends Phaser.Scene {
     this.traderSeen = false;
     this.shopOpen = false;
     this.shopRows = new Map();
+    this.shopSpells = null;
     this.charges = { ...NO_CHARGES, ...data.charges };
     this.spells = (data.spells ?? START_SPELLS).map((k) => ({ ...k }));
     this.xp = data.xp ?? 0;
@@ -2674,20 +2677,23 @@ export class MazeScene extends Phaser.Scene {
     const wares = this.wares();
     const gap = wares.length > 3 ? 136 : 164;
     const rows = wares.map((it, i) => {
-      const bg = frame(this, 0, 0, 588, gap - 20, VIOLET, STONE).press();
-      bg.on('pointerup', (p: Phaser.Input.Pointer) => {
-        if (this.isTap(p)) this.buy(it.key);
-      });
-      const icon = this.add.image(-230, 0, it.key).setScale(5);
-      const name = this.add.text(-170, -24, it.name, { fontFamily: READ_FONT, fontSize: '32px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
-      const desc = this.add.text(-170, 24, it.desc, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
-      const price = this.add.text(246, -24, `${it.price}`, { fontFamily: READ_FONT, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5);
-      const c = this.add.image(206, -24, 'coin').setScale(2.6);
-      const row = this.add.container(360, (wares.length > 3 ? 482 : 500) + i * gap, [bg, icon, name, desc, price, c]);
-      this.shopRows.set(it.key, row);
+      const h = gap - 20;
+      const bg = frame(this, 0, 0, 588, h, DULL, PANEL);
+      const icon = this.add.image(-244, 0, it.key).setScale(4.5);
+      const name = this.add.text(-196, -34, it.name, { fontFamily: READ_FONT, fontSize: '30px', color: it.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const desc = this.add.text(-196, 0, it.desc, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
+      const c = this.add.image(-183, 35, 'coin').setScale(2.2);
+      const price = this.add.text(-162, 35, `${it.price}`, { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
+      // Orbs and hearts can also be used on the spot, so a full bag doesn't stop you.
+      const usable = it.key === 'orb' || it.key === 'heart';
+      const buy = this.makeButton(usable ? 66 : 153, 0, usable ? 96 : 266, h - 28, 'Buy', 25, () => this.buy(it.key));
+      const use = usable ? this.makeButton(204, 0, 164, h - 28, 'Use now', 25, () => (it.key === 'orb' ? this.pickShopSpell() : this.healNow())) : undefined;
+      const row = this.add.container(360, (wares.length > 3 ? 482 : 500) + i * gap, [bg, icon, name, desc, price, c, buy, ...(use ? [use] : [])]);
+      this.shopRows.set(it.key, { row, buy, use });
       return row;
     });
-    const leave = this.makeButton(360, 1020, 420, 100, 'Leave', 38, () => this.closeShop());
+    const leave = this.makeButton(360, 1020, 420, 100, 'Leave', 38, () => (this.shopSpells ? this.leaveShopSpells('"Changed your mind?"', '#e9d8ff') : this.closeShop()));
+    this.shopLeave = leave.getAt(1) as Phaser.GameObjects.Text;
     this.shopMenu = this.add.container(0, 0, [shade, panel, face, title, coin, this.shopGold, this.shopMsg, ...rows, leave]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
@@ -2701,18 +2707,22 @@ export class MazeScene extends Phaser.Scene {
 
   private closeShop() {
     if (!this.shopOpen) return;
+    this.clearShopSpells();
     this.shopOpen = false;
     this.shopMenu.setVisible(false);
     this.setFrozen(false);
   }
 
-  // Rows dim when you can't buy; tapping one anyway says why.
+  // Buttons dim when they can't work; tapping one anyway says why.
   private refreshShop(msg: string, color: string) {
     this.shopGold.setText(`${this.gold}   ·   Bag ${this.bag.length}/${this.bagSize}`);
     this.shopMsg.setText(msg).setColor(color);
     for (const it of this.wares()) {
       const room = it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
-      this.shopRows.get(it.key)!.setAlpha(this.gold >= it.price && room ? 1 : 0.45);
+      const { buy, use } = this.shopRows.get(it.key)!;
+      const rich = this.gold >= it.price;
+      buy.setAlpha(rich && room ? 1 : 0.45);
+      use?.setAlpha(rich && (it.key === 'heart' ? this.hearts < this.maxHearts : !this.spellsFull()) ? 1 : 0.45);
     }
   }
 
@@ -2731,13 +2741,8 @@ export class MazeScene extends Phaser.Scene {
       this.refreshShop('Your bag is full. Use something first', '#ff8a80');
       return;
     }
-    if (this.gold < it.price) {
-      this.refreshShop(`You need ${it.price - this.gold} more gold`, '#ff8a80');
-      return;
-    }
-    this.gold -= it.price;
-    play('gold');
-    this.updateGold();
+    if (!this.afford(it.price)) return;
+    this.pay(it.price);
     if (key === 'scroll') {
       // Like a level-up, it's picked at the start of the next floor. That also keeps this floor's save as it was.
       this.scrollSold = true;
@@ -2748,6 +2753,89 @@ export class MazeScene extends Phaser.Scene {
     this.bag.push(key);
     this.refreshBag();
     this.refreshShop(`${it.name} added to your bag`, it.text);
+  }
+
+  private afford(price: number) {
+    if (this.gold >= price) return true;
+    this.refreshShop(`You need ${price - this.gold} more gold`, '#ff8a80');
+    return false;
+  }
+
+  private pay(price: number) {
+    this.gold -= price;
+    play('gold');
+    this.updateGold();
+  }
+
+  // Bought and used in one go. Like the rest of the shop it isn't saved: a reload brings back the gold instead.
+  private healNow() {
+    const { price, text } = ITEMS.find((i) => i.key === 'heart')!;
+    if (this.hearts >= this.maxHearts) {
+      this.refreshShop('Your hearts are already full', '#ff8a80');
+      return;
+    }
+    if (!this.afford(price)) return;
+    this.pay(price);
+    this.hearts++;
+    play('heal');
+    this.updateHearts();
+    this.refreshShop(`+1 heart. You have ${this.hearts} of ${this.maxHearts}`, text);
+  }
+
+  // The wares make way for your spells. You pay once you've picked one, so backing out is free.
+  private pickShopSpell() {
+    if (this.spellsFull()) {
+      this.refreshShop('Your spells are already full', '#ff8a80');
+      return;
+    }
+    if (!this.afford(ITEMS.find((i) => i.key === 'orb')!.price)) return;
+    for (const { row } of this.shopRows.values()) row.setVisible(false);
+    this.shopLeave.setText('Back');
+    this.refreshShop('Which spell gets the charge?', '#d9a6ff');
+    const spells = this.spells.map(({ key }, i) => {
+      const sp = spellInfo(key);
+      const n = this.charges[key];
+      const bg = frame(this, 0, 0, 286, 136, VIOLET, STONE).press();
+      bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (this.isTap(p)) this.chargeNow(key);
+      });
+      const icon = this.add.image(-92, 0, iconKey(key)).setScale(4);
+      const name = this.add.text(-38, -22, sp.name, { fontFamily: READ_FONT, fontSize: '32px', color: sp.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const count = this.add.text(-38, 22, n < this.cap(key) ? `${n} of ${this.cap(key)}` : 'Full', { fontFamily: READ_FONT, fontSize: '26px', color: '#cbb8e8' }).setOrigin(0, 0.5);
+      return this.add.container(i % 2 ? 511 : 209, 500 + Math.floor(i / 2) * 156, [bg, icon, name, count]).setAlpha(n < this.cap(key) ? 1 : 0.45);
+    });
+    this.shopSpells = this.add.container(0, 0, spells);
+    this.shopMenu.add(this.shopSpells);
+  }
+
+  private chargeNow(s: Spell) {
+    if (!this.shopSpells) return;
+    const sp = spellInfo(s);
+    if (this.charges[s] >= this.cap(s)) {
+      this.refreshShop(`${sp.name} is full. Pick another`, '#ff8a80');
+      return;
+    }
+    this.pay(ITEMS.find((i) => i.key === 'orb')!.price);
+    this.charges[s]++;
+    play('orb');
+    this.refreshSpellBar();
+    this.leaveShopSpells(`+1 ${sp.name}. You have ${this.charges[s]} of ${this.cap(s)}`, sp.text);
+  }
+
+  private leaveShopSpells(msg: string, color: string) {
+    this.clearShopSpells();
+    this.refreshShop(msg, color);
+  }
+
+  private clearShopSpells() {
+    this.shopSpells?.destroy();
+    this.shopSpells = null;
+    this.shopLeave.setText('Leave');
+    for (const { row } of this.shopRows.values()) row.setVisible(true);
+  }
+
+  private spellsFull() {
+    return this.spells.every((k) => this.charges[k.key] >= this.cap(k.key));
   }
 
   // ---- The Outcast ----
@@ -2932,7 +3020,7 @@ export class MazeScene extends Phaser.Scene {
     if (!item) this.flashHint('Empty. The trader sells items for gold', '#8f7cb3');
     else if (item === 'heart') this.useHeart(i);
     else if (item === 'shield') this.useShield(i);
-    else if (this.spells.every((k) => this.charges[k.key] >= this.cap(k.key))) this.flashHint('Spells full', '#8f7cb3');
+    else if (this.spellsFull()) this.flashHint('Spells full', '#8f7cb3');
     else if (!wasPicking) {
       this.pickingOrb = true;
       this.hintTimer?.remove();
