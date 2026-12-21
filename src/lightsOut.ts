@@ -10,11 +10,11 @@ import { blend, READ_FONT } from './ui';
 
 // One row per part of the dungeon. `swipes` is how many the shortest way out takes.
 export const LEVELS = [
-  { cols: 4, rows: 5, swipes: 4 },
-  { cols: 4, rows: 6, swipes: 5 },
-  { cols: 5, rows: 6, swipes: 5 },
   { cols: 5, rows: 7, swipes: 6 },
   { cols: 6, rows: 7, swipes: 7 },
+  { cols: 6, rows: 8, swipes: 8 },
+  { cols: 7, rows: 8, swipes: 9 },
+  { cols: 7, rows: 9, swipes: 10 },
 ];
 const STUDY_MS = 3000;
 const STEP_MS = 70; // per cell

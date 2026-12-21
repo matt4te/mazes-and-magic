@@ -110,7 +110,7 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
   - [x] Step 1: the Outcast, the bet and Lights Out (memorise a small maze, then walk it in the dark)
   - [x] Step 2: Three Skulls (follow the skull hiding the shard), with the game picked at random and no repeats until you've seen them all
   - [x] Step 3: Knife Dance (dodge daggers across three lanes)
-  - [ ] Step 4: tune the difficulty by playing (too easy so far: see Phase 9)
+  - [ ] Step 4: tune the difficulty by playing (made harder in Phase 9, step 1)
 - [ ] Full balance pass, once Phase 9 is in
 
 Shards: 1 per floor cleared, 5 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50, plus up to 25 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
@@ -183,7 +183,7 @@ Step 1: quick fixes and tuning
 - [x] Torches last longer (15 swipes, was 8)
 - [x] Mazes grow more slowly: a column every two floors, full size (15x22) on floor 17. Floors 3-12 have fewer monsters to match, so they pay a little less XP and gold (check in step 7)
 - [x] Trader: a "Use now" button beside "Buy" for spell orbs and heart refills, which works even with a full bag. For an orb you pick the spell in the shop
-- [ ] Harder Outcast games, all three (replaces "tune the difficulty" in Phase 8). Each already gets harder by zone (`LEVELS`, `SHUFFLES`, `DANCES`), but starts too easy. Aim stays about a 50% win rate
+- [x] Harder Outcast games: Lights Out and Three Skulls start about where their third or fourth level was and go past the old hardest. Knife Dance stays as it is. Aim is still about a 50% win rate
 
 Step 2: ogres
 - [ ] Bump: gliding into an ogre you couldn't see in the fog, or into any ogre from behind, bounces you back unhurt. It wakes and winds up its slam, so you have a moment to get away
