@@ -2,7 +2,7 @@
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
 export type HelpIcon =
-  | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero)
+  | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero, 'glass' its reflection)
   | { dot: number }; // a coloured dot
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
@@ -39,7 +39,8 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, or glide into it while it\'s frozen or hexed.' },
   { icon: { sprite: 'rogue' }, label: 'Rogues', color: '#e9d8ff', text: 'From floor 10. Unseen until one spots you down a corridor, then it throws daggers. Step out of line to dodge. Strike between throws: while it glows red, touching it costs a heart.' },
   { icon: { sprite: 'necromancer' }, label: 'Necromancers', color: '#e9d8ff', text: 'From floor 17. Run from you, but get stuck in dead ends. Monsters that die within 10 steps of one, even through walls, rise again: a purple flash warns you. Glide into it to stop that. Freeze, Hex and Banish also keep the dead down.' },
-  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for an ogre or a necromancer. Risen monsters pay no gold or XP.' },
+  { icon: { sprite: 'glass' }, label: 'Your double', color: '#c9d2ff', text: 'From floor 20. Glides when you do, as in a mirror: the same way up and down, the other way left and right. Head-on, it costs a heart. Catch it from behind or against a wall and it shatters safely.' },
+  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for ogres, necromancers and your double. Risen monsters pay no gold or XP.' },
 ], [
   { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 6. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
   { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },

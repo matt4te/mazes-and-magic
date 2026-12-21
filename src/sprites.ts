@@ -1689,6 +1689,15 @@ const INK = '#0b0813';
 
 /** The texture with its eyes shut, for sprites that have one. */
 export const blinkKey = (key: string) => `${key}Blink`;
+/** A hero as a reflection, for your double: the same drawing in pale glass. */
+export const glassKey = (hero: Hero) => `${hero}Glass`;
+const GLASS = 0xb4d0ff;
+// Halfway from a colour to pale glass.
+const glassy = (color: string) => {
+  const c = parseInt(color.slice(1), 16);
+  const mix = [16, 8, 0].map((at) => Math.round(((c >> at) & 255) * 0.45 + ((GLASS >> at) & 255) * 0.55));
+  return `#${mix.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+};
 export const canBlink = (key: string) => !!SPRITES[key]?.blink;
 
 /** Mixes a '#rrggbb' colour towards another; `by` runs from 0 to 1. */
@@ -1727,6 +1736,7 @@ export function makeSpriteTextures(scene: Phaser.Scene) {
     tex.refresh();
     tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
+  for (const h of HEROES) make(glassKey(h), SPRITES[h], Object.fromEntries(Object.entries(SPRITES[h].palette).map(([k, c]) => [k, glassy(c)])));
   for (const [key, def] of Object.entries(SPRITES)) {
     make(key, def, def.palette);
     if (!def.blink) continue;

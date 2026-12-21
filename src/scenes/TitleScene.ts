@@ -9,7 +9,7 @@ import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { glassKey, HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 import { ARCH, HALL, LOGO, makeHall, makeLogo, TITLE_PX, TORCH_SPOTS } from '../titleArt';
 import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
@@ -321,7 +321,7 @@ export class TitleScene extends Phaser.Scene {
       const cy = y + rowH / 2;
       const icon =
         'sprite' in line.icon
-          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? savedHero() : line.icon.sprite).setDisplaySize(48, 48)
+          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? savedHero() : line.icon.sprite === 'glass' ? glassKey(savedHero()) : line.icon.sprite).setDisplaySize(48, 48)
           : this.add.circle(iconX, cy, 11, line.icon.dot).setStrokeStyle(2, 0xffffff, 0.6);
       items.push(icon, label, body);
       y += rowH + (line.indent ? 12 : 18);
