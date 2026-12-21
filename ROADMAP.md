@@ -174,7 +174,7 @@ Evil wizard (floor 25): takes a past boss's form for 3 turns, with its moves and
 All of this comes before the App Store. Listed in build order.
 
 Step 1: quick fixes and tuning
-- [ ] Bug: on iPhone, sound is gone after leaving Chrome and coming back, and tapping doesn't bring it back. Suspected, not confirmed: iOS says the audio is running when it isn't, so `wake()` in `src/audio.ts` returns early. If so, check that its clock really moves and build a new `AudioContext` if not (`sound.ts` and `music.ts` both hold on to nodes from the old one). Only an iPhone can prove the fix
+- [x] Bug: on iPhone, sound is gone after leaving Chrome and coming back. The first tap after coming back now starts a new audio connection (still to be proved on an iPhone)
 - [ ] Goblins start on floor 2 (floor 1 has one today)
 - [ ] Nerf rats (today a head-on glide, or a rat running into you, costs a heart):
   - You glide into it head-on: it steals 1 gold, no heart lost

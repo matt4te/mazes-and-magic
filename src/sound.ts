@@ -229,7 +229,7 @@ export function play(name: Sound, n = 1) {
   if (!on || !ctx) return;
   // While audio is locked, sounds would pile up and all go off at once later. Only the tap that unlocks it may queue one.
   if (ctx.state !== 'running' && !waking()) return;
-  if (!dest) {
+  if (dest?.context !== ctx) {
     const volume = ctx.createGain();
     volume.gain.value = VOLUME;
     const headroom = ctx.createGain();
@@ -237,7 +237,7 @@ export function play(name: Sound, n = 1) {
     volume.connect(ctx.createDynamicsCompressor()).connect(headroom).connect(ctx.destination); // a limiter, so several sounds at once don't crackle
     dest = volume;
   }
-  SOUNDS[name]({ ctx, dest, t: ctx.currentTime }, n);
+  SOUNDS[name]({ ctx, dest: dest!, t: ctx.currentTime }, n);
 }
 
 export const soundOn = () => on;

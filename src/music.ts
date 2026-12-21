@@ -211,6 +211,7 @@ let now: Playing | null = null;
 function pump() {
   const ctx = context();
   if (!ctx || ctx.state !== 'running') return;
+  if (now && now.input.context !== ctx) now = null; // it went with the old connection
   const t = ctx.currentTime;
   const next = on ? want : null;
   let start = t + 0.1;

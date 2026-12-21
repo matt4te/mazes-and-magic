@@ -57,12 +57,33 @@ export function run(o: Out, notes: number[], gap: number, rest: Omit<Tone, 'f'>)
 let ctx: AudioContext | undefined;
 let wokeAt = -Infinity;
 let wanted: () => boolean = () => true;
+let stale = false; // the game has been in the background since this connection was made
+let clock: { at: number; t: number } | null = null; // when the last touch came, and what the audio clock said then
+
+// The connection says it's running, but its clock has stood still since the last touch.
+function stuck() {
+  if (ctx?.state !== 'running') {
+    clock = null;
+    return false;
+  }
+  const was = clock;
+  clock = { at: performance.now(), t: ctx.currentTime };
+  return !!was && clock.at - was.at > 500 && clock.t - was.t < 0.05;
+}
 
 // Phones keep audio locked until a touch, and iOS locks it again after a call or a spell in the background.
-// So every touch checks that it's running, unless everything is muted.
+// So every touch checks that it's running, unless everything is muted. After the background, iOS can also say it's
+// running while nothing comes out, so the first touch back starts a new connection. sound.ts and music.ts then
+// notice that `context()` has changed and rebuild what they had on the old one.
 export function wake() {
   if (!wanted()) return;
+  if (ctx && (stale || stuck())) {
+    ctx.close().catch(() => {});
+    ctx = undefined;
+  }
   if (!ctx) {
+    stale = false;
+    clock = null;
     ctx = new AudioContext();
     // Keeps a podcast playing, and obeys the iPhone's silent switch.
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
@@ -78,12 +99,13 @@ export function initAudio(isWanted: () => boolean) {
   wanted = isWanted;
   for (const ev of ['pointerup', 'touchend', 'keydown']) window.addEventListener(ev, wake, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) ctx?.suspend().catch(() => {});
-    else if (ctx) wake();
+    if (!document.hidden || !ctx) return;
+    stale = true; // silent until the next touch, which is when a phone lets a new connection start
+    ctx.suspend().catch(() => {});
   });
 }
 
-// Undefined until the first touch.
+// Undefined until the first touch, and a new one after the game has been in the background: never keep hold of it.
 export const context = () => ctx;
 
 // True for a moment after the tap that unlocks audio, while it's still starting up.
