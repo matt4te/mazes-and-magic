@@ -138,6 +138,12 @@ export const SOUNDS = {
     noise(o, { f: 2200, to: 500, type: 'bandpass', q: 0.6, at: 0.05, len: 0.8, vol: 0.45, attack: 0.06 });
   },
 
+  // The wizard, coming or going: the air shivers.
+  shimmer: (o) => run(o, [1397, 1661, 1319, 1865, 1480], 0.06, { type: 'triangle', len: 0.18, vol: 0.12 }),
+  fireball: (o) => {
+    noise(o, { f: 700, to: 2400, type: 'bandpass', q: 0.8, len: 0.4, vol: 0.6, attack: 0.03 });
+    tone(o, { f: 240, to: 90, type: 'sawtooth', len: 0.3, vol: 0.16 });
+  },
   // A necromancer calls something back: a low, wrong chord swelling up.
   raise: (o) => {
     for (const f of [147, 208, 311]) tone(o, { f: f * 0.8, to: f, type: 'triangle', at: 0.12, len: 0.6, vol: 0.18 });

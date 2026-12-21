@@ -34,13 +34,14 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
   { icon: { sprite: 'spider' }, label: 'Spiders', color: '#e9d8ff', text: 'From floor 4. Spin webs across corridors. A web stops your glide and breaks, and nearby spiders rush you. Glide into them to kill them safely, but don\'t stand still.' },
   { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 5. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but takes 1 of your gold. If one runs into you while you stand still, you lose a heart.' },
-], [
   { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 7. Its slam costs 2 hearts, and so does gliding into its face. From behind, you just bounce off. Dodge the red floor to stun it. Glide in to kill it while stunned, frozen or hexed.' },
+], [
   { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, or glide into it while it\'s frozen or hexed.' },
   { icon: { sprite: 'rogue' }, label: 'Rogues', color: '#e9d8ff', text: 'From floor 10. Unseen until one spots you down a corridor, then it throws daggers. Step out of line to dodge. Strike between throws: while it glows red, touching it costs a heart.' },
   { icon: { sprite: 'necromancer' }, label: 'Necromancers', color: '#e9d8ff', text: 'From floor 17. Run from you, but get stuck in dead ends. Monsters that die within 10 steps of one, even through walls, rise again: a purple flash warns you. Glide into it to stop that. Freeze, Hex and Banish also keep the dead down.' },
   { icon: { sprite: 'glass' }, label: 'Your double', color: '#c9d2ff', text: 'From floor 20. Glides when you do, as in a mirror: the same way up and down, the other way left and right. Head-on, it costs a heart. Catch it from behind or against a wall and it shatters safely.' },
-  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for ogres, necromancers and your double. Risen monsters pay no gold or XP.' },
+  { icon: { sprite: 'mageCast' }, label: 'Wizards', color: '#e9d8ff', text: 'From floor 22. The air shimmers, one appears in line with you, throws a fireball and vanishes. Glide into it before or after it throws, or step out of line. It keeps coming back until you catch it.' },
+  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for ogres, necromancers, wizards and your double. Risen monsters pay no gold or XP.' },
 ], [
   { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 6. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
   { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },
