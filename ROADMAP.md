@@ -234,7 +234,7 @@ Pairs of spells do something extra while you hold both, at any rank. Built and s
   - Siphon (Drain + Hex): a Drain kill on a hexed enemy restores 2 hearts. Boss: Drain heals 25% more while it's hexed
   - True Sight (Reveal + Banish): Reveal shows every enemy for 10 swipes, and Banish hits through fog. Boss: Banish strikes at once after Reveal
   - Bristle (Ward + Thorns): an enemy your ward blocks dies. Boss: half of what Ward absorbs hits back
-- [ ] Lightning, and Firestorm (with Ember). Kills the first enemy in line, then jumps to 1 more within 4 cells (rank 3: within 8; rank 5: 3 jumps). Only stuns ogres. Boss: hits twice. Firestorm: what it hits leaves fire. Boss: each hit sets off the burn once more
+- [x] Lightning, and Firestorm (with Ember). Kills the first enemy in line, then jumps to 1 more within 4 cells (rank 3: within 8; rank 5: 3 jumps). Only stuns ogres. Boss: hits twice. Firestorm: what it hits leaves fire. Boss: each hit burns a burning boss again, 50% harder
 - [ ] Decoy, and Vanish (with Blink). Leaves a copy of you that monsters chase. Boss: soaks up damage until it breaks. Vanish: Blink leaves a decoy. Boss: a dodge sets up a small one
 - [ ] Recall, and Aftershock (with Blast). Tap to leave a mark, tap again to jump back. Boss: heals back most of the last hit. Aftershock: the mark explodes when you jump. Boss: Recall also deals what it heals
 

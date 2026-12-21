@@ -203,13 +203,14 @@ export class BoardScene extends Phaser.Scene {
     const held = startSpells();
     spellChoices().forEach((key, i) => {
       const sp = spellInfo(key);
-      const y = 466 + i * 106;
+      const x = i % 2 ? 530 : 190;
+      const y = 456 + Math.floor(i / 2) * 134;
       const here = held.includes(key); // with one swap, the spell you already swapped in
       parts.push(
-        this.box(360, y, 660, 98, sp.color, () => put(key)),
-        this.add.image(88, y, iconKey(key)).setScale(4),
-        this.text(142, y - 22, here ? `${sp.name} (chosen)` : sp.name, 30, sp.text).setFontStyle('bold'),
-        this.text(142, y + 18, sp.about, 22, '#e9d8ff').setWordWrapWidth(530).setLineSpacing(-3),
+        this.box(x, y, 332, 126, sp.color, () => put(key)),
+        this.add.image(x - 126, y, iconKey(key)).setScale(3.2),
+        this.text(x - 88, y - 36, here ? `${sp.name} (chosen)` : sp.name, 25, sp.text).setFontStyle('bold'),
+        this.text(x - 88, y - 18, sp.about, 19, '#e9d8ff').setOrigin(0, 0).setWordWrapWidth(240).setLineSpacing(-2),
       );
     });
     parts.push(

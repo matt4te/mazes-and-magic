@@ -3,7 +3,7 @@ import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
-import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
+import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossName, bossOn, LAST_FLOOR } from '../battle';
 import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
@@ -41,6 +41,7 @@ const DEPTH_MENU = 100;
 const CLIMB_SURE_MS = 2500; // a ladder takes a second tap within this long
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
 const TRUE_SIGHT_SWIPES = 10; // how long Reveal shows every enemy, with the True Sight pair
+const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
 const XP_W = 130;
@@ -1315,8 +1316,14 @@ export class MazeScene extends Phaser.Scene {
       this.hurt(OGRE_DAMAGE, e);
       return;
     }
+    this.stun(e);
+  }
+
+  private stun(e: Enemy) {
+    this.calm(e);
     e.stunned = OGRE_STUN_MS;
-    e.marks.push(this.add.text(e.img.x, e.img.y - this.cell * 0.6, '★ ★ ★', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.3)}px`, color: '#ffe14d', stroke: '#14101f', strokeThickness: 4 }).setOrigin(0.5).setDepth(DEPTH_FX).setVisible(e.img.visible));
+    const c = this.cellCenter(e.x, e.y);
+    e.marks.push(this.add.text(c.x, c.y - this.cell * 0.6, '★ ★ ★', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.3)}px`, color: '#ffe14d', stroke: '#14101f', strokeThickness: 4 }).setOrigin(0.5).setDepth(DEPTH_FX).setVisible(e.img.visible));
   }
 
   private tickStun(e: Enemy, delta: number) {
@@ -2568,6 +2575,7 @@ export class MazeScene extends Phaser.Scene {
     const had = this.charges[s];
     if (s === 'blast') this.castBlast(d);
     else if (s === 'blink') this.castBlink(d);
+    else if (s === 'lightning') this.castLightning(d);
     else this.castBanish(d);
     if (this.charges[s] === had) play('deny');
   }
@@ -2660,6 +2668,7 @@ export class MazeScene extends Phaser.Scene {
       const icon = this.add.image(-w * 0.21, -25, iconKey(key)).setScale(w < 130 ? 2.6 : 3);
       const rankText = this.add.text(w * 0.2, -25, `Rank\n${rank}`, { fontFamily: READ_FONT, fontSize: '18px', color: '#cbbbe8', align: 'center' }).setOrigin(0.5);
       const name = this.add.text(0, 15, sp.name, { fontFamily: READ_FONT, fontSize: w < 130 ? '24px' : '28px', color: sp.text, fontStyle: 'bold' }).setOrigin(0.5);
+      name.setScale(Math.min(1, (w - 14) / name.width));
       const pips = this.add.graphics();
       bg.setInteractive({ useHandCursor: true });
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -2671,7 +2680,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Blast, Blink and Banish arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
+  // Blast, Blink, Banish and Lightning arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
     if (this.paused || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
@@ -2685,7 +2694,7 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('No charges. Find a glowing orb', '#8f7cb3');
       return;
     }
-    if (s === 'blast' || s === 'blink' || s === 'banish') {
+    if (s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning') {
       this.armed = this.armed === s ? null : s;
       play('tap');
     } else {
@@ -3008,16 +3017,7 @@ export class MazeScene extends Phaser.Scene {
   // A bolt destroys the first enemy you can see down the corridor, for good (skeletons don't rise again). Higher ranks hit more.
   // Only enemies in sight count, so a free miss can't be used to scan the fog.
   private castBanish(d: Dir) {
-    let x = this.px;
-    let y = this.py;
-    const targets: Enemy[] = [];
-    while (targets.length < this.power('banish') && this.open[y][x].has(d)) {
-      x += DELTA[d][0];
-      y += DELTA[d][1];
-      if (!this.sight.has(`${x},${y}`) && this.trueSight === 0) break;
-      const e = this.enemies.find((o) => !o.dead && (!o.hidden || this.trueSight > 0) && !targets.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
-      if (e) targets.push(e);
-    }
+    const targets = this.enemiesInLine(d, this.power('banish'), this.trueSight > 0);
     if (!targets.length) {
       this.flashHint('No enemy in sight that way', '#ff8fbf');
       return;
@@ -3047,6 +3047,83 @@ export class MazeScene extends Phaser.Scene {
         },
       });
     }
+  }
+
+  // The first enemies down the corridor, up to `max`. Only ones in sight count, unless you can hit them through the fog.
+  private enemiesInLine(d: Dir, max: number, throughFog = false) {
+    let x = this.px;
+    let y = this.py;
+    const found: Enemy[] = [];
+    while (found.length < max && this.open[y][x].has(d)) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+      if (!this.sight.has(`${x},${y}`) && !throughFog) break;
+      const e = this.enemies.find((o) => !o.dead && (!o.hidden || throughFog) && !found.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
+      if (e) found.push(e);
+    }
+    return found;
+  }
+
+  // Strikes the first enemy in line, then jumps along the corridors to the nearest one within reach, seen or not
+  // (but it can't find a rogue in hiding). What it kills can rise again. Ogres are only stunned.
+  private castLightning(d: Dir) {
+    const [first] = this.enemiesInLine(d, 1);
+    if (!first) {
+      this.flashHint('No enemy in sight that way', spellInfo('lightning').text);
+      return;
+    }
+    this.spend('lightning');
+    this.moving = true;
+    const struck = new Set<Enemy>();
+    const reach = this.power('lightning');
+    let jumps = this.rank('lightning') >= 5 ? 3 : 1;
+    let named = false; // the pair, once a cast
+    const strike = (e: Enemy, path: { x: number; y: number }[]) => {
+      struck.add(e);
+      const { x, y } = e;
+      const at = { x: e.img.x, y: e.img.y };
+      zap(this, [...path, at], this.cell * 0.09, DEPTH_FX);
+      this.burst(at.x, at.y, [0xfff04d, 0xffffff], 10);
+      hitStop(this, 40);
+      if (e.kind === 'ogre') {
+        this.stun(e);
+        this.floatText(at.x, at.y, 'Stunned!', spellInfo('lightning').text);
+      } else {
+        this.killEnemy(e);
+        if (paired(this.spells, 'firestorm') && !this.isNpc(x, y) && !this.isGoal(x, y)) {
+          this.ignite(x, y);
+          if (!named) this.floatPair('firestorm', at);
+          named = true;
+        }
+      }
+      this.time.delayedCall(LIGHTNING_HOP_MS, () => {
+        const next = !this.done && jumps-- > 0 ? this.nearestTo(x, y, reach, struck) : null;
+        if (!next) {
+          this.moving = false;
+          return;
+        }
+        play('lightning');
+        strike(next.e, [at, ...next.path]);
+      });
+    };
+    strike(first, [{ x: this.player.x, y: this.player.y }]);
+  }
+
+  // The enemy fewest steps from a cell, and the way there.
+  private nearestTo(x: number, y: number, reach: number, not: Set<Enemy>) {
+    const dist = this.walkDistances(x, y, reach);
+    const far = (e: Enemy) => dist.get(`${e.x},${e.y}`) ?? Infinity;
+    const [e] = this.enemies.filter((o) => !o.dead && !o.hidden && !o.banished && !not.has(o) && far(o) < Infinity).sort((a, b) => far(a) - far(b));
+    if (!e) return null;
+    const path: { x: number; y: number }[] = [];
+    let [cx, cy] = [e.x, e.y];
+    for (let left = far(e) - 1; left > 0; left--) {
+      const back = [...this.open[cy][cx]].find((d) => dist.get(`${cx + DELTA[d][0]},${cy + DELTA[d][1]}`) === left)!;
+      cx += DELTA[back][0];
+      cy += DELTA[back][1];
+      path.unshift(this.cellCenter(cx, cy));
+    }
+    return { e, path };
   }
 
   // A bubble that takes the next hit for you. Fades after 10 swipes (more at higher ranks) or at the end of the floor.

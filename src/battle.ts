@@ -255,6 +255,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   reveal: { power: [6, 8, 10, 12, 15], cooldown: 2, text: () => '' },
   blink: { power: [5, 7, 9, 11, 14], cooldown: 4, text: (n) => `Dodge next attack, hit for ${n}` },
   banish: { power: [34, 42, 53, 66, 82], cooldown: 3, text: (n) => `Charge a turn, then ${n} damage` },
+  lightning: { power: [8, 10, 12, 15, 19], cooldown: 2, text: (n) => `Hits twice for ${n}` },
   ember: { power: [5, 6, 8, 10, 12], cooldown: 3, text: (n) => `Burns for ${n}, 4 turns` },
   drain: { power: [8, 10, 12, 15, 19], cooldown: 3, text: (n) => `${n} damage, heals the same` },
   thorns: { power: [10, 13, 16, 20, 25], cooldown: 4, text: (n) => `${n} back per hit, 3 turns` },
@@ -265,6 +266,7 @@ const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
 const SIPHON_HEAL = 1.25; // Drain, on a hexed boss. Double was far too strong: 78% wins on floor 24 with no upgrades
 const TRUE_SIGHT_BOOST = 1; // the share of Reveal's bonus an instant Banish keeps
 const BRISTLE_BACK = 0.5; // of what Ward absorbs
+const FIRESTORM_BURN = 1.5; // of the burn's damage, on each Lightning hit
 
 /** What a button says instead while a pair changes what the spell does, or null. */
 export function pairText(b: Battle, key: Spell, held: Known[]) {
@@ -272,6 +274,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${Math.round(n * SHATTER_HIT)} damage`;
   if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${n} damage, heals ${Math.round(n * SIPHON_HEAL)}`;
   if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${Math.round(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
+  if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${n}, +${Math.round(b.burn.power * FIRESTORM_BURN)} burn each`;
   if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, half hits back`;
   return null;
 }
@@ -394,7 +397,7 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
-const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.5, freeze: 2, reveal: 2, banish: 0.75, ember: 3, drain: 1.5, thorns: 1.5 };
+const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.5, freeze: 2, reveal: 2, banish: 0.75, lightning: 2.25, ember: 3, drain: 1.5, thorns: 1.5 };
 const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2 };
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
@@ -556,7 +559,15 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           hitBoss(n, action, true);
         } else b.charging = n;
       }
-      else if (action === 'ember') b.burn = { turns: BURN_TURNS, power: n };
+      else if (action === 'lightning') {
+        const burns = b.burn.turns > 0 && paired(held, 'firestorm');
+        for (let i = 0; i < 2 && b.bossHp > 0; i++) {
+          hitBoss(n, action, true);
+          if (!burns || b.bossHp <= 0) continue;
+          if (i === 0) events.push({ type: 'pair', key: 'firestorm' });
+          hitBoss(Math.round(b.burn.power * FIRESTORM_BURN), 'ember');
+        }
+      } else if (action === 'ember') b.burn = { turns: BURN_TURNS, power: n };
       else if (action === 'drain') {
         const siphons = b.hex.turns > 0 && paired(held, 'siphon');
         const dealt = hitBoss(n, action, true);

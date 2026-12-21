@@ -1468,6 +1468,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-lightning': {
+    palette: { y: '#ffe93b', o: '#e0a21a', w: '#fffde0' },
+    rows: [
+      '................',
+      '.......wyyyyo...',
+      '......wyyyyo....',
+      '......wyyyo.....',
+      '.....wyyyo......',
+      '.....wyyo.......',
+      '....wyyyyyyyo...',
+      '....wyyyyyyo....',
+      '....ooowyyo.....',
+      '......wyyo......',
+      '......wyo.......',
+      '.....wyyo.......',
+      '.....wyo........',
+      '....wyo.........',
+      '....wo..........',
+      '................',
+    ],
+  },
   'icon-ember': {
     palette: { r: '#e0521e', o: '#ff9a2e', y: '#ffd95c', w: '#fff8d8' },
     rows: [

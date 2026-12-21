@@ -8,7 +8,7 @@ import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
 import { pairInfo, pairLines, Spell, spellInfo, XP_BOSS } from '../spells';
-import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
+import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE, torchKey } from '../sprites';
@@ -469,6 +469,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'hitBoss': {
         const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : e.from === 'ward' ? 'Bristle ' : '';
+        if (e.from === 'lightning') zap(this, [{ x: HERO_X + 70, y: HERO_Y - 50 }, { x: BOSS_X, y: BOSS_Y }], 9, DEPTH_FX);
         play(e.dulled ? 'clang' : e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
         if (this.looks !== this.b!.boss) this.setForm(this.formLeft - e.n);
@@ -675,7 +676,7 @@ export class BattleScene extends Phaser.Scene {
       this.burst(HERO_X, HERO_Y, color, 14);
       await this.tween({ targets: ring, scale: { from: action === 'banish' ? 1.6 : 0.4, to: action === 'banish' ? 0.2 : 1.4 }, alpha: { from: 1, to: 0.1 }, duration: 380 });
       ring.destroy();
-    } else await this.bolt(color, action === 'blast' ? 26 : 18);
+    } else if (action !== 'lightning') await this.bolt(color, action === 'blast' ? 26 : 18); // its hits bring their own
     // These two have no hit to show right away.
     if (action === 'ember' || action === 'hex') {
       this.burst(BOSS_X, BOSS_Y, color, 18);

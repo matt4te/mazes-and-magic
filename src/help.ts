@@ -9,7 +9,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Ten pages (basics, spells, pairs, enemies on two, traps, the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
+// Eleven pages (basics, spells on two, pairs, enemies on two, traps, the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Clear all 24 floors to win.' },
@@ -26,6 +26,9 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'icon-freeze' }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit until they thaw.', indent: true },
   { icon: { sprite: 'icon-ward' }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
   { icon: { sprite: 'icon-banish' }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
+], [
+  { icon: { sprite: 'orb' }, label: 'More spells', color: '#c77dff', text: 'Find these by leveling up.' },
+  { icon: { sprite: 'icon-lightning' }, label: 'Lightning', color: '#fff27a', text: 'Tap, then swipe at an enemy to kill it. The bolt jumps on to another within 4 cells, even around corners. It only stuns ogres.', indent: true },
   { icon: { sprite: 'icon-ember' }, label: 'Ember', color: '#ffc65c', text: 'Tap, then glide to leave a trail of fire that kills enemies.', indent: true },
   { icon: { sprite: 'icon-drain' }, label: 'Drain', color: '#ff6f8b', text: 'Tap, and your next kill within 10 swipes restores a heart.', indent: true },
   { icon: { sprite: 'icon-thorns' }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
@@ -41,7 +44,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 5. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but takes 1 of your gold. If one runs into you while you stand still, you lose a heart.' },
   { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 7. Its slam costs 2 hearts, and so does gliding into its face. From behind, you just bounce off. Dodge the red floor to stun it. Glide in to kill it while stunned, frozen or hexed.' },
 ], [
-  { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, or glide into it while it\'s frozen or hexed.' },
+  { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, strike it with Lightning, or glide into it while it\'s frozen or hexed.' },
   { icon: { sprite: 'rogue' }, label: 'Rogues', color: '#e9d8ff', text: 'From floor 10. Unseen until one spots you down a corridor, then it throws daggers. Step out of line to dodge. Strike between throws: while it glows red, touching it costs a heart.' },
   { icon: { sprite: 'necromancer' }, label: 'Necromancers', color: '#e9d8ff', text: 'From floor 17. Run from you, but get stuck in dead ends. Monsters that die within 10 steps of one, even through walls, rise again: a purple flash warns you. Glide into it to stop that. Freeze, Hex and Banish also keep the dead down.' },
   { icon: { sprite: 'glass' }, label: 'Your double', color: '#c9d2ff', text: 'From floor 20. Glides when you do, as in a mirror: the same way up and down, the other way left and right. Head-on, it costs a heart. Catch it from behind or against a wall and it shatters safely.' },

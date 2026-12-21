@@ -118,3 +118,25 @@ export function flyTo(scene: Phaser.Scene, obj: Scalable, x: number, y: number, 
     },
   });
 }
+
+/** A jagged bolt of lightning through these points, gone in a moment. */
+export function zap(scene: Phaser.Scene, points: { x: number; y: number }[], width: number, depth: number) {
+  const g = scene.add.graphics().setDepth(depth);
+  const path = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const far = Math.hypot(b.x - a.x, b.y - a.y);
+    const kinks = Math.max(2, Math.round(far / (width * 5)));
+    for (let k = 1; k <= kinks; k++) {
+      const off = k === kinks ? 0 : (Math.random() - 0.5) * width * 5;
+      path.push({ x: a.x + ((b.x - a.x) * k) / kinks - ((b.y - a.y) / far) * off, y: a.y + ((b.y - a.y) * k) / kinks + ((b.x - a.x) / far) * off });
+    }
+  }
+  for (const [w, color, alpha] of [[3, 0xfff04d, 0.3], [1.4, 0xfff04d, 1], [0.6, 0xffffff, 1]]) {
+    g.lineStyle(width * w, color, alpha).beginPath().moveTo(path[0].x, path[0].y);
+    for (const p of path.slice(1)) g.lineTo(p.x, p.y);
+    g.strokePath();
+  }
+  scene.tweens.add({ targets: g, alpha: 0, delay: 90, duration: 230, onComplete: () => g.destroy() });
+}

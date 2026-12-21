@@ -91,6 +91,11 @@ export const SOUNDS = {
     tone(o, { f: 1600, to: 160, type: 'sawtooth', len: 0.35, vol: 0.28 });
     tone(o, { f: 1130, to: 113, len: 0.35, vol: 0.1 }); // a tritone under it, so it sounds wrong
   },
+  lightning: (o) => {
+    noise(o, { f: 7000, to: 1500, type: 'highpass', len: 0.09, vol: 0.45 });
+    tone(o, { f: 1800 * vary(), to: 90, type: 'sawtooth', len: 0.16, vol: 0.26 });
+    noise(o, { f: 1200, to: 150, at: 0.05, len: 0.4, vol: 0.45 }); // the thunder after it
+  },
   ember: (o) => {
     noise(o, { f: 500, to: 2200, type: 'bandpass', q: 0.7, len: 0.35, vol: 0.5, attack: 0.04 });
     for (const at of [0.1, 0.17, 0.22, 0.31]) noise(o, { f: 3500, type: 'highpass', at, len: 0.025, vol: 0.18 }); // crackle
