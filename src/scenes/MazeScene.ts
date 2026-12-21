@@ -4,8 +4,10 @@ import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme,
 import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
-import { bossName, bossOn } from '../battle';
+import { bossName, bossOn, LAST_FLOOR } from '../battle';
 import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
+import { practiceAt, practiceRun, quitToTitle } from '../practice';
+import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, maxHearts, Perks } from '../upgrades';
@@ -427,6 +429,7 @@ export class MazeScene extends Phaser.Scene {
 
   create() {
     makeSpriteTextures(this);
+    practiceAt(this.level);
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
@@ -735,7 +738,7 @@ export class MazeScene extends Phaser.Scene {
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
     const title = this.add.text(360, 400, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
-    const quit = this.makeButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene'));
+    const quit = this.makeButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this));
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.makeButton(x, 860, 202, 100, label(), 32, () => {
         flip();
@@ -748,10 +751,17 @@ export class MazeScene extends Phaser.Scene {
       toggleShake(this);
       (shaking.getAt(1) as Phaser.GameObjects.Text).setText(shakeLabel());
     });
+    // Practice has buttons to hop between floors where a real run has the note about saving.
+    const hop = (x: number, to: number) => {
+      const button = this.makeButton(x, 1110, 202, 100, to < this.level ? `‹ Floor ${to}` : `Floor ${to} ›`, 30, () => this.scene.restart(practiceRun(to)));
+      (button.getAt(1) as Phaser.GameObjects.Text).setFontFamily(READ_FONT).setLetterSpacing(0);
+      return button;
+    };
+    const hops = practising ? [...(this.level > 1 ? [hop(251, this.level - 1)] : []), ...(this.level < LAST_FLOOR ? [hop(469, this.level + 1)] : [])] : [];
     const note = this.add
-      .text(360, 1070, 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' })
+      .text(360, 1070, practising ? '' : 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, shaking, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {

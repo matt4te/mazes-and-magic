@@ -4,6 +4,8 @@ import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { quitToTitle } from '../practice';
+import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
 import { Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
@@ -294,11 +296,11 @@ export class BattleScene extends Phaser.Scene {
         shade,
         title,
         this.menuButton(360, 600, 420, 100, 'Resume', 38, () => this.setPaused(false)),
-        this.menuButton(360, 730, 420, 100, 'Quit to title', 38, () => this.scene.start('TitleScene')),
+        this.menuButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this)),
         toggle(251, musicLabel, toggleMusic),
         toggle(469, soundLabel, toggleSound),
         shaking,
-        this.label(360, 1090, 'The fight is saved after every turn.', 28, '#cbbbe8'),
+        this.label(360, 1090, practising ? 'Practice: nothing is saved.' : 'The fight is saved after every turn.', 28, '#cbbbe8'),
       ])
       .setDepth(DEPTH_MENU)
       .setVisible(false);

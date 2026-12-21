@@ -2,6 +2,7 @@
 import { KNIFE_DANCE } from './knifeDance';
 import { LIGHTS_OUT } from './lightsOut';
 import { Minigame } from './minigame';
+import { store } from './store';
 import { THREE_SKULLS } from './threeSkulls';
 
 export const GAMES = { lightsOut: LIGHTS_OUT, threeSkulls: THREE_SKULLS, knifeDance: KNIFE_DANCE } satisfies Record<string, Minigame>;
@@ -14,7 +15,7 @@ export const isGame = (key: unknown): key is GameKey => KEYS.includes(key as Gam
 
 function played(): GameKey[] {
   try {
-    const list: unknown = JSON.parse(localStorage.getItem(PLAYED_KEY) ?? '[]');
+    const list: unknown = JSON.parse(store.get(PLAYED_KEY) ?? '[]');
     return Array.isArray(list) ? list.filter(isGame) : [];
   } catch {
     return [];
@@ -31,5 +32,5 @@ export function pickGame(): GameKey {
 export function markPlayed(key: GameKey) {
   const seen = [...new Set([...played(), key])];
   // All seen: start over, but don't deal the same one twice in a row.
-  localStorage.setItem(PLAYED_KEY, JSON.stringify(seen.length < KEYS.length ? seen : [key]));
+  store.set(PLAYED_KEY, JSON.stringify(seen.length < KEYS.length ? seen : [key]));
 }

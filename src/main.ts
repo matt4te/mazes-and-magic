@@ -5,6 +5,8 @@ import { MazeScene } from './scenes/MazeScene';
 import { OutcastScene } from './scenes/OutcastScene';
 import { TitleScene } from './scenes/TitleScene';
 import { VictoryScene } from './scenes/VictoryScene';
+import { showPracticeLabel, practiceRun } from './practice';
+import { practising } from './store';
 import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
 import { soundOn } from './sound';
@@ -26,8 +28,16 @@ const game = new Phaser.Game({
     width: 720,
     height: 1280,
   },
-  scene: [TitleScene, MazeScene, OutcastScene, BattleScene, BoardScene, VictoryScene],
+  // The first scene starts by itself; a practice link goes straight to its floor instead.
+  scene: practising ? [] : [TitleScene, MazeScene, OutcastScene, BattleScene, BoardScene, VictoryScene],
 });
+if (practising) {
+  showPracticeLabel();
+  game.events.once(Phaser.Core.Events.READY, () => {
+    for (const [key, scene] of Object.entries({ OutcastScene, BattleScene, VictoryScene })) game.scene.add(key, scene);
+    game.scene.add('MazeScene', MazeScene, true, practiceRun());
+  });
+}
 
 // Dev-only handle for debugging from the console; stripped from production builds.
 if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

@@ -3,6 +3,7 @@
 import { Battle, bossMaxHp, BOSSES, bossOn, LAST_FLOOR, startBattle, ZONE_FLOORS } from './battle';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
+import { practising, store } from './store';
 import { addShards, bagSize, bankedShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
@@ -49,12 +50,12 @@ const RUN_KEY = 'mm.run';
 export const BEST_KEY = 'mm.bestLevel';
 
 export function recordFloor(floor: number) {
-  if (floor > Number(localStorage.getItem(BEST_KEY) ?? 0)) localStorage.setItem(BEST_KEY, String(floor));
+  if (floor > Number(store.get(BEST_KEY) ?? 0)) store.set(BEST_KEY, String(floor));
 }
 
 const WINS_KEY = 'mm.wins';
-export const wins = () => Number(localStorage.getItem(WINS_KEY) ?? 0);
-export const recordWin = () => localStorage.setItem(WINS_KEY, String(wins() + 1));
+export const wins = () => Number(store.get(WINS_KEY) ?? 0);
+export const recordWin = () => store.set(WINS_KEY, String(wins() + 1));
 
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
@@ -86,15 +87,16 @@ const SHORTCUT_KEY = 'mm.shortcut';
 
 // Shortcuts from when bosses were five floors apart led to 6, 11 and 16: those now lead to the next one down.
 export const heldShortcut = () => {
-  const floor = Number(localStorage.getItem(SHORTCUT_KEY) ?? 0);
+  const floor = Number(store.get(SHORTCUT_KEY) ?? 0);
   return floor > 0 ? (SHORTCUTS.find((s) => s.floor >= floor) ?? null) : null;
 };
 
 /** Call when this run beats its floor's boss. Returns the shortcut if that earned you a better one than you had. */
 export function earnShortcut(run: Run) {
+  if (practising) return null;
   const won = run.start === 1 ? SHORTCUTS.find((s) => s.floor === run.level + 1) : undefined;
   if (!won || won.floor <= (heldShortcut()?.floor ?? 0)) return null;
-  localStorage.setItem(SHORTCUT_KEY, String(won.floor));
+  store.set(SHORTCUT_KEY, String(won.floor));
   return won;
 }
 
@@ -104,7 +106,7 @@ export function takeShortcut(): Run | null {
   if (!s || bankedShards() < s.cost) return null;
   const run = newRun(s);
   saveRun(run);
-  localStorage.removeItem(SHORTCUT_KEY);
+  store.remove(SHORTCUT_KEY);
   addShards(-s.cost);
   return run;
 }
@@ -194,11 +196,11 @@ export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
 }
 
 export function saveRun(run: Run) {
-  localStorage.setItem(RUN_KEY, JSON.stringify(run));
+  store.set(RUN_KEY, JSON.stringify(run));
 }
 
 function clearRun() {
-  localStorage.removeItem(RUN_KEY);
+  store.remove(RUN_KEY);
 }
 
 const isSpell = (key: unknown) => SPELLS.some((s) => s.key === key);
@@ -206,7 +208,7 @@ const isSpell = (key: unknown) => SPELLS.some((s) => s.key === key);
 // The saved run, or null if there is none (or it can't be read). Missing fields get defaults, so older saves keep working.
 export function loadRun(): Run | null {
   try {
-    const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as Partial<Run> | null;
+    const r = JSON.parse(store.get(RUN_KEY) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
     const level = Math.min(LAST_FLOOR, r.level!); // runs used to go deeper

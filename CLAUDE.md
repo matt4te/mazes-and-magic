@@ -20,6 +20,9 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - `npm run typecheck`: types only
 - `npm run sim -- [fights] [floor]`: simulates boss fights with several spell loadouts (`scripts/sim.ts`), for balancing
 
+## Practice link
+`https://matt4te.github.io/mazes-and-magic/?floor=14` opens the game on any floor from 1 to 24, with random level-ups for that depth, floor-hopping buttons in the pause menu, and a yellow label. `src/practice.ts` runs it. Progress goes through `store` (`src/store.ts`), which only writes to memory in practice: never use `localStorage` directly for progress. Give Matt this link for anything deeper than floor 3. Remove it, or hide it, before the App Store.
+
 ## Phone workflow (how Matt tests)
 1. Claude makes the change and runs `npm run build` to confirm it compiles.
 2. Claude commits and pushes to `main` when Matt approves.

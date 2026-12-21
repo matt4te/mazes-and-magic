@@ -1,6 +1,7 @@
 // Permanent upgrades, bought with shards and shared by every hero. No drawing here: BoardScene shows them.
 // A run keeps its own copy of what you owned when it began (`perks` in Carry), so buying never changes a run in progress.
 import { WEAPONS } from './battle';
+import { store } from './store';
 import { Known, Spell, SPELLS, START_SPELLS } from './spells';
 
 export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll' | 'weapon' | 'bag' | 'purse' | 'trade' | 'sight' | 'torch' | 'ladder';
@@ -68,14 +69,14 @@ const START_KEY = 'mm.startSpells';
 
 const read = (key: string): unknown => {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null');
+    return JSON.parse(store.get(key) ?? 'null');
   } catch {
     return null;
   }
 };
 
-export const bankedShards = () => Number(localStorage.getItem(SHARDS_KEY)) || 0;
-export const addShards = (n: number) => localStorage.setItem(SHARDS_KEY, String(bankedShards() + n));
+export const bankedShards = () => Number(store.get(SHARDS_KEY)) || 0;
+export const addShards = (n: number) => store.set(SHARDS_KEY, String(bankedShards() + n));
 
 /** Drops anything that isn't a real upgrade or a possible count. */
 export function cleanPerks(raw: unknown): Perks {
@@ -102,7 +103,7 @@ export function buy(u: Upgrade) {
   if (!canBuy(u)) return false;
   const owned = ownedPerks();
   addShards(-nextCost(u, owned)!);
-  localStorage.setItem(OWNED_KEY, JSON.stringify({ ...owned, [u.key]: (owned[u.key] ?? 0) + 1 }));
+  store.set(OWNED_KEY, JSON.stringify({ ...owned, [u.key]: (owned[u.key] ?? 0) + 1 }));
   return true;
 }
 
@@ -131,9 +132,9 @@ export function spellChoices(): Spell[] {
 export function setStartSpell(slot: number, spell: Spell) {
   const spells = (ownedPerks().loadout ?? 0) > 1 ? startSpells() : [...DEFAULTS];
   spells[slot] = spell;
-  localStorage.setItem(START_KEY, JSON.stringify(spells));
+  store.set(START_KEY, JSON.stringify(spells));
 }
 
-export const resetStartSpells = () => localStorage.removeItem(START_KEY);
+export const resetStartSpells = () => store.remove(START_KEY);
 
 export const startingKnown = (): Known[] => startSpells().map((key) => ({ key, rank: 1 }));

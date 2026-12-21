@@ -1,6 +1,8 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
 import { Earnings, SHARDS_BET, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
+import { practiceRun, quitToTitle } from './practice';
+import { practising } from './store';
 import { play } from './sound';
 import { chooseStart } from './startRun';
 import { bankedShards, canBuyAny } from './upgrades';
@@ -33,6 +35,12 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
     return [bg, scene.add.text(360, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '44px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5)];
   };
 
+  const realButtons = () => [
+    ...button(820, 'New run', () => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) })),
+    ...button(940, 'Upgrades', () => scene.scene.start('BoardScene'), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
+    ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
+  ];
+
   const rowY = (i: number) => (run.bets ? 480 + i * 45 : 495 + i * 55);
   const total = text(375, 676, String(bank - earned), 48, SHARD_TEXT, 0).setFontStyle('bold');
   const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
@@ -49,9 +57,9 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
       gem,
       total,
-      ...button(820, 'New run', () => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) })),
-      ...button(940, 'Upgrades', () => scene.scene.start('BoardScene'), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
-      ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
+      ...(practising
+        ? [...button(820, 'Try again', () => scene.scene.start('MazeScene', practiceRun())), ...button(940, 'Leave practice', () => quitToTitle(scene))]
+        : realButtons()),
     ])
     .setDepth(depth)
     .setY(low ? 100 : 0)
