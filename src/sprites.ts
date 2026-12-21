@@ -1033,6 +1033,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  // A linked mirror, standing in a dead end.
+  mirror: {
+    palette: { f: '#c9a24a', F: '#7d5f24', g: '#8fb4e8', G: '#5f86c4', w: '#eaf3ff' },
+    rows: [
+      '....ffffffff....',
+      '...fFFFFFFFFf...',
+      '..fFgggggwwgFf..',
+      '..fFggggwwggFf..',
+      '..fFgggwwgggFf..',
+      '..fFggwwggwgFf..',
+      '..fFgwwggwwgFf..',
+      '..fFwwggwwggFf..',
+      '..fFwggwwgggFf..',
+      '..fFggwwggGGFf..',
+      '..fFgwwggGGGFf..',
+      '..fFgggGGGGGFf..',
+      '..fFFFFFFFFFFf..',
+      '...ffffffffff...',
+      '...ff......ff...',
+      '..fff......fff..',
+    ],
+  },
   // A flame vent: a grate in the floor, cold and glowing, and its fire.
   vent: {
     finish: 'none',

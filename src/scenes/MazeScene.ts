@@ -121,7 +121,8 @@ type Enemy = {
 // Arrow slits (from level 9) sit in a wall at the end of a corridor and shoot slow arrows at you, which also hit monsters.
 // Smoke bombs (from level 13) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
 // Flame vents (from level 14) glow, then erupt, on a steady beat. The fire hurts you and kills monsters, but only ones chasing you step on a vent.
-type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents';
+// Linked mirrors (from level 19) come in pairs, in dead ends: enter one and you step out of the other. Monsters keep off them.
+type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors'; // mirrors: how many pairs
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 6, what: { spikes: 1 } },
@@ -129,7 +130,8 @@ const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 13, what: { spikes: 2, arrows: 1, smoke: 1 } },
   { from: 14, what: { spikes: 1, arrows: 1, smoke: 1, vents: 3 } },
   { from: 16, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1 } },
-  { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 2 } },
+  { from: 19, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1 } },
+  { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 1, mirrors: 1 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
@@ -143,6 +145,10 @@ const VENT_REST_MS = 2400; // a vent's beat: cold, then glowing, then fire
 const VENT_GLOW_MS = 1000;
 const VENT_FIRE_MS = 800; // shorter than INVULN_MS, so one eruption never costs two hearts
 const VENT_THROUGH_FOG = 0.5; // alpha of a hot vent you can't see directly, so a long glide never burns you without warning
+const MIRROR_NEAR = 5; // one mirror of a pair is among this many dead ends nearest the start, so you're likely to find it
+const MIRROR_APART = 12; // walking steps between the two, when the maze allows it
+const MIRROR_MS = 170; // to step in, and again to step out
+const MIRROR_GRACE_MS = 700; // nothing can hurt you for this long after you step out
 const SMOKE_REACH = 3; // walking steps the smoke spreads
 const SMOKE = 0x3b3649;
 const SMOKE_PUFF = 0x4a445b;
@@ -277,6 +283,8 @@ export class MazeScene extends Phaser.Scene {
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
   private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number }>(); // t: ms into its beat
+  private glasses = new Map<string, { img: Phaser.GameObjects.Image; to: [number, number] }>(); // linked mirrors, and where each leads
+  private glassUsed = false; // the first trip on this floor explains itself
   private bombs = new Set<string>(); // unseen smoke bombs
   private doubleMet = false; // likewise for your double
   private necroMet = false; // the necromancer's first raising on this floor explains itself
@@ -412,6 +420,8 @@ export class MazeScene extends Phaser.Scene {
     this.spikes = new Map();
     this.slits = [];
     this.vents = new Map();
+    this.glasses = new Map();
+    this.glassUsed = false;
     this.bombs = new Set();
     this.smoke = new Set();
     this.necroMet = false;
@@ -505,6 +515,7 @@ export class MazeScene extends Phaser.Scene {
     this.halos.push({ of: this.door, light: doorLight, alpha: 0.4 });
     this.addTrader();
     this.addOutcast();
+    this.addMirrors();
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
@@ -609,7 +620,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 5 || this.isGoal(x, y) || this.isNpc(x, y) || this.enemyAt(x, y)) continue;
+      if (d < 5 || this.isGoal(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -824,7 +835,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < ENEMY_SAFE || this.isGoal(x, y) || this.isNpc(x, y)) continue;
+      if (d < ENEMY_SAFE || this.isGoal(x, y) || this.solid(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -1268,7 +1279,7 @@ export class MazeScene extends Phaser.Scene {
     const free = (Object.keys(DELTA) as Dir[]).filter((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      return this.inBounds(x, y) && !this.isNpc(x, y) && !this.enemyAt(x, y);
+      return this.inBounds(x, y) && !this.isNpc(x, y) && !this.glasses.has(`${x},${y}`) && !this.enemyAt(x, y);
     });
     if (!e.hunt) {
       if (e.dir && free.includes(e.dir) && Math.random() < 0.7) return e.dir;
@@ -1587,6 +1598,62 @@ export class MazeScene extends Phaser.Scene {
     for (const [x, y] of spots.slice(0, spiders * WEBS_AT_START)) this.addWeb(x, y);
   }
 
+  // Dead ends only, so a mirror never stands in the way of anything. None on the rare maze without two to spare.
+  private addMirrors() {
+    const pairs = TRAPS.filter((t) => t.from <= this.level).pop()!.what.mirrors ?? 0;
+    for (let i = 0; i < pairs; i++) {
+      const ends = [...this.walkDistances(0, 0, Infinity)]
+        .map(([key, d]) => ({ key, xy: key.split(',').map(Number) as [number, number], d }))
+        .filter(({ xy: [x, y], d }) => d >= TRAP_SAFE && this.open[y][x].size === 1 && !this.isGoal(x, y) && !this.solid(x, y))
+        .sort((a, b) => a.d - b.d);
+      if (ends.length < 2) return;
+      const one = Phaser.Utils.Array.GetRandom(ends.slice(0, MIRROR_NEAR)) as (typeof ends)[number];
+      const from = this.walkDistances(...one.xy, Infinity);
+      const others = ends.filter((e) => e !== one).sort((a, b) => from.get(b.key)! - from.get(a.key)!);
+      const apart = others.filter((e) => from.get(e.key)! >= MIRROR_APART);
+      const two = apart.length ? (Phaser.Utils.Array.GetRandom(apart) as (typeof ends)[number]) : others[0];
+      for (const [here, there] of [[one, two], [two, one]]) {
+        const c = this.cellCenter(...here.xy);
+        const light = this.halo(c.x, c.y, 0x9fc4ff);
+        const img = this.add.image(c.x, c.y, 'mirror').setScale(this.spriteScale()).setDepth(DEPTH_GROUND);
+        this.halos.push({ of: img, light, alpha: 0.5 });
+        this.glasses.set(here.key, { img, to: there.xy });
+      }
+    }
+  }
+
+  // You're on a linked mirror: you narrow into the glass and come out of its twin. To go back, step off and glide in again.
+  private stepThrough() {
+    const [x, y] = this.glasses.get(`${this.px},${this.py}`)!.to;
+    this.moving = true;
+    this.settle();
+    this.pose?.stop();
+    const s = this.spriteScale();
+    const glint = [0xffffff, 0xc9d2ff, 0x9fc4ff];
+    play('glass');
+    this.player.setAngle(0).setScale(s);
+    this.burst(this.player.x, this.player.y, glint, 8);
+    this.tweens.add({
+      targets: this.player,
+      scaleX: 0,
+      duration: MIRROR_MS,
+      ease: 'Sine.easeIn',
+      onComplete: () => {
+        const c = this.cellCenter(x, y);
+        this.px = x;
+        this.py = y;
+        this.player.setPosition(c.x, c.y);
+        this.invulnUntil = Math.max(this.invulnUntil, this.time.now + MIRROR_MS + MIRROR_GRACE_MS);
+        this.updateFog(x, y);
+        this.burst(c.x, c.y, glint, 8);
+        this.tweens.add({ targets: this.player, scaleX: s, duration: MIRROR_MS, ease: 'Sine.easeOut', onComplete: () => (this.moving = false) });
+        if (this.glassUsed) return;
+        this.glassUsed = true;
+        this.flashHint('You step out of its twin. Glide back in to return', '#c9d2ff');
+      },
+    });
+  }
+
   private addVent(x: number, y: number) {
     const c = this.cellCenter(x, y);
     const s = this.spriteScale();
@@ -1696,7 +1763,7 @@ export class MazeScene extends Phaser.Scene {
           const back = OPPOSITE[dir];
           if (this.open[y][x].has(back) || !this.inBounds(x + DELTA[back][0], y + DELTA[back][1])) continue;
           const line = this.lineFrom(x, y, dir);
-          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.isNpc(x, y) || this.isGoal(x, y)) continue;
+          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.solid(x, y) || this.isGoal(x, y)) continue;
           spots.push({ x, y, dir });
         }
       }
@@ -2060,7 +2127,7 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, a web, or someone to talk to (the trader or the Outcast).
+  // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, a web, a linked mirror, or someone to talk to (the trader or the Outcast).
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir) {
     if (this.paused || this.moving || this.done) return;
@@ -2086,7 +2153,7 @@ export class MazeScene extends Phaser.Scene {
       x += DELTA[d][0];
       y += DELTA[d][1];
       path.push({ ...this.cellCenter(x, y), cx: x, cy: y });
-      if (this.isGoal(x, y)) break;
+      if (this.isGoal(x, y) || this.glasses.has(`${x},${y}`)) break;
       const exits = this.open[y][x];
       const sideExit = [...exits].some((e) => e !== d && e !== OPPOSITE[d]);
       if (sideExit) break;
@@ -2177,8 +2244,10 @@ export class MazeScene extends Phaser.Scene {
           const e = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (e) this.collide(e, true);
           const held = this.chill > 0; // a ghost caught you mid-glide
-          if (e || held || caught || this.done || i === path.length - 1) finish(!!e || held || caught);
+          const glass = !e && !held && !this.done && this.glasses.has(`${p.cx},${p.cy}`);
+          if (e || held || caught || this.done || i === path.length - 1) finish(!!e || held || caught || glass);
           else step(i + 1);
+          if (glass) this.stepThrough();
         },
       });
     };
@@ -2389,7 +2458,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 3 || this.isGoal(x, y) || this.isNpc(x, y) || this.enemyAt(x, y) || this.torches.has(key)) continue;
+      if (d < 3 || this.isGoal(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y) || this.torches.has(key)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -2726,6 +2795,7 @@ export class MazeScene extends Phaser.Scene {
             this.moving = false;
             if (e) this.collide(e, true); // landing on an enemy works like sliding into it
             if (!this.done && this.isGoal(x, y)) this.win();
+            else if (!this.done && this.glasses.has(`${x},${y}`)) this.stepThrough();
           },
         });
       },
@@ -2913,9 +2983,9 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
-  // Cells enemies can't enter: the trader's, the Outcast's, and brambles (until rank 5, when they walk in and die).
+  // Cells enemies can't enter: the trader's, the Outcast's, linked mirrors, and brambles (until rank 5, when they walk in and die).
   private solid(x: number, y: number) {
-    return this.isNpc(x, y) || (this.thorns.has(`${x},${y}`) && this.power('thorns') < 2);
+    return this.isNpc(x, y) || this.glasses.has(`${x},${y}`) || (this.thorns.has(`${x},${y}`) && this.power('thorns') < 2);
   }
 
   // Cells that kill an enemy: fire, an erupting vent, and rank 5 brambles.
