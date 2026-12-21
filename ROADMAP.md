@@ -201,7 +201,7 @@ Step 4: more bosses and zones
 - [x] Rework what assumes a boss every 5 floors: zones, monster and trap tables, spell slots, shortcuts, shards, the Outcast's floors and his games' difficulty (five steps today, one per zone), music, old saves
 - [ ] 3 new bosses, one at a time (until each arrives, its floor's exit just leads on)
   - [x] Spider Queen (floor 6): bites that get through stack venom, which hurts every turn. Blocking the whole bite stops it
-  - [ ] Forge Golem (floor 15): armor shrugs off small hits; one big hit cracks it for a few turns
+  - [x] Forge Golem (floor 15): armor halves small hits; one hit of 30 or more cracks it for 3 turns, and it opens for 2 after his slam, so every loadout has a way in
   - [ ] Mirror Witch (floor 21): copies the last spell you cast
   - [ ] The Evil Wizard takes their shapes too
 

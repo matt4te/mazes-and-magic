@@ -190,6 +190,11 @@ export const SOUNDS = {
     run(o, [523, 523, 523, 698], 0.13, { len: 0.16, vol: 0.12 });
     for (const f of [523, 698, 880, 1047]) tone(o, { f, type: 'triangle', at: 0.54, len: 0.8, vol: 0.1 });
   },
+  // A blow that armor turned aside.
+  clang: (o) => {
+    for (const f of [890, 1330, 2110]) tone(o, { f, type: 'triangle', len: 0.2, vol: 0.13 });
+    noise(o, { f: 4000, type: 'bandpass', q: 2, len: 0.05, vol: 0.5 });
+  },
   venom: (o) => {
     tone(o, { f: 330, to: 140, type: 'sine', len: 0.18, vol: 0.3 });
     tone(o, { f: 520, to: 210, type: 'sine', at: 0.09, len: 0.16, vol: 0.2 });
@@ -214,6 +219,15 @@ export const SOUNDS = {
   skeletonWarrior: (o) => {
     for (let i = 0; i < 7; i++) noise(o, { f: 1300 * vary(), type: 'bandpass', q: 7, at: i * 0.07, len: 0.05, vol: 1 }); // rattling bones
     tone(o, { f: 196, to: 98, type: 'sawtooth', at: 0.3, len: 0.5, vol: 0.2 });
+  },
+  // Two hammer blows and a furnace roar.
+  forgeGolem: (o) => {
+    for (const at of [0, 0.22]) {
+      for (const f of [523, 787, 1210]) tone(o, { f, type: 'square', at, len: 0.16, vol: 0.07 });
+      tone(o, { f: 120, to: 45, type: 'triangle', at, len: 0.22, vol: 0.4 });
+    }
+    noise(o, { f: 300, to: 1100, type: 'bandpass', q: 1, at: 0.4, len: 0.6, vol: 0.6, attack: 0.2 });
+    tone(o, { f: 73, to: 55, type: 'sawtooth', at: 0.4, len: 0.6, vol: 0.2 });
   },
   wraith: (o) => {
     for (const f of [466, 494, 698]) {

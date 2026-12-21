@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, incoming, LAST_FLOOR, locked, moveInfo, moveShown, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, CRACK_HIT, incoming, LAST_FLOOR, locked, moveInfo, moveShown, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
@@ -326,7 +326,7 @@ export class BattleScene extends Phaser.Scene {
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
     this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.setForm(b.form?.hp ?? 0);
@@ -444,10 +444,10 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'hitBoss': {
         const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : '';
-        play(e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
+        play(e.dulled ? 'clang' : e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
         if (this.looks !== this.b!.boss) this.setForm(this.formLeft - e.n);
-        this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.boosted ? '#ffd166' : '#ffffff', e.boosted ? 78 : 58);
+        this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.dulled ? '#b3adbf' : e.boosted ? '#ffd166' : '#ffffff', e.dulled ? 46 : e.boosted ? 78 : 58);
         this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? WEAPONS[this.b!.weapon].color : spellInfo(e.from).color, e.boosted ? 22 : 12);
         this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         if (e.boosted || e.n >= BIG_STRIKE) {
@@ -491,6 +491,14 @@ export class BattleScene extends Phaser.Scene {
         this.float(HERO_X, HERO_Y - 60, `${spellInfo(e.spell).name} locked`, '#7fd8c4', 40);
         this.burst(HERO_X, HERO_Y, 0x7fd8c4, 14);
         await this.wait(750);
+        break;
+      case 'cracked':
+        this.message.setText('You crack the armor wide open!');
+        play('shatter');
+        this.ring(BOSS_X, BOSS_Y, 0xff8a2a, 60);
+        this.burst(BOSS_X, BOSS_Y, 0xff8a2a, 26);
+        this.float(BOSS_X, BOSS_Y - 130, 'Cracked!', '#ffb36b', 52);
+        await this.wait(700);
         break;
       case 'bitten':
         play('venom');

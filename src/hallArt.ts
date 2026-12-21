@@ -12,6 +12,7 @@ const HALLS: Record<BossKey, Hall> = {
   spiderQueen: { dark: 0x100b14, brick: 0x5a4450, brickDark: 0x4a3742, mortar: 0x271b24, cap: 0x9a94a2, tiles: [0x3a3038, 0x42363f, 0x332a31], grout: 0x211a20, trim: 0xcfcbd6, banner: 0x5a2f66, light: 0xff86a4, deep: 0x120a14 },
   lurker: { dark: 0x070f12, brick: 0x2c5353, brickDark: 0x234444, mortar: 0x12282b, cap: 0x6f9a8a, tiles: [0x28423f, 0x2d4a45, 0x233a39], grout: 0x142624, trim: 0x8fbf5c, banner: 0x2f5a3f, light: 0x9cff7a, deep: 0x050b0d },
   skeletonWarrior: { dark: 0x0b0e1a, brick: 0x4a5880, brickDark: 0x3d496d, mortar: 0x222a45, cap: 0x9fb0d6, tiles: [0x3a4463, 0x414c6e, 0x343d5a], grout: 0x1f263c, trim: 0xe8e4d4, banner: 0x35589a, light: 0x7fb4ff, deep: 0x10162a },
+  forgeGolem: { dark: 0x160a08, brick: 0x5a4442, brickDark: 0x4a3736, mortar: 0x261918, cap: 0xa88a76, tiles: [0x40302f, 0x483635, 0x382a29], grout: 0x201615, trim: 0xffa24a, banner: 0x4a3a3e, light: 0xff7a2a, deep: 0x240b06 },
   wraith: { dark: 0x0a0718, brick: 0x43357a, brickDark: 0x372b68, mortar: 0x1d163d, cap: 0x8a78c8, tiles: [0x2d2a5a, 0x343064, 0x27244f], grout: 0x17153a, trim: 0x8cffe0, banner: 0x4b2a8c, light: 0x6fffe0, deep: 0x0d0a26 },
   wizard: { dark: 0x0c0614, brick: 0x3d2450, brickDark: 0x311c42, mortar: 0x180c24, cap: 0x8d6aa6, tiles: [0x33213f, 0x3a2648, 0x2c1c38], grout: 0x170d20, trim: 0xffd166, banner: 0x7a1a5c, light: 0xff6ad8, deep: 0x0a0414 },
 };
@@ -87,6 +88,21 @@ const NOOKS: Record<BossKey, Nook> = {
     if ((j === 2 && (i === 1 || i === 7)) || (j > 6 && (i < 3 || i > 5))) return undefined;
     if ((j === 4 || j === 5) && (i === 2 || i === 3 || i === 5 || i === 6)) return 0x17121f;
     return j > 6 ? 0x8d8a92 : j === 2 ? 0xd6d3cc : 0xaeaaae;
+  },
+  // Molten metal pouring from a spout into a glowing pool, between hanging chains.
+  forgeGolem: (x, y) => {
+    const d = Math.abs(x + 0.5 - NOOK.x);
+    const heat = (v: number) => (v > 0.75 ? 0xfff0b0 : v > 0.45 ? 0xffb03a : v > 0.2 ? 0xff7a2a : 0xc43a1c);
+    const wave = 100 + Math.sin(x / 4) * 1.4;
+    if (y > wave) return y < wave + 1.5 ? 0xfff0b0 : heat(0.75 - (y - wave) / 16 + noise(Math.floor(x / 3), y) * 0.3 - d / 60);
+    if (y < 58 && d < 9 - Math.max(0, y - 50) * 0.5) return d > 7 - Math.max(0, y - 50) * 0.5 ? 0x2b2430 : y % 5 === 0 ? 0x3a3340 : 0x57505f;
+    if (d < 4) return heat(0.95 - d / 5 + noise(x, y) * 0.15);
+    if (y > 93 && noise(x, y) < 0.12 - d / 400) return 0xffb03a; // splashes
+    for (const at of [17, 27]) {
+      const c = Math.abs(d - at);
+      if (y < 88 - at && c < 2) return y % 6 < 4 ? (c > 0.9 || y % 6 === 0 || y % 6 === 3 ? 0x6b6472 : undefined) : c < 0.9 ? 0x8a8292 : undefined;
+    }
+    return undefined;
   },
   // A whirlpool of souls.
   wraith: (x, y) => {
@@ -179,7 +195,7 @@ export function makeBossHall(scene: Phaser.Scene, boss: BossKey) {
     if (out < 0) {
       const c = NOOKS[boss](x, y, h);
       const back = blend(h.deep, h.light, step(pool(x, y, NOOK.x, 92, 50) * 0.3, x, y));
-      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' ? c : blend(lit(c, x, y), c, 0.35);
+      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' ? c : blend(lit(c, x, y), c, 0.35);
     }
     if (out < 5) {
       if (out < 1 || out >= 4) return 0x0b0813;
