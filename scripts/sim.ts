@@ -16,6 +16,10 @@ const SETS: Record<string, Spell[]> = {
   'Freeze only': ['blast', 'ward', 'freeze', 'reveal', 'ember', 'drain'],
   Neither: ['blast', 'ward', 'reveal', 'ember', 'hex', 'drain'],
   'No defence': ['blast', 'reveal', 'ember', 'banish', 'drain', 'thorns'],
+  // Built around a pair, with the rest as alike as they can be.
+  Siphon: ['blast', 'ward', 'drain', 'hex', 'reveal', 'ember'],
+  'True Sight': ['blast', 'ward', 'reveal', 'banish', 'ember', 'drain'],
+  Bristle: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'],
 };
 
 // A typical player by this floor: level-ups so far, and spell slots opened by bosses.

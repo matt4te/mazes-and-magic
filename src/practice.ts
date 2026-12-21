@@ -1,20 +1,36 @@
-// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Nothing you do there is kept (see src/store.ts).
+// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells. Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
 import { applyCard, newRun, nextCards, Run } from './run';
-import { slotsBy, START_SPELLS } from './spells';
-import { askedFloor, practising } from './store';
+import { Known, NO_CHARGES, slotsBy, SPELLS, START_SPELLS } from './spells';
+import { askedFloor, askedSpells, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
 const GOLD = 5;
 
+const MOST = slotsBy(LAST_FLOOR); // spells you can ever hold
+
 let floor = askedFloor; // the one you're on
+
+// The spells the link asks for, then the usual ones until there are four. Null if it asks for none.
+function askedLoadout(): Known[] | null {
+  const asked = SPELLS.map((s) => s.key).filter((key) => askedSpells.toLowerCase().split(',').includes(key));
+  if (!asked.length) return null;
+  const fill = START_SPELLS.map((k) => k.key).filter((key) => !asked.includes(key));
+  return [...asked, ...fill.slice(0, Math.max(0, START_SPELLS.length - asked.length))].slice(0, MOST).map((key) => ({ key, rank: 1 }));
+}
 
 /** A run as if you'd played your way to this floor, with its level-ups already picked at random. */
 export function practiceRun(at = floor): Run {
   const level = Phaser.Math.Clamp(at, 1, LAST_FLOOR);
   const run = newRun({ floor: level, cost: 0, cards: Math.round((level - 1) * CARDS_PER_FLOOR), slots: slotsBy(level - 1) - START_SPELLS.length });
+  const loadout = askedLoadout();
+  if (loadout) {
+    run.slotPicks = Math.max(0, run.slotPicks + START_SPELLS.length - loadout.length);
+    run.spells = loadout;
+    run.charges = { ...NO_CHARGES };
+  }
   while (run.slotPicks + run.picks > 0) {
     nextCards(run);
     applyCard(run, run.cards.find((c) => c.kind !== 'new') ?? null);
@@ -28,7 +44,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}`);
+  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

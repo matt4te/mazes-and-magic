@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { battleText } from './battle';
 import { play } from './sound';
-import { addedRank, arrivalRank, Card, Known, rankText, Spell, spellInfo } from './spells';
+import { addedRank, arrivalRank, Card, Known, pairsIn, pairsWith, rankText, Spell, spellInfo } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
@@ -59,6 +59,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         scene.add.image(112, y, iconKey(card.spell)).setScale(5),
         text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
         text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
+        ...(up ? [] : pairsWith(opts.held, card.spell).slice(0, 1).map(({ partner }) => text(660, y - 48, `Pairs with ${spellInfo(partner).name}`, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5))),
         text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
@@ -86,12 +87,18 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     opts.held.forEach((k, i) => {
       const old = spellInfo(k.key);
       const y = 390 + i * (opts.held.length > 4 ? 120 : 160);
+      // What this choice does to your pairs: the ones it makes, or else the ones it breaks.
+      const after = pairsIn(opts.held.map((h) => (h === k ? { ...h, key: card.spell } : h)));
+      const now = pairsIn(opts.held);
+      const makes = after.filter((p) => !now.includes(p));
+      const ends = now.filter((p) => !after.includes(p));
       parts.push(
         box(y, opts.held.length > 4 ? 106 : 136, old.color, () => pick(card, k.key)),
         scene.add.image(100, y, iconKey(k.key)).setScale(4),
         text(150, y - 22, old.name, 32, old.text).setFontStyle('bold'),
         text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
         text(150, y + 24, `${sp.name} arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
+        ...(ends.length ? [text(640, y + 24, `Ends ${ends[0].name}`, 24, '#ff8a80').setOrigin(1, 0.5)] : makes.length ? [text(640, y + 24, `Makes ${makes[0].name}`, 24, '#ffd166').setOrigin(1, 0.5)] : []),
       );
     });
     parts.push(box(1150, 90, VIOLET, showCards), text(360, 1150, 'Back', 34, '#e9d8ff', true).setOrigin(0.5));

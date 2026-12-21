@@ -11,7 +11,7 @@ import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, maxHearts, Perks } from '../upgrades';
-import { Card, chargeCap, Charges, Known, NO_CHARGES, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
+import { Card, chargeCap, Charges, Known, NO_CHARGES, paired, pairInfo, PairKey, pairLines, pairsIn, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -40,6 +40,7 @@ const DEPTH_MENU = 100;
 
 const CLIMB_SURE_MS = 2500; // a ladder takes a second tap within this long
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
+const TRUE_SIGHT_SWIPES = 10; // how long Reveal shows every enemy, with the True Sight pair
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
 const XP_W = 130;
@@ -290,7 +291,7 @@ export class MazeScene extends Phaser.Scene {
   private pose?: Phaser.Tweens.Tween; // the hero's lean or squash
   private emberWait = 0; // ms until the next ember
   private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
-  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs)
+  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean; by?: Enemy }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs); by: who threw it
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
   private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number }>(); // t: ms into its beat
   private glasses = new Map<string, { img: Phaser.GameObjects.Image; to: [number, number] }>(); // linked mirrors, and where each leads
@@ -321,6 +322,9 @@ export class MazeScene extends Phaser.Scene {
   private wardLeft = 0;
   private wardText!: Phaser.GameObjects.Text;
   private wardBubble!: Phaser.GameObjects.Arc;
+  private trueSight = 0; // swipes left of seeing every enemy
+  private sightText!: Phaser.GameObjects.Text;
+  private pairText!: Phaser.GameObjects.Text; // in the pause menu
   private emberGlides = 0; // glides still to leave fire
   private fires = new Map<string, { img: Phaser.GameObjects.Image; left: number }>(); // left: swipes it still burns
   private thorns = new Map<string, Phaser.GameObjects.Image>();
@@ -410,6 +414,7 @@ export class MazeScene extends Phaser.Scene {
     this.torchLeft = lit >= 2 || (lit === 1 && this.level === this.startFloor) ? TORCH_SWIPES : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
+    this.trueSight = 0;
     this.fires = new Map();
     this.thorns = new Map();
     this.webs = new Map();
@@ -513,6 +518,7 @@ export class MazeScene extends Phaser.Scene {
     this.wardText = timer('#7ff0bf');
     this.emberText = timer(spellInfo('ember').text);
     this.drainText = timer(spellInfo('drain').text);
+    this.sightText = timer(pairInfo('trueSight').text);
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(Math.random() * 1e6));
     makeLightTexture(this);
@@ -687,10 +693,11 @@ export class MazeScene extends Phaser.Scene {
       [this.wardText, 'Ward', this.wardLeft],
       [this.drainText, 'Drain', this.drainLeft],
       [this.emberText, 'Ember', this.emberGlides],
+      [this.sightText, 'Sight', this.trueSight],
     ];
     const on = all.filter(([, , n]) => n > 0);
     for (const [t] of all) t.setText('');
-    const gap = on.length > 2 ? 165 : 250;
+    const gap = on.length > 4 ? 135 : on.length > 2 ? 165 : 250;
     on.forEach(([t, name, n], i) => {
       const unit = t === this.emberText ? 'glide' : 'swipe';
       t.setText(on.length > 2 ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
@@ -809,12 +816,14 @@ export class MazeScene extends Phaser.Scene {
     const note = this.add
       .text(360, 1070, practising ? '' : 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pairText = this.add.text(360, 330, '', { fontFamily: READ_FONT, fontSize: '23px', color: '#ffd166', align: 'center', wordWrap: { width: 640 }, lineSpacing: 6 }).setOrigin(0.5, 1);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, this.pairText, resume, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
     if (this.paused || this.done) return;
     this.setFrozen(true);
+    this.pairText.setText(pairLines(this.spells, 'maze'));
     this.pauseMenu.setVisible(true);
   }
 
@@ -945,7 +954,13 @@ export class MazeScene extends Phaser.Scene {
 
   // A ghost inside the walls glimmers through the fog, so it can't reach you unseen. So do a rogue that has you in its sights, your double, and a wizard.
   private showEnemy(e: Enemy) {
-    e.img.setVisible(this.enemyInSight(e));
+    const near = this.enemyInSight(e);
+    e.img.setVisible(near || this.trueSight > 0);
+    if (!near && this.trueSight > 0) {
+      e.img.setDepth(DEPTH_FX).setAlpha(0.6); // True Sight: through the fog, even a rogue in hiding
+      return;
+    }
+    e.img.setDepth(DEPTH_ENEMY).setAlpha(1);
     if (e.kind !== 'ghost' && e.kind !== 'rogue' && e.kind !== 'double' && e.kind !== 'mage') return;
     const clear = this.sight.has(`${e.x},${e.y}`);
     e.img.setDepth(clear ? DEPTH_ENEMY : DEPTH_FX).setAlpha(e.kind !== 'ghost' ? (clear ? 1 : 0.7) : clear ? 0.9 : 0.5);
@@ -1140,7 +1155,7 @@ export class MazeScene extends Phaser.Scene {
       e.windup = 0;
       e.wait = MAGE_LINGER_MS;
       e.img.setTexture('mage');
-      if (e.dir) this.launch('fireball', e.x, e.y, e.dir, FIREBALL_MS, -0.6);
+      if (e.dir) this.launch('fireball', e.x, e.y, e.dir, FIREBALL_MS, -0.6, e);
       return;
     }
     e.wait -= delta;
@@ -1230,17 +1245,17 @@ export class MazeScene extends Phaser.Scene {
 
   // Flies down the corridor to the first wall (or the trader), whoever is in the way.
   private throwDagger(e: Enemy) {
-    this.launch('dagger', e.x, e.y, e.dir!, DAGGER_MS, 0);
+    this.launch('dagger', e.x, e.y, e.dir!, DAGGER_MS, 0, e);
   }
 
   // `back`: how far behind the cell's centre it starts, in cells.
-  private launch(key: 'dagger' | 'arrow' | 'fireball', x: number, y: number, d: Dir, ms: number, back: number) {
+  private launch(key: 'dagger' | 'arrow' | 'fireball', x: number, y: number, d: Dir, ms: number, back: number, by?: Enemy) {
     const cells = this.lineFrom(x, y, d).length - 1;
     const c = this.cellCenter(x, y);
     const img = this.add.image(c.x - DELTA[d][0] * back * this.cell, c.y - DELTA[d][1] * back * this.cell, key).setScale(this.spriteScale() * 0.8).setDepth(DEPTH_FX);
     img.setAngle(DIR_ANGLE[d]);
     play(key); // it's drawn over the fog, so you can always see it
-    this.daggers.push({ img, dir: d, left: (cells + 0.4 + back) * this.cell, ms, arrow: key !== 'dagger' });
+    this.daggers.push({ img, dir: d, left: (cells + 0.4 + back) * this.cell, ms, arrow: key !== 'dagger', by });
   }
 
   // Moved here rather than by tweens, so contact is checked against where you really are, even mid-glide.
@@ -1259,7 +1274,7 @@ export class MazeScene extends Phaser.Scene {
       this.burst(k.img.x, k.img.y, k.img.texture.key === 'fireball' ? [0xff7b29, 0xffcf4a, 0xd9381e] : [0xcfd6dd, 0x8d96a6], 5);
       k.img.destroy();
       if (struck) this.killEnemy(struck);
-      if (hit && this.chill <= 0) this.hurt(); // a ghost's ice stops it
+      if (hit && this.chill <= 0) this.hurt(1, k.by); // a ghost's ice stops it
     }
   }
 
@@ -1297,7 +1312,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.enemyInSight(e)) shake(this, 140, 0.007);
     if (hit) {
       e.wait = OGRE_REST_MS;
-      this.hurt(OGRE_DAMAGE);
+      this.hurt(OGRE_DAMAGE, e);
       return;
     }
     e.stunned = OGRE_STUN_MS;
@@ -1466,8 +1481,8 @@ export class MazeScene extends Phaser.Scene {
   // An ogre survives unless it's stunned, frozen, or hexed when you slide into it. Slides bounce off it before they get here (see `bumpOgre()`).
   private collide(e: Enemy, playerMoving: boolean) {
     if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
-      if (!playerMoving) this.hurt(OGRE_DAMAGE);
-      this.backOff(e);
+      if (!playerMoving) this.hurt(OGRE_DAMAGE, e);
+      if (!e.dead) this.backOff(e);
       return;
     }
     if (e.kind === 'ghost' && e.frozen <= 0 && !(playerMoving && e.hexed > 0)) {
@@ -1494,7 +1509,7 @@ export class MazeScene extends Phaser.Scene {
     if (faceOn) {
       this.calm(e);
       e.wait = OGRE_REST_MS;
-      this.hurt(OGRE_DAMAGE);
+      this.hurt(OGRE_DAMAGE, e);
       return;
     }
     e.wait = 0;
@@ -1538,6 +1553,10 @@ export class MazeScene extends Phaser.Scene {
   // A ghost's touch: no heart lost, but you're frozen and one random spell loses all its charges. Then it's gone.
   // A ward or shield takes it like any hit. The theft goes into the save at once, so a reload can't undo it.
   private haunt(e: Enemy) {
+    if (this.wardLeft > 0 && paired(this.spells, 'bristle')) {
+      this.block(e);
+      return;
+    }
     e.dead = true;
     this.enemies = this.enemies.filter((o) => o !== e);
     const img = e.img;
@@ -1624,7 +1643,7 @@ export class MazeScene extends Phaser.Scene {
       this.floatText(img.x, img.y + this.cell * 0.5, `${pay ? `+${pay} gold  ` : ''}+${KILL_XP[e.kind]} XP`, '#ffd166');
       this.gainXp(KILL_XP[e.kind]);
     }
-    this.drainHeal(img);
+    this.drainHeal(e);
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
     const colors: Record<Kind, number[]> = {
@@ -2030,11 +2049,14 @@ export class MazeScene extends Phaser.Scene {
   // Saved after every pick, along with the next set of cards if there are more to choose.
   private takeCard(card: Card | null, replace?: Spell) {
     const c = this.carry();
+    const had = pairsIn(this.spells);
     applyCard(c, card, replace);
     ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards } = c);
     this.saved = this.carry();
     this.save();
     this.buildSpellButtons();
+    const gained = pairsIn(this.spells).find((p) => !had.includes(p));
+    if (gained) this.flashHint(`New pair: ${gained.name}! Pause to see what it does`, gained.text);
     if (this.picks + this.slotPicks > 0) {
       this.openCards();
       return;
@@ -2110,10 +2132,11 @@ export class MazeScene extends Phaser.Scene {
 
   // Lose a heart (an ogre takes two), unless you were just hit. A ward (first, since it fades) or a shield takes the whole hit instead. Zero hearts ends the run.
   // Losses go into the save at once, so closing the app can't undo them.
-  private hurt(n = 1) {
+  // `by`: the enemy that did it, for the Bristle pair.
+  private hurt(n = 1, by?: Enemy) {
     if (this.done || this.time.now < this.invulnUntil) return;
     this.thawPlayer();
-    if (this.block()) return;
+    if (this.block(by)) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -2148,7 +2171,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // A ward or shield takes the hit, if you have one up.
-  private block() {
+  private block(by?: Enemy) {
     if (this.wardLeft > 0) {
       this.wardLeft = 0;
       play('block');
@@ -2156,6 +2179,12 @@ export class MazeScene extends Phaser.Scene {
       this.invulnUntil = this.time.now + INVULN_MS;
       this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
       this.floatText(this.player.x, this.player.y, 'Blocked!', '#7ff0bf');
+      if (by && !by.dead && paired(this.spells, 'bristle')) {
+        play('thorns');
+        this.burst(by.img.x, by.img.y, [0x8bc34a, 0x4fd69c], 14);
+        this.floatPair('bristle', by.img);
+        this.killEnemy(by);
+      }
       return true;
     }
     if (this.shield) {
@@ -2289,6 +2318,11 @@ export class MazeScene extends Phaser.Scene {
         this.drainLeft--;
         this.layoutTimers();
         if (this.drainLeft === 0) this.flashHint('Your drain fades', spellInfo('drain').text);
+      }
+      if (this.trueSight > 0) {
+        this.trueSight--;
+        this.layoutTimers();
+        if (this.trueSight === 0) for (const e of this.enemies) this.showEnemy(e);
       }
       if (burning) {
         this.emberGlides--;
@@ -2600,6 +2634,12 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: t.y - this.cell * 0.8, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
+  // Names the pair of spells that just worked together.
+  private floatPair(key: PairKey, at: { x: number; y: number }) {
+    const { name, text } = pairInfo(key);
+    this.floatText(at.x, at.y - this.cell * 0.4, `${name}!`, text);
+  }
+
   // ---- Spell bar ----
 
   private buildSpellBar() {
@@ -2715,31 +2755,58 @@ export class MazeScene extends Phaser.Scene {
 
   // A bolt flies down the corridor and breaks the first wall it hits, then flies on if its rank lets it break more.
   // The outer wall can't break (no charge spent if that's the first one).
+  // With the Shatter pair it also destroys every frozen enemy on its way, even with no wall to break.
   private castBlast(d: Dir) {
-    const walls: { x: number; y: number; nx: number; ny: number }[] = [];
+    const stops: { x: number; y: number; nx: number; ny: number; wall: boolean }[] = [];
+    const iced: Enemy[] = [];
+    const pass = (cx: number, cy: number) => {
+      if (!paired(this.spells, 'shatter')) return;
+      const e = this.enemies.find((o) => !o.dead && !o.banished && o.frozen > 0 && !iced.includes(o) && ((o.x === cx && o.y === cy) || (o.stepping && o.fx === cx && o.fy === cy)));
+      if (e) iced.push(e);
+    };
     let x = this.px;
     let y = this.py;
-    while (walls.length < this.power('blast')) {
+    while (stops.length < this.power('blast')) {
+      const before = iced.length;
       while (this.open[y][x].has(d)) {
         x += DELTA[d][0];
         y += DELTA[d][1];
+        pass(x, y);
       }
       const nx = x + DELTA[d][0];
       const ny = y + DELTA[d][1];
-      if (!this.inBounds(nx, ny)) break;
-      walls.push({ x, y, nx, ny });
+      if (!this.inBounds(nx, ny)) {
+        if (iced.length > before) stops.push({ x, y, nx, ny, wall: false }); // nothing to break, but something to hit on the way
+        break;
+      }
+      stops.push({ x, y, nx, ny, wall: true });
       x = nx;
       y = ny;
+      if (stops.length < this.power('blast')) pass(x, y);
     }
-    if (!walls.length) {
+    if (!stops.length) {
       this.flashHint('The outer wall is too strong', '#ff8a5c');
       return;
     }
     this.spend('blast');
     this.moving = true;
     const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.16, 0xff6b35).setStrokeStyle(3, 0xfff3a0).setDepth(DEPTH_FX);
+    const shatter = (all: boolean) => {
+      for (const e of iced) {
+        if (e.dead || (!all && Phaser.Math.Distance.Between(bolt.x, bolt.y, e.img.x, e.img.y) > this.cell * 0.6)) continue;
+        play('shatter');
+        this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff, 0xffffff], 16, d);
+        this.floatPair('shatter', e.img);
+        this.killEnemy(e, d);
+      }
+    };
+    const end = () => {
+      shatter(true);
+      bolt.destroy();
+      this.moving = false;
+    };
     const fly = (i: number) => {
-      const wall = walls[i];
+      const wall = stops[i];
       const c = this.cellCenter(wall.x, wall.y);
       const hit = { x: c.x + (DELTA[d][0] * this.cell) / 2, y: c.y + (DELTA[d][1] * this.cell) / 2 };
       const cells = (Math.abs(hit.x - bolt.x) + Math.abs(hit.y - bolt.y)) / this.cell;
@@ -2748,7 +2815,12 @@ export class MazeScene extends Phaser.Scene {
         x: hit.x,
         y: hit.y,
         duration: 70 + cells * 40,
+        onUpdate: () => shatter(false),
         onComplete: () => {
+          if (!wall.wall) {
+            end();
+            return;
+          }
           this.open[wall.y][wall.x].add(d);
           this.open[wall.ny][wall.nx].add(OPPOSITE[d]);
           play('wallBreak');
@@ -2761,12 +2833,8 @@ export class MazeScene extends Phaser.Scene {
           hitStop(this, 40);
           shake(this, 140, 0.008);
           this.updateFog(this.px, this.py);
-          if (i < walls.length - 1) {
-            fly(i + 1);
-            return;
-          }
-          bolt.destroy();
-          this.moving = false;
+          if (i < stops.length - 1) fly(i + 1);
+          else end();
         },
       });
     };
@@ -2775,12 +2843,21 @@ export class MazeScene extends Phaser.Scene {
 
   // Mark the exit: the door pulses through the fog, then stays faintly visible for the rest of the floor.
   // Rank 3 shows the trader too, rank 5 every orb.
+  // With the True Sight pair it also shows every enemy for a while, and can be cast again for that.
   private castReveal() {
-    if (this.exitMarked) {
-      this.flashHint('The exit is already marked', '#7bdff2');
+    const sees = paired(this.spells, 'trueSight');
+    if (this.exitMarked && (!sees || this.trueSight > 0)) {
+      this.flashHint(sees ? 'You already see everything' : 'The exit is already marked', '#7bdff2');
       return;
     }
     this.spend('reveal');
+    if (sees) {
+      this.trueSight = TRUE_SIGHT_SWIPES;
+      this.layoutTimers();
+      this.floatPair('trueSight', this.player);
+      for (const e of this.enemies) this.showEnemy(e);
+    }
+    if (this.exitMarked) return;
     this.exitMarked = true;
     this.door.setDepth(DEPTH_FX);
     if (this.power('reveal') >= 1) this.traderSeen = true;
@@ -2937,8 +3014,8 @@ export class MazeScene extends Phaser.Scene {
     while (targets.length < this.power('banish') && this.open[y][x].has(d)) {
       x += DELTA[d][0];
       y += DELTA[d][1];
-      if (!this.sight.has(`${x},${y}`)) break;
-      const e = this.enemies.find((o) => !o.dead && !o.hidden && !targets.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
+      if (!this.sight.has(`${x},${y}`) && this.trueSight === 0) break;
+      const e = this.enemies.find((o) => !o.dead && (!o.hidden || this.trueSight > 0) && !targets.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
       if (e) targets.push(e);
     }
     if (!targets.length) {
@@ -3038,15 +3115,19 @@ export class MazeScene extends Phaser.Scene {
     this.burst(this.player.x, this.player.y, [0xd62246, 0xff6f8b], 12);
   }
 
-  private drainHeal(from: { x: number; y: number }) {
+  // With the Siphon pair, a hexed one restores two.
+  private drainHeal(e: Enemy) {
     if (this.drainLeft <= 0 || this.hearts >= this.maxHearts || this.done) return;
     if (--this.drainKills <= 0) this.drainLeft = 0;
     this.layoutTimers();
-    this.hearts++;
+    const from = e.img;
+    const had = this.hearts;
+    this.hearts = Math.min(this.maxHearts, had + (e.hexed > 0 && paired(this.spells, 'siphon') ? 2 : 1));
     play('heal');
     this.updateHearts();
-    this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
-    this.floatText(this.player.x, this.player.y, '+1 heart', '#ff8a9a');
+    this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: 4.2, duration: 120, yoyo: true });
+    this.floatText(this.player.x, this.player.y, this.hearts - had > 1 ? '+2 hearts' : '+1 heart', '#ff8a9a');
+    if (this.hearts - had > 1) this.floatPair('siphon', from);
     // The life flows from the kill to you.
     for (let i = 0; i < 5; i++) {
       const drop = this.add.circle(from.x, from.y, this.cell * 0.09, 0xd62246).setDepth(DEPTH_FX);

@@ -40,6 +40,30 @@ export const SPELLS: SpellInfo[] = [
 
 export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
 
+// ---- Pairs ----
+
+// Two spells that do something extra while you hold both, whatever their ranks. `maze` and `battle` say what.
+export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle';
+export type Pair = { key: PairKey; name: string; spells: [Spell, Spell]; text: string; maze: string; battle: string };
+
+export const PAIRS: Pair[] = [
+  { key: 'shatter', name: 'Shatter', spells: ['blast', 'freeze'], text: '#bfe0ff', maze: 'Blast also destroys frozen enemies in its path', battle: 'Blast hits 50% harder the turn after Freeze' },
+  { key: 'siphon', name: 'Siphon', spells: ['drain', 'hex'], text: '#ff9ab8', maze: 'With Drain active, killing a hexed enemy restores 2 hearts', battle: 'Drain heals 25% more while the boss is hexed' },
+  { key: 'trueSight', name: 'True Sight', spells: ['reveal', 'banish'], text: '#e3b8ff', maze: 'Reveal shows every enemy for 10 swipes, and Banish can hit them through the fog', battle: 'After Reveal, Banish strikes at once' },
+  { key: 'bristle', name: 'Bristle', spells: ['ward', 'thorns'], text: '#aef0a0', maze: 'An enemy your ward blocks is destroyed', battle: 'Half of what Ward absorbs hits the boss back' },
+];
+
+export const pairInfo = (key: PairKey) => PAIRS.find((p) => p.key === key)!;
+const holds = (held: Known[], s: Spell) => held.some((k) => k.key === s);
+/** The pairs you hold both spells of. */
+export const pairsIn = (held: Known[]) => PAIRS.filter((p) => p.spells.every((s) => holds(held, s)));
+export const paired = (held: Known[], key: PairKey) => pairInfo(key).spells.every((s) => holds(held, s));
+/** The pairs this spell would complete with the ones you hold, and the spell each needs. */
+export const pairsWith = (held: Known[], spell: Spell) =>
+  PAIRS.filter((p) => p.spells.includes(spell)).map((pair) => ({ pair, partner: pair.spells.find((s) => s !== spell)! })).filter(({ partner }) => holds(held, partner));
+/** One line for each pair you hold, for the pause menus. */
+export const pairLines = (held: Known[], where: 'maze' | 'battle') => pairsIn(held).map((p) => `${p.name}: ${p[where]}`).join('\n');
+
 // Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4.
 export const chargeCap = (rank: number) => 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0);
 

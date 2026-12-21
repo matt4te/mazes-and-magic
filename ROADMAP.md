@@ -228,10 +228,18 @@ Built and shipped one at a time, in this order. New monsters mostly replace old 
 - [x] Wizard (floor 22): appears out of thin air in line with you, shoots a fireball and vanishes. You have about a second to catch it before the shot, and another after
 
 Step 6: spells
-- [ ] More spells
-- [ ] Spell synergies: pairs that do something extra together
+Pairs of spells do something extra while you hold both, at any rank. Built and shipped in this order:
+- [x] The pair system, shown on level-up cards, in the pause menus and in help, with four pairs of today's spells:
+  - Shatter (Blast + Freeze): Blast also destroys frozen enemies in its path. Boss: Blast hits 50% harder the turn after Freeze
+  - Siphon (Drain + Hex): a Drain kill on a hexed enemy restores 2 hearts. Boss: Drain heals 25% more while it's hexed
+  - True Sight (Reveal + Banish): Reveal shows every enemy for 10 swipes, and Banish hits through fog. Boss: Banish strikes at once after Reveal
+  - Bristle (Ward + Thorns): an enemy your ward blocks dies. Boss: half of what Ward absorbs hits back
+- [ ] Lightning, and Firestorm (with Ember). Kills the first enemy in line, then jumps to 1 more within 4 cells (rank 3: within 8; rank 5: 3 jumps). Only stuns ogres. Boss: hits twice. Firestorm: what it hits leaves fire. Boss: each hit sets off the burn once more
+- [ ] Decoy, and Vanish (with Blink). Leaves a copy of you that monsters chase. Boss: soaks up damage until it breaks. Vanish: Blink leaves a decoy. Boss: a dodge sets up a small one
+- [ ] Recall, and Aftershock (with Blast). Tap to leave a mark, tap again to jump back. Boss: heals back most of the last hit. Aftershock: the mark explodes when you jump. Boss: Recall also deals what it heals
 
 Step 7: full balance pass (the one listed in Phase 8)
+- After the first four pairs, simulated wins on floor 24 are 18% with Blink, Freeze, Hex and Drain and no upgrades (10% before pairs), and 87% upgraded (71% before). Both are above the aim in Phase 8, so the Evil Wizard probably needs to get harder
 
 Boss fight numbers after step 3: simulated wins at 3 hearts with no upgrades, 300 fights each, before and after. The simulated player makes almost no mistakes and the spell ranks are guesses, so compare the columns rather than trusting any one figure.
 

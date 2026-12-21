@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, LAST_FLOOR, locked, mirrored, moveInfo, moveShown, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, LAST_FLOOR, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
@@ -7,7 +7,7 @@ import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, openSlots
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
-import { Spell, spellInfo, XP_BOSS } from '../spells';
+import { pairInfo, pairLines, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -295,6 +295,7 @@ export class BattleScene extends Phaser.Scene {
       .container(0, 0, [
         shade,
         title,
+        this.label(360, 330, pairLines(this.run.spells, 'battle'), 23, '#ffd166').setWordWrapWidth(640).setLineSpacing(6).setOrigin(0.5, 1),
         this.menuButton(360, 600, 420, 100, 'Resume', 38, () => this.setPaused(false)),
         this.menuButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this)),
         toggle(251, musicLabel, toggleMusic),
@@ -354,7 +355,7 @@ export class BattleScene extends Phaser.Scene {
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
     if (action === 'staff') return `${staffDamage(playerLevel, b.weapon)} damage, always ready`;
-    return battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0);
+    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0);
   }
 
   // A blow worth saving a defence for.
@@ -452,13 +453,22 @@ export class BattleScene extends Phaser.Scene {
       case 'cast':
         await this.showCast(e.spell);
         break;
+      case 'pair': {
+        const { name, text } = pairInfo(e.key);
+        this.message.setText(`${name}!`);
+        this.float(360, 660, `${name}!`, text, 54);
+        if (e.key === 'shatter') play('shatter');
+        if (e.key === 'bristle') play('thorns');
+        await this.wait(260);
+        break;
+      }
       case 'release':
         this.message.setText('Banish strikes!');
         play('banish');
         await this.bolt(0xff5fa2, 34);
         break;
       case 'hitBoss': {
-        const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : '';
+        const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : e.from === 'ward' ? 'Bristle ' : '';
         play(e.dulled ? 'clang' : e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
         if (this.looks !== this.b!.boss) this.setForm(this.formLeft - e.n);

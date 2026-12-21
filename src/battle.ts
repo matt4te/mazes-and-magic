@@ -1,6 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
-import { Known, Spell, spellInfo } from './spells';
+import { Known, paired, PairKey, Spell, spellInfo } from './spells';
 
 export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard';
 export type FormKey = Exclude<BossKey, 'wizard'>; // the shapes the Evil Wizard can take
@@ -260,6 +260,22 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   thorns: { power: [10, 13, 16, 20, 25], cooldown: 4, text: (n) => `${n} back per hit, 3 turns` },
   hex: { power: [30, 35, 40, 45, 50], cooldown: 4, text: (n) => `Boss deals ${n}% less, 3 turns` },
 };
+// What pairs of spells add (see PAIRS in src/spells.ts).
+const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
+const SIPHON_HEAL = 1.25; // Drain, on a hexed boss. Double was far too strong: 78% wins on floor 24 with no upgrades
+const TRUE_SIGHT_BOOST = 1; // the share of Reveal's bonus an instant Banish keeps
+const BRISTLE_BACK = 0.5; // of what Ward absorbs
+
+/** What a button says instead while a pair changes what the spell does, or null. */
+export function pairText(b: Battle, key: Spell, held: Known[]) {
+  const n = BATTLE_SPELLS[key].power[(held.find((k) => k.key === key)?.rank ?? 1) - 1];
+  if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${Math.round(n * SHATTER_HIT)} damage`;
+  if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${n} damage, heals ${Math.round(n * SIPHON_HEAL)}`;
+  if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${Math.round(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
+  if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, half hits back`;
+  return null;
+}
+
 const BURN_TURNS = 4;
 const THORN_TURNS = 3;
 const HEX_TURNS = 3;
@@ -302,6 +318,7 @@ export type Battle = {
   dodge: number; // the hit you give back when you dodge; 0: not dodging
   charging: number; // Banish damage that lands on your next turn
   boost: number; // % on your next hit
+  chilled: number; // turns left in which Blast can shatter the ice, counting this one
   burn: { turns: number; power: number };
   thorns: { turns: number; power: number };
   hex: { turns: number; power: number };
@@ -324,6 +341,7 @@ export type Battle = {
 
 export type BattleEvent =
   | { type: 'cast'; spell: Action }
+  | { type: 'pair'; key: PairKey } // two spells you hold work together
   | { type: 'release' } // a charged Banish goes off
   | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean } // dulled: armor or glass took some of it
   | { type: 'copied'; spell: Action; kind: 'guard' | 'curse'; n: number } // she turned your spell into her own defence
@@ -354,7 +372,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -515,10 +533,15 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       const n = BATTLE_SPELLS[action].power[rank - 1];
       b.cooldowns[action] = b.quick ? 0 : BATTLE_SPELLS[action].cooldown + 1; // this turn's countdown takes one off
       b.quick = false;
-      if (action === 'blast') hitBoss(n, action, true);
+      if (action === 'blast') {
+        const shatters = b.chilled > 0 && paired(held, 'shatter');
+        if (shatters) events.push({ type: 'pair', key: 'shatter' });
+        hitBoss(Math.round(n * (shatters ? SHATTER_HIT : 1)), action, true, shatters);
+      }
       else if (action === 'ward') b.ward = n;
       else if (action === 'freeze') {
         hitBoss(n, action, true);
+        b.chilled = 2; // this turn's countdown takes one off
         if (b.braced > 0) chilled = true;
         else cancelled = true;
       } else if (action === 'reveal') {
@@ -526,9 +549,20 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         b.boost = REVEAL_BOOST[rank - 1];
         if (boss.hides) b.exposed = EXPOSED_TURNS + 1; // this turn's countdown takes one off
       } else if (action === 'blink') b.dodge = n;
-      else if (action === 'banish') b.charging = n;
+      else if (action === 'banish') {
+        if (b.boost > 0 && paired(held, 'trueSight')) {
+          b.boost *= TRUE_SIGHT_BOOST;
+          events.push({ type: 'pair', key: 'trueSight' }, { type: 'release' });
+          hitBoss(n, action, true);
+        } else b.charging = n;
+      }
       else if (action === 'ember') b.burn = { turns: BURN_TURNS, power: n };
-      else if (action === 'drain') healBy(hitBoss(n, action, true));
+      else if (action === 'drain') {
+        const siphons = b.hex.turns > 0 && paired(held, 'siphon');
+        const dealt = hitBoss(n, action, true);
+        if (siphons) events.push({ type: 'pair', key: 'siphon' });
+        healBy(Math.round(dealt * (siphons ? SIPHON_HEAL : 1)));
+      }
       else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
       else b.hex = { turns: HEX_TURNS, power: n };
     }
@@ -565,6 +599,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         const saved = lose(n - absorbed);
         events.push({ type: 'hitYou', n: n - absorbed, absorbed });
         saved();
+        if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
+          events.push({ type: 'pair', key: 'bristle' });
+          hitBoss(Math.round(absorbed * BRISTLE_BACK), 'ward');
+        }
         if (b.hp > 0 && move.venom && n > absorbed) {
           b.venom = { turns: VENOM_TURNS, power: b.venom.power + Math.round(move.venom * (b.form ? FORM_GROWTH[b.form.key] : 1)) };
           events.push({ type: 'bitten', n: b.venom.power });
@@ -614,6 +652,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     if (over()) return events;
   }
   b.ward = 0;
+  if (b.chilled > 0) b.chilled--;
   if (b.thorns.turns > 0) b.thorns.turns--;
   if (b.hex.turns > 0) b.hex.turns--;
   if (b.lock.turns > 0) b.lock.turns--;
