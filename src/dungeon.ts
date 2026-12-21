@@ -1,6 +1,7 @@
 // Draws the maze itself: stone walls, floor tiles and the soft fog. No game rules in here.
 // Everything is painted at 16 art pixels per cell, the same density as the sprites, then scaled up.
 import Phaser from 'phaser';
+import { ZONE_FLOORS } from './battle';
 import { DELTA, Dir } from './maze';
 
 export const ART = 16; // art pixels per cell
@@ -9,19 +10,22 @@ const FACE = 4; // height of the brick face under a wall's top
 const WALL_REACH = 2; // how far a wall's top reaches into the cells beside it
 
 // Floor details. `growth` creeps in from side walls; `bones` only lie in dead ends.
-type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune';
+type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint';
 
 /** The look of one part of the dungeon. */
 export type Theme = {
   name: string;
   dark: number; // the unknown, and the screen around the maze
   tiles: number[]; // floor stones, picked at random
+  checker?: boolean; // or laid out in turn, like a chessboard
   stone: [number, number]; // their width, and height (which must divide 16)
   grout: number;
   crack: number;
   growth: number[]; // moss, frost, ash
   mushroom: number;
   rune: number;
+  web: number;
+  glint: number; // light on a polished floor
   bone: number;
   decor: Partial<Record<Decor, number>>; // the share of cells with each one
   cap: number; // top of the walls
@@ -34,7 +38,8 @@ export type Theme = {
   niches: number; // share of the wall front with a skull in a niche
 };
 
-const CRYPT: Theme = {
+/** Also the title screen's look, when there's no run to come back to. */
+export const CRYPT: Theme = {
   name: 'The Violet Crypt',
   dark: 0x14101f,
   tiles: [0x2b2442, 0x2f2848, 0x282140, 0x332b4d],
@@ -44,6 +49,8 @@ const CRYPT: Theme = {
   growth: [0x35524c, 0x2b433f],
   mushroom: 0x8f87a3,
   rune: 0x4d3f75,
+  web: 0x4a4560,
+  glint: 0x4a4560,
   bone: 0x8f87a3,
   decor: { crack: 0.16, growth: 0.2, bones: 0.14 },
   cap: 0x8472b8,
@@ -56,10 +63,9 @@ const CRYPT: Theme = {
   niches: 0,
 };
 
-// Five floors each, changing after every boss. The last one goes on for ever.
+// One look per zone, each ending with a boss. The last one goes on for ever.
 // Floors stay dark and walls light, in every one, so the maze reads the same and monsters stand out.
 const THEMES: Theme[] = [
-  CRYPT,
   {
     ...CRYPT,
     name: 'The Goblin Warrens',
@@ -79,6 +85,27 @@ const THEMES: Theme[] = [
     mortar: 0x2b281d,
     drip: 0.3,
   },
+  {
+    ...CRYPT,
+    name: 'The Webbed Hollow',
+    dark: 0x120f14,
+    tiles: [0x2a2329, 0x2f272e, 0x262025, 0x342b32],
+    stone: [9, 16],
+    grout: 0x1d181d,
+    crack: 0x171217,
+    growth: [0x6c6570, 0x57515c],
+    web: 0x6c6570,
+    bone: 0x968d90,
+    decor: { web: 0.3, growth: 0.12, bones: 0.24 },
+    cap: 0x8b8791,
+    capLight: 0xcfcbd6,
+    capDark: 0x6e6a75,
+    brick: 0x5a4450,
+    brickDark: 0x4a3742,
+    mortar: 0x2b1f27,
+    drip: 0.34,
+  },
+  CRYPT,
   {
     ...CRYPT,
     name: 'The Frozen Catacombs',
@@ -101,7 +128,7 @@ const THEMES: Theme[] = [
   },
   {
     ...CRYPT,
-    name: 'The Ember Ossuary',
+    name: 'The Ember Forge',
     dark: 0x19100f,
     tiles: [0x35231f, 0x3a2722, 0x31201d, 0x402b25],
     stone: [8, 8],
@@ -109,14 +136,13 @@ const THEMES: Theme[] = [
     crack: 0x8a3a1c,
     growth: [0x4d423d, 0x423834],
     bone: 0xa6937c,
-    decor: { crack: 0.18, growth: 0.16, bones: 0.3 },
+    decor: { crack: 0.3, growth: 0.16, bones: 0.1 },
     cap: 0xb59a7c,
     capLight: 0xe6cfa9,
     capDark: 0x947b62,
     brick: 0x754b3c,
     brickDark: 0x603c31,
     mortar: 0x38211c,
-    niches: 0.1,
   },
   {
     ...CRYPT,
@@ -137,9 +163,43 @@ const THEMES: Theme[] = [
     mortar: 0x1b2442,
     drip: 0.12,
   },
+  {
+    ...CRYPT,
+    name: 'The Mirror Halls',
+    dark: 0x11111c,
+    tiles: [0x262a44, 0x353a58],
+    checker: true,
+    stone: [8, 8],
+    grout: 0x1b1e33,
+    crack: 0x4d5580,
+    glint: 0x59628f,
+    decor: { glint: 0.26, crack: 0.12 },
+    cap: 0xa9aecb,
+    capLight: 0xf2f4ff,
+    capDark: 0x868bab,
+    brick: 0x6d5a94,
+    brickDark: 0x594a7c,
+    mortar: 0x2e2747,
+  },
+  {
+    ...CRYPT,
+    name: 'The Wizard\'s Sanctum',
+    dark: 0x140812,
+    tiles: [0x301a30, 0x361e36, 0x2a172b, 0x3c223b],
+    stone: [16, 8],
+    grout: 0x1e0f1f,
+    crack: 0x180b19,
+    rune: 0x8a2f76,
+    decor: { rune: 0.24, crack: 0.12, bones: 0.1 },
+    cap: 0x984a84,
+    capLight: 0xe392cc,
+    capDark: 0x7a3a69,
+    brick: 0x8a6a35,
+    brickDark: 0x71552b,
+    mortar: 0x33172c,
+  },
 ];
-const THEME_FLOORS = 5;
-export const themeOf = (floor: number) => THEMES[Math.min(THEMES.length - 1, Math.floor((floor - 1) / THEME_FLOORS))];
+export const themeOf = (floor: number) => THEMES[Math.min(THEMES.length - 1, Math.floor((floor - 1) / ZONE_FLOORS))];
 /** Whether this is the first floor of a new part of the dungeon. */
 export const themeStarts = (floor: number) => floor === 1 || themeOf(floor) !== themeOf(floor - 1);
 
@@ -212,10 +272,10 @@ export class DungeonArt {
         for (let j = 0; j < ART; j++) {
           const row = Math.floor((y * ART + j) / sh);
           for (let i = 0; i < ART; i++) {
-            const across = x * ART + i + (row % 2) * (sw >> 1);
+            const across = x * ART + i + (t.checker ? 0 : (row % 2) * (sw >> 1));
             const stone = Math.floor(across / sw);
             const joint = j % sh === sh - 1 || across % sw === sw - 1;
-            this.set(left + i, top + j, joint ? t.grout : t.tiles[Math.floor(noise(stone, row, seed) * t.tiles.length)]);
+            this.set(left + i, top + j, joint ? t.grout : t.tiles[t.checker ? (stone + row) % t.tiles.length : Math.floor(noise(stone, row, seed) * t.tiles.length)]);
           }
         }
         this.decorate(x, y, left, top);
@@ -264,6 +324,21 @@ export class DungeonArt {
         this.set(left + 8 + Math.round(Math.cos(a) * 3), top + 10 + Math.round(Math.sin(a) * 3), t.rune);
       }
       this.set(left + 8, top + 10, t.rune);
+    } else if (kind === 'web' && !o.has('N') && (!o.has('W') || !o.has('E'))) {
+      // Spun across a corner: three threads, tied together by two more.
+      const side = o.has('W') ? -1 : 1;
+      const cx = side > 0 ? left + 2 : left + ART - 3;
+      const cy = top + 5;
+      for (let i = 0; i < 9; i++) {
+        this.set(cx + side * i, cy, t.web);
+        this.set(cx, cy + i, t.web);
+        if (i < 7) this.set(cx + side * i, cy + i, t.web);
+      }
+      for (const r of [4, 7]) for (let i = 1; i < r; i++) this.set(cx + side * i, cy + r - i + (i === 1 || i === r - 1 ? 0 : -1), t.web);
+    } else if (kind === 'glint') {
+      const gx = left + 5 + Math.floor(at(0) * 4);
+      for (let i = 0; i < 5; i++) this.set(gx + i, top + 11 - i, t.glint);
+      for (let i = 0; i < 3; i++) this.set(gx + 3 + i, top + 12 - i, t.glint);
     }
   }
 

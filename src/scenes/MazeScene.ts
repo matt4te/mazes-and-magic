@@ -5,7 +5,7 @@ import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake } from '../juice';
 import { bossName, bossOn } from '../battle';
-import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, zoneOf } from '../run';
+import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, maxHearts, Perks } from '../upgrades';
@@ -60,9 +60,9 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
 type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre' | 'rogue';
-// Ogres (from level 6) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
+// Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
-// Rogues (from level 11) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
+// Rogues (from level 10) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
@@ -71,14 +71,15 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 3, who: { goblin: 2, looter: 3, skeleton: 1 } },
   { from: 4, who: { goblin: 2, looter: 2, skeleton: 1, rat: 1 } },
   { from: 5, who: { goblin: 2, looter: 2, skeleton: 2, rat: 2 } },
-  { from: 6, who: { goblin: 2, looter: 2, skeleton: 1, rat: 2, ogre: 1 } },
+  { from: 6, who: { goblin: 3, looter: 2, skeleton: 1, rat: 2 } },
   { from: 7, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ogre: 1 } },
   { from: 8, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ogre: 1, ghost: 1 } },
   { from: 9, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ogre: 1, ghost: 1 } },
+  { from: 10, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ogre: 1, ghost: 1, rogue: 1 } },
   { from: 11, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
   { from: 13, who: { goblin: 4, looter: 2, skeleton: 3, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
   { from: 16, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
-  { from: 21, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 3, ghost: 2, rogue: 3 } },
+  { from: 20, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 3, ghost: 2, rogue: 3 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -106,17 +107,17 @@ type Enemy = {
   img: Phaser.GameObjects.Image;
 };
 // Traps. Same idea as SPAWNS: the last row whose `from` you've reached.
-// Spikes (from level 7) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
+// Spikes (from level 5) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
 // Arrow slits (from level 9) sit in a wall at the end of a corridor and shoot slow arrows at you, which also hit monsters.
-// Smoke bombs (from level 12) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
+// Smoke bombs (from level 13) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
 type Trap = 'spikes' | 'arrows' | 'smoke';
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
-  { from: 7, what: { spikes: 1 } },
+  { from: 5, what: { spikes: 1 } },
   { from: 9, what: { spikes: 2, arrows: 1 } },
-  { from: 12, what: { spikes: 2, arrows: 1, smoke: 1 } },
+  { from: 13, what: { spikes: 2, arrows: 1, smoke: 1 } },
   { from: 16, what: { spikes: 3, arrows: 2, smoke: 1 } },
-  { from: 21, what: { spikes: 3, arrows: 3, smoke: 2 } },
+  { from: 20, what: { spikes: 3, arrows: 3, smoke: 2 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
@@ -326,7 +327,7 @@ export class MazeScene extends Phaser.Scene {
     this.cleared = data.cleared ?? 0;
     this.beaten = data.beaten ?? 0;
     this.bets = data.bets ?? 0;
-    this.spot = data.outcast && zoneOf(data.outcast.floor) === zoneOf(this.level) ? { ...data.outcast } : placeOutcast(this.level);
+    this.spot = data.outcast && outcastZone(data.outcast.floor) === outcastZone(this.level) ? { ...data.outcast } : placeOutcast(this.level);
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;

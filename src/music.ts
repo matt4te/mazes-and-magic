@@ -75,16 +75,16 @@ function titleScore(): Score {
   };
 }
 
-// ---- Maze: sparse and eerie, darker after each boss ----
+// ---- Maze: sparse and eerie, darker every six floors ----
 
 // Lower, more crooked scales as you go down. `heart`: a slow heartbeat. `chill`: a sour note hanging over it all.
 const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number }[] = [
-  { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], heart: 0, chill: 0, rest: 0.25 }, // floors 1 to 5: A minor
-  { root: 55, scale: [0, 1, 3, 5, 7, 8, 10], heart: 0, chill: 0.02, rest: 0.3 }, // 6 to 10
-  { root: 54, scale: [0, 1, 3, 5, 6, 8, 10], heart: 0.22, chill: 0.03, rest: 0.35 }, // 11 to 15
-  { root: 52, scale: [0, 1, 3, 4, 6, 8, 11], heart: 0.32, chill: 0.045, rest: 0.4 }, // 16 and deeper
+  { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], heart: 0, chill: 0, rest: 0.25 }, // floors 1 to 6: A minor
+  { root: 55, scale: [0, 1, 3, 5, 7, 8, 10], heart: 0, chill: 0.02, rest: 0.3 }, // 7 to 12
+  { root: 54, scale: [0, 1, 3, 5, 6, 8, 10], heart: 0.22, chill: 0.03, rest: 0.35 }, // 13 to 18
+  { root: 52, scale: [0, 1, 3, 4, 6, 8, 11], heart: 0.32, chill: 0.045, rest: 0.4 }, // 19 to 24
 ];
-export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, Math.floor((floor - 1) / 5));
+export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, Math.floor((floor - 1) / 6));
 
 // Phrases, as places in the scale (7 is the first note again, an octave up). They're dealt at random, with silences
 // between them, so the maze never quite repeats itself.

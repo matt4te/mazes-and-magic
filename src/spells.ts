@@ -8,7 +8,9 @@ export type Card = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' r
 export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, ember: 0, drain: 0, thorns: 0, hex: 0 };
 export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
 export const MAX_RANK = 5;
-export const MAX_SPELLS = 6; // 4 to start, and bosses open the rest
+export const SLOT_FLOORS = [3, 9]; // beating the bosses here opens a spell slot
+/** Spells you can hold once this floor's boss is beaten. */
+export const slotsBy = (floor: number) => START_SPELLS.length + SLOT_FLOORS.filter((f) => f <= floor).length;
 
 type SpellInfo = {
   key: Spell;
@@ -57,7 +59,7 @@ export const addedRank = (held: Known[]) => Math.min(...held.map((k) => k.rank))
 // ---- XP ----
 
 export const XP_FLOOR = 10;
-export const XP_BOSS = 40;
+export const XP_BOSS = 25;
 export const xpNeeded = (playerLevel: number) => 20 + 5 * (playerLevel - 1);
 
 // ---- Level-up cards ----

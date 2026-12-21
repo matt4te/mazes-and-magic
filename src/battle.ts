@@ -41,7 +41,7 @@ const coin = () => Math.random() < 0.5;
 export const BOSSES: Record<BossKey, Boss> = {
   goblinKing: {
     name: 'Goblin King',
-    hp: 176,
+    hp: 150,
     sprite: 'goblinKing',
     intro: '"Who dares glide into MY hall?"',
     first: 'swipe',
@@ -60,7 +60,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   lurker: {
     name: 'Lurker',
-    hp: 220,
+    hp: 200,
     sprite: 'lurker',
     intro: '"You won\'t see it coming."',
     first: 'slash',
@@ -82,7 +82,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   skeletonWarrior: {
     name: 'Skeleton Warrior',
-    hp: 326,
+    hp: 270,
     sprite: 'skeletonWarrior',
     intro: '"I have died before. It did not take."',
     first: 'slash',
@@ -123,7 +123,7 @@ export const BOSSES: Record<BossKey, Boss> = {
     name: 'Evil Wizard',
     hp: 900,
     sprite: 'evilWizard',
-    intro: '"Twenty-five floors, to die at my feet."',
+    intro: '"Twenty-four floors, to die at my feet."',
     first: 'bolt',
     moves: {
       bolt: { name: 'Shadow bolt', damage: 20 },
@@ -140,11 +140,12 @@ export const BOSSES: Record<BossKey, Boss> = {
 };
 
 /** Beating this floor's boss wins the run. */
-export const LAST_FLOOR = 25;
+export const LAST_FLOOR = 24;
 
-// Every fifth floor has a boss behind its exit door.
-const ORDER: BossKey[] = ['goblinKing', 'lurker', 'skeletonWarrior', 'wraith', 'wizard'];
-export const bossOn = (floor: number): BossKey | null => (floor % 5 === 0 ? (ORDER[floor / 5 - 1] ?? null) : null);
+/** Every third floor has a boss behind its exit door, and ends its zone. */
+export const ZONE_FLOORS = 3;
+const ORDER: (BossKey | null)[] = ['goblinKing', null, 'lurker', 'skeletonWarrior', null, 'wraith', null, 'wizard']; // null: still to come, so the exit just leads on
+export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
 
 // ---- The Evil Wizard's forms ----

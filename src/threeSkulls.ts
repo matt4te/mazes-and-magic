@@ -8,9 +8,8 @@ import { READ_FONT } from './ui';
 // One row per part of the dungeon: how many moves, how long each takes, and the share of them that shift all three skulls at once.
 export const SHUFFLES = [
   { moves: 9, ms: 290, all: 0.2 },
-  { moves: 10, ms: 255, all: 0.3 },
-  { moves: 11, ms: 225, all: 0.4 },
-  { moves: 12, ms: 200, all: 0.5 },
+  { moves: 10, ms: 250, all: 0.35 },
+  { moves: 12, ms: 212, all: 0.45 },
   { moves: 13, ms: 180, all: 0.6 },
 ];
 const SLOTS = [140, 360, 580]; // x of each place

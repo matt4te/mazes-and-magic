@@ -3,9 +3,9 @@ import { Action, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, B
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
-import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { openRunEnd } from '../runEnd';
-import { MAX_SPELLS, Spell, spellInfo, XP_BOSS } from '../spells';
+import { Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -401,7 +401,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(maxHearts(rest.perks), rest.hearts + 1), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
     addXp(next, XP_BOSS);
-    if (next.spells.length < MAX_SPELLS) next.slotPicks++;
+    openSlots(next, rest.level);
     nextCards(next);
     saveRun(next);
     return next;

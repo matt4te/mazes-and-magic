@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GameKey, GAMES } from '../games';
 import { play } from '../sound';
-import { SHARDS_BET, zoneOf } from '../run';
+import { SHARDS_BET, outcastZone } from '../run';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 // The Outcast's bet: his offer, the game, and the result. It runs on top of MazeScene, which is paused underneath,
@@ -52,7 +52,7 @@ export class OutcastScene extends Phaser.Scene {
       this.bet.onBet();
       this.clear(0.96);
       this.text(360, 130, game.name, 48, '#ffd166').setFontStyle('bold');
-      game.play(this, this.bet.floor, zoneOf(this.bet.floor), (won) => this.result(won));
+      game.play(this, this.bet.floor, outcastZone(this.bet.floor), (won) => this.result(won));
     }, GOLD);
     this.button(965, 'Not now', () => this.leave(null));
   }

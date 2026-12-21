@@ -113,7 +113,7 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
   - [ ] Step 4: tune the difficulty by playing (made harder in Phase 9, step 1)
 - [ ] Full balance pass, once Phase 9 is in
 
-Shards: 1 per floor cleared, 5 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 50, plus up to 25 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
+Shards: 1 per floor cleared, 3 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 48, plus up to 20 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
 
 | Group | Upgrade | Cost |
 |---|---|---|
@@ -149,11 +149,11 @@ Shortcuts: beating a boss on a run from floor 1 earns its shortcut. You hold one
 
 | Start at | Cost | Level-up cards you start with |
 |---|---|---|
-| Floor 6 | 5 | 4, plus 1 spell slot |
-| Floor 11 | 10 | 8, plus 2 spell slots |
-| Floor 16 | 15 | 11, plus 2 spell slots |
+| Floor 7 | 5 | 4, plus 1 spell slot |
+| Floor 13 | 10 | 8, plus 2 spell slots |
+| Floor 19 | 15 | 12, plus 2 spell slots |
 
-Evil wizard (floor 25): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. 120 damage breaks the form early and costs him his move; freezing its wind-up also ends it. Its heaviest blow is 56 and its other attacks scale with it. In simulated fights with a full set of hearts, an excellent player wins about 20% with no upgrades and 42% with 200 shards spent. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent.
+Evil wizard (floor 24): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. 120 damage breaks the form early and costs him his move; freezing its wind-up also ends it. Its heaviest blow is 56 and its other attacks scale with it. In simulated fights with a full set of hearts, an excellent player wins about 20% with no upgrades and 42% with 200 shards spent. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent.
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
@@ -197,9 +197,26 @@ Step 3: Blink and Freeze in boss fights
 - For step 7: Freeze without Blink is now the strongest setup, Blink without Freeze is weak against the Skeleton Warrior, and a loadout with no Ward, Blink or Freeze still loses most fights
 
 Step 4: more bosses and zones
-- [ ] 24 floors with 8 bosses, one every 3 floors, each ending its own zone with its own look. The Evil Wizard moves to floor 24 and stays last
-- [ ] Rework what assumes a boss every 5 floors: zones, monster and trap tables, spell slots, shortcuts, shards, the Outcast's floors and his games' difficulty (five steps today, one per zone), music, old saves
-- [ ] 3 new bosses, one at a time
+- [x] 24 floors with 8 bosses, one every 3 floors, each ending its own zone with its own look. The Evil Wizard moves to floor 24 and stays last
+- [x] Rework what assumes a boss every 5 floors: zones, monster and trap tables, spell slots, shortcuts, shards, the Outcast's floors and his games' difficulty (five steps today, one per zone), music, old saves
+- [ ] 3 new bosses, one at a time (until each arrives, its floor's exit just leads on)
+  - [ ] Spider Queen (floor 6): bites that get through stack venom, which hurts every turn. Blocking the whole bite stops it
+  - [ ] Forge Golem (floor 15): armor shrugs off small hits; one big hit cracks it for a few turns
+  - [ ] Mirror Witch (floor 21): copies the last spell you cast
+  - [ ] The Evil Wizard takes their shapes too
+
+| Floors | Zone | Boss |
+|---|---|---|
+| 1-3 | Goblin Warrens | Goblin King (opens a spell slot) |
+| 4-6 | Webbed Hollow | Spider Queen (shortcut to 7) |
+| 7-9 | Violet Crypt | Lurker (opens a spell slot) |
+| 10-12 | Frozen Catacombs | Skeleton Warrior (shortcut to 13) |
+| 13-15 | Ember Forge | Forge Golem |
+| 16-18 | Spectral Deep | Wraith (shortcut to 19) |
+| 19-21 | Mirror Halls | Mirror Witch |
+| 22-24 | Wizard's Sanctum | Evil Wizard |
+
+Bosses pay 3 shards and 25 XP each (were 5 and 40). The Outcast waits on one floor in every six. The tables in Phases 6 and 8 describe the old 25 floors.
 
 Step 5: more to fight and avoid
 - [ ] More monsters

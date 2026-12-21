@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
-import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
+import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
 import { chooseStart } from '../startRun';
 import { bankedShards, canBuyAny } from '../upgrades';
@@ -51,7 +51,7 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
     const run = loadRun();
-    this.buildHall(run?.level ?? 1);
+    this.buildHall(run ? themeOf(run.level) : CRYPT);
     this.buildSparkles();
 
     const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
@@ -190,8 +190,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   // The stone is that of the floor you left off on, so coming back feels like coming back.
-  private buildHall(floor: number) {
-    makeHall(this, themeOf(floor));
+  private buildHall(theme: Theme) {
+    makeHall(this, theme);
     makeLogo(this);
     makeLightTexture(this);
     this.add.image(0, 0, HALL).setOrigin(0).setScale(TITLE_PX);

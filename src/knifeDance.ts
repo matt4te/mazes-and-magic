@@ -11,9 +11,8 @@ import { blend, READ_FONT } from './ui';
 // `pairs`: the share of throws that fill two lanes.
 export const DANCES = [
   { gap: 800, fall: 1100, pairs: 0.25 },
-  { gap: 700, fall: 1000, pairs: 0.4 },
-  { gap: 620, fall: 900, pairs: 0.5 },
-  { gap: 560, fall: 820, pairs: 0.6 },
+  { gap: 680, fall: 980, pairs: 0.4 },
+  { gap: 580, fall: 850, pairs: 0.55 },
   { gap: 500, fall: 750, pairs: 0.7 },
 ];
 const DANCE_MS = 15000;

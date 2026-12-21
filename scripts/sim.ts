@@ -1,0 +1,83 @@
+// Simulates boss fights to help balance them: `npm run sim -- [fights] [floor]`. Not part of the game.
+// The player tries out every action in its head a few times and takes the best, so it plays better than most people.
+// Compare its numbers with each other rather than trusting any one of them.
+import { Action, Battle, battleHp, bossMaxHp, bossOn, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { Known, Spell } from '../src/spells';
+
+const FIGHTS = Number(process.argv[2] ?? 100);
+const ONLY = Number(process.argv[3] ?? 0);
+const LOOKS = 16; // tries per action
+const AHEAD = 14; // turns each try looks ahead
+
+// Added in this order as spell slots open.
+const SETS: Record<string, Spell[]> = {
+  'Blink+Freeze': ['blast', 'ward', 'freeze', 'blink', 'hex', 'drain'],
+  'Blink only': ['blast', 'ward', 'reveal', 'blink', 'ember', 'drain'],
+  'Freeze only': ['blast', 'ward', 'freeze', 'reveal', 'ember', 'drain'],
+  Neither: ['blast', 'ward', 'reveal', 'ember', 'hex', 'drain'],
+  'No defence': ['blast', 'reveal', 'ember', 'banish', 'drain', 'thorns'],
+};
+
+// A typical player by this floor: level-ups so far, and spell slots opened by bosses.
+export const levelUps = (floor: number) => Math.round(0.7 * floor + 0.1);
+const slots = (floor: number) => (floor > SLOTS[1] ? 6 : floor > SLOTS[0] ? 5 : 4);
+const SLOTS = [3, 9];
+
+function loadout(set: Spell[], floor: number): Known[] {
+  const held = set.slice(0, slots(floor)).map((key) => ({ key, rank: 1 }));
+  // Two thirds of the cards are upgrades, in favour of the first few spells; the rest went on swaps to get this set.
+  for (let i = Math.round(levelUps(floor) * 0.8); i > 0; i--) {
+    const low = held.filter((k) => k.rank < 5).sort((a, b) => a.rank - b.rank || held.indexOf(a) - held.indexOf(b));
+    low[0].rank++;
+  }
+  return held;
+}
+
+const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms] });
+const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const choices = (b: Battle, held: Known[]): Action[] => ['staff', ...held.map((k) => k.key).filter((k) => ready(b, k))];
+
+function score(start: Battle, first: Action, held: Known[], level: number) {
+  let sum = 0;
+  for (let i = 0; i < LOOKS; i++) {
+    const b = copy(start);
+    let events = takeTurn(b, first, held, level);
+    for (let t = 0; t < AHEAD && b.hp > 0 && events[events.length - 1]?.type !== 'won'; t++) {
+      // Rough play from here on: mostly any spell that's ready.
+      const c = choices(b, held);
+      events = takeTurn(b, c.length > 1 ? pick(c.slice(1)) : 'staff', held, level);
+    }
+    const won = events[events.length - 1]?.type === 'won';
+    sum += b.hp <= 0 ? -1 - b.bossHp / bossMaxHp(b) : won ? 2 + b.hp / b.maxHp : (b.hp / b.maxHp) * 1 - b.bossHp / bossMaxHp(b);
+  }
+  return sum;
+}
+
+function fight(floor: number, set: Spell[], perks = {}, bonus = 0) {
+  const held = loadout(set, floor);
+  const level = 1 + levelUps(floor);
+  const b = startBattle(floor, 3 + bonus, level, perks);
+  for (let turn = 1; turn < 300; turn++) {
+    const c = choices(b, held);
+    // When the next move is hidden it can't be used to choose.
+    const best = b.charging ? 'staff' : c.length === 1 ? c[0] : moveShown(b) ? c.map((a) => [score(b, a, held, level), a] as const).sort((x, y) => y[0] - x[0])[0][1] : c.map((a) => [score({ ...copy(b), move: Math.random() < 0.6 ? 'slash' : 'backstab' }, a, held, level), a] as const).sort((x, y) => y[0] - x[0])[0][1];
+    const last = takeTurn(b, best, held, level).at(-1)!.type;
+    if (last === 'won') return { won: true, turn, left: b.hp / b.maxHp };
+    if (last === 'lost') return { won: false, turn, left: 0 };
+  }
+  return { won: false, turn: 300, left: 0 };
+}
+
+for (let floor = 1; floor <= LAST_FLOOR; floor++) {
+  const boss = bossOn(floor);
+  if (!boss || (ONLY && floor !== ONLY)) continue;
+  console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
+  const show = (name: string, set: Spell[], perks = {}, bonus = 0) => {
+    const all = Array.from({ length: FIGHTS }, () => fight(floor, set, perks, bonus));
+    const wins = all.filter((f) => f.won);
+    const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+    console.log(`  ${name.padEnd(14)} ${String(Math.round((100 * wins.length) / FIGHTS)).padStart(3)}% won, ${mean(all.map((f) => f.turn)).toFixed(0)} turns, ${Math.round(100 * mean(wins.map((f) => f.left)))}% health left`);
+  };
+  for (const [name, set] of Object.entries(SETS)) show(name, set);
+  show('B+F, upgraded', SETS['Blink+Freeze'], { hp: 30, wind: true, quick: true, weapon: 2 }, 1);
+}

@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sim": "rolldown scripts/sim.ts -o node_modules/.cache/sim.mjs --platform node --log-level silent && node node_modules/.cache/sim.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"

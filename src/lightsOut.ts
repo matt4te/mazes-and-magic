@@ -12,7 +12,6 @@ import { blend, READ_FONT } from './ui';
 export const LEVELS = [
   { cols: 5, rows: 7, swipes: 6 },
   { cols: 6, rows: 7, swipes: 7 },
-  { cols: 6, rows: 8, swipes: 8 },
   { cols: 7, rows: 8, swipes: 9 },
   { cols: 7, rows: 9, swipes: 10 },
 ];

@@ -1,8 +1,8 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, BOSSES, bossOn, LAST_FLOOR, startBattle } from './battle';
+import { Battle, bossMaxHp, BOSSES, bossOn, LAST_FLOOR, startBattle, ZONE_FLOORS } from './battle';
 import { GameKey, isGame, pickGame } from './games';
-import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
+import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
 import { addShards, bagSize, bankedShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
@@ -31,15 +31,17 @@ export type Carry = {
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
-// The Outcast waits on one floor in every five, with one game. `played`: you took his bet, so he's gone.
+// The Outcast waits on one floor in every six, with one game. `played`: you took his bet, so he's gone.
 export type OutcastSpot = { floor: number; game: GameKey; played: boolean };
 
-export const zoneOf = (floor: number) => Math.floor((floor - 1) / 5);
+const OUTCAST_FLOORS = 6;
+/** Which of his stretches of the dungeon a floor is in: 0 to 3. */
+export const outcastZone = (floor: number) => Math.floor((floor - 1) / OUTCAST_FLOORS);
 
-/** Picks his floor among those left in this part of the dungeon. Never floor 1. */
+/** Picks his floor among those left in this stretch. Never floor 1. */
 export function placeOutcast(level: number): OutcastSpot {
   const first = Math.max(2, level);
-  const last = zoneOf(level) * 5 + 5;
+  const last = (outcastZone(level) + 1) * OUTCAST_FLOORS;
   return { floor: first + Math.floor(Math.random() * (last - first + 1)), game: pickGame(), played: false };
 }
 
@@ -57,7 +59,7 @@ export const recordWin = () => localStorage.setItem(WINS_KEY, String(wins() + 1)
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
 export const SHARDS_FLOOR = 1;
-export const SHARDS_BOSS = 5;
+export const SHARDS_BOSS = 3;
 export const SHARDS_BET = 5;
 
 export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets'>;
@@ -76,13 +78,17 @@ export function endRun(c: Earnings) {
 // `cards` and `slots` stand in for the level-ups and boss spell slots you skip, a little short of what a full run gives.
 export type Shortcut = { floor: number; cost: number; cards: number; slots: number };
 export const SHORTCUTS: Shortcut[] = [
-  { floor: 6, cost: 5, cards: 4, slots: 1 },
-  { floor: 11, cost: 10, cards: 8, slots: 2 },
-  { floor: 16, cost: 15, cards: 11, slots: 2 },
+  { floor: 7, cost: 5, cards: 4, slots: 1 },
+  { floor: 13, cost: 10, cards: 8, slots: 2 },
+  { floor: 19, cost: 15, cards: 12, slots: 2 },
 ];
 const SHORTCUT_KEY = 'mm.shortcut';
 
-export const heldShortcut = () => SHORTCUTS.find((s) => s.floor === Number(localStorage.getItem(SHORTCUT_KEY))) ?? null;
+// Shortcuts from when bosses were five floors apart led to 6, 11 and 16: those now lead to the next one down.
+export const heldShortcut = () => {
+  const floor = Number(localStorage.getItem(SHORTCUT_KEY) ?? 0);
+  return floor > 0 ? (SHORTCUTS.find((s) => s.floor >= floor) ?? null) : null;
+};
 
 /** Call when this run beats its floor's boss. Returns the shortcut if that earned you a better one than you had. */
 export function earnShortcut(run: Run) {
@@ -136,6 +142,11 @@ export function newRun(from?: Shortcut): Run {
 
 /** The fight at the end of this floor. */
 export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon });
+
+// Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
+export function openSlots(c: Carry, floor: number) {
+  c.slotPicks = Math.max(c.slotPicks, slotsBy(floor) - c.spells.length);
+}
 
 // Returns how many levels it gained you.
 export function addXp(c: Carry, n: number) {
@@ -198,7 +209,7 @@ export function loadRun(): Run | null {
     const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
-    const level = Math.min(LAST_FLOOR, r.level!); // runs used to go on for ever
+    const level = Math.min(LAST_FLOOR, r.level!); // runs used to go deeper
     const perks = cleanPerks(r.perks);
     const run: Run = {
       level,
@@ -214,7 +225,7 @@ export function loadRun(): Run | null {
       slotPicks: r.slotPicks ?? 0,
       cards: (r.cards ?? []).filter((c) => isSpell(c.spell)),
       cleared: r.cleared ?? level - 1,
-      beaten: r.beaten ?? Math.floor((level - 1) / 5),
+      beaten: r.beaten ?? Math.floor((level - 1) / ZONE_FLOORS),
       bets: r.bets ?? 0,
       outcast: r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : placeOutcast(level),
       perks,
@@ -227,7 +238,10 @@ export function loadRun(): Run | null {
     if (r.atBoss && boss) {
       run.atBoss = true;
       const b = r.battle;
-      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[b.form?.key ?? boss].moves[b.move]) run.battle = { ...battleFor(run), ...b };
+      if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[b.form?.key ?? boss].moves[b.move]) {
+        run.battle = { ...battleFor(run), ...b };
+        run.battle.bossHp = Math.min(b.bossHp, bossMaxHp(run.battle)); // it may have been retuned since
+      }
     }
     return run;
   } catch {
