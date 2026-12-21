@@ -138,6 +138,11 @@ export const SOUNDS = {
     noise(o, { f: 2200, to: 500, type: 'bandpass', q: 0.6, at: 0.05, len: 0.8, vol: 0.45, attack: 0.06 });
   },
 
+  // A necromancer calls something back: a low, wrong chord swelling up.
+  raise: (o) => {
+    for (const f of [147, 208, 311]) tone(o, { f: f * 0.8, to: f, type: 'triangle', at: 0.12, len: 0.6, vol: 0.18 });
+    noise(o, { f: 300, to: 1400, type: 'bandpass', q: 2, at: 0.1, len: 0.6, vol: 0.4, attack: 0.3 });
+  },
   // A flame vent erupts: a whoosh over a low thump. It repeats on a beat, so it's kept soft.
   vent: (o) => {
     noise(o, { f: 400, to: 1500, type: 'bandpass', q: 0.7, len: 0.5, vol: 0.4, attack: 0.05 });

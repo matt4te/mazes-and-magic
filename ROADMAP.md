@@ -222,7 +222,7 @@ Step 5: more to fight and avoid
 Built and shipped one at a time, in this order. New monsters mostly replace old ones, so floors don't get more crowded. Rats now start on floor 5 and spikes on floor 6, so floors 4 to 10 each bring one new thing.
 - [x] Spider (floor 4): wanders, leaving webs across straight corridors. A web stops your glide and breaks, and spiders within 8 steps rush you. Gliding into one is a safe kill; standing still costs a heart
 - [x] Flame vents (floor 14): floor grates that glow, then erupt on a steady beat. They cost a heart and kill monsters too, but wandering ones steer around them, so you have to lure them in. Hot vents show through the fog
-- [ ] Necromancer (floor 17): flees from you. Monsters killed within 10 steps of it, counted straight through walls, rise again and pay nothing. Outside that they stay dead, so you can hunt it or fight away from it
+- [x] Necromancer (floor 17): flees when it sees you, and gets cornered in dead ends. Monsters killed within 10 steps of it, counted straight through walls, rise again and pay nothing. Outside that they stay dead, so you can hunt it or fight away from it
 - [ ] Your double (floor 20): looks like your hero and glides the opposite way each time you swipe. Colliding while it moves costs a heart; pin it against a wall, then hit it
 - [ ] Linked mirrors (floor 19): glide into one and you step out of its twin
 - [ ] Wizard (floor 22): appears out of thin air, shoots a fireball and vanishes. You have to be quick to catch it, just before or just after the shot

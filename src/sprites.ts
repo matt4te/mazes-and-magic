@@ -577,6 +577,28 @@ export const SPRITES: Record<string, SpriteDef> = {
     ],
   },
   // Arm up, about to throw.
+  necromancer: {
+    blink: { k: 'w' },
+    palette: { v: '#6d4a94', V: '#4a3563', w: '#e8e4d4', k: '#1a0d24', o: '#9b4dff', O: '#e3c4ff', s: '#a8875a', b: '#e8e4d4', g: '#9b4dff' },
+    rows: [
+      '................',
+      '.....vvvv.......',
+      '....vVVVVv......',
+      '...vVVVVVVv..oo.',
+      '...vVwwwwVv.oOOo',
+      '...vVkwkwVv.oOOo',
+      '...vVwwwwVv..oo.',
+      '...vVVwkwVv..s..',
+      '....vVVVVv...s..',
+      '...vvVVVvvvbbs..',
+      '..vVVVgVVVvbbs..',
+      '..vVVVgVVVv..s..',
+      '..vVVVgVVVv..s..',
+      '..vVVVgVVVv..s..',
+      '..vVVVgVVVVv.s..',
+      '..vv.vv.vv.v....',
+    ],
+  },
   rogueThrow: {
     palette: { c: '#45a08f', C: '#2b6a5f', y: '#ffe14d', s: SKIN, d: '#cfd6dd', b: '#8a5632', k: '#241f1a' },
     rows: [

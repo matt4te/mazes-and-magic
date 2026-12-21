@@ -62,10 +62,11 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue';
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer';
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
 // Rogues (from level 10) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
+// Necromancers (from level 17) run from you. While one lives, monsters that die near it rise again and pay nothing.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
@@ -82,7 +83,8 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 11, who: { goblin: 3, looter: 1, skeleton: 2, spider: 1, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
   { from: 13, who: { goblin: 4, looter: 1, skeleton: 3, spider: 1, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
   { from: 16, who: { goblin: 3, looter: 1, skeleton: 3, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
-  { from: 20, who: { goblin: 3, looter: 1, skeleton: 3, spider: 2, rat: 4, ogre: 3, ghost: 2, rogue: 3 } },
+  { from: 17, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2, necromancer: 1 } },
+  { from: 20, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 4, ogre: 3, ghost: 2, rogue: 3, necromancer: 1 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -91,11 +93,12 @@ type Enemy = {
   fx: number; // the cell it is stepping out of
   fy: number;
   dir: Dir | null; // looter/skeleton/rat: last direction walked; goblin: current charge, null while idle
-  hunt: { x: number; y: number } | null; // skeleton/ogre: where it last saw you; spider: where its web caught you; ghost/rogue: set while it's after you
+  hunt: { x: number; y: number } | null; // skeleton/ogre: where it last saw you; spider: where its web caught you; ghost/rogue: set while it's after you; necromancer: set while it runs from you
   wait: number; // ms before its next step
   stepping: boolean;
   dead: boolean;
   frozen: number; // ms of ice left; a frozen enemy can't act and is free to hit
+  rising: number; // ms until one a necromancer raised can act
   hidden: boolean; // rogue: not spotted you yet, so you can't see it
   windup: number; // ogre: ms until its slam lands; rogue: until the dagger leaves its raised hand
   stunned: number; // ogre: ms it stays helpless after a miss
@@ -153,7 +156,15 @@ const SPIDER_START_MS = 450; // from the web breaking to its first step
 const WEBS_AT_START = 2; // per spider
 const WEBS_MAX = 5; // on the floor at once, per living spider
 const SPIN_CHANCE = 0.35; // that it leaves a web in a cell that can hold one
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5 };
+const NECRO_REACH = 10; // cells, walls ignored: monsters that die this near rise again
+const NECRO_SIGHT = 5; // cells, straight down a corridor: it runs when it sees you
+const NECRO_SAFE = 7; // walking steps from you at which it stops running
+const NECRO_WALK_MS = 850; // per cell
+const NECRO_RUN_MS = 600; // slow enough that a chase ends, even at an unhurried pace
+const RAISE_MS = 2600; // from a death to rising again
+const RAISE_GAP = 3; // they rise at least this many walking steps from you
+const RISING_MS = 900; // they stand still this long first
 const ROGUE_SIGHT = 4; // cells, straight down a corridor
 const ROGUE_ALERT_MS = 800; // from spotting you to raising its arm
 const ROGUE_WINDUP_MS = 400; // arm up: the only time touching it hurts
@@ -260,6 +271,7 @@ export class MazeScene extends Phaser.Scene {
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
   private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number }>(); // t: ms into its beat
   private bombs = new Set<string>(); // unseen smoke bombs
+  private necroMet = false; // the necromancer's first raising on this floor explains itself
   private smoke = new Set<string>(); // cells full of smoke
   private spikes = new Map<string, { img: Phaser.GameObjects.Image; up: number }>(); // up: ms until they sink, 0 while down
   private slideDir: Dir | null = null; // the way you're gliding
@@ -394,6 +406,7 @@ export class MazeScene extends Phaser.Scene {
     this.vents = new Map();
     this.bombs = new Set();
     this.smoke = new Set();
+    this.necroMet = false;
     this.done = false;
   }
 
@@ -824,7 +837,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, rising: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -843,11 +856,52 @@ export class MazeScene extends Phaser.Scene {
     const [key] = far.length ? (Phaser.Utils.Array.GetRandom(far) as (typeof free)[number]) : free.sort((a, b) => b[1] - a[1])[0];
     const [x, y] = key.split(',').map(Number);
     const e = this.addEnemy('skeleton', x, y, 700); // stands still briefly while it rises
-    e.gold = 0; // only the first kill pays (gold and XP)
-    const c = this.cellCenter(x, y);
+    this.rise(e, [0xe8e4d4, 0xa8a290]);
+  }
+
+  // Up out of the floor. Only a monster's first kill pays (gold and XP).
+  private rise(e: Enemy, colors: number[]) {
+    e.gold = 0;
+    const c = this.cellCenter(e.x, e.y);
+    const alpha = e.img.alpha;
     e.img.setAlpha(0).setY(c.y + this.cell * 0.3);
-    this.tweens.add({ targets: e.img, alpha: 1, y: c.y, duration: 600, ease: 'Cubic.easeOut' });
-    if (e.img.visible) this.burst(c.x, c.y, [0xe8e4d4, 0xa8a290], 8);
+    this.tweens.add({ targets: e.img, alpha, y: c.y, duration: 600, ease: 'Cubic.easeOut' });
+    if (e.img.visible) this.burst(c.x, c.y, colors, 8);
+  }
+
+  // The living necromancer, unless ice or a hex is keeping it from its work.
+  private necromancer() {
+    return this.enemies.find((e) => e.kind === 'necromancer' && !e.dead && !e.banished && e.frozen <= 0 && e.hexed <= 0);
+  }
+
+  // Something died. If a necromancer is near enough, through walls or not, it rises again soon, unless the necromancer is
+  // dead, frozen or hexed by then.
+  private raiseDead(e: Enemy) {
+    const n = this.necromancer();
+    if (!n || Math.abs(n.x - e.x) + Math.abs(n.y - e.y) > NECRO_REACH) return;
+    const { x, y } = e.img;
+    play('raise');
+    const ring = this.add.circle(x, y, this.cell * 0.55, 0x9b4dff, 0.35).setStrokeStyle(4, 0xd9a6ff).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: ring, scale: 0.1, alpha: 0.9, duration: 500, ease: 'Cubic.easeIn', onComplete: () => ring.destroy() });
+    this.burst(x, y, [0x9b4dff, 0xd9a6ff], 10);
+    if (!this.necroMet) {
+      this.necroMet = true;
+      this.flashHint('A necromancer is near! It raises the dead', '#d9a6ff');
+    }
+    this.time.delayedCall(RAISE_MS, () => {
+      if (this.done || !this.necromancer()) return;
+      // Where it fell, or the nearest free cell that isn't on top of you.
+      const you = this.walkDistances(this.px, this.py, RAISE_GAP - 1);
+      const spot = [...this.walkDistances(e.x, e.y, Infinity).keys()].find((key) => {
+        const [cx, cy] = key.split(',').map(Number);
+        return !you.has(key) && !this.isGoal(cx, cy) && !this.solid(cx, cy) && !this.deadly(cx, cy) && !this.vents.has(key) && !this.enemyAt(cx, cy);
+      });
+      if (!spot) return;
+      const [cx, cy] = spot.split(',').map(Number);
+      const again = this.addEnemy(e.kind, cx, cy, 0);
+      again.rising = RISING_MS;
+      this.rise(again, [0x9b4dff, 0xd9a6ff, 0x4a2a7a]);
+    });
   }
 
   private enemyAt(x: number, y: number) {
@@ -883,6 +937,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
     if (e.kind === 'spider' && e.hunt) return SPIDER_RUSH_MS;
     if (e.kind === 'ogre') return OGRE_STEP_MS;
+    if (e.kind === 'necromancer') return e.hunt ? NECRO_RUN_MS : NECRO_WALK_MS;
     if (e.kind === 'ghost') return e.hunt ? GHOST_HUNT_MS : GHOST_DRIFT_MS;
     if (e.kind === 'rat' && e.hexed <= 0) return this.looterStepMs() / 2;
     return this.looterStepMs();
@@ -895,6 +950,10 @@ export class MazeScene extends Phaser.Scene {
 
   // Called every frame for each enemy that isn't mid-step.
   private think(e: Enemy, delta: number) {
+    if (e.rising > 0) {
+      e.rising -= delta;
+      return;
+    }
     if (e.stunned > 0) {
       this.tickStun(e, delta);
       return;
@@ -946,6 +1005,15 @@ export class MazeScene extends Phaser.Scene {
       // Only a web sets it off. Then it follows you while it can see you, and gives up where it lost you.
       if (this.seesPlayer(e, SPIDER_SIGHT)) e.hunt = { x: this.px, y: this.py };
       else if (e.x === e.hunt.x && e.y === e.hunt.y) e.hunt = null;
+    } else if (e.kind === 'necromancer') {
+      if (this.seesPlayer(e, NECRO_SIGHT)) {
+        if (!e.hunt) {
+          this.floatText(e.img.x, e.img.y, '!', '#d9a6ff');
+          this.cue(e, 'alert');
+          e.wait = 200; // caught off guard for a moment
+        }
+        e.hunt = { x: this.px, y: this.py };
+      } else if (e.hunt && !this.walkDistances(this.px, this.py, NECRO_SAFE - 1).has(`${e.x},${e.y}`)) e.hunt = null;
     } else if (e.kind === 'ghost') {
       // It leaves you be while you're frozen.
       const near = this.chill <= 0 && this.steps(e) <= GHOST_SIGHT;
@@ -966,7 +1034,7 @@ export class MazeScene extends Phaser.Scene {
         return;
       }
     }
-    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider') && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : e.kind === 'necromancer' && e.hunt ? this.fleeStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider') && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (d === 'wait') e.wait = 150;
     else if (d) {
       if (e.kind === 'spider' && !e.hunt && e.hexed <= 0) this.spin(e);
@@ -1170,6 +1238,22 @@ export class MazeScene extends Phaser.Scene {
     const down: Dir[] = dy ? [dy > 0 ? 'S' : 'N'] : [];
     const want = Math.abs(dx) >= Math.abs(dy) ? [...across, ...down] : [...down, ...across];
     return want.find((d) => free.includes(d)) ?? 'wait';
+  }
+
+  // A necromancer runs whichever way takes it farthest from you, without thinking ahead, so a dead end traps it.
+  private fleeStep(e: Enemy): Dir | 'wait' {
+    const dist = this.walkDistances(this.px, this.py, Infinity);
+    const far = (x: number, y: number) => dist.get(`${x},${y}`) ?? 0;
+    let best: Dir | 'wait' = 'wait';
+    let most = far(e.x, e.y);
+    for (const d of this.open[e.y][e.x]) {
+      const x = e.x + DELTA[d][0];
+      const y = e.y + DELTA[d][1];
+      if (far(x, y) <= most || this.solid(x, y) || this.enemyAt(x, y)) continue;
+      best = d;
+      most = far(x, y);
+    }
+    return best;
   }
 
   // Next step on the shortest walk to where the skeleton last saw you.
@@ -1411,10 +1495,14 @@ export class MazeScene extends Phaser.Scene {
       ghost: [0xdff6ff, 0x9fd4e8, 0x5f8fb0],
       ogre: [0xc08a4e, 0x8a5c30, 0x6b4a8a],
       rogue: [0x45a08f, 0x2b6a5f, 0xcfd6dd],
+      necromancer: [0x4a3563, 0x9b4dff, 0xe8e4d4],
     };
     this.burst(img.x, img.y, colors[e.kind], way ? 14 : 10, way);
     shake(this, 80, 0.004);
-    if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+    if (e.kind === 'necromancer') this.flashHint('The necromancer is dead. Its magic fades', '#d9a6ff');
+    // Banish is for good. Skeletons rise by themselves, so a necromancer has nothing to add.
+    else if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+    else if (!e.banished) this.raiseDead(e);
   }
 
   // ---- Traps ----
