@@ -111,14 +111,16 @@ type Enemy = {
 // Spikes (from level 6) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
 // Arrow slits (from level 9) sit in a wall at the end of a corridor and shoot slow arrows at you, which also hit monsters.
 // Smoke bombs (from level 13) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
-type Trap = 'spikes' | 'arrows' | 'smoke';
+// Flame vents (from level 14) glow, then erupt, on a steady beat. The fire hurts you and kills monsters, but only ones chasing you step on a vent.
+type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents';
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 6, what: { spikes: 1 } },
   { from: 9, what: { spikes: 2, arrows: 1 } },
   { from: 13, what: { spikes: 2, arrows: 1, smoke: 1 } },
-  { from: 16, what: { spikes: 3, arrows: 2, smoke: 1 } },
-  { from: 20, what: { spikes: 3, arrows: 3, smoke: 2 } },
+  { from: 14, what: { spikes: 1, arrows: 1, smoke: 1, vents: 3 } },
+  { from: 16, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1 } },
+  { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 2 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
@@ -128,6 +130,10 @@ const ARROW_SIGHT = 6; // cells down the corridor it notices you
 const ARROW_AIM_MS = 500; // it glows red this long before each shot
 const ARROW_GAP_MS = 3000; // between shots
 const ARROW_MS = 330; // per cell
+const VENT_REST_MS = 2400; // a vent's beat: cold, then glowing, then fire
+const VENT_GLOW_MS = 1000;
+const VENT_FIRE_MS = 800; // shorter than INVULN_MS, so one eruption never costs two hearts
+const VENT_THROUGH_FOG = 0.5; // alpha of a hot vent you can't see directly, so a long glide never burns you without warning
 const SMOKE_REACH = 3; // walking steps the smoke spreads
 const SMOKE = 0x3b3649;
 const SMOKE_PUFF = 0x4a445b;
@@ -250,6 +256,7 @@ export class MazeScene extends Phaser.Scene {
   private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean }[] = []; // left: pixels to the wall; ms: per cell
   private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
+  private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number }>(); // t: ms into its beat
   private bombs = new Set<string>(); // unseen smoke bombs
   private smoke = new Set<string>(); // cells full of smoke
   private spikes = new Map<string, { img: Phaser.GameObjects.Image; up: number }>(); // up: ms until they sink, 0 while down
@@ -382,6 +389,7 @@ export class MazeScene extends Phaser.Scene {
     this.daggers = [];
     this.spikes = new Map();
     this.slits = [];
+    this.vents = new Map();
     this.bombs = new Set();
     this.smoke = new Set();
     this.done = false;
@@ -548,6 +556,8 @@ export class MazeScene extends Phaser.Scene {
     if (this.done) return;
     this.tickSpikes(delta);
     this.tickSlits(delta);
+    this.tickVents(delta);
+    if (this.done) return;
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
       if (!e.stepping && e.kind !== 'ghost' && this.deadly(e.x, e.y)) {
@@ -1121,11 +1131,12 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Looters keep walking: random pick at junctions, never turning back unless it's a dead end or the way is blocked.
+  // Anything wandering keeps off flame vents; only a chase makes a monster careless.
   private looterStep(e: Enemy): Dir | 'wait' {
     const free = [...this.open[e.y][e.x]].filter((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      return !this.enemyAt(x, y) && !this.solid(x, y);
+      return !this.enemyAt(x, y) && !this.solid(x, y) && !this.vents.has(`${x},${y}`);
     });
     const forward = free.filter((d) => !e.dir || d !== OPPOSITE[e.dir]);
     const pick = forward.length ? forward : free;
@@ -1421,6 +1432,11 @@ export class MazeScene extends Phaser.Scene {
     }
     this.spawnSlits(what.arrows ?? 0, fromStart);
     for (const [x, y] of cells.splice(0, what.smoke ?? 0)) this.bombs.add(`${x},${y}`);
+    // So does the first vent. None under a monster, since a goblin or a rogue would stand there until it burned.
+    const grates = cells.filter(([x, y]) => !this.enemyAt(x, y));
+    const lead = grates.findIndex(onRoute);
+    if (lead > 0) grates.unshift(...grates.splice(lead, 1));
+    for (const [x, y] of grates.slice(0, what.vents ?? 0)) this.addVent(x, y);
     // The first web goes on the way to the exit too.
     const spots = cells.filter(([x, y]) => this.canHoldWeb(x, y));
     const first = spots.findIndex(onRoute);
@@ -1429,12 +1445,57 @@ export class MazeScene extends Phaser.Scene {
     for (const [x, y] of spots.slice(0, spiders * WEBS_AT_START)) this.addWeb(x, y);
   }
 
+  private addVent(x: number, y: number) {
+    const c = this.cellCenter(x, y);
+    const s = this.spriteScale();
+    const img = this.add.image(c.x, c.y, 'vent').setScale(s).setDepth(DEPTH_GROUND);
+    const light = this.halo(c.x, c.y, 0xff6a2a);
+    const flame = this.add.image(c.x, c.y, 'ventFire').setScale(s).setDepth(DEPTH_GROUND).setVisible(false);
+    this.halos.push({ of: flame, light, alpha: 0.7 });
+    // Each starts somewhere in its rest, so they don't all go off together.
+    this.vents.set(`${x},${y}`, { img, flame, t: Math.random() * VENT_REST_MS });
+  }
+
+  private erupting(x: number, y: number) {
+    return (this.vents.get(`${x},${y}`)?.t ?? 0) >= VENT_REST_MS + VENT_GLOW_MS;
+  }
+
+  private tickVents(delta: number) {
+    for (const [key, v] of this.vents) {
+      const was = v.t;
+      v.t = (v.t + delta) % (VENT_REST_MS + VENT_GLOW_MS + VENT_FIRE_MS);
+      const hot = v.t >= VENT_REST_MS;
+      const [x, y] = key.split(',').map(Number);
+      const fire = this.erupting(x, y);
+      const clear = this.sight.has(key);
+      const depth = hot && !clear ? DEPTH_FX : DEPTH_GROUND;
+      // The glow beats faster just before the fire.
+      const left = VENT_REST_MS + VENT_GLOW_MS - v.t;
+      const lit = hot && (fire || Math.floor(left / (left < 400 ? 70 : 160)) % 2 === 0);
+      v.img.setTexture(lit ? 'ventHot' : 'vent').setDepth(depth).setAlpha(hot && !clear ? VENT_THROUGH_FOG : 1);
+      const s = this.spriteScale();
+      v.flame.setVisible(fire).setDepth(depth).setAlpha(clear ? 1 : VENT_THROUGH_FOG).setScale(s * (1 + Math.sin(v.t / 28) * 0.06), s * (1.05 + Math.sin(v.t / 37) * 0.1));
+      if (fire && was < VENT_REST_MS + VENT_GLOW_MS && clear) {
+        play('vent');
+        this.burst(v.img.x, v.img.y, [0xff7b29, 0xffcf4a, 0xd9381e], 7);
+      }
+      if (fire && !this.moving && x === this.px && y === this.py) this.scorch(x, y);
+    }
+  }
+
+  // Fire from a vent, if you're on one as it erupts. Not while a ghost has you frozen: you couldn't have dodged it.
+  private scorch(x: number, y: number) {
+    if (!this.erupting(x, y) || this.chill > 0 || this.done || this.time.now < this.invulnUntil) return;
+    this.flashHint('Burned! Cross a vent after its fire dies down', '#ff9a5c');
+    this.hurt();
+  }
+
   // Webs hang only in straight corridors: you'd stop at a corner or a junction anyway.
   private canHoldWeb(x: number, y: number) {
     const key = `${x},${y}`;
     const [a, b, more] = [...this.open[y][x]];
     if (!b || more || b !== OPPOSITE[a]) return false;
-    return !this.isGoal(x, y) && !this.webs.has(key) && !this.spikes.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
+    return !this.isGoal(x, y) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
   }
 
   private addWeb(x: number, y: number) {
@@ -1969,6 +2030,7 @@ export class MazeScene extends Phaser.Scene {
           this.tripBomb(p.cx, p.cy);
           this.updateFog(p.cx, p.cy);
           const caught = this.tearWeb(p.cx, p.cy);
+          this.scorch(p.cx, p.cy);
           const e = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (e) this.collide(e, true);
           const held = this.chill > 0; // a ghost caught you mid-glide
@@ -2110,7 +2172,7 @@ export class MazeScene extends Phaser.Scene {
     this.emberWait -= delta;
     if (this.emberWait > 0) return;
     this.emberWait = EMBER_MS;
-    const lit = [...[...this.torches].map(([key, img]) => ({ key, img })), ...[...this.fires].map(([key, f]) => ({ key, img: f.img }))].filter((o) => this.sight.has(o.key));
+    const lit = [...[...this.torches].map(([key, img]) => ({ key, img })), ...[...this.fires].map(([key, f]) => ({ key, img: f.img })), ...[...this.vents].filter(([, v]) => v.flame.visible).map(([key, v]) => ({ key, img: v.flame }))].filter((o) => this.sight.has(o.key));
     if (lit.length) {
       const { img } = Phaser.Utils.Array.GetRandom(lit) as (typeof lit)[number];
       this.ember(img.x, img.y);
@@ -2713,10 +2775,10 @@ export class MazeScene extends Phaser.Scene {
     return this.isNpc(x, y) || (this.thorns.has(`${x},${y}`) && this.power('thorns') < 2);
   }
 
-  // Cells that kill an enemy: fire, and rank 5 brambles.
+  // Cells that kill an enemy: fire, an erupting vent, and rank 5 brambles.
   private deadly(x: number, y: number) {
     const key = `${x},${y}`;
-    return this.fires.has(key) || (this.thorns.has(key) && this.power('thorns') >= 2);
+    return this.fires.has(key) || this.erupting(x, y) || (this.thorns.has(key) && this.power('thorns') >= 2);
   }
 
   // Everything in sight but looters (which already wander) forgets you and wanders like one, so gliding into it is safe.

@@ -138,6 +138,11 @@ export const SOUNDS = {
     noise(o, { f: 2200, to: 500, type: 'bandpass', q: 0.6, at: 0.05, len: 0.8, vol: 0.45, attack: 0.06 });
   },
 
+  // A flame vent erupts: a whoosh over a low thump. It repeats on a beat, so it's kept soft.
+  vent: (o) => {
+    noise(o, { f: 400, to: 1500, type: 'bandpass', q: 0.7, len: 0.5, vol: 0.4, attack: 0.05 });
+    tone(o, { f: 130 * vary(), to: 55, type: 'triangle', len: 0.25, vol: 0.22 });
+  },
   // Caught in a web: a sticky pluck, then threads snapping.
   web: (o) => {
     tone(o, { f: 520, to: 180, type: 'triangle', len: 0.18, vol: 0.3 });
