@@ -63,16 +63,19 @@ type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre' | 'rogue
 // Ogres (from level 6) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Rogues (from level 11) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
+// From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 1, who: { looter: 3 } },
   { from: 2, who: { goblin: 1, looter: 3 } },
-  { from: 3, who: { goblin: 3, looter: 3, skeleton: 1 } },
-  { from: 4, who: { goblin: 3, looter: 2, skeleton: 1, rat: 2 } },
-  { from: 5, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2 } },
-  { from: 6, who: { goblin: 3, looter: 3, skeleton: 2, rat: 2, ogre: 1 } },
-  { from: 7, who: { goblin: 3, looter: 3, skeleton: 2, rat: 3, ogre: 1 } },
-  { from: 8, who: { goblin: 4, looter: 3, skeleton: 2, rat: 3, ogre: 1, ghost: 1 } },
-  { from: 11, who: { goblin: 4, looter: 2, skeleton: 3, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
+  { from: 3, who: { goblin: 2, looter: 3, skeleton: 1 } },
+  { from: 4, who: { goblin: 2, looter: 2, skeleton: 1, rat: 1 } },
+  { from: 5, who: { goblin: 2, looter: 2, skeleton: 2, rat: 2 } },
+  { from: 6, who: { goblin: 2, looter: 2, skeleton: 1, rat: 2, ogre: 1 } },
+  { from: 7, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ogre: 1 } },
+  { from: 8, who: { goblin: 3, looter: 2, skeleton: 2, rat: 2, ogre: 1, ghost: 1 } },
+  { from: 9, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ogre: 1, ghost: 1 } },
+  { from: 11, who: { goblin: 3, looter: 2, skeleton: 2, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
+  { from: 13, who: { goblin: 4, looter: 2, skeleton: 3, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
   { from: 16, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
   { from: 21, who: { goblin: 4, looter: 2, skeleton: 3, rat: 4, ogre: 3, ghost: 2, rogue: 3 } },
 ];
@@ -349,8 +352,8 @@ export class MazeScene extends Phaser.Scene {
     this.thorns = new Map();
     this.drainLeft = 0;
     this.drainKills = 0;
-    // Grow by one column per level, keep a portrait aspect, cap so cells stay swipeable.
-    this.cols = Math.min(6 + this.level, 15);
+    // Grow by one column every two levels (full size on 17), keep a portrait aspect, cap so cells stay swipeable.
+    this.cols = Math.min(7 + Math.floor((this.level - 1) / 2), 15);
     this.rows = Math.min(Math.round(this.cols * 1.45), 22);
     this.cell = Math.floor(Math.min((720 - SIDE * 2) / this.cols, (1280 - TOP - BOTTOM) / this.rows));
     this.px = 0;
