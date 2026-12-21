@@ -61,6 +61,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
 type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre' | 'rogue';
 // Ogres (from level 6) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
+// Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
 // Rogues (from level 11) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
@@ -148,8 +149,9 @@ const OGRE_STEP_MS = 900;
 const OGRE_REACH = 2; // cells its slam covers, straight down a corridor
 const OGRE_WINDUP_MS = 1000;
 const OGRE_STUN_MS = 2000;
-const OGRE_REST_MS = 1200; // after a slam that landed
-const OGRE_DAMAGE = 2; // hearts, for a slam or for touching one that isn't stunned
+const OGRE_REST_MS = 1200; // after a slam that landed, or after you ran into its face
+const BOUNCE_MS = 140; // being thrown back off an ogre
+const OGRE_DAMAGE = 2; // hearts, for a slam, for gliding into its face, or if a hexed one walks into you
 const GHOST_SIGHT = 5; // cells, walls ignored: closer than this it comes for you
 const GHOST_GLIMPSE = 3; // you see it this many cells away, even inside the walls
 const GHOST_DRIFT_MS = 950;
@@ -1193,10 +1195,16 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Contact always kills the enemy (a ghost vanishes after its touch). It costs a heart unless it was frozen, or you slid into it.
-  // Sliding into a goblin still costs one; an ogre costs two,
+  // Sliding into a goblin still costs one,
   // and a rogue one if its arm is raised. Hexed, all are safe.
   // A stunned ogre can always be hit for free. Meeting a rat head-on costs a gold instead of a heart.
+  // An ogre survives unless it's stunned, frozen, or hexed when you slide into it. Slides bounce off it before they get here (see `bumpOgre()`).
   private collide(e: Enemy, playerMoving: boolean) {
+    if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
+      if (!playerMoving) this.hurt(OGRE_DAMAGE);
+      this.backOff(e);
+      return;
+    }
     if (e.kind === 'ghost' && e.frozen <= 0 && !(playerMoving && e.hexed > 0)) {
       this.haunt(e);
       return;
@@ -1206,7 +1214,47 @@ export class MazeScene extends Phaser.Scene {
     const costs = e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
-    if (costs) this.hurt(e.kind === 'ogre' ? OGRE_DAMAGE : 1);
+    if (costs) this.hurt();
+  }
+
+  // An ogre you bounce off rather than kill.
+  private repels(e: Enemy) {
+    return e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0;
+  }
+
+  // You ran into an ogre that repels you, and are on your way back. Into its face, when you could see it coming, costs hearts, and it rests as it does after a slam.
+  // From behind or the side, or out of the fog, you're unhurt, but it wakes and starts its slam as soon as it can.
+  private bumpOgre(e: Enemy, faceOn: boolean) {
+    e.hunt = { x: this.px, y: this.py };
+    if (faceOn) {
+      this.calm(e);
+      e.wait = OGRE_REST_MS;
+      this.hurt(OGRE_DAMAGE);
+      return;
+    }
+    e.wait = 0;
+    play('bump');
+    shake(this, 120, 0.006);
+    hitStop(this, 45);
+    this.flashHint('You woke an ogre! Get out of its reach', '#ff8a80');
+  }
+
+  // Thrown back to the centre of a cell.
+  private bounceTo(x: number, y: number, then: () => void) {
+    this.px = x;
+    this.py = y;
+    const c = this.cellCenter(x, y);
+    this.tweens.add({ targets: this.player, x: c.x, y: c.y, duration: BOUNCE_MS, ease: 'Cubic.easeOut', onComplete: then });
+  }
+
+  // An ogre that walked onto your cell goes back the way it came, so you never share one.
+  private backOff(e: Enemy) {
+    if (!e.dir) return;
+    const back = OPPOSITE[e.dir];
+    const x = e.x + DELTA[back][0];
+    const y = e.y + DELTA[back][1];
+    e.wait = OGRE_REST_MS;
+    if (this.open[e.y][e.x].has(back) && !this.solid(x, y) && !this.enemyAt(x, y)) this.stepEnemy(e, back);
   }
 
   // A rat met head-on takes a gold as it dies, and pays none. Wards and shields don't stop it, and aren't used up.
@@ -1279,7 +1327,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Whether sliding into it hurts you.
   private bites(e: Enemy) {
-    if (e.kind === 'goblin' || e.kind === 'ogre') return true;
+    if (e.kind === 'goblin') return true;
     return e.kind === 'rogue' && e.windup > 0;
   }
 
@@ -1777,6 +1825,7 @@ export class MazeScene extends Phaser.Scene {
     let grabbed = false;
     const burning = this.emberGlides > 0;
     const lit = new Set<string>(); // fires started on this glide
+    const seen = new Set(this.enemies.filter((e) => this.enemyInSight(e))); // an ogre you couldn't see coming doesn't hurt
     const finish = (fought: boolean) => {
       this.moving = false;
       const hitWall = !fought && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d);
@@ -1817,6 +1866,13 @@ export class MazeScene extends Phaser.Scene {
         y: p.y,
         duration: STEP_MS,
         onComplete: () => {
+          const ogre = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
+          if (ogre && this.repels(ogre)) {
+            // You never reach its cell, so nothing there happens and no spikes spring behind you.
+            this.bounceTo(path[i - 1].cx, path[i - 1].cy, () => finish(true));
+            this.bumpOgre(ogre, seen.has(ogre) && ogre.dir === OPPOSITE[d]);
+            return;
+          }
           this.px = p.cx;
           this.py = p.cy;
           this.springSpikes(path[i - 1].cx, path[i - 1].cy);
@@ -2324,6 +2380,7 @@ export class MazeScene extends Phaser.Scene {
     this.pose?.stop();
     this.player.setAngle(0);
     this.slideDir = null; // you drop onto things rather than running into them
+    const from = { x: this.px, y: this.py };
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
     const s = this.spriteScale();
@@ -2357,8 +2414,26 @@ export class MazeScene extends Phaser.Scene {
           scale: s,
           duration: 160,
           onComplete: () => {
-            this.moving = false;
             const e = this.enemyMeeting(x, y, x, y);
+            if (e && this.repels(e)) {
+              // Back along the way you came, to the first cell you can stand in.
+              let [bx, by] = [x, y];
+              do {
+                bx -= DELTA[d][0];
+                by -= DELTA[d][1];
+              } while ((bx !== from.x || by !== from.y) && (this.isNpc(bx, by) || this.spiked(bx, by) || this.enemyAt(bx, by)));
+              this.bounceTo(bx, by, () => {
+                this.moving = false;
+                this.takeTorch(`${bx},${by}`);
+                this.takeOrb(`${bx},${by}`);
+                this.tripBomb(bx, by);
+                this.updateFog(bx, by);
+                if (!this.done && this.isGoal(bx, by)) this.win();
+              });
+              this.bumpOgre(e, false);
+              return;
+            }
+            this.moving = false;
             if (e) this.collide(e, true); // landing on an enemy works like sliding into it
             if (!this.done && this.isGoal(x, y)) this.win();
           },

@@ -186,9 +186,10 @@ Step 1: quick fixes and tuning
 - [x] Harder Outcast games: Lights Out and Three Skulls start about where their third or fourth level was and go past the old hardest. Knife Dance stays as it is. Aim is still about a 50% win rate
 
 Step 2: ogres
-- [ ] Bump: gliding into an ogre you couldn't see in the fog, or into any ogre from behind, bounces you back unhurt. It wakes and winds up its slam, so you have a moment to get away
-- [ ] A bump never kills it: the only way to kill an ogre by gliding into it is while it's stunned
-- Not decided: gliding head-on into one you can see (today: 2 hearts, and it dies). Suggested: still 2 hearts, but it survives. Also whether a frozen or hexed ogre stays free to hit, and whether spells, fire and arrows still kill it (suggested: yes to all)
+- [x] Gliding into an ogre bounces you back a cell and doesn't kill it:
+  - From behind or the side, or when you couldn't see it in the fog: unhurt, but it wakes and winds up its slam
+  - Head-on into one you could see: 2 hearts, then it rests a moment before it can slam
+- [x] It dies to a glide only while stunned, frozen or hexed. Spells, fire and arrows still kill it
 
 Step 3: Blink and Freeze in boss fights
 - [ ] Stop the two from cancelling every big attack, and make fights winnable without them. Do both together: see the numbers below
