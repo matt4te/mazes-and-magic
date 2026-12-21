@@ -176,11 +176,10 @@ All of this comes before the App Store. Listed in build order.
 Step 1: quick fixes and tuning
 - [x] Bug: on iPhone, sound is gone after leaving Chrome and coming back. The first tap after coming back now starts a new audio connection (still to be proved on an iPhone)
 - [x] Goblins start on floor 2
-- [ ] Nerf rats (today a head-on glide, or a rat running into you, costs a heart):
-  - You glide into it head-on: it steals 1 gold, no heart lost
-  - You glide into it from behind or the side: nothing happens to you, as now
-  - It runs into you from behind: costs 1 heart
-  - Not decided: it runs into you from the front or side while you stand still. Suggested: steals 1 gold, like head-on
+- [x] Nerf rats:
+  - You glide into it head-on: it steals 1 gold and runs on past you. Kill it to get the gold back
+  - You glide into it from behind or the side: it dies, and nothing happens to you
+  - It runs into you while you stand still: costs 1 heart, from any side
 - [ ] Torches last longer (8 swipes today; try 15)
 - [ ] Mazes grow more slowly. Today they gain a column every floor and reach full size (15x22) on floor 9. Try a column every two floors, full size on floor 17, and check that monsters don't get too crowded
 - [ ] Trader: a "Use now" button beside "Buy" for spell orbs and heart refills, which works even with a full bag. For an orb you pick the spell in the shop

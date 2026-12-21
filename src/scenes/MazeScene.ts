@@ -56,7 +56,8 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
 // Skeletons (from level 3) wander until they spot you, then hunt you through the maze; killed, they rise again elsewhere.
-// Rats (from level 4) sprint around at random: head-on they bite, from behind or the side they're an easy kill.
+// Rats (from level 4) sprint around at random: glide into one head-on and it snatches a gold and runs on, from behind or the side it's an easy kill.
+// One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
 type Kind = 'goblin' | 'looter' | 'skeleton' | 'rat' | 'ghost' | 'ogre' | 'rogue';
 // Ogres (from level 6) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
@@ -95,6 +96,8 @@ type Enemy = {
   hexed: number; // ms of Hex left: wanders like a looter
   ice: Phaser.GameObjects.Rectangle | null;
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
+  stolen: number; // rat: how much of that gold was yours
+  fled: number; // rat: ms after a theft in which it runs on without biting or stealing
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
@@ -151,6 +154,7 @@ const GHOST_DRIFT_MS = 950;
 const GHOST_HUNT_MS = 650;
 const CHILL_MS = 3000; // how long its touch freezes you
 const RAT_TURN_CHANCE = 0.1; // per step, that it stops and turns around
+const RAT_FLEE_MS = 1000; // after a theft it runs straight on for this long
 const RAT_TURN_MS = 350; // it faces the new way this long before running
 const SKELETON_RESPAWN_MS = 3000;
 const SKELETON_RESPAWN_DIST = 8; // rises at least this many walking steps from you, out of your sight
@@ -533,6 +537,7 @@ export class MazeScene extends Phaser.Scene {
         this.killEnemy(e);
         continue;
       }
+      e.fled = Math.max(0, e.fled - delta);
       if (e.frozen > 0) this.tickIce(e, delta);
       else {
         if (e.hexed > 0) this.tickHex(e, delta);
@@ -782,7 +787,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, banished: false, phase: Math.random() * 10, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, hidden: kind === 'rogue', windup: 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' ? 2 : 1, stolen: 0, fled: 0, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -910,7 +915,7 @@ export class MazeScene extends Phaser.Scene {
     }
     e.wait -= delta;
     if (e.wait > 0) return;
-    if (e.kind === 'rat' && e.hexed <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
+    if (e.kind === 'rat' && e.hexed <= 0 && e.fled <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
       const back = OPPOSITE[e.dir];
       if (this.open[e.y][e.x].has(back)) {
         e.dir = back;
@@ -1168,8 +1173,8 @@ export class MazeScene extends Phaser.Scene {
         this.showEnemy(e);
         // Fire and deadly brambles get it before it gets you.
         if (!e.dead && e.kind !== 'ghost' && this.deadly(e.x, e.y)) this.killEnemy(e);
-        // Walked into you. If you're mid-slide it counts as your hit instead, except for a rat or ghost: it came at you.
-        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'rat' && e.kind !== 'ghost');
+        // Walked into you. If you're mid-slide it counts as your hit instead, except for a ghost: it came at you.
+        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'ghost');
       },
     });
   }
@@ -1185,18 +1190,54 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Contact always kills the enemy (a ghost vanishes after its touch). It costs a heart unless it was frozen, or you slid into it.
-  // Sliding into a goblin still costs one, and so does meeting a rat head-on; an ogre costs two,
+  // Sliding into a goblin still costs one; an ogre costs two,
   // and a rogue one if its arm is raised. Hexed, all are safe.
-  // A stunned ogre can always be hit for free.
+  // A stunned ogre can always be hit for free. Meeting a rat head-on kills nobody: it takes a gold and runs on.
   private collide(e: Enemy, playerMoving: boolean) {
     if (e.kind === 'ghost' && e.frozen <= 0 && !(playerMoving && e.hexed > 0)) {
       this.haunt(e);
       return;
     }
+    if (e.kind === 'rat' && e.frozen <= 0 && e.hexed <= 0) {
+      const headOn = playerMoving && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
+      if (e.fled > 0 && (headOn || !playerMoving)) return; // still on its way past you
+      if (headOn) {
+        this.snatch(e);
+        return;
+      }
+    }
     const costs = e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
     if (costs) this.hurt(e.kind === 'ogre' ? OGRE_DAMAGE : 1);
+  }
+
+  // A rat takes a gold and runs on past you, tinted gold while it has it. Killing it gets the gold back.
+  // Wards and shields don't stop it, and aren't used up. The theft goes into the save at once, so a reload can't undo it.
+  private snatch(e: Enemy) {
+    e.fled = RAT_FLEE_MS;
+    e.wait = 0;
+    hitStop(this, 45);
+    if (this.gold <= 0) {
+      this.floatText(this.player.x, this.player.y, 'Nothing to steal!', '#cbb8e8');
+      return;
+    }
+    this.gold--;
+    e.gold++;
+    e.stolen++;
+    this.saved.gold = Math.max(0, this.saved.gold - 1);
+    this.save();
+    play('snatch');
+    this.updateGold();
+    this.untint(e);
+    this.floatText(this.player.x, this.player.y, '-1 gold', '#ff8a80');
+    this.flashHint('A rat stole 1 gold! Catch it to get it back', '#ffd166');
+  }
+
+  // Back to its own colours, or to gold for a rat with your gold.
+  private untint(e: Enemy) {
+    if (e.stolen > 0) e.img.setTint(0xffd166);
+    else e.img.clearTint();
   }
 
   // A ghost's touch: no heart lost, but you're frozen and one random spell loses all its charges. Then it's gone.
@@ -1257,8 +1298,7 @@ export class MazeScene extends Phaser.Scene {
   // Whether sliding into it hurts you.
   private bites(e: Enemy) {
     if (e.kind === 'goblin' || e.kind === 'ogre') return true;
-    if (e.kind === 'rogue') return e.windup > 0;
-    return e.kind === 'rat' && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
+    return e.kind === 'rogue' && e.windup > 0;
   }
 
   // `way`: the way you were gliding when you hit it, if you did; the debris flies on that way.
@@ -1278,6 +1318,10 @@ export class MazeScene extends Phaser.Scene {
     }
     if (e.gold > 0) {
       this.gold += e.gold;
+      if (e.stolen > 0) {
+        this.saved.gold += e.stolen;
+        this.save();
+      }
       play('gold');
       this.updateGold();
       for (let i = 0; i < e.gold; i++) {
@@ -2375,7 +2419,7 @@ export class MazeScene extends Phaser.Scene {
     e.ice?.destroy();
     e.ice = null;
     if (e.hexed > 0) e.img.setTint(HEX_TINT);
-    else e.img.clearTint();
+    else this.untint(e);
     if (e.kind === 'goblin') e.dir = null; // it has to spot you (and wind up) again
     for (const t of this.tweens.getTweensOf(e.img)) t.resume();
   }
@@ -2563,7 +2607,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     e.hexed = 0;
-    e.img.clearTint();
+    this.untint(e);
     e.dir = null; // it has to spot you again
   }
 

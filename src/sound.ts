@@ -28,6 +28,12 @@ export const SOUNDS = {
     tone(o, { f: 988, at: 0.1, len: 0.07, vol: 0.13 });
     tone(o, { f: 1319, at: 0.17, len: 0.24, vol: 0.13 });
   },
+  // A rat takes a gold: a squeak, and the coin's chime falling instead of rising.
+  snatch: (o) => {
+    tone(o, { f: 1900, to: 2600, type: 'triangle', len: 0.07, vol: 0.2 });
+    tone(o, { f: 1319, at: 0.1, len: 0.07, vol: 0.13 });
+    tone(o, { f: 880, at: 0.17, len: 0.2, vol: 0.13 });
+  },
   hurt: (o) => {
     tone(o, { f: 420, to: 95, type: 'sawtooth', len: 0.32, vol: 0.5 });
     tone(o, { f: 446, to: 100, type: 'square', len: 0.32, vol: 0.22 });
