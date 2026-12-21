@@ -138,6 +138,12 @@ export const SOUNDS = {
     noise(o, { f: 2200, to: 500, type: 'bandpass', q: 0.6, at: 0.05, len: 0.8, vol: 0.45, attack: 0.06 });
   },
 
+  // Caught in a web: a sticky pluck, then threads snapping.
+  web: (o) => {
+    tone(o, { f: 520, to: 180, type: 'triangle', len: 0.18, vol: 0.3 });
+    for (const at of [0.04, 0.09, 0.15]) noise(o, { f: 2600 * vary(), type: 'bandpass', q: 5, at, len: 0.04, vol: 0.7 });
+  },
+
   // Boss fights. Spells sound the same as in the maze, except that Banish has to charge first.
   staff: (o) => {
     noise(o, { f: 900, to: 2600, type: 'bandpass', q: 1.5, len: 0.16, vol: 0.9 });

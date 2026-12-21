@@ -24,7 +24,7 @@ const PICK_GAP = 156;
 const WALKER_EVERY_MS = 4200;
 const WALKER_SCALE = 5;
 const WALKER_MS = 5200; // to cross the screen
-const WALKER_KINDS = ['looter', 'goblin', 'skeleton', 'rat', 'ghost', 'ogre'];
+const WALKER_KINDS = ['looter', 'goblin', 'skeleton', 'spider', 'rat', 'ghost', 'ogre'];
 
 const DEPTH_WALKER = 1;
 const DEPTH_HERO = 2;

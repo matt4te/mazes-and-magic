@@ -7,7 +7,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Seven pages (basics, spells, enemies, traps and the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
+// Eight pages (basics, spells, enemies on two, traps and the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Clear all 24 floors to win.' },
@@ -32,13 +32,15 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'From floor 2. Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
   { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
-  { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 4. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but takes 1 of your gold. If one runs into you while you stand still, you lose a heart.' },
+  { icon: { sprite: 'spider' }, label: 'Spiders', color: '#e9d8ff', text: 'From floor 4. Spin webs across corridors. A web stops your glide and breaks, and nearby spiders rush you. Glide into them to kill them safely, but don\'t stand still.' },
+  { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 5. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but takes 1 of your gold. If one runs into you while you stand still, you lose a heart.' },
+], [
   { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 7. Its slam costs 2 hearts, and so does gliding into its face. From behind, you just bounce off. Dodge the red floor to stun it. Glide in to kill it while stunned, frozen or hexed.' },
   { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 3s and steals all charges of one spell. Banish it, or glide into it while it\'s frozen or hexed.' },
   { icon: { sprite: 'rogue' }, label: 'Rogues', color: '#e9d8ff', text: 'From floor 10. Unseen until one spots you down a corridor, then it throws daggers. Step out of line to dodge. Strike between throws: while it glows red, touching it costs a heart.' },
   { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for an ogre. Risen skeletons pay no gold or XP.' },
 ], [
-  { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 5. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
+  { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 6. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
   { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },
   { icon: { sprite: 'smokeBomb' }, label: 'Smoke bombs', color: '#c9c3d6', text: 'From floor 13. Hidden until you step on one. Smoke fills the corridors around you for the rest of the floor. In it you see only one step, but a torch sees right through.' },
   { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every six. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
