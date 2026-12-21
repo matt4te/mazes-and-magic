@@ -199,11 +199,11 @@ Step 3: Blink and Freeze in boss fights
 Step 4: more bosses and zones
 - [x] 24 floors with 8 bosses, one every 3 floors, each ending its own zone with its own look. The Evil Wizard moves to floor 24 and stays last
 - [x] Rework what assumes a boss every 5 floors: zones, monster and trap tables, spell slots, shortcuts, shards, the Outcast's floors and his games' difficulty (five steps today, one per zone), music, old saves
-- [ ] 3 new bosses, one at a time (until each arrives, its floor's exit just leads on)
+- [x] 3 new bosses, one at a time
   - [x] Spider Queen (floor 6): bites that get through stack venom, which hurts every turn. Blocking the whole bite stops it
   - [x] Forge Golem (floor 15): armor halves small hits; one hit of 30 or more cracks it for 3 turns, and it opens for 2 after his slam, so every loadout has a way in
-  - [ ] Mirror Witch (floor 21): copies the last spell you cast
-  - [ ] The Evil Wizard takes their shapes too
+  - [x] Mirror Witch (floor 21): on her Reflection turn she copies what you do and turns it on you
+  - [x] The Evil Wizard takes their shapes too
 
 | Floors | Zone | Boss |
 |---|---|---|
@@ -237,6 +237,19 @@ Boss fight numbers after step 3: simulated wins at 3 hearts with no upgrades, 30
 | 15 | 100% → 98% | 28% → 48% | 95% → 100% | 15% → 62% |
 | 20 | 98% → 81% | 74% → 67% | 91% → 94% | 65% → 66% |
 | 25 | 92% → 34% | 31% → 33% | 41% → 66% | 16% → 33% |
+
+Boss fights after step 4: simulated wins from `npm run sim -- 200`, at 3 hearts with no upgrades except in the last column (4 hearts, +30 HP, Second wind, Quick cast, Storm Hammer). A different simulated player from step 3's, so don't compare the two tables.
+
+| Floor | Boss | Blink and Freeze | Blink only | Freeze only | Neither | No defence | Upgraded |
+|---|---|---|---|---|---|---|---|
+| 3 | Goblin King | 100% | 100% | 100% | 89% | 100% | 100% |
+| 6 | Spider Queen | 96% | 100% | 100% | 89% | 66% | 100% |
+| 9 | Lurker | 41% | 92% | 85% | 41% | 97% | 100% |
+| 12 | Skeleton Warrior | 85% | 89% | 69% | 4% | 38% | 100% |
+| 15 | Forge Golem | 85% | 99% | 74% | 38% | 0% | 100% |
+| 18 | Wraith | 56% | 54% | 23% | 2% | 1% | 100% |
+| 21 | Mirror Witch | 28% | 75% | 46% | 24% | 0% | 100% |
+| 24 | Evil Wizard | 9% | 4% | 0% | 0% | 0% | 68% |
 
 ## Phase 10: Packaging
 - [ ] Capacitor wrap for App Store / Play Store

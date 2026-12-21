@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, CRACK_HIT, incoming, LAST_FLOOR, locked, moveInfo, moveShown, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, LAST_FLOOR, locked, mirrored, moveInfo, moveShown, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
@@ -243,7 +243,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private buildButtons() {
-    const { spells, playerLevel } = this.run;
+    const { spells } = this.run;
     const rows = Math.ceil(spells.length / 2) + 1; // the staff has the last row to itself
     const gap = BUTTONS_H / rows;
     const h = Math.min(gap - 10, 118);
@@ -257,12 +257,12 @@ export class BattleScene extends Phaser.Scene {
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
       this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait]), wait, desc });
     };
-    spells.forEach(({ key, rank }, i) => {
+    spells.forEach(({ key }, i) => {
       const sp = spellInfo(key);
       const alone = i === spells.length - 1 && i % 2 === 0;
-      make(key, alone ? 360 : i % 2 ? 538 : 182, BUTTONS_TOP + gap * (Math.floor(i / 2) + 0.5), alone ? 698 : 342, sp.name, battleText(key, rank), sp.color, sp.text);
+      make(key, alone ? 360 : i % 2 ? 538 : 182, BUTTONS_TOP + gap * (Math.floor(i / 2) + 0.5), alone ? 698 : 342, sp.name, this.describe(key), sp.color, sp.text);
     });
-    make('staff', 360, BUTTONS_TOP + gap * (rows - 0.5), 698, weapon.name, `${staffDamage(playerLevel, this.b!.weapon)} damage, always ready`, weapon.color, '#e9d8ff', weapon.icon);
+    make('staff', 360, BUTTONS_TOP + gap * (rows - 0.5), 698, weapon.name, this.describe('staff'), weapon.color, '#e9d8ff', weapon.icon);
   }
 
   private menuButton(x: number, y: number, w: number, h: number, msg: string, size: number, onTap: () => void) {
@@ -326,20 +326,33 @@ export class BattleScene extends Phaser.Scene {
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
-    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
     for (const { action, box, wait, desc } of this.buttons) {
-      if (action === 'blink' || action === 'freeze') desc.setText(battleText(action, this.run.spells.find((k) => k.key === action)!.rank, b.braced > 0));
+      desc.setText(this.describe(action));
       const left = action === 'staff' ? 0 : (b.cooldowns[action] ?? 0);
       const shut = locked(b, action);
       wait.setText(shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(shut ? '#7fd8c4' : '#ffd166');
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       box.setAlpha(this.busy ? 0.5 : shut || left > 0 ? 0.4 : 1);
     }
+  }
+
+  // What a button says it does, or what comes back at you if the Mirror Witch is about to copy it.
+  private describe(action: Action) {
+    const b = this.b!;
+    const { spells, playerLevel } = this.run;
+    if (copying(b) && (action !== 'freeze' || b.braced > 0)) {
+      const { kind, n } = mirrored(b, action, spells, playerLevel);
+      const halved = action === 'freeze' ? Math.round(n / 2) : n;
+      return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
+    }
+    if (action === 'staff') return `${staffDamage(playerLevel, b.weapon)} damage, always ready`;
+    return battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0);
   }
 
   // A blow worth saving a defence for.
@@ -491,6 +504,20 @@ export class BattleScene extends Phaser.Scene {
         this.float(HERO_X, HERO_Y - 60, `${spellInfo(e.spell).name} locked`, '#7fd8c4', 40);
         this.burst(HERO_X, HERO_Y, 0x7fd8c4, 14);
         await this.wait(750);
+        break;
+      case 'copied':
+        play('glass');
+        this.ring(BOSS_X, BOSS_Y, 0xdfe6ff);
+        this.float(BOSS_X, BOSS_Y - 60, e.kind === 'guard' ? `Glass ${e.n}` : 'Hexed you!', '#dfe6ff', 50);
+        this.message.setText(e.kind === 'guard' ? `The glass will absorb ${e.n} damage` : `Your hits do ${e.n}% less for 2 turns`);
+        await this.wait(900);
+        break;
+      case 'bossHeal':
+        play('heal');
+        this.setBar(this.bossBar, this.bossBar.shown + e.n);
+        if (this.looks !== this.b!.boss) this.setForm(this.formLeft + e.n);
+        this.float(BOSS_X, BOSS_Y - 60, `+${e.n}`, '#7ff0bf', 54);
+        await this.wait(450);
         break;
       case 'cracked':
         this.message.setText('You crack the armor wide open!');

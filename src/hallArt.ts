@@ -14,6 +14,7 @@ const HALLS: Record<BossKey, Hall> = {
   skeletonWarrior: { dark: 0x0b0e1a, brick: 0x4a5880, brickDark: 0x3d496d, mortar: 0x222a45, cap: 0x9fb0d6, tiles: [0x3a4463, 0x414c6e, 0x343d5a], grout: 0x1f263c, trim: 0xe8e4d4, banner: 0x35589a, light: 0x7fb4ff, deep: 0x10162a },
   forgeGolem: { dark: 0x160a08, brick: 0x5a4442, brickDark: 0x4a3736, mortar: 0x261918, cap: 0xa88a76, tiles: [0x40302f, 0x483635, 0x382a29], grout: 0x201615, trim: 0xffa24a, banner: 0x4a3a3e, light: 0xff7a2a, deep: 0x240b06 },
   wraith: { dark: 0x0a0718, brick: 0x43357a, brickDark: 0x372b68, mortar: 0x1d163d, cap: 0x8a78c8, tiles: [0x2d2a5a, 0x343064, 0x27244f], grout: 0x17153a, trim: 0x8cffe0, banner: 0x4b2a8c, light: 0x6fffe0, deep: 0x0d0a26 },
+  mirrorWitch: { dark: 0x0e0e1c, brick: 0x565a86, brickDark: 0x484b72, mortar: 0x232544, cap: 0xc3c9e8, tiles: [0x34385c, 0x434870, 0x34385c], grout: 0x1f2140, trim: 0xf2f4ff, banner: 0x6a55b8, light: 0xc9d2ff, deep: 0x14152c },
   wizard: { dark: 0x0c0614, brick: 0x3d2450, brickDark: 0x311c42, mortar: 0x180c24, cap: 0x8d6aa6, tiles: [0x33213f, 0x3a2648, 0x2c1c38], grout: 0x170d20, trim: 0xffd166, banner: 0x7a1a5c, light: 0xff6ad8, deep: 0x0a0414 },
 };
 /** The colour of a boss's torchlight. */
@@ -114,6 +115,20 @@ const NOOKS: Record<BossKey, Nook> = {
     if (noise(x, y + 60) < 0.012) return 0xf2fffb;
     return blend(blend(0x1a1450, 0x6fffe0, v), 0x0d0a26, Math.min(0.75, (r / 46) ** 2 + noise(x, y) * 0.08));
   },
+  // One tall mirror, cracked from a blow near its top.
+  mirrorWitch: (x, y) => {
+    const dx = x + 0.5 - NOOK.x;
+    if (gap(x + 0.5, y + 0.5, NOOK.r) > -5) return (x + y) % 5 === 0 ? 0xfff0b8 : 0xc9a240;
+    const cx = dx - 14;
+    const cy = y + 0.5 - 62;
+    const r = Math.hypot(cx, cy);
+    const turn = (Math.atan2(cy, cx) / Math.PI + 1) * 3.5 + Math.sin(r / 5) * 0.12; // seven cracks, a little crooked
+    const off = Math.min(turn % 1, 1 - (turn % 1));
+    if (off * r * 0.9 < 0.5 && r < 46) return 0x3a3f6b;
+    const pane = Math.floor(turn) * 0.09; // each piece catches the light differently
+    const shine = (((dx + (y - 60) * 0.7 + pane * 90) % 34) + 34) % 34;
+    return blend(blend(0x3f4680, 0xb9c6f2, Math.max(0, 0.75 - (y - 45) / 90 - pane * 0.6)), 0xffffff, shine < 4 ? 0.5 : shine > 7 && shine < 9 ? 0.3 : 0);
+  },
   // A window onto the stars, with a summoning circle burning in it.
   wizard: (x, y, h) => {
     const dx = x + 0.5 - NOOK.x;
@@ -195,7 +210,7 @@ export function makeBossHall(scene: Phaser.Scene, boss: BossKey) {
     if (out < 0) {
       const c = NOOKS[boss](x, y, h);
       const back = blend(h.deep, h.light, step(pool(x, y, NOOK.x, 92, 50) * 0.3, x, y));
-      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' ? c : blend(lit(c, x, y), c, 0.35);
+      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' || boss === 'mirrorWitch' ? c : blend(lit(c, x, y), c, 0.35);
     }
     if (out < 5) {
       if (out < 1 || out >= 4) return 0x0b0813;

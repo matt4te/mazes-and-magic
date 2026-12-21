@@ -1,8 +1,8 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
-import { Known, Spell } from './spells';
+import { Known, Spell, spellInfo } from './spells';
 
-export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'wizard';
+export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard';
 export type FormKey = Exclude<BossKey, 'wizard'>; // the shapes the Evil Wizard can take
 export type Action = Spell | 'staff';
 
@@ -15,6 +15,7 @@ type Move = {
   unseen?: boolean; // the boss is out of sight while this is its next move
   fades?: boolean; // it takes half damage for your next FADE_TURNS turns
   venom?: number; // if any of it gets through, you lose this much more health a turn for VENOM_TURNS turns; bites add up
+  copies?: boolean; // she does whatever you just did, turned against you
   opens?: boolean; // his armor stays open for OPEN_TURNS turns
   locks?: boolean; // if it hits, one of your spells is locked for LOCK_TURNS turns
 };
@@ -166,6 +167,24 @@ export const BOSSES: Record<BossKey, Boss> = {
       return move === 'windup' ? 'rend' : 'touch';
     },
   },
+  mirrorWitch: {
+    name: 'Mirror Witch',
+    hp: 405,
+    sprite: 'mirrorWitch',
+    intro: '"Show me your tricks. I\'ll show you mine."',
+    first: 'shards',
+    moves: {
+      shards: { name: 'Glass shards', damage: 15 },
+      reflect: { name: 'Reflection', damage: 0, copies: true, info: 'Copies what you do now' },
+      windup: { name: 'Raising her mirror', damage: 0, windup: true, say: 'raises her mirror high!', info: 'A big attack is coming' },
+      storm: { name: 'Mirror storm', damage: 40 },
+    },
+    next: (move) => {
+      if (move === 'shards') return 'reflect';
+      if (move === 'reflect') return coin() ? 'shards' : 'windup';
+      return move === 'windup' ? 'storm' : 'shards';
+    },
+  },
   wizard: {
     name: 'Evil Wizard',
     hp: 900,
@@ -191,7 +210,7 @@ export const LAST_FLOOR = 24;
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;
-const ORDER: (BossKey | null)[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', null, 'wizard']; // null: still to come, so the exit just leads on
+const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard'];
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
 
@@ -205,11 +224,12 @@ const PLANS: Record<FormKey, string[][]> = {
   skeletonWarrior: [['slash', 'windup', 'cleave'], ['bash', 'windup', 'cleave']],
   forgeGolem: [['punch', 'windup', 'slam']],
   wraith: [['fade', 'wail', 'rend']],
+  mirrorWitch: [['reflect', 'windup', 'storm']],
 };
 const FORM_HP = 120; // damage that breaks a form early
 const FORM_RISE = 0.4; // the share of that the Skeleton Warrior's form gets back, once
 const FORM_BLOW = 56; // every form's heaviest blow
-const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, spiderQueen: 1.5, lurker: 1.33, skeletonWarrior: 1.44, forgeGolem: 1.2, wraith: 1.33 }; // what its other attacks are multiplied by
+const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, spiderQueen: 1.5, lurker: 1.33, skeletonWarrior: 1.44, forgeGolem: 1.2, wraith: 1.33, mirrorWitch: 1.4 }; // what its other attacks are multiplied by
 
 function shuffledForms(last?: FormKey): FormKey[] {
   const forms = Object.keys(PLANS) as FormKey[];
@@ -287,6 +307,8 @@ export type Battle = {
   hex: { turns: number; power: number };
   exposed: number; // turns the Lurker's next move stays visible
   braced: number; // turns Blink and Freeze only halve its attacks
+  glass: number; // damage the Mirror Witch's copy of a Ward or Blink still absorbs
+  cursed: { turns: number; power: number }; // her copy of Hex: your hits do this many % less
   cracked: number; // turns the Forge Golem's armor stays open
   faded: number; // turns the Wraith takes half damage
   lock: { spell: Spell | null; turns: number };
@@ -303,7 +325,9 @@ export type Battle = {
 export type BattleEvent =
   | { type: 'cast'; spell: Action }
   | { type: 'release' } // a charged Banish goes off
-  | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean } // dulled: armor took half of it
+  | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean } // dulled: armor or glass took some of it
+  | { type: 'copied'; spell: Action; kind: 'guard' | 'curse'; n: number } // she turned your spell into her own defence
+  | { type: 'bossHeal'; n: number }
   | { type: 'cracked' }
   | { type: 'heal'; n: number }
   | { type: 'bossMove'; name: string; attack: boolean; say?: string }
@@ -330,7 +354,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, dodge: 0, charging: 0, boost: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -347,6 +371,26 @@ export function incoming(b: Battle) {
 
 // Whether you can see the boss's next move.
 export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0;
+
+// ---- The Mirror Witch's copies ----
+
+const CURSE_TURNS = 2;
+// What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
+const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.5, freeze: 2, reveal: 2, banish: 0.75, ember: 3, drain: 1.5, thorns: 1.5 };
+const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2 };
+
+/** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
+export function mirrored(b: Battle, action: Action, held: Known[], playerLevel: number): { kind: 'hit' | 'guard' | 'curse'; n: number } {
+  const weaker = b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1;
+  if (action === 'staff') return { kind: 'hit', n: Math.round(staffDamage(playerLevel) * weaker) };
+  const n = BATTLE_SPELLS[action].power[(held.find((k) => k.key === action)?.rank ?? 1) - 1];
+  if (action === 'hex') return { kind: 'curse', n };
+  const guard = COPY_GUARD[action];
+  return guard ? { kind: 'guard', n: n * guard } : { kind: 'hit', n: Math.round(n * COPY_HIT[action]! * weaker) };
+}
+
+/** Whether the boss's next move copies yours. */
+export const copying = (b: Battle) => !!BOSSES[shape(b)].moves[b.move].copies;
 
 /** Whether the boss's armor is up right now. */
 export const armorUp = (b: Battle) => !!BOSSES[shape(b)].armored && b.cracked === 0;
@@ -372,14 +416,18 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       n = Math.round(n * (1 + b.boost / 100));
       b.boost = 0;
     }
+    if (b.cursed.turns > 0) n = Math.round(n * (1 - b.cursed.power / 100));
     if (b.faded > 0) n = Math.ceil(n / 2);
     const armored = !!boss.armored && b.cracked === 0;
     const cracks = armored && n >= CRACK_HIT;
     if (armored && !cracks) n = Math.ceil(n / 2);
+    const stopped = Math.min(b.glass, n);
+    b.glass -= stopped;
+    n -= stopped;
     lastHit = from;
     b.bossHp = Math.max(0, b.bossHp - n);
     if (b.form) b.form.hp = Math.max(0, b.form.hp - n);
-    events.push({ type: 'hitBoss', n, from, boosted: boosted || strong, dulled: armored && !cracks });
+    events.push({ type: 'hitBoss', n, from, boosted: boosted || strong, dulled: (armored && !cracks) || stopped > 0 });
     if (cracks) {
       b.cracked = CRACK_TURNS + 1; // this turn's countdown takes one off
       if (b.bossHp > 0) events.push({ type: 'cracked' });
@@ -416,12 +464,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     b.form = { key, plan, hp: FORM_HP, max: FORM_HP };
     b.move = first;
     b.risen = false;
-    b.cracked = 0;
+    b.cracked = b.glass = 0;
     events.push({ type: 'form', key });
   };
   const dropForm = (broken: boolean) => {
     b.form = null;
-    b.faded = b.exposed = b.cracked = 0;
+    b.faded = b.exposed = b.cracked = b.glass = 0;
     boss = BOSSES[b.boss];
     b.move = boss.first;
     down = broken;
@@ -452,6 +500,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
 
   // Your action.
   let cancelled = false;
+  const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
   let chilled = false; // Freeze on a braced boss: its attack is only halved
   if (b.charging > 0) {
     events.push({ type: 'release' });
@@ -493,10 +542,16 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       events.push({ type: 'cancelled' });
       b.braced = BRACE_TURNS + 1; // this turn's countdown takes one off
     } else {
-      events.push({ type: 'bossMove', name: move.name, attack: move.damage > 0, say: move.say });
+      const copy = move.copies ? mirrored(b, last, held, playerLevel) : null;
+      const blow = copy ? (copy.kind === 'hit' ? copy.n : 0) : incoming(b);
+      const what = last === 'staff' ? 'attack' : spellInfo(last).name;
+      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say });
+      if (copy?.kind === 'guard') b.glass = Math.max(b.glass, copy.n);
+      if (copy?.kind === 'curse') b.cursed = { turns: CURSE_TURNS + 1, power: copy.n };
+      if (copy && copy.kind !== 'hit') events.push({ type: 'copied', spell: last, kind: copy.kind, n: copy.n });
       if (move.fades) b.faded = FADE_TURNS + 1;
       if (move.opens) b.cracked = Math.max(b.cracked, OPEN_TURNS + 1);
-      const attack = move.damage > 0;
+      const attack = blow > 0;
       const grazed = attack && b.dodge > 0 && b.braced > 0;
       if (chilled || grazed) events.push({ type: 'braced', attack });
       if (attack && b.dodge > 0 && !grazed) {
@@ -505,7 +560,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         b.dodge = 0;
         b.braced = BRACE_TURNS + 1;
       } else if (attack) {
-        const n = Math.round(incoming(b) * (chilled || grazed ? BRACED_BLOW : 1));
+        const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1));
         const absorbed = Math.min(b.ward, n);
         const saved = lose(n - absorbed);
         events.push({ type: 'hitYou', n: n - absorbed, absorbed });
@@ -513,6 +568,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         if (b.hp > 0 && move.venom && n > absorbed) {
           b.venom = { turns: VENOM_TURNS, power: b.venom.power + Math.round(move.venom * (b.form ? FORM_GROWTH[b.form.key] : 1)) };
           events.push({ type: 'bitten', n: b.venom.power });
+        }
+        if (last === 'drain' && copy && n > absorbed) {
+          const heal = Math.min(bossMaxHp(b) - b.bossHp, n - absorbed);
+          b.bossHp += heal;
+          if (b.form) b.form.hp = Math.min(b.form.max, b.form.hp + heal);
+          if (heal > 0) events.push({ type: 'bossHeal', n: heal });
         }
         if (b.hp > 0 && move.locks) {
           const open = held.filter((k) => ready(b, k.key));
@@ -558,6 +619,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   if (b.lock.turns > 0) b.lock.turns--;
   if (b.exposed > 0) b.exposed--;
   if (b.braced > 0) b.braced--;
+  if (b.cursed.turns > 0) b.cursed.turns--;
   if (b.cracked > 0) b.cracked--;
   if (b.faded > 0) b.faded--;
   for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);

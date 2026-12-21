@@ -65,5 +65,6 @@ export const HELP: HelpLine[][] = [[
 ], [
   { icon: { sprite: 'spiderQueen' }, label: 'Venom', color: '#a8f05a', text: 'The Spider Queen\'s bites leave venom, which costs you health every turn for 3 turns. Each bite adds more and starts the count again. Block or dodge the whole bite and none gets in.' },
   { icon: { sprite: 'forgeGolem' }, label: 'Armor', color: '#ffb36b', text: 'The Forge Golem takes half damage from small hits. One hit of 30 or more cracks his armor for 3 turns: try Banish, or Reveal before Blast. It also opens for 2 turns after his slam, when he vents steam.' },
+  { icon: { sprite: 'mirrorWitch' }, label: 'Reflection', color: '#c9d2ff', text: 'The Mirror Witch copies whatever you do on that turn and turns it on you. Your buttons show what each copy would do. Ward, Blink and Hex don\'t hurt you but help her, and Freeze can stop the copy.' },
   { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
 ]];

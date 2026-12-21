@@ -190,6 +190,10 @@ export const SOUNDS = {
     run(o, [523, 523, 523, 698], 0.13, { len: 0.16, vol: 0.12 });
     for (const f of [523, 698, 880, 1047]) tone(o, { f, type: 'triangle', at: 0.54, len: 0.8, vol: 0.1 });
   },
+  glass: (o) => {
+    run(o, [1760, 2217, 2637], 0.06, { type: 'sine', len: 0.35, vol: 0.12 });
+    noise(o, { f: 7000, type: 'highpass', len: 0.12, vol: 0.2 });
+  },
   // A blow that armor turned aside.
   clang: (o) => {
     for (const f of [890, 1330, 2110]) tone(o, { f, type: 'triangle', len: 0.2, vol: 0.13 });
@@ -234,6 +238,14 @@ export const SOUNDS = {
       tone(o, { f, to: f * 1.5, type: 'sine', len: 0.45, vol: 0.11 });
       tone(o, { f: f * 1.5, to: f * 0.6, type: 'sine', at: 0.4, len: 0.6, vol: 0.11 });
     }
+  },
+  // A rising chime, and the same notes falling back.
+  mirrorWitch: (o) => {
+    [988, 1245, 1480, 1976].forEach((f, i) => {
+      tone(o, { f, type: 'sine', at: i * 0.09, len: 0.4, vol: 0.13 });
+      tone(o, { f: f / 2, type: 'triangle', at: 0.75 - i * 0.09, len: 0.4, vol: 0.13 });
+    });
+    noise(o, { f: 6500, type: 'highpass', at: 0.3, len: 0.35, vol: 0.2, attack: 0.1 });
   },
   // A slow, sinking laugh over a low chord.
   wizard: (o) => {
