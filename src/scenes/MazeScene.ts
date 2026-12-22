@@ -41,6 +41,7 @@ const DEPTH_MENU = 100;
 const CLIMB_SURE_MS = 2500; // a ladder takes a second tap within this long
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
 const TRUE_SIGHT_SWIPES = 10; // how long Reveal shows every enemy, with the True Sight pair
+const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
@@ -323,6 +324,7 @@ export class MazeScene extends Phaser.Scene {
   private wardLeft = 0;
   private wardText!: Phaser.GameObjects.Text;
   private wardBubble!: Phaser.GameObjects.Arc;
+  private decoy: { x: number; y: number; left: number; img: Phaser.GameObjects.Image } | null = null; // left: ms
   private trueSight = 0; // swipes left of seeing every enemy
   private sightText!: Phaser.GameObjects.Text;
   private pairText!: Phaser.GameObjects.Text; // in the pause menu
@@ -416,6 +418,7 @@ export class MazeScene extends Phaser.Scene {
     this.wardLeft = 0;
     this.emberGlides = 0;
     this.trueSight = 0;
+    this.decoy = null;
     this.fires = new Map();
     this.thorns = new Map();
     this.webs = new Map();
@@ -609,6 +612,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
     this.tickEmbers(delta);
+    if (this.decoy) this.tickDecoy(delta);
     this.tickDaggers(delta);
     if (this.done) return;
     this.tickSpikes(delta);
@@ -1053,7 +1057,7 @@ export class MazeScene extends Phaser.Scene {
           this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
           this.cue(e, 'alert');
         }
-        e.hunt = { x: this.px, y: this.py };
+        e.hunt = this.quarry();
       } else if (e.hunt && e.x === e.hunt.x && e.y === e.hunt.y) {
         e.hunt = null;
       }
@@ -1064,7 +1068,7 @@ export class MazeScene extends Phaser.Scene {
       }
     } else if (e.kind === 'spider' && e.hunt) {
       // Only a web sets it off. Then it follows you while it can see you, and gives up where it lost you.
-      if (this.seesPlayer(e, SPIDER_SIGHT)) e.hunt = { x: this.px, y: this.py };
+      if (this.seesPlayer(e, SPIDER_SIGHT)) e.hunt = this.quarry();
       else if (e.x === e.hunt.x && e.y === e.hunt.y) e.hunt = null;
     } else if (e.kind === 'necromancer') {
       if (this.seesPlayer(e, NECRO_SIGHT)) {
@@ -1073,16 +1077,17 @@ export class MazeScene extends Phaser.Scene {
           this.cue(e, 'alert');
           e.wait = 200; // caught off guard for a moment
         }
-        e.hunt = { x: this.px, y: this.py };
-      } else if (e.hunt && !this.walkDistances(this.px, this.py, NECRO_SAFE - 1).has(`${e.x},${e.y}`)) e.hunt = null;
+        e.hunt = this.quarry();
+      } else if (e.hunt && !this.walkDistances(this.quarry().x, this.quarry().y, NECRO_SAFE - 1).has(`${e.x},${e.y}`)) e.hunt = null;
     } else if (e.kind === 'ghost') {
       // It leaves you be while you're frozen.
-      const near = this.chill <= 0 && this.steps(e) <= GHOST_SIGHT;
+      const { x, y } = this.quarry();
+      const near = this.chill <= 0 && Math.abs(e.x - x) + Math.abs(e.y - y) <= GHOST_SIGHT;
       if (near && !e.hunt && e.img.visible) {
         this.floatText(e.img.x, e.img.y, '!', '#bfefff');
         this.cue(e, 'ghost');
       }
-      e.hunt = near ? { x: this.px, y: this.py } : null;
+      e.hunt = near ? { x, y } : null;
     }
     e.wait -= delta;
     if (e.wait > 0) return;
@@ -1110,7 +1115,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.mageWait > 0 || this.moving || this.chill > 0) return;
     this.mageWait = MAGE_RETRY_MS;
     const spots = (Object.keys(DELTA) as Dir[]).flatMap((d) =>
-      this.lineFrom(this.px, this.py, d)
+      this.lineFrom(this.quarry().x, this.quarry().y, d)
         .slice(MAGE_NEAR, MAGE_FAR + 1)
         .map((c) => ({ ...c, d: OPPOSITE[d] }))
         .filter((c) => this.mageFits(c.x, c.y)),
@@ -1228,7 +1233,7 @@ export class MazeScene extends Phaser.Scene {
     this.face(e, seen);
     e.dir = seen;
     if (!e.hunt) {
-      e.hunt = { x: this.px, y: this.py };
+      e.hunt = this.quarry();
       e.wait = Math.max(e.wait, ROGUE_ALERT_MS);
       if (e.hidden) this.burst(e.img.x, e.img.y, [0x45a08f, 0x2b6a5f, 0x8fa8a4], 10);
       e.hidden = false;
@@ -1348,8 +1353,15 @@ export class MazeScene extends Phaser.Scene {
     return this.seesPlayer(e, GOBLIN_SIGHT);
   }
 
-  // The direction you're in, if you're within `range` cells straight down an open corridor.
+  // Where monsters think you are: at your decoy, while it stands. Use it for anything that makes one look for you.
+  // Traps and your double aren't fooled.
+  private quarry() {
+    return this.decoy ? { x: this.decoy.x, y: this.decoy.y } : { x: this.px, y: this.py };
+  }
+
+  // The direction you're in, if you (or your decoy, instead) are within `range` cells straight down an open corridor.
   private seesPlayer(e: Enemy, range: number): Dir | null {
+    const you = this.quarry();
     for (const d of Object.keys(DELTA) as Dir[]) {
       let x = e.x;
       let y = e.y;
@@ -1357,7 +1369,7 @@ export class MazeScene extends Phaser.Scene {
         x += DELTA[d][0];
         y += DELTA[d][1];
         if (this.isNpc(x, y)) break; // he blocks the view
-        if (x === this.px && y === this.py) return d;
+        if (x === you.x && y === you.y) return d;
       }
     }
     return null;
@@ -1394,8 +1406,8 @@ export class MazeScene extends Phaser.Scene {
       if (e.dir && free.includes(e.dir) && Math.random() < 0.7) return e.dir;
       return free.length ? (Phaser.Utils.Array.GetRandom(free) as Dir) : 'wait';
     }
-    const dx = this.px - e.x;
-    const dy = this.py - e.y;
+    const dx = e.hunt.x - e.x;
+    const dy = e.hunt.y - e.y;
     const across: Dir[] = dx ? [dx > 0 ? 'E' : 'W'] : [];
     const down: Dir[] = dy ? [dy > 0 ? 'S' : 'N'] : [];
     const want = Math.abs(dx) >= Math.abs(dy) ? [...across, ...down] : [...down, ...across];
@@ -1404,7 +1416,7 @@ export class MazeScene extends Phaser.Scene {
 
   // A necromancer runs whichever way takes it farthest from you, without thinking ahead, so a dead end traps it.
   private fleeStep(e: Enemy): Dir | 'wait' {
-    const dist = this.walkDistances(this.px, this.py, Infinity);
+    const dist = this.walkDistances(this.quarry().x, this.quarry().y, Infinity);
     const far = (x: number, y: number) => dist.get(`${x},${y}`) ?? 0;
     let best: Dir | 'wait' = 'wait';
     let most = far(e.x, e.y);
@@ -2706,6 +2718,7 @@ export class MazeScene extends Phaser.Scene {
       else if (s === 'ember') this.castEmber();
       else if (s === 'drain') this.castDrain();
       else if (s === 'thorns') this.castThorns();
+      else if (s === 'decoy') this.castDecoy();
       else this.castHex();
       if (this.charges[s] === had) play('deny');
     }
@@ -2935,6 +2948,10 @@ export class MazeScene extends Phaser.Scene {
         this.player.setScale(s * 0.2);
         this.px = x;
         this.py = y;
+        if (paired(this.spells, 'vanish')) {
+          this.leaveDecoy(from.x, from.y);
+          this.floatPair('vanish', this.decoy!.img);
+        }
         this.burst(c.x, c.y, colors, 8);
         this.takeTorch(`${x},${y}`);
         this.takeOrb(`${x},${y}`);
@@ -3263,6 +3280,49 @@ export class MazeScene extends Phaser.Scene {
       this.burst(e.img.x, e.img.y, [0xcfd3e6, HEX_TINT], 8);
       this.floatText(e.img.x, e.img.y, '?', spellInfo('hex').text);
     }
+  }
+
+  // A copy of you, which every monster takes for you until it falls apart.
+  private castDecoy() {
+    if (this.decoy) {
+      this.flashHint('Your decoy still stands', spellInfo('decoy').text);
+      return;
+    }
+    this.spend('decoy');
+    this.leaveDecoy(this.px, this.py);
+  }
+
+  private leaveDecoy(x: number, y: number) {
+    this.dropDecoy();
+    const c = this.cellCenter(x, y);
+    const s = this.spriteScale();
+    const img = this.add.image(c.x, c.y, savedHero()).setScale(s).setFlipX(this.player.flipX).setTint(DECOY_TINT);
+    this.tweens.add({ targets: img, scaleY: s * 0.92, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.decoy = { x, y, left: this.power('decoy'), img };
+    this.burst(c.x, c.y, [0xd8b27a, 0xf0d79a, 0xa8783a], 12);
+    this.tickDecoy(0);
+  }
+
+  // It shows through the fog, so you know where they're heading, and flickers near the end.
+  private tickDecoy(delta: number) {
+    const d = this.decoy!;
+    d.left -= delta;
+    if (d.left <= 0) {
+      this.dropDecoy();
+      return;
+    }
+    const clear = this.sight.has(`${d.x},${d.y}`);
+    const flicker = d.left < THAW_WARN_MS && Math.floor(d.left / 110) % 2 === 0;
+    d.img.setDepth(clear ? DEPTH_ENEMY - 0.1 : DEPTH_FX).setAlpha((clear ? 0.85 : 0.55) * (flicker ? 0.4 : 1));
+  }
+
+  private dropDecoy() {
+    if (!this.decoy) return;
+    const { img } = this.decoy;
+    this.decoy = null;
+    this.tweens.killTweensOf(img);
+    this.burst(img.x, img.y, [0xd8b27a, 0xa8783a], 10);
+    img.destroy();
   }
 
   private tickHex(e: Enemy, delta: number) {

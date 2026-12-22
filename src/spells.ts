@@ -1,11 +1,11 @@
 // Every spell, what its ranks do in the maze, and the XP and level-up rules.
 
-export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex';
+export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex' | 'decoy';
 export type Charges = Record<Spell, number>;
 export type Known = { key: Spell; rank: number }; // a spell you hold
 export type Card = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' replaces a spell, 'add' fills a new slot
 
-export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, lightning: 0, ember: 0, drain: 0, thorns: 0, hex: 0 };
+export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, lightning: 0, ember: 0, drain: 0, thorns: 0, hex: 0, decoy: 0 };
 export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
 export const MAX_RANK = 5;
 export const SLOT_FLOORS = [3, 9]; // beating the bosses here opens a spell slot
@@ -37,6 +37,7 @@ export const SPELLS: SpellInfo[] = [
   { key: 'drain', name: 'Drain', color: 0xd62246, dark: 0x560d1c, text: '#ff6f8b', weight: 1, about: 'Your next kill within 10 swipes restores a heart', power: [10, 10, 15, 15, 15], rank3: 'Lasts 15 swipes', rank5: 'Your next 2 kills each restore a heart' },
   { key: 'thorns', name: 'Thorns', color: 0x8bc34a, dark: 0x34501a, text: '#aee571', weight: 2, about: 'Grows brambles where you stand. Enemies can\'t pass', power: [0, 0, 1, 1, 2], rank3: 'Also fills the cells next to you', rank5: 'Kills enemies that touch it' },
   { key: 'hex', name: 'Hex', color: 0xcfd3e6, dark: 0x474b61, text: '#dfe3f5', weight: 2, about: 'Enemies in sight wander, safe to glide into, for 10s', power: [10000, 10000, 15000, 15000, Infinity], rank3: 'Lasts 15s', rank5: 'Lasts the rest of the floor' },
+  { key: 'decoy', name: 'Decoy', color: 0xd8b27a, dark: 0x54401f, text: '#ecc994', weight: 2, about: 'Leaves a copy of you. Monsters go for it instead of you for 6s', power: [6000, 6000, 9000, 9000, 14000], rank3: 'Lasts 9s', rank5: 'Lasts 14s' },
 ];
 
 export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
@@ -44,7 +45,7 @@ export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
 // ---- Pairs ----
 
 // Two spells that do something extra while you hold both, whatever their ranks. `maze` and `battle` say what.
-export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm';
+export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish';
 export type Pair = { key: PairKey; name: string; spells: [Spell, Spell]; text: string; maze: string; battle: string };
 
 export const PAIRS: Pair[] = [
@@ -53,6 +54,7 @@ export const PAIRS: Pair[] = [
   { key: 'trueSight', name: 'True Sight', spells: ['reveal', 'banish'], text: '#e3b8ff', maze: 'Reveal shows every enemy for 10 swipes, and Banish can hit them through the fog', battle: 'After Reveal, Banish strikes at once' },
   { key: 'bristle', name: 'Bristle', spells: ['ward', 'thorns'], text: '#aef0a0', maze: 'An enemy your ward blocks is destroyed', battle: 'Half of what Ward absorbs hits the boss back' },
   { key: 'firestorm', name: 'Firestorm', spells: ['lightning', 'ember'], text: '#ffd08a', maze: 'Every enemy Lightning kills leaves fire where it stood', battle: 'Each Lightning hit on a burning boss burns it again, 50% harder' },
+  { key: 'vanish', name: 'Vanish', spells: ['blink', 'decoy'], text: '#f0c8ff', maze: 'Blink leaves a decoy where you were', battle: 'Dodging an attack with Blink also sets up a small decoy' },
 ];
 
 export const pairInfo = (key: PairKey) => PAIRS.find((p) => p.key === key)!;

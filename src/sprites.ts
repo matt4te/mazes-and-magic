@@ -1573,6 +1573,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-decoy': {
+    palette: { h: '#a8783a', s: '#f0d79a', k: '#3a2412', r: '#d6453d', t: '#d8b27a', w: '#8a6236' },
+    rows: [
+      '................',
+      '......hhhh......',
+      '.....hhhhhh.....',
+      '...hhhhhhhhhh...',
+      '.....ssssss.....',
+      '.....skssks.....',
+      '.....ssssss.....',
+      '......rrrr......',
+      '.wwwttttttttwww.',
+      '.wwwttttttttwww.',
+      '......tttt......',
+      '......tttt......',
+      '.....tttttt.....',
+      '.......ww.......',
+      '.......ww.......',
+      '................',
+    ],
+  },
   'icon-staff': {
     palette: { y: '#c9b4ff', w: '#ffffff', b: '#9a6b3a', B: '#6b4220' },
     rows: [

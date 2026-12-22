@@ -57,6 +57,7 @@ export class BattleScene extends Phaser.Scene {
   private message!: Phaser.GameObjects.Text;
   private buttons: ActionButton[] = [];
   private wardRing!: Phaser.GameObjects.Arc;
+  private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
   private pauseMenu!: Phaser.GameObjects.Container;
 
   constructor() {
@@ -127,6 +128,7 @@ export class BattleScene extends Phaser.Scene {
     this.boss = this.add.image(BOSS_X, BOSS_Y, BOSSES[this.looks].sprite).setScale(BOSS_SCALE);
     this.plainBoss();
     this.hero = this.add.image(HERO_X, HERO_Y, savedHero()).setScale(224 / SPRITE_SIZE);
+    this.decoy = this.add.image(HERO_X + 118, HERO_Y + 36, savedHero()).setScale(150 / SPRITE_SIZE).setTint(0xf0d79a).setAlpha(0.9).setVisible(b.decoy > 0);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
     this.bossBar = this.makeBar(24, 128, 320, bossName(this.run.level), 0xe8384f, bossMaxHp(b), b.bossHp);
@@ -330,8 +332,9 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
-    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
+    this.decoy.setVisible(b.decoy > 0);
     this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
@@ -459,6 +462,7 @@ export class BattleScene extends Phaser.Scene {
         this.float(360, 660, `${name}!`, text, 54);
         if (e.key === 'shatter') play('shatter');
         if (e.key === 'bristle') play('thorns');
+        if (e.key === 'vanish') this.showDecoy();
         await this.wait(260);
         break;
       }
@@ -606,6 +610,12 @@ export class BattleScene extends Phaser.Scene {
         if (e.absorbed > 0) play('block');
         if (e.n > 0) play(this.heavy(e.n) ? 'bigHurt' : 'hurt');
         if (e.absorbed > 0) this.float(HERO_X, HERO_Y - 120, `Blocked ${e.absorbed}`, '#7ff0bf', 40);
+        if (e.decoyed > 0) {
+          play('block');
+          this.float(this.decoy.x + 30, HERO_Y - 40, `Decoy took ${e.decoyed}`, spellInfo('decoy').text, 40);
+          this.burst(this.decoy.x, this.decoy.y, 0xd8b27a, 14);
+          if (this.b!.decoy === 0) this.decoy.setVisible(false);
+        }
         if (e.n > 0) {
           this.float(HERO_X, HERO_Y - 50, `-${e.n}`, '#ff8a80', this.heavy(e.n) ? 78 : 58);
           shake(this, this.heavy(e.n) ? 260 : 140, this.heavy(e.n) ? 0.016 : 0.007);
@@ -670,7 +680,10 @@ export class BattleScene extends Phaser.Scene {
     this.message.setText(name);
     play(action === 'banish' ? 'charge' : action);
     await this.tween({ targets: this.hero, y: HERO_Y - 26, duration: 110, yoyo: true, ease: 'Sine.easeOut' });
-    if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish') {
+    if (action === 'decoy') {
+      this.showDecoy();
+      await this.wait(380);
+    } else if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish') {
       if (action === 'ward') this.wardRing.setVisible(true);
       const ring = this.add.circle(HERO_X, HERO_Y, 130).setStrokeStyle(9, color).setDepth(DEPTH_FX);
       this.burst(HERO_X, HERO_Y, color, 14);
@@ -683,6 +696,11 @@ export class BattleScene extends Phaser.Scene {
       this.float(BOSS_X, BOSS_Y - 60, action === 'ember' ? 'On fire!' : 'Hexed!', spellInfo(action).text, 50);
       await this.wait(380);
     }
+  }
+
+  private showDecoy() {
+    this.decoy.setVisible(true);
+    this.burst(this.decoy.x, this.decoy.y, 0xd8b27a, 14);
   }
 
   private async bolt(color: number, size: number) {

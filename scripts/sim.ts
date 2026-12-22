@@ -19,8 +19,10 @@ const SETS: Record<string, Spell[]> = {
   // Built around a pair, with the rest as alike as they can be.
   Siphon: ['blast', 'ward', 'drain', 'hex', 'reveal', 'ember'],
   'True Sight': ['blast', 'ward', 'reveal', 'banish', 'ember', 'drain'],
-  Lightning: ['blast', 'ward', 'freeze', 'lightning', 'reveal', 'drain'], // no pair: the set Freeze only, but for Ember
+  Lightning: ['blast', 'ward', 'freeze', 'lightning', 'reveal', 'drain'], // the set Freeze only, with Lightning for Ember
   Firestorm: ['blast', 'ward', 'lightning', 'ember', 'reveal', 'drain'],
+  Decoy: ['blast', 'ward', 'decoy', 'reveal', 'ember', 'drain'],
+  Vanish: ['blast', 'ward', 'decoy', 'blink', 'ember', 'drain'],
   Bristle: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'],
 };
 

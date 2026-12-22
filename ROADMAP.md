@@ -234,12 +234,13 @@ Pairs of spells do something extra while you hold both, at any rank. Built and s
   - Siphon (Drain + Hex): a Drain kill on a hexed enemy restores 2 hearts. Boss: Drain heals 25% more while it's hexed
   - True Sight (Reveal + Banish): Reveal shows every enemy for 10 swipes, and Banish hits through fog. Boss: Banish strikes at once after Reveal
   - Bristle (Ward + Thorns): an enemy your ward blocks dies. Boss: half of what Ward absorbs hits back
-- [x] Lightning, and Firestorm (with Ember). Kills the first enemy in line, then jumps to 1 more within 4 cells (rank 3: within 8; rank 5: 3 jumps). Only stuns ogres. Boss: hits twice. Firestorm: what it hits leaves fire. Boss: each hit burns a burning boss again, 50% harder
-- [ ] Decoy, and Vanish (with Blink). Leaves a copy of you that monsters chase. Boss: soaks up damage until it breaks. Vanish: Blink leaves a decoy. Boss: a dodge sets up a small one
+- [x] Lightning, and Firestorm (with Ember). Kills the first enemy in line, then jumps to 1 more within 4 cells (rank 3: within 8; rank 5: 3 jumps). Only stuns ogres. Boss: hits twice. Firestorm: what it kills leaves fire. Boss: each hit burns a burning boss again, 50% harder
+- [x] Decoy, and Vanish (with Blink). Leaves a copy of you that monsters chase for 6s (rank 3: 9s; rank 5: 14s). Boss: soaks up 16 to 39 damage, over as many turns as it lasts. Vanish: Blink leaves a decoy. Boss: a dodge sets up one a quarter as strong
 - [ ] Recall, and Aftershock (with Blast). Tap to leave a mark, tap again to jump back. Boss: heals back most of the last hit. Aftershock: the mark explodes when you jump. Boss: Recall also deals what it heals
 
 Step 7: full balance pass (the one listed in Phase 8)
 - After the first four pairs, simulated wins on floor 24 are 18% with Blink, Freeze, Hex and Drain and no upgrades (10% before pairs), and 87% upgraded (71% before). Both are above the aim in Phase 8, so the Evil Wizard probably needs to get harder
+- Stacking defences is too strong. Blink, Decoy, Ward and Drain with no upgrades win about 36% on floor 24, and still 28% without the Vanish pair. They win 92% or more on every other boss. The simulator's Neither, Bristle and Firestorm builds, with only Ward for defence, win about 10% or less on floor 18 and 0% on floor 24
 
 Boss fight numbers after step 3: simulated wins at 3 hearts with no upgrades, 300 fights each, before and after. The simulated player makes almost no mistakes and the spell ranks are guesses, so compare the columns rather than trusting any one figure.
 

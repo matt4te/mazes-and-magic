@@ -110,6 +110,11 @@ export const SOUNDS = {
   },
   hex: (o) => run(o, [622, 587, 622, 554, 587, 523], 0.07, { type: 'sawtooth', len: 0.14, vol: 0.11 }),
 
+  decoy: (o) => {
+    noise(o, { f: 500, to: 1600, type: 'bandpass', len: 0.18, vol: 0.5, attack: 0.02 }); // a puff of straw
+    run(o, [392, 523, 392], 0.09, { type: 'triangle', at: 0.06, len: 0.14, vol: 0.18 });
+  },
+
   // Warnings. Monsters only make these while you can see them.
   alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
   ghost: (o) => {
