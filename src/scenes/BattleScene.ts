@@ -358,7 +358,7 @@ export class BattleScene extends Phaser.Scene {
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
     if (action === 'staff') return `${staffDamage(playerLevel, b.weapon)} damage, always ready`;
-    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0);
+    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, b.weapon);
   }
 
   // A blow worth saving a defence for.

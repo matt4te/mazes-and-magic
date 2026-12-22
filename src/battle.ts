@@ -271,21 +271,27 @@ const BRISTLE_BACK = 1; // of what Ward absorbs
 const VANISH_DECOY = 0.15; // of a Decoy, for each dodge
 const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
 
+// Each weapon also makes everything your spells do to the boss hit harder.
+const SPELL_BONUS = 0.03;
+const sharpen = (n: number, weapon: number) => Math.round(n * (1 + SPELL_BONUS * weapon));
+const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns']; // whose power is damage
+
 /** What Recall would heal right now. */
 const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
 
 /** What a button says instead while a pair (or, for Recall, the last hit) changes what the spell does, or null. */
 export function pairText(b: Battle, key: Spell, held: Known[]) {
   const n = BATTLE_SPELLS[key].power[(held.find((k) => k.key === key)?.rank ?? 1) - 1];
-  if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${Math.round(n * SHATTER_HIT)} damage`;
-  if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${n} damage, heals ${Math.round(n * SIPHON_HEAL)}`;
-  if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${Math.round(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
-  if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${n}, +${Math.round(b.burn.power * FIRESTORM_BURN)} burn each`;
-  if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${n}, leave a decoy`;
+  const hit = (dmg: number) => sharpen(Math.round(dmg), b.weapon);
+  if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${hit(n * SHATTER_HIT)} damage`;
+  if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${hit(n)} damage, heals ${Math.round(hit(n) * SIPHON_HEAL)}`;
+  if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${hit(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
+  if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
+  if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${hit(n)}, leave a decoy`;
   if (key === 'recall') {
     const heal = recallHeal(b, n);
     if (heal <= 0) return 'No hit to heal back yet';
-    return paired(held, 'aftershock') ? `Heals ${heal}, hits for ${heal}` : `Heals back ${heal}`;
+    return paired(held, 'aftershock') ? `Heals ${heal}, hits for ${hit(heal)}` : `Heals back ${heal}`;
   }
   if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, all hits back`;
   return null;
@@ -295,15 +301,16 @@ const BURN_TURNS = 4;
 const THORN_TURNS = 3;
 const HEX_TURNS = 3;
 
-export function battleText(key: Spell, rank: number, braced = false) {
-  const n = BATTLE_SPELLS[key].power[rank - 1];
+export function battleText(key: Spell, rank: number, braced = false, weapon = 0) {
+  const power = BATTLE_SPELLS[key].power[rank - 1];
+  const n = HITTERS.includes(key) ? sharpen(power, weapon) : power;
   if (braced && key === 'blink') return `Halve next attack, hit for ${n}`;
   if (braced && key === 'freeze') return `${n} damage, halves its attack`;
   return key === 'reveal' ? `${n} damage, next hit +${REVEAL_BOOST[rank - 1]}%` : BATTLE_SPELLS[key].text(n);
 }
 
 // Always available, so you can't run out of things to do while your spells recover. Capped just under a rank 1 Blast.
-// The staff, then the weapons that replace it (bought on the upgrade board). Each adds 2 damage and keeps the perks before it.
+// The staff, then the weapons that replace it (bought on the upgrade board). Each adds 2 damage, makes spells hit harder (SPELL_BONUS) and keeps the perks before it.
 export const WEAPONS = [
   { name: 'Staff', icon: 'icon-staff', color: 0xe9d8ff },
   { name: 'Mystic Dagger', icon: 'icon-dagger', color: 0xc77dff },
@@ -350,6 +357,7 @@ export type Battle = {
   risen: boolean; // the Skeleton Warrior has used up his second life
   wind: boolean; // Second wind: the next blow that would finish you doesn't
   quick: boolean; // Quick cast: the next spell needs no time to recover
+  swift: boolean; // and slow spells recover a turn sooner, all fight
   weapon: number; // which of WEAPONS you hold
   swings: number; // its hits since the last strong one
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
@@ -380,6 +388,8 @@ export type BattleEvent =
   | { type: 'won' }
   | { type: 'lost' };
 
+const SLOW = 3; // turns of recovery from which Quick cast takes one off
+
 export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * hearts + 5 * (playerLevel - 1);
 
 const WIND_HP = 0.25; // of your full health
@@ -389,7 +399,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -452,6 +462,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       n = Math.round(n * (1 + b.boost / 100));
       b.boost = 0;
     }
+    if (from !== 'staff') n = sharpen(n, b.weapon);
     if (b.cursed.turns > 0) n = Math.round(n * (1 - b.cursed.power / 100));
     if (b.faded > 0) n = Math.ceil(n / 2);
     const armored = !!boss.armored && b.cracked === 0;
@@ -549,7 +560,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     else {
       const rank = held.find((k) => k.key === action)?.rank ?? 1;
       const n = BATTLE_SPELLS[action].power[rank - 1];
-      b.cooldowns[action] = b.quick ? 0 : BATTLE_SPELLS[action].cooldown + 1; // this turn's countdown takes one off
+      const { cooldown } = BATTLE_SPELLS[action];
+      b.cooldowns[action] = b.quick ? 0 : cooldown + (b.swift && cooldown >= SLOW ? 0 : 1); // this turn's countdown takes one off
       b.quick = false;
       if (action === 'blast') {
         const shatters = b.chilled > 0 && paired(held, 'shatter');
