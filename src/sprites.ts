@@ -1034,6 +1034,49 @@ export const SPRITES: Record<string, SpriteDef> = {
     ],
   },
   // The wizard of the last floors, at rest and with its spell lit.
+  // The next two are one monster, wings out and wings up.
+  moth: {
+    palette: { a: '#b9a37c', b: '#e9d9b4', B: '#b39a6c', e: '#1c2a44', w: '#cfd8ff', W: '#8f9be0', o: '#ffd98a' },
+    rows: [
+      '................',
+      '.....a....a.....',
+      '......a..a......',
+      '.ww...abba...ww.',
+      '.wWww.ebbe.wwWw.',
+      '.wWoWwwbbwwWoWw.',
+      '..wWowwbbwwoWw..',
+      '..wwWWwbbwWWww..',
+      '...wwwwbbwwww...',
+      '....wwwbbwww....',
+      '...wWWwBBwWWw...',
+      '...wWowBBwoWw...',
+      '....wwwBBwww....',
+      '.....w.BB.w.....',
+      '.......BB.......',
+      '................',
+    ],
+  },
+  mothUp: {
+    palette: { a: '#b9a37c', b: '#e9d9b4', B: '#b39a6c', e: '#1c2a44', w: '#cfd8ff', W: '#8f9be0', o: '#ffd98a' },
+    rows: [
+      '..w..........w..',
+      '..ww.a....a.ww..',
+      '..wWw.a..a.wWw..',
+      '..wWWwabbawWWw..',
+      '...wowebbewow...',
+      '...wWwwbbwwWw...',
+      '....wWwbbwWw....',
+      '.....wwbbww.....',
+      '......wbbw......',
+      '.....wwbbww.....',
+      '.....wWBBWw.....',
+      '......wBBw......',
+      '.......BB.......',
+      '.......BB.......',
+      '................',
+      '................',
+    ],
+  },
   mage: {
     palette: { h: '#3a2030', H: '#5c3348', y: '#e0a93a', k: '#1a0d14', s: '#ffb27a', r: '#b02a40', R: '#7a1a2c', t: '#8a5632', O: '#6b3a34' },
     rows: [
@@ -1861,6 +1904,19 @@ const FLAMES: Record<string, Record<string, string>> = {
 };
 export const torchKey = (boss: string) => (FLAMES[boss] ? `torch-${boss}` : 'torch');
 for (const [boss, flame] of Object.entries(FLAMES)) SPRITES[torchKey(boss)] = { ...SPRITES.torch, palette: { ...SPRITES.torch.palette, ...flame } };
+
+// The exit under floor 24 has two flames over it. A false door's hang upside down, and now and then something looks out of it.
+const doorWith = (rows: Record<number, string>): SpriteDef => ({
+  ...SPRITES.door,
+  palette: { ...SPRITES.door.palette, m: '#8a8a96', r: '#ff6b35', o: '#ffb347', y: '#fff3a0', e: '#ffe14d', t: '#f4efe0' },
+  rows: SPRITES.door.rows.map((row, i) => rows[i] ?? row),
+});
+const UPSIDE_DOWN = { 0: '.m....sggs....m.', 1: 'oyo.sLLggLLs.oyo', 2: '.o.sLSsGGsSLs.o.', 3: '.rsLSskkkksSLsr.' };
+const EYES = { 6: '.sSskeekkeeksSs.', 7: '.sSskkekkekksSs.' };
+SPRITES.doorLit = doorWith({ 0: '.r....sggs....r.', 1: '.o..sLLggLLs..o.', 2: 'oyosLSsGGsSLsoyo', 3: 'mmsLSskkkksSLsmm' });
+SPRITES.falseDoor = doorWith(UPSIDE_DOWN);
+SPRITES.falseDoorEyes = doorWith({ ...UPSIDE_DOWN, ...EYES });
+SPRITES.falseDoorBite = doorWith({ ...UPSIDE_DOWN, ...EYES, 9: '.sSsttttttttsSs.', 10: '.sSstktktktksSs.', 11: '.sLskkkkkkkksLs.', 12: '.sSsktktktktsSs.', 13: '.sSsttttttttsSs.' });
 
 export const SPRITE_SIZE = 16;
 

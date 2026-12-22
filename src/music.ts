@@ -105,13 +105,16 @@ function wakingScore(): Score {
 // ---- Maze: sparse and eerie, darker every six floors ----
 
 // Lower, more crooked scales as you go down. `heart`: a slow heartbeat. `chill`: a sour note hanging over it all.
-const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number }[] = [
+const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number; stars?: boolean }[] = [
   { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], heart: 0, chill: 0, rest: 0.25 }, // floors 1 to 6: A minor
   { root: 55, scale: [0, 1, 3, 5, 7, 8, 10], heart: 0, chill: 0.02, rest: 0.3 }, // 7 to 12
   { root: 54, scale: [0, 1, 3, 5, 6, 8, 10], heart: 0.22, chill: 0.03, rest: 0.35 }, // 13 to 18
   { root: 52, scale: [0, 1, 3, 4, 6, 8, 11], heart: 0.32, chill: 0.045, rest: 0.4 }, // 19 to 24
+  // From here on there's one for each zone of three floors. Until a zone has its own, it uses the last.
+  { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], heart: 0, chill: 0.03, rest: 0.3, stars: true }, // 25 to 27: wide open and far too bright, over a clock
 ];
-export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, Math.floor((floor - 1) / 6));
+const UPPER = 4; // how many of them are six floors each
+export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, floor <= UPPER * 6 ? Math.floor((floor - 1) / 6) : UPPER + Math.floor((floor - 1 - UPPER * 6) / 3));
 
 // Phrases, as places in the scale (7 is the first note again, an octave up). They're dealt at random, with silences
 // between them, so the maze never quite repeats itself.
@@ -126,7 +129,7 @@ const PHRASES: (number | null)[][] = [
 ];
 
 function mazeScore(depth: number): Score {
-  const { root, scale, heart, chill, rest } = DEPTHS[depth];
+  const { root, scale, heart, chill, rest, stars } = DEPTHS[depth];
   const note = (at: number) => root + scale[at % 7] + 12 * Math.floor(at / 7);
   let last = -1;
   let phrase: (number | null)[] | null = null;
@@ -145,7 +148,7 @@ function mazeScore(depth: number): Score {
           if (pick >= last && last >= 0) pick++;
           last = pick;
           phrase = PHRASES[pick];
-          up = depth < 2 && Math.random() < 0.4 ? 12 : 0;
+          up = (depth < 2 || stars) && Math.random() < (stars ? 0.7 : 0.4) ? 12 : 0;
         }
       }
       if (at % 8 === 0) {
@@ -156,6 +159,11 @@ function mazeScore(depth: number): Score {
       }
       if (at === 0 && Math.random() < 0.5) noise(o, { f: 500, to: 900, type: 'bandpass', q: 3, len: 6, vol: 0.12, attack: 2.5 }); // a draught
       if (heart && at % 4 === 0) for (const beat of [0, 0.28]) tone(o, { f: 150, to: 65, type: 'triangle', at: beat, len: 0.16, vol: beat ? heart * 0.7 : heart });
+      if (stars) {
+        // `stars`: a clock ticking somewhere below, and now and then a high glint.
+        if (at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3400, type: 'bandpass', q: 9, len: 0.03, vol: at % 4 ? 0.22 : 0.3 });
+        if (Math.random() < 0.12) bell(o, note(7 + Math.floor(Math.random() * 7)) + 24, 0.035, 2.8);
+      }
       const n = phrase?.[at] ?? null;
       if (n !== null) bell(o, note(n) + up, 0.15 + Math.random() * 0.05, 2.4);
     },

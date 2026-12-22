@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { ZONE_FLOORS } from './battle';
 import { DELTA, Dir } from './maze';
+import { blend } from './ui';
 
 export const ART = 16; // art pixels per cell
 export const PAD = 8; // art pixels around the maze, for the outer wall and its shadow
@@ -10,7 +11,7 @@ const FACE = 4; // height of the brick face under a wall's top
 const WALL_REACH = 2; // how far a wall's top reaches into the cells beside it
 
 // Floor details. `growth` creeps in from side walls; `bones` only lie in dead ends.
-type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint';
+type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint' | 'stars' | 'constellation';
 
 /** The look of one part of the dungeon. */
 export type Theme = {
@@ -25,7 +26,7 @@ export type Theme = {
   mushroom: number;
   rune: number;
   web: number;
-  glint: number; // light on a polished floor
+  glint: number; // light on a polished floor, or stars seen through it
   bone: number;
   decor: Partial<Record<Decor, number>>; // the share of cells with each one
   cap: number; // top of the walls
@@ -201,18 +202,22 @@ const THEMES: Theme[] = [
   {
     ...CRYPT,
     name: 'The Stars Below',
-    dark: 0x070914,
-    tiles: [0x161a33, 0x191e3a, 0x13172d, 0x1d2242],
-    grout: 0x0e1124,
-    crack: 0x0b0d1c,
-    glint: 0x6f7fc0,
-    decor: { glint: 0.2, crack: 0.14 },
-    cap: 0x6a78b8,
-    capLight: 0xc3d0ff,
-    capDark: 0x535f98,
-    brick: 0x3a4478,
-    brickDark: 0x2f3764,
-    mortar: 0x191e3d,
+    dark: 0x05060f,
+    tiles: [0x0f1230, 0x131638, 0x0d102a, 0x171541], // dark glass, with the sky under it
+    stone: [16, 16],
+    grout: 0x20264f,
+    crack: 0x262d5c,
+    growth: [0xc79a4a, 0xa37a34], // gold, let into the walls
+    glint: 0x6d79bd,
+    rune: 0x343c74, // the lines of a constellation
+    decor: { stars: 0.5, constellation: 0.16, crack: 0.06 },
+    cap: 0x7f8bc9,
+    capLight: 0xdbe4ff,
+    capDark: 0x646fa8,
+    brick: 0x343a76,
+    brickDark: 0x2a2f62,
+    mortar: 0x161a3a,
+    drip: 0.09,
   },
   {
     ...CRYPT,
@@ -385,6 +390,23 @@ export class DungeonArt {
         if (i < 7) this.set(cx + side * i, cy + i, t.web);
       }
       for (const r of [4, 7]) for (let i = 1; i < r; i++) this.set(cx + side * i, cy + r - i + (i === 1 || i === r - 1 ? 0 : -1), t.web);
+    } else if (kind === 'stars') {
+      // Faint ones, far below the glass. One in three cells has a brighter one.
+      for (let i = 0; i < 4; i++) this.set(left + 3 + Math.floor(at(i) * 10), top + 5 + Math.floor(at(i + 10) * 9), i % 2 ? t.rune : blend(t.rune, t.glint, 0.5));
+      if (at(20) < 0.33) {
+        const sx = left + 5 + Math.floor(at(21) * 6);
+        const sy = top + 7 + Math.floor(at(22) * 5);
+        this.set(sx, sy, t.glint);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) this.set(sx + dx, sy + dy, t.rune);
+      }
+    } else if (kind === 'constellation') {
+      const stars = [0, 1, 2, 3].map((i) => [left + 3 + i * 3 + Math.floor(at(i) * 2), top + 6 + Math.floor(at(i + 10) * 7)]);
+      for (let i = 0; i < 3; i++) {
+        const [[ax, ay], [bx, by]] = [stars[i], stars[i + 1]];
+        const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+        for (let k = 1; k < n; k++) this.set(Math.round(ax + ((bx - ax) * k) / n), Math.round(ay + ((by - ay) * k) / n), t.rune);
+      }
+      for (const [sx, sy] of stars) this.set(sx, sy, t.glint);
     } else if (kind === 'glint') {
       const gx = left + 5 + Math.floor(at(0) * 4);
       for (let i = 0; i < 5; i++) this.set(gx + i, top + 11 - i, t.glint);

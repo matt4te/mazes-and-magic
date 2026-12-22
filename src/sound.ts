@@ -170,6 +170,18 @@ export const SOUNDS = {
     for (const f of [147, 208, 311]) tone(o, { f: f * 0.8, to: f, type: 'triangle', at: 0.12, len: 0.6, vol: 0.18 });
     noise(o, { f: 300, to: 1400, type: 'bandpass', q: 2, at: 0.1, len: 0.6, vol: 0.4, attack: 0.3 });
   },
+  // A moth makes off with your light: a flutter, and a chime running down.
+  lampOut: (o) => {
+    for (let i = 0; i < 5; i++) noise(o, { f: 1800 + i * 200, type: 'bandpass', q: 2, at: i * 0.05, len: 0.035, vol: 0.5 });
+    run(o, [1319, 988, 740, 494, 330], 0.08, { type: 'sine', at: 0.05, len: 0.3, vol: 0.18 });
+  },
+  lampBack: (o) => run(o, [494, 740, 988, 1319, 1976], 0.06, { type: 'triangle', len: 0.3, vol: 0.17 }),
+  // A door that isn't one snaps shut on you.
+  bite: (o) => {
+    tone(o, { f: 170, to: 48, type: 'sawtooth', len: 0.26, vol: 0.42 });
+    for (const at of [0, 0.09]) noise(o, { f: 3200, to: 700, at, len: 0.07, vol: 0.75 });
+    noise(o, { f: 1500, to: 200, at: 0.22, len: 0.35, vol: 0.4 }); // and crumbles
+  },
   // A flame vent erupts: a whoosh over a low thump. It repeats on a beat, so it's kept soft.
   vent: (o) => {
     noise(o, { f: 400, to: 1500, type: 'bandpass', q: 0.7, len: 0.5, vol: 0.4, attack: 0.05 });

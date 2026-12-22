@@ -72,7 +72,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage';
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth';
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
 // Rogues (from level 10) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
@@ -80,6 +80,8 @@ type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogr
 // Your double (from level 20) glides whenever you do, as in a mirror: the same way up and down, the other way left and right.
 // Meeting it head-on costs a heart. Caught from behind, or pinned against a wall, it shatters.
 // A wizard ('mage', from level 22, one a floor, not in SPAWNS) appears near you out of thin air, throws a fireball and vanishes again.
+// Lamp moths (from level 25) flutter to your light, faster while a torch burns. One that reaches you takes the light and no heart:
+// you see one step until you catch it, take a torch, or leave the floor. It glows with it, right through the fog.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
@@ -99,7 +101,7 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 17, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2, necromancer: 1 } },
   { from: 20, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1 } },
   // Deep runs only, with room left for a new kind in each zone.
-  { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 3, rogue: 2, necromancer: 1, double: 1 } },
+  { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 3, rogue: 2, necromancer: 1, double: 1, moth: 2 } },
   { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1 } },
   { from: 31, who: { goblin: 1, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 4, ghost: 3, rogue: 3, necromancer: 1, double: 1 } },
 ];
@@ -127,6 +129,8 @@ type Enemy = {
   ice: Phaser.GameObjects.Rectangle | null;
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
   thief: boolean; // a rat met head-on: it pays no gold
+  lamp: boolean; // moth: it has your light
+  flit: number; // moth: steps left of its dash away with it
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
@@ -137,7 +141,8 @@ type Enemy = {
 // Smoke bombs (from level 13) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
 // Flame vents (from level 14) glow, then erupt, on a steady beat. The fire hurts you and kills monsters, but only ones chasing you step on a vent.
 // Linked mirrors (from level 19) come in pairs, in dead ends: enter one and you step out of the other. Monsters keep off them.
-type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors'; // mirrors: how many pairs
+// False doors (from level 25) look like the exit but for their flames, which hang upside down, and the eyes that open in them now and then. They bite.
+type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'doors'; // mirrors: how many pairs
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 6, what: { spikes: 1 } },
@@ -148,7 +153,7 @@ const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 19, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1 } },
   { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 1, mirrors: 1 } },
   // Deep runs only, again with room for new kinds.
-  { from: 25, what: { spikes: 2, arrows: 2, smoke: 2, vents: 1, mirrors: 1 } },
+  { from: 25, what: { spikes: 2, arrows: 2, smoke: 2, vents: 1, mirrors: 1, doors: 2 } },
   { from: 28, what: { spikes: 2, arrows: 3, smoke: 1, vents: 1, mirrors: 1 } },
   { from: 31, what: { spikes: 2, arrows: 2, smoke: 1, vents: 2, mirrors: 1 } },
 ];
@@ -185,7 +190,17 @@ const SPIDER_START_MS = 450; // from the web breaking to its first step
 const WEBS_AT_START = 2; // per spider
 const WEBS_MAX = 5; // on the floor at once, per living spider
 const SPIN_CHANCE = 0.35; // that it leaves a web in a cell that can hold one
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6, moth: 3 };
+const MOTH_SENSE = 9; // walking steps from which it finds your light
+const MOTH_MS = 620; // per cell
+const MOTH_LIT_MS = 400; // while a torch burns
+const MOTH_FLIT = 7; // steps it dashes with your light, before you can hope to catch it
+const MOTH_FLIT_MS = 120;
+const MOTH_FLEE_MS = 520;
+const MOTH_SAFE = 6; // walking steps from you at which it stops running
+const DOOR_NEAR = 0.45; // false doors are at least this share of the longest walk from the start
+const DOOR_LOOK_MS = 3200; // between looks
+const DOOR_EYES_MS = 420; // how long the eyes stay open
 const MAGE_FROM = 22; // the first level with a wizard
 const MAGE_AWAY_MS = [7000, 11000]; // between visits
 const MAGE_RETRY_MS = 300; // when there's nowhere to appear just now
@@ -318,6 +333,10 @@ export class MazeScene extends Phaser.Scene {
   private glassUsed = false; // the first trip on this floor explains itself
   private bombs = new Set<string>(); // unseen smoke bombs
   private doubleMet = false; // likewise for your double
+  private fakes = new Map<string, Phaser.GameObjects.Image>(); // false doors
+  private lampThief: Enemy | null = null; // the moth that has your light
+  private lampText!: Phaser.GameObjects.Text;
+  private lampGlow: Phaser.GameObjects.Image | null = null; // your light, in its keeping
   private mageWait = Infinity; // ms until the wizard's next visit; Infinity while it's here, dead, or not on this floor
   private mageGold = 2; // what it's worth, kept while it's away
   private necroMet = false; // the necromancer's first raising on this floor explains itself
@@ -475,6 +494,9 @@ export class MazeScene extends Phaser.Scene {
     this.mageWait = this.level >= MAGE_FROM ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
     this.mageGold = 2;
     this.doubleMet = false;
+    this.fakes = new Map();
+    this.lampThief = null;
+    this.lampGlow = null;
     this.done = false;
   }
 
@@ -551,6 +573,7 @@ export class MazeScene extends Phaser.Scene {
     this.emberText = timer(spellInfo('ember').text);
     this.drainText = timer(spellInfo('drain').text);
     this.sightText = timer(pairInfo('trueSight').text);
+    this.lampText = timer('#ffd98a');
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(Math.random() * 1e6));
     makeLightTexture(this);
@@ -563,11 +586,12 @@ export class MazeScene extends Phaser.Scene {
     this.halos = [];
     const goal = this.cellCenter(this.goalX, this.goalY);
     const doorLight = this.halo(goal.x, goal.y, 0xffc766);
-    this.door = this.add.image(goal.x, goal.y, 'door').setScale(this.spriteScale());
+    this.door = this.add.image(goal.x, goal.y, this.deep ? 'doorLit' : 'door').setScale(this.spriteScale());
     this.halos.push({ of: this.door, light: doorLight, alpha: 0.4 });
     this.addTrader();
     this.addOutcast();
     this.addMirrors();
+    this.addFalseDoors();
     this.spawnEnemies();
     this.spawnTorches();
     this.spawnOrbs();
@@ -665,6 +689,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private vision() {
+    if (this.lampThief) return 1;
     const torch = (this.perks.torch ?? 0) >= 3 ? TORCH_BONUS_BEST : TORCH_BONUS;
     return VISION + (this.perks.sight ?? 0) + (this.torchLeft > 0 ? torch : 0);
   }
@@ -676,7 +701,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 5 || this.isGoal(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y)) continue;
+      if (d < 5 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -691,7 +716,7 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
-  // Grabbing a torch (even mid-slide) relights it to full.
+  // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
   private takeTorch(key: string) {
     const t = this.torches.get(key);
     if (!t) return false;
@@ -700,6 +725,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: t.y - this.cell * 0.5, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
     this.torchLeft = TORCH_SWIPES;
     play('torch');
+    this.relight();
     this.updateTorchHud();
     return true;
   }
@@ -711,6 +737,11 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private updateGlow() {
+    if (this.lampThief) {
+      this.glowScale = lightScale(this.cell * 1.3);
+      this.glow.setScale(this.glowScale).setTint(0x7f8fd0).setAlpha(0.16);
+      return;
+    }
     const lit = this.torchLeft > 0;
     this.glowScale = lightScale(this.cell * (lit ? 4.2 : 2.8));
     this.glow.setScale(this.glowScale).setTint(lit ? 0xff9a3c : 0xffc27a).setAlpha(lit ? 0.42 : 0.24);
@@ -729,13 +760,14 @@ export class MazeScene extends Phaser.Scene {
       [this.drainText, 'Drain', this.drainLeft],
       [this.emberText, 'Ember', this.emberGlides],
       [this.sightText, 'Sight', this.trueSight],
+      [this.lampText, 'Light stolen', this.lampThief ? 1 : 0],
     ];
     const on = all.filter(([, , n]) => n > 0);
     for (const [t] of all) t.setText('');
     const gap = on.length > 4 ? 135 : on.length > 2 ? 165 : 250;
     on.forEach(([t, name, n], i) => {
       const unit = t === this.emberText ? 'glide' : 'swipe';
-      t.setText(on.length > 2 ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
+      t.setText(t === this.lampText ? name : on.length > 2 ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
     });
   }
 
@@ -795,6 +827,7 @@ export class MazeScene extends Phaser.Scene {
     }
     const doorSeen = dist.has(`${this.goalX},${this.goalY}`);
     this.door.setVisible(doorSeen || this.exitMarked).setAlpha(doorSeen ? 1 : 0.6);
+    for (const [key, f] of this.fakes) f.setVisible(dist.has(key));
     const traderNear = dist.has(`${this.traderX},${this.traderY}`);
     if (traderNear && !this.traderSeen) {
       this.traderSeen = true;
@@ -898,7 +931,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < ENEMY_SAFE || this.isGoal(x, y) || this.solid(x, y)) continue;
+      if (d < ENEMY_SAFE || this.isDoor(x, y) || this.solid(x, y)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -920,7 +953,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind === 'double' ? glassKey(savedHero()) : kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, lamp: false, flit: 0, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -932,7 +965,7 @@ export class MazeScene extends Phaser.Scene {
     const fromPlayer = this.walkDistances(this.px, this.py, Infinity);
     const free = [...fromPlayer].filter(([key]) => {
       const [x, y] = key.split(',').map(Number);
-      return !this.sight.has(key) && !this.isGoal(x, y) && !this.solid(x, y) && !this.deadly(x, y) && !this.enemyAt(x, y);
+      return !this.sight.has(key) && !this.isDoor(x, y) && !this.solid(x, y) && !this.deadly(x, y) && !this.enemyAt(x, y);
     });
     if (!free.length) return;
     const far = free.filter(([, d]) => d >= SKELETON_RESPAWN_DIST);
@@ -977,7 +1010,7 @@ export class MazeScene extends Phaser.Scene {
       const you = this.walkDistances(this.px, this.py, RAISE_GAP - 1);
       const spot = [...this.walkDistances(e.x, e.y, Infinity).keys()].find((key) => {
         const [cx, cy] = key.split(',').map(Number);
-        return !you.has(key) && !this.isGoal(cx, cy) && !this.solid(cx, cy) && !this.deadly(cx, cy) && !this.vents.has(key) && !this.enemyAt(cx, cy);
+        return !you.has(key) && !this.isDoor(cx, cy) && !this.solid(cx, cy) && !this.deadly(cx, cy) && !this.vents.has(key) && !this.enemyAt(cx, cy);
       });
       if (!spot) return;
       const [cx, cy] = spot.split(',').map(Number);
@@ -999,7 +1032,7 @@ export class MazeScene extends Phaser.Scene {
       e.img.setDepth(DEPTH_FX).setAlpha(0.6); // True Sight: through the fog, even a rogue in hiding
       return;
     }
-    e.img.setDepth(DEPTH_ENEMY).setAlpha(1);
+    e.img.setDepth(e.lamp && !this.sight.has(`${e.x},${e.y}`) ? DEPTH_FX : DEPTH_ENEMY).setAlpha(1);
     if (e.kind !== 'ghost' && e.kind !== 'rogue' && e.kind !== 'double' && e.kind !== 'mage') return;
     const clear = this.sight.has(`${e.x},${e.y}`);
     e.img.setDepth(clear ? DEPTH_ENEMY : DEPTH_FX).setAlpha(e.kind !== 'ghost' ? (clear ? 1 : 0.7) : clear ? 0.9 : 0.5);
@@ -1011,7 +1044,7 @@ export class MazeScene extends Phaser.Scene {
 
   private enemyInSight(e: Enemy) {
     if (e.hidden) return false;
-    if ((e.kind === 'rogue' && e.hunt) || e.kind === 'mage') return true;
+    if ((e.kind === 'rogue' && e.hunt) || e.kind === 'mage' || e.lamp) return true;
     if (e.kind === 'ghost' && this.steps(e) <= GHOST_GLIMPSE) return true;
     if (e.kind === 'double' && this.steps(e) <= DOUBLE_REACH) return true;
     return this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
@@ -1029,6 +1062,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'ogre') return OGRE_STEP_MS;
     if (e.kind === 'double' && e.hexed <= 0) return DOUBLE_STEP_MS;
     if (e.kind === 'necromancer') return e.hunt ? NECRO_RUN_MS : NECRO_WALK_MS;
+    if (e.kind === 'moth' && e.hexed <= 0) return e.flit > 0 ? MOTH_FLIT_MS : e.lamp ? MOTH_FLEE_MS : e.hunt && this.torchLeft > 0 ? MOTH_LIT_MS : MOTH_MS;
     if (e.kind === 'ghost') return e.hunt ? GHOST_HUNT_MS : GHOST_DRIFT_MS;
     if (e.kind === 'rat' && e.hexed <= 0) return this.looterStepMs() / 2;
     return this.looterStepMs();
@@ -1061,6 +1095,7 @@ export class MazeScene extends Phaser.Scene {
       this.thinkRogue(e, delta);
       return;
     }
+    if (e.kind === 'moth' && !e.lamp && this.chill > 0) return; // likewise
     if (e.kind === 'ogre' && this.chill > 0) {
       // While a ghost has you frozen it holds back: a blow you can't dodge isn't fair.
       this.calm(e);
@@ -1113,6 +1148,12 @@ export class MazeScene extends Phaser.Scene {
         }
         e.hunt = this.quarry();
       } else if (e.hunt && !this.walkDistances(this.quarry().x, this.quarry().y, NECRO_SAFE - 1).has(`${e.x},${e.y}`)) e.hunt = null;
+    } else if (e.kind === 'moth') {
+      // With your light it keeps away from you. Without, it comes to it, unless another has it already.
+      const { x, y } = e.lamp ? { x: this.px, y: this.py } : this.quarry();
+      const near = (!this.lampThief || e.lamp) && (e.flit > 0 || this.walkDistances(x, y, e.lamp ? MOTH_SAFE - 1 : MOTH_SENSE).has(`${e.x},${e.y}`));
+      if (near && !e.hunt && !e.lamp && e.img.visible) this.cue(e, 'alert');
+      e.hunt = near ? { x, y } : null;
     } else if (e.kind === 'ghost') {
       // It leaves you be while you're frozen.
       const { x, y } = this.quarry();
@@ -1134,7 +1175,8 @@ export class MazeScene extends Phaser.Scene {
         return;
       }
     }
-    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : e.kind === 'necromancer' && e.hunt ? this.fleeStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider') && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : (e.kind === 'necromancer' || e.lamp) && e.hunt ? this.fleeStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider' || e.kind === 'moth') && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    if (e.flit > 0) e.flit = d === 'wait' ? 0 : e.flit - 1;
     if (d === 'wait') e.wait = 150;
     else if (d) {
       if (e.kind === 'spider' && !e.hunt && e.hexed <= 0) this.spin(e);
@@ -1178,7 +1220,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private mageFits(x: number, y: number) {
-    return !this.solid(x, y) && !this.deadly(x, y) && !this.vents.has(`${x},${y}`) && !this.isGoal(x, y) && !this.enemyAt(x, y);
+    return !this.solid(x, y) && !this.deadly(x, y) && !this.vents.has(`${x},${y}`) && !this.isDoor(x, y) && !this.enemyAt(x, y);
   }
 
   // It aims, throws, lingers, and is gone. Ice holds it here, and a hex makes it forget its spell and wander.
@@ -1453,7 +1495,8 @@ export class MazeScene extends Phaser.Scene {
 
   // A necromancer runs whichever way takes it farthest from you, without thinking ahead, so a dead end traps it.
   private fleeStep(e: Enemy): Dir | 'wait' {
-    const dist = this.walkDistances(this.quarry().x, this.quarry().y, Infinity);
+    const you = e.lamp ? { x: this.px, y: this.py } : this.quarry();
+    const dist = this.walkDistances(you.x, you.y, Infinity);
     const far = (x: number, y: number) => dist.get(`${x},${y}`) ?? 0;
     let best: Dir | 'wait' = 'wait';
     let most = far(e.x, e.y);
@@ -1545,9 +1588,13 @@ export class MazeScene extends Phaser.Scene {
       this.haunt(e);
       return;
     }
+    if (e.kind === 'moth' && !playerMoving && !e.lamp && !this.lampThief && e.frozen <= 0 && e.hexed <= 0) {
+      this.stealLight(e);
+      return;
+    }
     const headOn = playerMoving && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
     if (e.kind === 'rat' && headOn && e.frozen <= 0 && e.hexed <= 0) this.snatch(e);
-    const costs = e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
+    const costs = e.kind !== 'moth' && e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
     if (costs) this.hurt();
@@ -1637,6 +1684,44 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
+  // A moth reached you: it dashes off with your light, and your torch goes out. A ward burns it instead, but it isn't worth a shield.
+  private stealLight(e: Enemy) {
+    if (this.wardLeft > 0 && this.block(e)) {
+      this.killEnemy(e);
+      return;
+    }
+    play('lampOut');
+    e.lamp = true;
+    e.flit = MOTH_FLIT;
+    e.wait = 0;
+    e.hunt = { x: this.px, y: this.py };
+    this.lampThief = e;
+    this.torchLeft = 0;
+    this.lampGlow = this.add.image(e.img.x, e.img.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc27a).setScale(lightScale(this.cell * 1.7)).setAlpha(0.6).setDepth(DEPTH_FX - 0.05);
+    e.img.setTint(0xffe2a0);
+    this.burst(this.player.x, this.player.y, [0xffc27a, 0xfff3a0, 0xffffff], 14);
+    this.updateTorchHud();
+    this.updateFog(this.px, this.py);
+    this.floatText(this.player.x, this.player.y, 'Your light!', '#ffd98a');
+    this.flashHint('A moth stole your light! Chase its glow', '#ffd98a', 3200);
+  }
+
+  // Your light comes back to you, from the moth or a new torch.
+  private relight() {
+    const e = this.lampThief;
+    if (!e) return;
+    this.lampThief = null;
+    e.lamp = false;
+    e.flit = 0;
+    if (!e.dead && e.frozen <= 0 && e.hexed <= 0) e.img.clearTint();
+    const glow = this.lampGlow;
+    this.lampGlow = null;
+    if (glow) this.tweens.add({ targets: glow, x: this.player.x, y: this.player.y, alpha: 0, duration: 300, onComplete: () => glow.destroy() });
+    play('lampBack');
+    this.updateTorchHud();
+    this.updateFog(this.px, this.py);
+  }
+
   // No moves, spells or items until it wears off or something hits you.
   private freezePlayer() {
     this.chill = CHILL_MS;
@@ -1700,6 +1785,11 @@ export class MazeScene extends Phaser.Scene {
       this.gainXp(KILL_XP[e.kind]);
     }
     this.drainHeal(e);
+    if (e.lamp) {
+      this.relight();
+      this.flashHint('You have your light back!', '#ffd98a');
+      img.setVisible(true);
+    }
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
     const colors: Record<Kind, number[]> = {
@@ -1713,6 +1803,7 @@ export class MazeScene extends Phaser.Scene {
       rogue: [0x45a08f, 0x2b6a5f, 0xcfd6dd],
       mage: [0x8f2334, 0xff7b29, 0xffcf4a],
       double: [0xc9d2ff, 0x9fc4ff, 0xffffff],
+      moth: [0xcfd8ff, 0x8f9be0, 0xffd98a],
       necromancer: [0x4a3563, 0x9b4dff, 0xe8e4d4],
     };
     this.burst(img.x, img.y, colors[e.kind], way ? 14 : 10, way);
@@ -1784,6 +1875,48 @@ export class MazeScene extends Phaser.Scene {
         this.glasses.set(here.key, { img, to: there.xy });
       }
     }
+  }
+
+  // In dead ends, like the exit, and not too near the start.
+  private addFalseDoors() {
+    const count = TRAPS.filter((t) => t.from <= this.level).pop()!.what.doors ?? 0;
+    const dist = [...this.walkDistances(0, 0, Infinity)];
+    const longest = Math.max(...dist.map(([, d]) => d));
+    const ends = dist.filter(([key, d]) => {
+      const [x, y] = key.split(',').map(Number);
+      return d >= longest * DOOR_NEAR && this.open[y][x].size === 1 && !this.isGoal(x, y) && !this.solid(x, y);
+    });
+    for (const [key] of Phaser.Utils.Array.Shuffle(ends).slice(0, count)) {
+      const c = this.cellCenter(...(key.split(',').map(Number) as [number, number]));
+      const light = this.halo(c.x, c.y, 0xffc766);
+      const img = this.add.image(c.x, c.y, 'falseDoor').setScale(this.spriteScale());
+      this.halos.push({ of: img, light, alpha: 0.4 });
+      this.fakes.set(key, img);
+    }
+  }
+
+  // The exit, or something that looks like it.
+  private isDoor(x: number, y: number) {
+    return this.isGoal(x, y) || this.fakes.has(`${x},${y}`);
+  }
+
+  // You went through a false door: it bites, then falls to pieces.
+  private tryDoor(x: number, y: number) {
+    const key = `${x},${y}`;
+    const img = this.fakes.get(key);
+    if (!img || this.done) return;
+    this.fakes.delete(key);
+    play('bite');
+    const s = this.spriteScale();
+    img.setTexture('falseDoorBite').setVisible(true).setAlpha(1).setDepth(DEPTH_PLAYER + 0.3).setScale(s * 1.5, s * 0.9);
+    this.tweens.add({ targets: img, scaleX: s * 1.25, scaleY: s * 1.35, duration: 110, yoyo: true });
+    this.time.delayedCall(240, () => {
+      this.burst(img.x, img.y, [0x8a8496, 0x3d3850, 0xffb347], 14);
+      this.tweens.add({ targets: img, alpha: 0, y: img.y + this.cell * 0.4, scaleY: s * 0.2, duration: 260, ease: 'Cubic.easeIn', onComplete: () => img.destroy() });
+    });
+    if (this.stepSure()) return;
+    this.flashHint('A false door! Its flames hung upside down', '#ffb347', 2600);
+    this.hurt();
   }
 
   // You're on a linked mirror: you narrow into the glass and come out of its twin. To go back, step off and glide in again.
@@ -2345,7 +2478,7 @@ export class MazeScene extends Phaser.Scene {
       x += DELTA[d][0];
       y += DELTA[d][1];
       path.push({ ...this.cellCenter(x, y), cx: x, cy: y });
-      if (this.isGoal(x, y) || this.glasses.has(`${x},${y}`)) break;
+      if (this.isDoor(x, y) || this.glasses.has(`${x},${y}`)) break;
       const exits = this.open[y][x];
       const sideExit = [...exits].some((e) => e !== d && e !== OPPOSITE[d]);
       if (sideExit) break;
@@ -2438,6 +2571,7 @@ export class MazeScene extends Phaser.Scene {
           this.updateFog(p.cx, p.cy);
           const caught = this.tearWeb(p.cx, p.cy);
           this.scorch(p.cx, p.cy);
+          this.tryDoor(p.cx, p.cy);
           const e = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (e) this.collide(e, true);
           const held = this.chill > 0; // a ghost caught you mid-glide
@@ -2468,8 +2602,8 @@ export class MazeScene extends Phaser.Scene {
     for (const e of this.enemies) {
       if (e.dead || !e.img.visible) continue;
       // A ghost floats, so its shadow is fainter; none while it's inside a wall you can't see into.
-      if (e.kind === 'ghost' && e.img.depth !== DEPTH_ENEMY) continue;
-      under(e.img.x, e.img.y, e.kind === 'ogre' ? 0.8 : e.kind === 'ghost' ? 0.4 : 0.6, (e.kind === 'ghost' ? 0.25 : 0.45) * e.img.alpha);
+      if ((e.kind === 'ghost' || e.kind === 'moth') && e.img.depth !== DEPTH_ENEMY) continue;
+      under(e.img.x, e.img.y, e.kind === 'ogre' ? 0.8 : e.kind === 'ghost' || e.kind === 'moth' ? 0.4 : 0.6, (e.kind === 'ghost' || e.kind === 'moth' ? 0.25 : 0.45) * e.img.alpha);
     }
     for (const [key, o] of this.orbs) if (this.sight.has(key)) under(o.x, this.cellCenter(...(key.split(',').map(Number) as [number, number])).y, 0.4, 0.4);
     for (const t of this.torches.values()) if (t.visible) under(t.x, t.y, 0.3, 0.4);
@@ -2500,6 +2634,11 @@ export class MazeScene extends Phaser.Scene {
         const key = t % 3400 < 130 ? blinkKey(e.kind) : e.kind;
         if (e.img.texture.key !== key) e.img.setTexture(key);
       }
+      if (e.kind === 'moth') {
+        e.img.setTexture(Math.floor(t / (e.lamp || e.stepping ? 70 : 130)) % 2 ? 'mothUp' : 'moth');
+        this.stand(e.img, 1.5 + Math.sin(t / 190) * 1.5);
+        continue;
+      }
       if (e.kind === 'rat') continue; // turns on its side to run up and down
       if (e.kind === 'ghost') this.stand(e.img, Math.sin(t / 420) * 1.2);
       else {
@@ -2509,6 +2648,8 @@ export class MazeScene extends Phaser.Scene {
         if (e.kind !== 'ogre' && e.kind !== 'rogue') e.img.setAngle(e.stepping ? Math.sin(t / pace) * 4 : 0);
       }
     }
+    if (this.lampGlow && this.lampThief) this.lampGlow.setPosition(this.lampThief.img.x, this.lampThief.img.y).setAlpha(0.55 + Math.sin(time / 160) * 0.12);
+    for (const f of this.fakes.values()) f.setTexture((time + f.x * 13) % DOOR_LOOK_MS < DOOR_EYES_MS ? 'falseDoorEyes' : 'falseDoor');
     for (const [npc, name, every] of [[this.trader, 'trader', 4100], [this.outcast, 'outcast', 2900]] as const) {
       if (!npc) continue;
       const key = time % every < 130 ? blinkKey(name) : name;
@@ -2656,7 +2797,7 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 3 || this.isGoal(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y) || this.torches.has(key)) continue;
+      if (d < 3 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y) || this.torches.has(key)) continue;
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
@@ -2821,10 +2962,10 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // A short message in the hint line, then back to the armed hint.
-  private flashHint(msg: string, color: string) {
+  private flashHint(msg: string, color: string, ms = 1400) {
     this.hintTimer?.remove();
     this.hintText.setText(msg).setColor(color);
-    this.hintTimer = this.time.delayedCall(1400, () => {
+    this.hintTimer = this.time.delayedCall(ms, () => {
       this.hintTimer = undefined;
       this.showArmedHint();
     });
@@ -2893,7 +3034,7 @@ export class MazeScene extends Phaser.Scene {
     play('burn');
     for (const key of this.walkDistances(this.px, this.py, WILDFIRE_REACH).keys()) {
       const [x, y] = key.split(',').map(Number);
-      if ((x === this.px && y === this.py) || this.isNpc(x, y) || this.isGoal(x, y) || this.glasses.has(key)) continue;
+      if ((x === this.px && y === this.py) || this.isNpc(x, y) || this.isDoor(x, y) || this.glasses.has(key)) continue;
       this.ignite(x, y);
       const c = this.cellCenter(x, y);
       this.burst(c.x, c.y, [0xffb627, 0xff7b29, 0xfff6c2], 6);
@@ -3240,7 +3381,7 @@ export class MazeScene extends Phaser.Scene {
         this.floatText(at.x, at.y, 'Stunned!', spellInfo('lightning').text);
       } else {
         this.killEnemy(e);
-        if (paired(this.spells, 'firestorm') && !this.isNpc(x, y) && !this.isGoal(x, y)) {
+        if (paired(this.spells, 'firestorm') && !this.isNpc(x, y) && !this.isDoor(x, y)) {
           this.ignite(x, y);
           if (!named) this.floatPair('firestorm', at);
           named = true;
@@ -3560,6 +3701,7 @@ export class MazeScene extends Phaser.Scene {
     this.tripBomb(x, y);
     this.updateFog(x, y);
     this.tearWeb(x, y);
+    this.tryDoor(x, y);
   }
 
   // Aftershock: kills what's near the mark, but only stuns ogres. Walls stop it.
