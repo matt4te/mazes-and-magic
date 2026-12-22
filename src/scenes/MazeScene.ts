@@ -276,6 +276,8 @@ export class MazeScene extends Phaser.Scene {
   private trader!: Phaser.GameObjects.Image;
   private traderX = 0;
   private traderY = 0;
+  private footing = false; // Sure-footed: the next web, arrow, vent or smoke bomb does nothing
+  private bootsIcon?: Phaser.GameObjects.Image;
   private traderSeen = false; // once seen he stays on the map
   private spot!: OutcastSpot; // the floor the Outcast waits on, in this part of the dungeon
   private outcast: Phaser.GameObjects.Image | null = null; // null on floors without him, and once you've taken his bet
@@ -383,7 +385,9 @@ export class MazeScene extends Phaser.Scene {
     this.bagUi = [];
     this.shield = data.shield ?? false;
     this.pickingOrb = false;
-    this.traderSeen = false;
+    this.traderSeen = !!this.perks.map; // the Trader's map upgrade marks him from the start
+    this.footing = !!this.perks.boots;
+    this.bootsIcon = undefined;
     this.shopOpen = false;
     this.shopRows = new Map();
     this.shopSpells = null;
@@ -515,6 +519,7 @@ export class MazeScene extends Phaser.Scene {
     this.add.text(130, 138, `Floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '30px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_HUD);
     for (let i = 0; i < this.maxHearts; i++) this.heartImgs.push(this.add.image(360 + (i - (this.maxHearts - 1) / 2) * 54, 145, 'heart').setScale(3).setDepth(DEPTH_HUD));
     if (this.wind) this.windIcon = this.add.image(360 + (this.maxHearts / 2) * 54 + 20, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
+    if (this.footing) this.bootsIcon = this.add.image(360 - (this.maxHearts / 2) * 54 - 16, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
     this.updateHearts();
     this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6).setDepth(DEPTH_HUD);
     this.goldText = this.add.text(608, 145, '', { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
@@ -1286,10 +1291,13 @@ export class MazeScene extends Phaser.Scene {
       const struck = !hit && k.arrow ? this.enemies.find((e) => !e.dead && !e.banished && !e.hidden && e.kind !== 'ghost' && e.kind !== 'mage' && near(e.img)) : undefined;
       if (!hit && !struck && k.left > 0) continue;
       this.daggers = this.daggers.filter((o) => o !== k);
+      const slit = k.img.texture.key === 'arrow';
       this.burst(k.img.x, k.img.y, k.img.texture.key === 'fireball' ? [0xff7b29, 0xffcf4a, 0xd9381e] : [0xcfd6dd, 0x8d96a6], 5);
       k.img.destroy();
       if (struck) this.killEnemy(struck);
-      if (hit && this.chill <= 0) this.hurt(1, k.by); // a ghost's ice stops it
+      if (!hit || this.chill > 0) continue; // a ghost's ice stops it
+      if (slit && this.time.now >= this.invulnUntil && this.stepSure()) continue;
+      this.hurt(1, k.by);
     }
   }
 
@@ -1831,6 +1839,10 @@ export class MazeScene extends Phaser.Scene {
   // Fire from a vent, if you're on one as it erupts. Not while a ghost has you frozen: you couldn't have dodged it.
   private scorch(x: number, y: number) {
     if (!this.erupting(x, y) || this.chill > 0 || this.done || this.time.now < this.invulnUntil) return;
+    if (this.stepSure()) {
+      this.invulnUntil = this.time.now + INVULN_MS; // until the fire dies down
+      return;
+    }
     this.flashHint('Burned! Cross a vent after its fire dies down', '#ff9a5c');
     this.hurt();
   }
@@ -1871,12 +1883,25 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
-  // You ran into a web (or blinked onto one): it breaks, but every spider close enough comes for you. True if there was one.
+  // The Sure-footed upgrade shrugs off the first trap or web on each floor. True if it just did.
+  private stepSure() {
+    if (!this.footing || this.done) return false;
+    this.footing = false;
+    play('block');
+    this.floatText(this.player.x, this.player.y, 'Sure-footed!', '#ffd166');
+    const icon = this.bootsIcon;
+    this.bootsIcon = undefined;
+    if (icon) this.tweens.add({ targets: icon, y: icon.y - 40, scale: 4, alpha: 0, duration: 600, onComplete: () => icon.destroy() });
+    return true;
+  }
+
+  // You ran into a web (or blinked onto one): it breaks, but every spider close enough comes for you. True if it caught you.
   private tearWeb(x: number, y: number) {
     if (!this.clearWeb(`${x},${y}`)) return false;
     play('web');
     const c = this.cellCenter(x, y);
     this.burst(c.x, c.y, [0xe9edf5, 0xaab2c4], 8);
+    if (this.stepSure()) return false;
     const near = this.walkDistances(x, y, SPIDER_REACH, true);
     const coming = this.enemies.filter((e) => e.kind === 'spider' && !e.dead && e.hexed <= 0 && e.frozen <= 0 && near.has(`${e.x},${e.y}`));
     for (const e of coming) {
@@ -1964,7 +1989,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Stepping on a bomb, or blinking onto one. Call updateFog() after it.
   private tripBomb(x: number, y: number) {
-    if (!this.bombs.delete(`${x},${y}`)) return;
+    if (!this.bombs.delete(`${x},${y}`) || this.stepSure()) return;
     play('smoke');
     for (const key of this.walkDistances(x, y, SMOKE_REACH).keys()) {
       this.smoke.add(key);

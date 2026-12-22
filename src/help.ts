@@ -36,7 +36,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
   { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
 ], [
-  { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and the pause menu lists the pairs you have.' },
+  { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and the pause menu lists the pairs you have. The Pair finder upgrade makes them turn up more.' },
   ...PAIRS.map((p): HelpLine => ({ icon: { sprite: `icon-${p.spells[0]}` }, label: `${p.name}: ${p.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: p.text, text: `${p.maze}. Boss fights: ${p.battle}.`, indent: true })),
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
@@ -57,6 +57,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },
   { icon: { sprite: 'smokeBomb' }, label: 'Smoke bombs', color: '#c9c3d6', text: 'From floor 13. Hidden until you step on one. Smoke fills the corridors around you for the rest of the floor. In it you see only one step, but a torch sees right through.' },
   { icon: { sprite: 'ventFire' }, label: 'Flame vents', color: '#ff9a5c', text: 'From floor 14. A grate glows, then spits fire, on a steady beat. The fire costs a heart, so cross right after it dies down. You can see the glow through fog. Monsters chasing you don\'t look, so lure them over it.' },
+  { icon: { sprite: 'boots' }, label: 'Sure-footed', color: '#ffd166', text: 'An upgrade. The first web, wall arrow, flame vent or smoke bomb on each floor does nothing to you. The boot beside your hearts shows it\'s ready.' },
   { icon: { sprite: 'mirror' }, label: 'Linked mirrors', color: '#c9d2ff', text: 'From floor 19. They stand in dead ends, two to a floor. Glide into one and you step out of the other, wherever it is. To go back, step away and glide in again. Monsters won\'t touch them.' },
 ], [
   { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every six. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
@@ -64,7 +65,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
   { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
 ], [
-  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. His prices rise as you go deeper. Your bag (top) holds 3 items (4 with an upgrade); tap one to use it. Orbs and hearts also have "Use now", which works with a full bag.' },
+  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. His prices rise as you go deeper. Your bag (top) holds 3 items (4 with an upgrade); tap one to use it. Orbs and hearts also have "Use now", which works with a full bag.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
   { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },

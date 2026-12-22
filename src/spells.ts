@@ -102,15 +102,22 @@ function shuffle<T>(a: T[]) {
   return a;
 }
 
+// Spells you don't hold, in random order. With the Pair finder upgrade, one that completes a pair comes first.
+function newSpells(held: Known[], findPair: boolean) {
+  const all = shuffle(SPELLS.map((s) => s.key).filter((key) => !holds(held, key)));
+  const i = findPair ? all.findIndex((key) => pairsWith(held, key).length > 0) : 0;
+  return i > 0 ? [all[i], ...all.filter((_, j) => j !== i)] : all;
+}
+
 // Up to three different cards, with at least one upgrade and one new spell when there are any.
-export function rollCards(held: Known[]): Card[] {
+export function rollCards(held: Known[], findPair = false): Card[] {
   const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): Card => ({ kind: 'upgrade', spell: k.key })));
-  const news = shuffle(SPELLS.filter((s) => !held.some((k) => k.key === s.key)).map((s): Card => ({ kind: 'new', spell: s.key })));
+  const news = newSpells(held, findPair).map((spell): Card => ({ kind: 'new', spell }));
   const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
   return shuffle([...sure, ...shuffle([...ups, ...news]).slice(0, 3 - sure.length)]);
 }
 
 // Three new spells to fill a slot a boss opened.
-export function rollSlotCards(held: Known[]): Card[] {
-  return shuffle(SPELLS.filter((s) => !held.some((k) => k.key === s.key)).map((s): Card => ({ kind: 'add', spell: s.key }))).slice(0, 3);
+export function rollSlotCards(held: Known[], findPair = false): Card[] {
+  return shuffle(newSpells(held, findPair).slice(0, 3).map((spell): Card => ({ kind: 'add', spell })));
 }

@@ -4,7 +4,7 @@ import { Battle, bossMaxHp, BOSSES, bossOn, LAST_FLOOR, startBattle, ZONE_FLOORS
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
 import { practising, store } from './store';
-import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
+import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
 
@@ -172,7 +172,8 @@ export function addXp(c: Carry, n: number) {
 
 // Deals the cards for the next choice waiting, if there is one.
 export function nextCards(c: Carry) {
-  c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells) : c.picks > 0 ? rollCards(c.spells) : [];
+  const pair = findsPairs(c.perks);
+  c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells, pair) : c.picks > 0 ? rollCards(c.spells, pair) : [];
 }
 
 // Swaps the cards on offer for new ones.
