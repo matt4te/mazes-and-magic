@@ -1,13 +1,16 @@
 // Simulates boss fights to help balance them: `npm run sim -- [fights] [floor]`. Not part of the game.
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
-// Compare its numbers with each other rather than trusting any one of them.
+// Compare its numbers with each other rather than trusting any one of them. Set SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
+// Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, Battle, battleHp, bossMaxHp, bossOn, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
-import { Known, Spell } from '../src/spells';
+import { Known, Spell, SPELLS } from '../src/spells';
 
 const FIGHTS = Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
+const SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
+const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
 
 // Added in this order as spell slots open.
 const SETS: Record<string, Spell[]> = {
@@ -44,6 +47,8 @@ function loadout(set: Spell[], floor: number): Known[] {
   return held;
 }
 
+const randomSet = () => SPELLS.map((s) => [Math.random(), s.key] as const).sort((a, b) => a[0] - b[0]).map(([, key]) => key);
+
 const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms] });
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const choices = (b: Battle, held: Known[]): Action[] => ['staff', ...held.map((k) => k.key).filter((k) => ready(b, k))];
@@ -64,31 +69,31 @@ function score(start: Battle, first: Action, held: Known[], level: number) {
   return sum;
 }
 
-function fight(floor: number, set: Spell[], perks = {}, bonus = 0) {
+function fight(floor: number, set: Spell[], perks = {}) {
   const held = loadout(set, floor);
   const level = 1 + levelUps(floor);
-  const b = startBattle(floor, 3 + bonus, level, perks);
+  const b = startBattle(floor, 3, level, perks);
   for (let turn = 1; turn < 300; turn++) {
     const c = choices(b, held);
     // When the next move is hidden it can't be used to choose.
-    const best = b.charging ? 'staff' : c.length === 1 ? c[0] : moveShown(b) ? c.map((a) => [score(b, a, held, level), a] as const).sort((x, y) => y[0] - x[0])[0][1] : c.map((a) => [score({ ...copy(b), move: Math.random() < 0.6 ? 'slash' : 'backstab' }, a, held, level), a] as const).sort((x, y) => y[0] - x[0])[0][1];
+    const best = b.charging ? 'staff' : c.length === 1 ? c[0] : Math.random() < SLIP ? pick(c.slice(1)) : moveShown(b) ? c.map((a) => [score(b, a, held, level), a] as const).sort((x, y) => y[0] - x[0])[0][1] : c.map((a) => [score({ ...copy(b), move: Math.random() < 0.6 ? 'slash' : 'backstab' }, a, held, level), a] as const).sort((x, y) => y[0] - x[0])[0][1];
     const last = takeTurn(b, best, held, level).at(-1)!.type;
-    if (last === 'won') return { won: true, turn, left: b.hp / b.maxHp };
-    if (last === 'lost') return { won: false, turn, left: 0 };
+    if (last === 'won') return { won: true, turn };
+    if (last === 'lost') return { won: false, turn };
   }
-  return { won: false, turn: 300, left: 0 };
+  return { won: false, turn: 300 };
 }
 
 for (let floor = 1; floor <= LAST_FLOOR; floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
-  const show = (name: string, set: Spell[], perks = {}, bonus = 0) => {
-    const all = Array.from({ length: FIGHTS }, () => fight(floor, set, perks, bonus));
-    const wins = all.filter((f) => f.won);
-    const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-    console.log(`  ${name.padEnd(14)} ${String(Math.round((100 * wins.length) / FIGHTS)).padStart(3)}% won, ${mean(all.map((f) => f.turn)).toFixed(0)} turns, ${Math.round(100 * mean(wins.map((f) => f.left)))}% health left`);
+  const rate = (set: () => Spell[], perks: object) => {
+    const all = Array.from({ length: FIGHTS }, () => fight(floor, set(), perks));
+    const turns = all.reduce((sum, f) => sum + f.turn, 0) / FIGHTS;
+    return `${String(Math.round((100 * all.filter((f) => f.won).length) / FIGHTS)).padStart(3)}% in ${turns.toFixed(0).padStart(2)} turns`;
   };
-  for (const [name, set] of Object.entries(SETS)) show(name, set);
-  show('B+F, upgraded', SETS['Blink+Freeze'], { hp: 30, wind: true, quick: true, weapon: 2 }, 1);
+  const show = (name: string, set: () => Spell[]) => console.log(`  ${name.padEnd(14)} ${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`);
+  for (const [name, set] of Object.entries(SETS)) show(name, () => set);
+  show('Random', randomSet);
 }

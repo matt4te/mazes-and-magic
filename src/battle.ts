@@ -86,7 +86,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   lurker: {
     name: 'Lurker',
-    hp: 200,
+    hp: 225,
     sprite: 'lurker',
     intro: '"You won\'t see it coming."',
     first: 'slash',
@@ -108,7 +108,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   skeletonWarrior: {
     name: 'Skeleton Warrior',
-    hp: 270,
+    hp: 310,
     sprite: 'skeletonWarrior',
     intro: '"I have died before. It did not take."',
     first: 'slash',
@@ -127,7 +127,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   forgeGolem: {
     name: 'Forge Golem',
-    hp: 370,
+    hp: 445,
     sprite: 'forgeGolem',
     intro: '"FUEL. FOR. THE. FIRE."',
     first: 'punch',
@@ -136,7 +136,7 @@ export const BOSSES: Record<BossKey, Boss> = {
       punch: { name: 'Iron fist', damage: 18 },
       punch2: { name: 'Iron fist', damage: 18 },
       windup: { name: 'Stoking the fire', damage: 0, windup: true, say: 'stokes his fire. Get ready!', info: 'A big attack is coming' },
-      slam: { name: 'Hammer slam', damage: 40 },
+      slam: { name: 'Hammer slam', damage: 45 },
       vent: { name: 'Venting steam', damage: 0, opens: true, say: 'vents steam. His armor is open!', info: 'His armor will open' },
     },
     // The slam always leaves him open, so there's a way in without a big hit of your own.
@@ -149,7 +149,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   wraith: {
     name: 'Wraith',
-    hp: 450,
+    hp: 515,
     sprite: 'wraith',
     intro: '"Your magic... I will have it."',
     first: 'touch',
@@ -158,7 +158,7 @@ export const BOSSES: Record<BossKey, Boss> = {
       fade: { name: 'Fade', damage: 0, fades: true, say: 'fades. Your hits do half damage!', info: 'Takes half damage for 2 turns' },
       wail: { name: 'Stealing wail', damage: 16, locks: true },
       windup: { name: 'Gathering souls', damage: 0, windup: true, say: 'gathers souls. Get ready!', info: 'A big attack is coming' },
-      rend: { name: 'Soul rend', damage: 42 },
+      rend: { name: 'Soul rend', damage: 44 },
     },
     next: (move) => {
       if (move === 'touch') return coin() ? 'fade' : 'wail';
@@ -169,7 +169,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   mirrorWitch: {
     name: 'Mirror Witch',
-    hp: 405,
+    hp: 500,
     sprite: 'mirrorWitch',
     intro: '"Show me your tricks. I\'ll show you mine."',
     first: 'shards',
@@ -177,7 +177,7 @@ export const BOSSES: Record<BossKey, Boss> = {
       shards: { name: 'Glass shards', damage: 15 },
       reflect: { name: 'Reflection', damage: 0, copies: true, info: 'Copies what you do now' },
       windup: { name: 'Raising her mirror', damage: 0, windup: true, say: 'raises her mirror high!', info: 'A big attack is coming' },
-      storm: { name: 'Mirror storm', damage: 40 },
+      storm: { name: 'Mirror storm', damage: 45 },
     },
     next: (move) => {
       if (move === 'shards') return 'reflect';
@@ -187,14 +187,14 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   wizard: {
     name: 'Evil Wizard',
-    hp: 900,
+    hp: 1050,
     sprite: 'evilWizard',
     intro: '"Twenty-four floors, to die at my feet."',
     first: 'bolt',
     moves: {
-      bolt: { name: 'Shadow bolt', damage: 20 },
+      bolt: { name: 'Shadow bolt', damage: 22 },
       windup: { name: 'Dark ritual', damage: 0, windup: true, say: 'begins a dark ritual. Get ready!', info: 'A big attack is coming' },
-      doom: { name: 'Doom', damage: 56 },
+      doom: { name: 'Doom', damage: 64 },
       shift: { name: 'Shapeshift', damage: 0, windup: true, say: 'twists into another shape!' }, // what it says depends on the form
     },
     // A bolt, sometimes the ritual, then he takes a form. takeTurn() plays the form out and brings him back here.
@@ -226,9 +226,9 @@ const PLANS: Record<FormKey, string[][]> = {
   wraith: [['fade', 'wail', 'rend']],
   mirrorWitch: [['reflect', 'windup', 'storm']],
 };
-const FORM_HP = 120; // damage that breaks a form early
+const FORM_HP = 90; // damage that breaks a form early
 const FORM_RISE = 0.4; // the share of that the Skeleton Warrior's form gets back, once
-const FORM_BLOW = 56; // every form's heaviest blow
+const FORM_BLOW = 64; // every form's heaviest blow
 const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, spiderQueen: 1.5, lurker: 1.33, skeletonWarrior: 1.44, forgeGolem: 1.2, wraith: 1.33, mirrorWitch: 1.4 }; // what its other attacks are multiplied by
 
 function shuffledForms(last?: FormKey): FormKey[] {
