@@ -308,5 +308,58 @@ Simulated wins on floor 24 for each trio's build, before and after it (400 fight
 
 - To check by playing: whether Rare goods is too good, now that its card stays at 10 gold while other prices rise
 
-## Phase 10: Packaging
+## Phase 9.6: Going down
+Make it clear that each floor is deeper, not higher. Build it before Phase 10, whose story depends on it.
+- [ ] A short animation between floors: the hero walks down a torchlit spiral stair, the floor number ticks up beside them ("Floor 7", with a down arrow), and the stone changes from this floor's look to the next one's. About 1.5 seconds, a tap skips it, and it replaces today's plain close to black rather than adding to it. The next floor is saved before it plays, as now
+- [ ] It also plays after a boss, a little longer, since that's where the zones change
+- [ ] Ladders go down too: the hero climbs down through a hatch in the floor. Today they climb up, and the message says "Up the ladder to floor 8!"
+- [ ] Check every text, sound and picture for anything that suggests going up
+
+## Phase 10: The Waking Dark (secret endgame)
+A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.
+
+Matt wants to be surprised too, so the full design is in `docs/ENDGAME_SPOILERS.md` (he shouldn't open it; Claude must read it before any step). Rules for every step:
+- Matt won't test this until he beats the wizard, so Claude tests it all in the preview pane and with `npm run sim`. Reports and commit messages say which step is done, and name nothing he hasn't already agreed to below.
+- Nothing about it in "How to play" (`src/help.ts`), the practice link or its floor buttons, or anywhere else before the unlock. This overrides the rule in CLAUDE.md that every mechanic goes in the help. In exchange, everything new needs a clear warning you can see.
+- Normal runs still end at floor 24 and still say "of 24".
+
+| Floors | Zone | Monster | Trap | Boss |
+|---|---|---|---|---|
+| 25-27 | Stars under the dungeon | Lamp moth: steals your light; chase its glow to get it back | False door: looks like the exit, but bites. Reveal marks only the real one | The Timekeeper: his attacks land two turns late, so they pile up |
+| 28-30 | The sleeper's dream | Gargoyle: stone while you face it, creeps up when you turn away. Blast shatters it | Shifting rune: moves the walls near you, never cutting off the exit | The Sleeper: big hits wake it faster, and awake it's brutal |
+| 31-33 | Hell | Secret | Secret | Satan |
+
+How a run works:
+- You draft six spells, each from three cards. The XP from your winning run then becomes level-ups to spend on those spells, all on one screen. Your best win counts, so a later one can't lower it.
+- Your upgrades apply as usual. It has its own save, so a normal run is never touched.
+- It pays 2 shards a floor and 5 a boss (33 in all). Beating Satan gives a true ending and a starlit version of every hero.
+
+Step 1: groundwork (ship this before Matt beats the wizard, or that win's XP is lost)
+- [ ] Record the total XP of each win, keep the best, and add it to the backup code
+- [ ] Let the game go past floor 24 in this mode only: zones, monster and trap tables, bosses, prices, a second save. A way in for Claude's testing that the practice link doesn't reveal
+- [ ] Add the secrecy rules above to CLAUDE.md
+
+Step 2: the unlock
+- [ ] The animation after the victory screen. A win from before this step plays it the next time the title screen opens. A practice win never does
+- [ ] The new title screen, with its own music and a second way in, shown only once the mode has something to play (step 3)
+
+Step 3: floors 25-27, playable from start to finish
+- [ ] The spell draft and the level-up screen
+- [ ] The zone's look and music, lamp moth and false door
+- [ ] The Timekeeper
+
+Step 4: floors 28-30
+- [ ] The zone's look and music, gargoyle and shifting rune
+- [ ] The Sleeper
+
+Step 5: floors 31-33
+- [ ] Hell's look and music, its monster and its trap
+- [ ] Satan
+
+Step 6: ending and balance
+- [ ] The true ending and the starlit heroes
+- [ ] Balance with `npm run sim`, all the way from the draft to Satan. First aim, to adjust once Matt has played it: a well-upgraded player wins about 1 run in 4
+- [ ] Check that nothing gives the mode away before the unlock
+
+## Phase 11: Packaging
 - [ ] Capacitor wrap for App Store / Play Store

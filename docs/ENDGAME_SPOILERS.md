@@ -1,0 +1,45 @@
+# SPOILERS: The Waking Dark
+
+Matt: stop here! This holds what you asked to be surprised by.
+
+Claude: this is the full design behind Phase 10 in `ROADMAP.md`. Don't quote the parts marked secret to Matt, in replies or commit messages, until he has reached them. All numbers are first estimates.
+
+## Story
+- The Evil Wizard was the lock. The Timekeeper counts down to the Sleeper's waking. The Sleeper lies on the gate of hell: it is the last seal, and beating it opens the gate.
+- **Secret: the false ending.** Beating the Sleeper on floor 30 starts what looks like the end: the victory music, "Victory!", the shard count. Then it burns away, the floor gives out and you fall to floor 31. Save the run at floor 31 *before* playing it, so closing the app can't lose it. Until then nothing in the game may say how many floors there are ("Floor 28", never "of 33"). Matt knows there are 33 floors, but not that this happens.
+
+## Unlock animation
+The dawn and "Victory!" play as now, and the shards are paid and shown. When the player leaves that screen: the music cuts out, the ground shakes, the sun goes dark, and the dungeon door cracks open with stars below it. Fade to the new title screen. Keep it under 10 seconds, and let a tap skip it after the first viewing.
+
+- Unlocked means `wins() > 0`, so backup codes already carry it. A separate flag says the animation has been seen.
+- Practice (`practising`) must never play it: the practice link reaches the wizard, and Matt uses it.
+
+## Title screen
+The same hall, split open: starlight through the cracked floor, a darker title theme, the new monsters among the walkers (only ones the player has met). A rift beside the hero is the way in. Normal runs start as before. Once Satan is beaten the hall is whole again, in dawn light, with the rift still open.
+
+## Starting a run
+- Draft six spells, one at a time, from three cards each (`rollSlotCards()` is close). Pair finder and rerolls work here.
+- They start at rank 1. The best win's XP sets `playerLevel` (by `xpNeeded()`), and each level gained is one rank to spend, on one screen with a plus button per spell. About 16 to spend, out of 24 needed to max all six. Undo until confirmed.
+- XP of a win = everything behind its `playerLevel` and `xp`, plus the 25 the wizard himself is worth, since `reward()` returns before paying it. Levels granted by a shortcut count.
+- Perks are copied from what you own, as in `newRun()`. Shortcuts and the Outcast don't appear. The trader does, except in hell.
+
+## Monsters
+- **Lamp moth (25):** flutters towards your lantern, faster while a torch burns. A touch costs no heart, but takes your light: vision drops to 1 step, and the moth flees, glowing through the fog. Glide into it to get the light back. If it isn't caught, the light returns on the next floor. At most one theft at a time.
+- **Gargoyle (28):** solid stone while you face it (your last swipe points its way, in a straight line with nothing between you). It creeps a cell at a time whenever you don't. It costs a heart if it reaches you, then crumbles. As stone it stops your glide like a wall, which can be useful. Blast, Banish and Lightning destroy it. It scrapes when it moves in sight.
+- **Hellhound (31, secret):** breaks the rule that monsters lose you once you're out of sight. It follows the exact path you walked, and gains on you. From behind it costs a heart. Turn and glide head-on into it and it yelps and loses the scent for 8s; a second time kills it. Blink and Recall break the trail, and Ember's fire across the trail kills it. Tell: its glowing paw prints appear on your trail, even through fog, before it arrives.
+
+## Traps
+- **False door (25):** looks like the exit. Glide in and it bites for a heart, then crumbles. Tell: its torches burn the wrong way round, and it blinks every few seconds. Reveal marks only the real door. The real exit is never the only one that looks odd.
+- **Shifting rune (28):** a faint rune. Stepping on it closes some walls and opens others within about 4 cells, and puts those cells back in the fog. Check `canReachExit()` before committing, never close a wall on a monster, item, trader or web, and redraw with `art.draw()` and `fog.repaint()`. Riskiest thing to build here.
+- **Brimstone (31, secret):** breaks the rule that the maze waits for you. Patches of floor heat up under you once you stop on them: glowing at 1s, burning for a heart at 2.5s, cooling once you leave. Gliding over is safe. Pausing and being frozen stop the clock. Never at the start cell. Burns monsters that stand still too.
+
+## Bosses
+- **The Timekeeper (27):** each attack goes on a clock and lands two turns later. The screen shows what lands now, next turn and the turn after. His big move makes everything on the clock land at once. Ward and Blink answer what lands this turn; Freeze stops the clock for a turn. Decide how Hex counts (suggestion: when the attack lands).
+- **The Sleeper (30):** a waking bar. Damage fills it, and one big hit fills it far more than the same damage in small ones. It drains a little each turn. Asleep, its dreams hit lightly. When the bar is full it is awake for 3 turns and hits brutally, then sinks back. Burst builds (Avalanche, Reaper) must still be able to win, by bursting it down while it's awake, when it takes extra damage.
+- **Satan (33). His trick is secret: the bargain.** Every few turns he offers a deal, on two buttons. Accept and his great blow doesn't come, but you pay for the rest of the fight: one spell sealed, or a fifth of your maximum health. Refuse and the blow lands, and you can block it as usual. In his last third he stops bargaining and grows stronger for each deal you took. So deals save you now and cost you later. Never offer to seal the last attacking spell.
+
+## True ending (secret)
+After Satan, a long climb: hell, the dream, the stars, the hall, and out into the real sunrise, with everything you beat watching from the dark. Then the shards and the starlit heroes, which are looks-only pale recolours made the way `glassKey()` does it, picked by tapping the chosen portrait again.
+
+## Must not leak
+`src/help.ts`; "of 24" on Your build's Run page; the practice link (still capped at 24) and its floor buttons; title walkers; the victory screen before the animation; the best floor shown on the title screen; the error text of a backup code.
