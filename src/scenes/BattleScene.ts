@@ -344,7 +344,7 @@ export class BattleScene extends Phaser.Scene {
       const shut = locked(b, action);
       wait.setText(shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(shut ? '#7fd8c4' : '#ffd166');
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
-      box.setAlpha(this.busy ? 0.5 : shut || left > 0 ? 0.4 : 1);
+      box.setAlpha(this.busy ? 0.5 : ready(b, action) ? 1 : 0.4);
     }
   }
 
@@ -387,7 +387,11 @@ export class BattleScene extends Phaser.Scene {
     if (!releasing && !ready(this.b, action)) {
       play('deny');
       const shut = locked(this.b, action);
-      const n = shut ? this.b.lock.turns : this.b.cooldowns[action as Spell]!;
+      const n = shut ? this.b.lock.turns : (this.b.cooldowns[action as Spell] ?? 0);
+      if (!n) {
+        this.message.setText('Recall needs a hit to heal back');
+        return;
+      }
       this.message.setText(`${spellInfo(action as Spell).name} is ${shut ? 'locked for' : 'ready in'} ${n} turn${n === 1 ? '' : 's'}`);
       return;
     }
@@ -683,7 +687,7 @@ export class BattleScene extends Phaser.Scene {
     if (action === 'decoy') {
       this.showDecoy();
       await this.wait(380);
-    } else if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish') {
+    } else if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish' || action === 'recall') {
       if (action === 'ward') this.wardRing.setVisible(true);
       const ring = this.add.circle(HERO_X, HERO_Y, 130).setStrokeStyle(9, color).setDepth(DEPTH_FX);
       this.burst(HERO_X, HERO_Y, color, 14);

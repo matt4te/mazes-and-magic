@@ -23,6 +23,9 @@ const SETS: Record<string, Spell[]> = {
   Firestorm: ['blast', 'ward', 'lightning', 'ember', 'reveal', 'drain'],
   Decoy: ['blast', 'ward', 'decoy', 'reveal', 'ember', 'drain'],
   Vanish: ['blast', 'ward', 'decoy', 'blink', 'ember', 'drain'],
+  Recall: ['freeze', 'ward', 'recall', 'reveal', 'ember', 'drain'], // no Blast, which would be the pair
+  Aftershock: ['blast', 'ward', 'recall', 'reveal', 'ember', 'drain'],
+  'Blink+Recall': ['blast', 'ward', 'recall', 'blink', 'ember', 'drain'],
   Bristle: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'],
 };
 

@@ -1594,6 +1594,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-recall': {
+    palette: { t: '#1fc7b6', w: '#c4fff6', d: '#0f7f76' },
+    rows: [
+      '................',
+      '.....t..........',
+      '....tt..........',
+      '...ttwwwwww.....',
+      '..ttwwttttttt...',
+      '.ttttttttttttt..',
+      '..tttt....tttt..',
+      '...ttt.....ttt..',
+      '....tt.....ttt..',
+      '.....t.....ttt..',
+      '..........tttt..',
+      '...wwwwwwwttt...',
+      '...ttttttttt....',
+      '...dddddddd.....',
+      '................',
+      '................',
+    ],
+  },
   'icon-staff': {
     palette: { y: '#c9b4ff', w: '#ffffff', b: '#9a6b3a', B: '#6b4220' },
     rows: [

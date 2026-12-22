@@ -41,6 +41,8 @@ const DEPTH_MENU = 100;
 const CLIMB_SURE_MS = 2500; // a ladder takes a second tap within this long
 const REVEAL_MS = 2800; // how long the exit beacon pulses before it settles to a faint mark
 const TRUE_SIGHT_SWIPES = 10; // how long Reveal shows every enemy, with the True Sight pair
+const RECALL_GRACE_MS = 500; // after landing on your mark, nothing can hurt you for this long
+const AFTERSHOCK_REACH = 2; // walking steps
 const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
@@ -325,6 +327,8 @@ export class MazeScene extends Phaser.Scene {
   private wardText!: Phaser.GameObjects.Text;
   private wardBubble!: Phaser.GameObjects.Arc;
   private decoy: { x: number; y: number; left: number; img: Phaser.GameObjects.Image } | null = null; // left: ms
+  private mark: { x: number; y: number; jumps: number; img: Phaser.GameObjects.Image } | null = null; // where Recall takes you
+  private recalling = false; // you tapped it mid-glide: jump as soon as you stop
   private trueSight = 0; // swipes left of seeing every enemy
   private sightText!: Phaser.GameObjects.Text;
   private pairText!: Phaser.GameObjects.Text; // in the pause menu
@@ -419,6 +423,8 @@ export class MazeScene extends Phaser.Scene {
     this.emberGlides = 0;
     this.trueSight = 0;
     this.decoy = null;
+    this.mark = null;
+    this.recalling = false;
     this.fires = new Map();
     this.thorns = new Map();
     this.webs = new Map();
@@ -613,6 +619,7 @@ export class MazeScene extends Phaser.Scene {
     this.idle(time);
     this.tickEmbers(delta);
     if (this.decoy) this.tickDecoy(delta);
+    if (this.mark) this.tickMark(time);
     this.tickDaggers(delta);
     if (this.done) return;
     this.tickSpikes(delta);
@@ -835,6 +842,7 @@ export class MazeScene extends Phaser.Scene {
   // Stops input, enemies, tweens and the clock (pause menu and shop).
   private setFrozen(on: boolean) {
     this.paused = on;
+    this.recalling = false;
     if (on) this.tweens.pauseAll();
     else this.tweens.resumeAll();
     this.time.paused = on;
@@ -2699,6 +2707,13 @@ export class MazeScene extends Phaser.Scene {
       this.useOrb(s);
       return;
     }
+    // The mark is already paid for, so jumping back needs no charge.
+    if (s === 'recall' && this.mark) {
+      this.armed = null;
+      this.jumpBack();
+      this.refreshSpellBar();
+      return;
+    }
     if (this.charges[s] === 0) {
       play('deny');
       const box = this.spellUi.get(s)!.box;
@@ -2719,6 +2734,7 @@ export class MazeScene extends Phaser.Scene {
       else if (s === 'drain') this.castDrain();
       else if (s === 'thorns') this.castThorns();
       else if (s === 'decoy') this.castDecoy();
+      else if (s === 'recall') this.castRecall();
       else this.castHex();
       if (this.charges[s] === had) play('deny');
     }
@@ -2731,7 +2747,8 @@ export class MazeScene extends Phaser.Scene {
       const ui = this.spellUi.get(sp.key);
       if (!ui) continue;
       const n = this.charges[sp.key];
-      const armed = this.armed === sp.key;
+      const marked = key === 'recall' && !!this.mark; // ready to jump, even with no charges
+      const armed = this.armed === sp.key || marked;
       // A row of small gems, lit for each charge.
       const cap = this.cap(key);
       ui.pips.clear();
@@ -2742,7 +2759,7 @@ export class MazeScene extends Phaser.Scene {
         if (i < n) ui.pips.fillStyle(0xffffff, 0.75).fillRect(x - 5, 33, 4, 4);
       }
       ui.bg.look({ fill: armed ? sp.dark : STONE, heavy: armed });
-      ui.box.setAlpha(this.pickingOrb ? (n < this.cap(key) ? 1 : 0.3) : n > 0 ? 1 : 0.45);
+      ui.box.setAlpha(this.pickingOrb ? (n < this.cap(key) ? 1 : 0.3) : n > 0 || marked ? 1 : 0.45);
     }
     if (!this.hintTimer) this.showArmedHint();
   }
@@ -2953,11 +2970,7 @@ export class MazeScene extends Phaser.Scene {
           this.floatPair('vanish', this.decoy!.img);
         }
         this.burst(c.x, c.y, colors, 8);
-        this.takeTorch(`${x},${y}`);
-        this.takeOrb(`${x},${y}`);
-        this.tripBomb(x, y);
-        this.updateFog(x, y);
-        this.tearWeb(x, y);
+        this.arriveAt(x, y);
         this.tweens.add({
           targets: this.player,
           alpha: 1,
@@ -2974,11 +2987,7 @@ export class MazeScene extends Phaser.Scene {
               } while ((bx !== from.x || by !== from.y) && (this.isNpc(bx, by) || this.spiked(bx, by) || this.enemyAt(bx, by)));
               this.bounceTo(bx, by, () => {
                 this.moving = false;
-                this.takeTorch(`${bx},${by}`);
-                this.takeOrb(`${bx},${by}`);
-                this.tripBomb(bx, by);
-                this.updateFog(bx, by);
-                this.tearWeb(bx, by);
+                this.arriveAt(bx, by);
                 if (!this.done && this.isGoal(bx, by)) this.win();
               });
               this.bumpOgre(e, false);
@@ -3323,6 +3332,129 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.killTweensOf(img);
     this.burst(img.x, img.y, [0xd8b27a, 0xa8783a], 10);
     img.destroy();
+  }
+
+  // Leaves a mark on your cell. Tapping the spell again jumps back to it, once or more by rank.
+  private castRecall() {
+    this.spend('recall');
+    const c = this.cellCenter(this.px, this.py);
+    const img = this.add.image(c.x, c.y, 'icon-recall').setScale(this.spriteScale() * 0.8);
+    this.mark = { x: this.px, y: this.py, jumps: this.power('recall'), img };
+    this.burst(c.x, c.y, [0x1fc7b6, 0xc4fff6], 8);
+    this.tickMark(this.time.now);
+    this.flashHint('Marked. Tap Recall again to jump back', spellInfo('recall').text);
+  }
+
+  // It pulses, and shows through the fog.
+  private tickMark(time: number) {
+    const m = this.mark!;
+    const clear = this.sight.has(`${m.x},${m.y}`);
+    m.img.setDepth(clear ? DEPTH_GROUND : DEPTH_FX).setAlpha((clear ? 0.75 : 0.5) + Math.sin(time / 260) * 0.15);
+    if (!this.recalling || this.moving) return;
+    this.recalling = false;
+    if (this.chill <= 0) this.jumpBack();
+    this.refreshSpellBar();
+  }
+
+  private jumpBack() {
+    const m = this.mark!;
+    if (this.moving) {
+      this.recalling = true;
+      return;
+    }
+    const { x, y } = m;
+    const here = x === this.px && y === this.py;
+    if (here || this.spiked(x, y)) {
+      play('deny');
+      this.flashHint(here ? 'You\'re standing on your mark' : 'Spikes cover your mark', spellInfo('recall').text);
+      return;
+    }
+    play('recallBack');
+    this.moving = true;
+    this.settle();
+    this.pose?.stop();
+    this.player.setAngle(0);
+    this.slideDir = null; // you drop onto things rather than running into them
+    this.invulnUntil = Math.max(this.invulnUntil, this.time.now + 290 + RECALL_GRACE_MS);
+    if (--m.jumps <= 0) {
+      this.mark = null;
+      this.tweens.add({ targets: m.img, alpha: 0, scale: m.img.scale * 1.8, delay: 130, duration: 260, onComplete: () => m.img.destroy() });
+    } else this.flashHint(`Your mark is good for ${m.jumps} more jump${m.jumps === 1 ? '' : 's'}`, spellInfo('recall').text);
+    const s = this.spriteScale();
+    const colors = [0x1fc7b6, 0xc4fff6, 0x0f7f76];
+    this.burst(this.player.x, this.player.y, colors, 8);
+    this.tweens.add({
+      targets: this.player,
+      alpha: 0,
+      scale: s * 0.2,
+      duration: 130,
+      onComplete: () => {
+        const c = this.cellCenter(x, y);
+        this.px = x;
+        this.py = y;
+        this.player.setPosition(c.x, c.y);
+        this.burst(c.x, c.y, colors, 10);
+        this.updateFog(x, y);
+        if (paired(this.spells, 'aftershock')) this.explodeMark(x, y);
+        this.arriveAt(x, y);
+        this.tweens.add({
+          targets: this.player,
+          alpha: 1,
+          scale: s,
+          duration: 160,
+          onComplete: () => {
+            const e = this.enemyMeeting(x, y, x, y);
+            if (e && this.repels(e)) {
+              // An ogre stands there: off to the side, to a cell that's free.
+              const side = [...this.open[y][x]].map((d) => [x + DELTA[d][0], y + DELTA[d][1]]).find(([cx, cy]) => !this.isNpc(cx, cy) && !this.glasses.has(`${cx},${cy}`) && !this.spiked(cx, cy) && !this.enemyAt(cx, cy));
+              const [bx, by] = side ?? [x, y];
+              this.bounceTo(bx, by, () => {
+                this.moving = false;
+                this.arriveAt(bx, by);
+                if (!this.done && this.isGoal(bx, by)) this.win();
+              });
+              this.bumpOgre(e, false);
+              return;
+            }
+            this.moving = false;
+            if (e) this.collide(e, true);
+          },
+        });
+      },
+    });
+  }
+
+  // What landing on a cell sets off, however you got there.
+  private arriveAt(x: number, y: number) {
+    this.takeTorch(`${x},${y}`);
+    this.takeOrb(`${x},${y}`);
+    this.tripBomb(x, y);
+    this.updateFog(x, y);
+    this.tearWeb(x, y);
+  }
+
+  // Aftershock: kills what's near the mark, but only stuns ogres. Walls stop it.
+  private explodeMark(x: number, y: number) {
+    const c = this.cellCenter(x, y);
+    const near = this.walkDistances(x, y, AFTERSHOCK_REACH);
+    play('blast');
+    for (const key of near.keys()) {
+      const [cx, cy] = key.split(',').map(Number);
+      const p = this.cellCenter(cx, cy);
+      this.burst(p.x, p.y, [0xff6b35, 0xfff3a0, 0x1fc7b6], 7);
+    }
+    const ring = this.add.circle(c.x, c.y, this.cell * 0.5).setStrokeStyle(5, 0xff8a5c).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 340, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    hitStop(this, 50);
+    shake(this, 180, 0.01);
+    this.floatPair('aftershock', c);
+    for (const e of [...this.enemies]) {
+      if (e.dead || e.banished || !(near.has(`${e.x},${e.y}`) || (e.stepping && near.has(`${e.fx},${e.fy}`)))) continue;
+      if (e.kind === 'ogre') {
+        this.stun(e);
+        this.floatText(e.img.x, e.img.y, 'Stunned!', pairInfo('aftershock').text);
+      } else this.killEnemy(e);
+    }
   }
 
   private tickHex(e: Enemy, delta: number) {

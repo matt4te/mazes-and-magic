@@ -34,6 +34,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'icon-thorns' }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
   { icon: { sprite: 'icon-hex' }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
   { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
+  { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
 ], [
   { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and the pause menu lists the pairs you have.' },
   ...PAIRS.map((p): HelpLine => ({ icon: { sprite: `icon-${p.spells[0]}` }, label: `${p.name}: ${p.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: p.text, text: `${p.maze}. Boss fights: ${p.battle}.`, indent: true })),

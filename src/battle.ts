@@ -261,6 +261,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   thorns: { power: [10, 13, 16, 20, 25], cooldown: 4, text: (n) => `${n} back per hit, 3 turns` },
   hex: { power: [30, 35, 40, 45, 50], cooldown: 4, text: (n) => `Boss deals ${n}% less, 3 turns` },
   decoy: { power: [16, 20, 25, 31, 39], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
+  recall: { power: [50, 60, 70, 80, 90], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
 };
 // What pairs of spells add (see PAIRS in src/spells.ts).
 const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
@@ -270,7 +271,10 @@ const BRISTLE_BACK = 0.5; // of what Ward absorbs
 const VANISH_DECOY = 0.25; // of a Decoy, for each dodge
 const FIRESTORM_BURN = 1.5; // of the burn's damage, on each Lightning hit
 
-/** What a button says instead while a pair changes what the spell does, or null. */
+/** What Recall would heal right now. */
+const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
+
+/** What a button says instead while a pair (or, for Recall, the last hit) changes what the spell does, or null. */
 export function pairText(b: Battle, key: Spell, held: Known[]) {
   const n = BATTLE_SPELLS[key].power[(held.find((k) => k.key === key)?.rank ?? 1) - 1];
   if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${Math.round(n * SHATTER_HIT)} damage`;
@@ -278,6 +282,11 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${Math.round(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${n}, +${Math.round(b.burn.power * FIRESTORM_BURN)} burn each`;
   if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${n}, leave a decoy`;
+  if (key === 'recall') {
+    const heal = recallHeal(b, n);
+    if (heal <= 0) return 'No hit to heal back yet';
+    return paired(held, 'aftershock') ? `Heals ${heal}, hits for ${heal}` : `Heals back ${heal}`;
+  }
   if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, half hits back`;
   return null;
 }
@@ -322,6 +331,7 @@ export type Battle = {
   cooldowns: Partial<Record<Spell, number>>; // turns left; missing or 0 means ready
   ward: number; // damage absorbed this turn
   decoy: number; // damage your decoy can still take for you
+  struck: number; // the last hit that got through to you, until Recall heals it back
   dodge: number; // the hit you give back when you dodge; 0: not dodging
   charging: number; // Banish damage that lands on your next turn
   boost: number; // % on your next hit
@@ -379,7 +389,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -402,7 +412,7 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
 const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.5, freeze: 2, reveal: 2, banish: 0.75, lightning: 2.25, ember: 3, drain: 1.5, thorns: 1.5 };
-const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1 };
+const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.4 }; // Recall's power is a percentage
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
 export function mirrored(b: Battle, action: Action, held: Known[], playerLevel: number): { kind: 'hit' | 'guard' | 'curse'; n: number } {
@@ -411,7 +421,7 @@ export function mirrored(b: Battle, action: Action, held: Known[], playerLevel: 
   const n = BATTLE_SPELLS[action].power[(held.find((k) => k.key === action)?.rank ?? 1) - 1];
   if (action === 'hex') return { kind: 'curse', n };
   const guard = COPY_GUARD[action];
-  return guard ? { kind: 'guard', n: n * guard } : { kind: 'hit', n: Math.round(n * COPY_HIT[action]! * weaker) };
+  return guard ? { kind: 'guard', n: Math.round(n * guard) } : { kind: 'hit', n: Math.round(n * COPY_HIT[action]! * weaker) };
 }
 
 /** Whether the boss's next move copies yours. */
@@ -426,6 +436,7 @@ export const moveInfo = (b: Battle) => (b.boss === 'wizard' && b.move === 'shift
 export const locked = (b: Battle, action: Action) => b.lock.turns > 0 && b.lock.spell === action;
 
 export function ready(b: Battle, action: Action) {
+  if (action === 'recall' && (b.struck <= 0 || b.hp >= b.maxHp)) return false; // nothing to heal back
   return action === 'staff' || (!b.cooldowns[action] && !locked(b, action));
 }
 
@@ -578,6 +589,15 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         if (siphons) events.push({ type: 'pair', key: 'siphon' });
         healBy(Math.round(dealt * (siphons ? SIPHON_HEAL : 1)));
       }
+      else if (action === 'recall') {
+        const heal = recallHeal(b, n);
+        b.struck = 0;
+        healBy(heal);
+        if (heal > 0 && paired(held, 'aftershock')) {
+          events.push({ type: 'pair', key: 'aftershock' });
+          hitBoss(heal, action);
+        }
+      }
       else if (action === 'decoy') b.decoy = Math.max(b.decoy, n);
       else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
       else b.hex = { turns: HEX_TURNS, power: n };
@@ -621,6 +641,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         b.decoy -= decoyed;
         const through = n - absorbed - decoyed;
         const saved = lose(through);
+        if (through > 0) b.struck = through;
         events.push({ type: 'hitYou', n: through, absorbed, decoyed });
         saved();
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {

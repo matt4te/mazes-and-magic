@@ -115,6 +115,12 @@ export const SOUNDS = {
     run(o, [392, 523, 392], 0.09, { type: 'triangle', at: 0.06, len: 0.14, vol: 0.18 });
   },
 
+  recall: (o) => run(o, [523, 784, 1047], 0.08, { type: 'sine', len: 0.3, vol: 0.2 }), // the mark goes down
+  recallBack: (o) => {
+    tone(o, { f: 260, to: 1500, type: 'triangle', len: 0.16, vol: 0.22 });
+    run(o, [1047, 784, 523], 0.06, { type: 'sine', at: 0.14, len: 0.25, vol: 0.18 });
+  },
+
   // Warnings. Monsters only make these while you can see them.
   alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
   ghost: (o) => {
