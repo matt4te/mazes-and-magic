@@ -475,6 +475,9 @@ export class BattleScene extends Phaser.Scene {
         this.float(360, 660, `${name}!`, text, 54);
         if (e.key === 'shatter' || e.key === 'avalanche') play('shatter');
         if (e.key === 'bristle') play('thorns');
+        if (e.key === 'wildfire') play('burn');
+        if (e.key === 'phantom') play('recallBack');
+        if (e.key === 'reaper') play('drain');
         if (e.key === 'vanish') this.showDecoy();
         await this.wait(260);
         break;

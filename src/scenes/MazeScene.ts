@@ -12,7 +12,7 @@ import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
-import { Card, chargeCap, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, XP_FLOOR, xpNeeded } from '../spells';
+import { Card, chargeCap, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -46,7 +46,8 @@ const RECALL_GRACE_MS = 500; // after landing on your mark, nothing can hurt you
 const AFTERSHOCK_REACH = 2; // walking steps
 const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
-const AVALANCHE_MS = 70; // between one enemy shattered by the Avalanche trio and the next
+const SWEEP_MS = 70; // between one enemy felled by the Avalanche or Reaper trio and the next
+const WILDFIRE_REACH = 2; // steps the Wildfire trio's fire spreads
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
 const XP_W = 130;
@@ -332,7 +333,7 @@ export class MazeScene extends Phaser.Scene {
   private wardText!: Phaser.GameObjects.Text;
   private wardBubble!: Phaser.GameObjects.Arc;
   private decoy: { x: number; y: number; left: number; img: Phaser.GameObjects.Image } | null = null; // left: ms
-  private mark: { x: number; y: number; jumps: number; img: Phaser.GameObjects.Image } | null = null; // where Recall takes you
+  private mark: { x: number; y: number; jumps: number; free?: boolean; img: Phaser.GameObjects.Image } | null = null; // where Recall takes you (free: a Blink left it, by the Phantom trio)
   private recalling = false; // you tapped it mid-glide: jump as soon as you stop
   private trueSight = 0; // swipes left of seeing every enemy
   private sightText!: Phaser.GameObjects.Text;
@@ -2245,6 +2246,7 @@ export class MazeScene extends Phaser.Scene {
         this.floatPair('bristle', by.img);
         this.killEnemy(by);
       }
+      this.wildfire();
       return true;
     }
     if (this.shield) {
@@ -2825,31 +2827,67 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Spells ----
 
-  // The Avalanche trio: breaking one frozen enemy shatters every other one in sight, nearest first.
-  // `fallen` holds the ones this cast already accounts for, and gets the new ones. Says whether there were any.
+  // The Avalanche trio: breaking one frozen enemy shatters every other one in sight.
   private avalanche(from: Enemy, fallen: Set<Enemy>) {
-    if (!trioed(this.spells, 'avalanche')) return false;
+    return this.sweep('avalanche', from, fallen, (e) => e.frozen > 0, (e, wait) => {
+      e.frozen = Math.max(e.frozen, wait + 200); // it can't thaw before its turn
+    }, (e) => {
+      play('shatter');
+      this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff, 0xffffff], 16);
+      this.killEnemy(e);
+    });
+  }
+
+  // The Reaper trio: banishing one hexed enemy destroys every other one in sight, for good.
+  private reap(from: Enemy, fallen: Set<Enemy>) {
+    return this.sweep('reaper', from, fallen, (e) => e.hexed > 0, (e, wait) => {
+      e.hexed = Math.max(e.hexed, wait + 200);
+    }, (e) => {
+      e.banished = true;
+      play('banish');
+      this.burst(e.img.x, e.img.y, [0xff5fa2, 0xffe0ee, 0xcfd3e6], 16);
+      this.killEnemy(e);
+    });
+  }
+
+  // What those two share: fells every enemy in sight that `fits`, one after another, nearest to `from` first.
+  // `fallen` holds the ones this cast already accounts for, and gets the new ones. Says whether there were any.
+  private sweep(key: TrioKey, from: Enemy, fallen: Set<Enemy>, fits: (e: Enemy) => boolean, hold: (e: Enemy, wait: number) => void, fell: (e: Enemy) => void) {
+    if (!trioed(this.spells, key)) return false;
     fallen.add(from);
     const { x, y } = from.img;
     const far = (e: Enemy) => Phaser.Math.Distance.Between(x, y, e.img.x, e.img.y);
-    const rest = this.enemies.filter((e) => !fallen.has(e) && !e.dead && !e.banished && e.frozen > 0 && this.enemyInSight(e)).sort((a, b) => far(a) - far(b));
+    const rest = this.enemies.filter((e) => !fallen.has(e) && !e.dead && !e.banished && fits(e) && this.enemyInSight(e)).sort((a, b) => far(a) - far(b));
     if (!rest.length) return false;
-    this.floatPair('avalanche', from.img);
-    const ring = this.add.circle(x, y, this.cell * 0.4, 0x9fe8ff, 0.2).setStrokeStyle(4, 0xffffff).setDepth(DEPTH_FX);
+    this.floatPair(key, from.img);
+    const color = Phaser.Display.Color.HexStringToColor(trioInfo(key).text).color;
+    const ring = this.add.circle(x, y, this.cell * 0.4, color, 0.2).setStrokeStyle(4, 0xffffff).setDepth(DEPTH_FX);
     this.tweens.add({ targets: ring, scale: 8, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
     shake(this, 220, 0.01);
     rest.forEach((e, i) => {
       fallen.add(e);
-      const wait = AVALANCHE_MS * (i + 1);
-      e.frozen = Math.max(e.frozen, wait + 200); // it can't thaw before its turn
+      const wait = SWEEP_MS * (i + 1);
+      hold(e, wait);
       this.time.delayedCall(wait, () => {
-        if (e.dead || e.banished || this.done) return;
-        play('shatter');
-        this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff, 0xffffff], 16);
-        this.killEnemy(e);
+        if (!e.dead && !e.banished && !this.done) fell(e);
       });
     });
     return true;
+  }
+
+  // The Wildfire trio: fire bursts out around you, though never under you.
+  private wildfire() {
+    if (!trioed(this.spells, 'wildfire')) return;
+    play('burn');
+    for (const key of this.walkDistances(this.px, this.py, WILDFIRE_REACH).keys()) {
+      const [x, y] = key.split(',').map(Number);
+      if ((x === this.px && y === this.py) || this.isNpc(x, y) || this.isGoal(x, y) || this.glasses.has(key)) continue;
+      this.ignite(x, y);
+      const c = this.cellCenter(x, y);
+      this.burst(c.x, c.y, [0xffb627, 0xff7b29, 0xfff6c2], 6);
+    }
+    shake(this, 180, 0.008);
+    this.floatPair('wildfire', { x: this.player.x, y: this.player.y - this.cell }); // clear of "Blocked!"
   }
 
   // A bolt flies down the corridor and breaks the first wall it hits, then flies on if its rank lets it break more.
@@ -3029,7 +3067,12 @@ export class MazeScene extends Phaser.Scene {
         this.py = y;
         if (paired(this.spells, 'vanish')) {
           this.leaveDecoy(from.x, from.y);
-          this.floatPair('vanish', this.decoy!.img);
+          const phantom = trioed(this.spells, 'phantom') && (!this.mark || this.mark.free);
+          if (phantom) {
+            this.mark?.img.destroy();
+            this.placeMark(from.x, from.y, 1, true);
+          }
+          this.floatPair(phantom ? 'phantom' : 'vanish', this.decoy!.img);
         }
         this.burst(c.x, c.y, colors, 8);
         this.arriveAt(x, y);
@@ -3113,6 +3156,7 @@ export class MazeScene extends Phaser.Scene {
     this.spend('banish');
     this.moving = true;
     let left = targets.length;
+    const fallen = new Set(targets);
     for (const e of targets) {
       e.banished = true; // stops it thinking; the pause below stops it mid-step
       for (const t of this.tweens.getTweensOf(e.img)) t.pause();
@@ -3126,6 +3170,7 @@ export class MazeScene extends Phaser.Scene {
         onComplete: () => {
           bolt.destroy();
           const at = { x: e.img.x, y: e.img.y };
+          if (e.hexed > 0) this.reap(e, fallen);
           this.killEnemy(e);
           // A ring closes in on the spot: gone, not just knocked down.
           const ring = this.add.circle(at.x, at.y, this.cell).setStrokeStyle(4, 0xff5fa2).setDepth(DEPTH_FX);
@@ -3404,15 +3449,20 @@ export class MazeScene extends Phaser.Scene {
   // Leaves a mark on your cell. Tapping the spell again jumps back to it, once or more by rank.
   private castRecall() {
     this.spend('recall');
-    const c = this.cellCenter(this.px, this.py);
-    const img = this.add.image(c.x, c.y, 'icon-recall').setScale(this.spriteScale() * 0.8);
-    this.mark = { x: this.px, y: this.py, jumps: this.power('recall'), img };
-    this.burst(c.x, c.y, [0x1fc7b6, 0xc4fff6], 8);
-    this.tickMark(this.time.now);
+    this.placeMark(this.px, this.py, this.power('recall'));
     this.flashHint('Marked. Tap Recall again to jump back', spellInfo('recall').text);
   }
 
   // It pulses, and shows through the fog.
+  private placeMark(x: number, y: number, jumps: number, free = false) {
+    const c = this.cellCenter(x, y);
+    const img = this.add.image(c.x, c.y, 'icon-recall').setScale(this.spriteScale() * 0.8);
+    this.mark = { x, y, jumps, free, img };
+    this.burst(c.x, c.y, [0x1fc7b6, 0xc4fff6], 8);
+    this.tickMark(this.time.now);
+    this.refreshSpellBar();
+  }
+
   private tickMark(time: number) {
     const m = this.mark!;
     const clear = this.sight.has(`${m.x},${m.y}`);

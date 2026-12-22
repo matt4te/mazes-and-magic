@@ -267,6 +267,9 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
 const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
 const AVALANCHE_HIT = 1.5; // Blast and Lightning, for AVALANCHE_TURNS after Freeze
 const AVALANCHE_TURNS = 2;
+const PHANTOM_BACK = 0.2; // of an attack you fully dodge. Half was far too strong: 99% wins on floor 24, 88% careless
+const REAPER_HIT = 2; // Banish, on a hexed boss
+const WILDFIRE_BURN = 0.25; // of what Ward absorbs, each turn
 const SIPHON_HEAL = 1.25; // Drain, on a hexed boss. Double was far too strong: 78% wins on floor 24 with no upgrades
 const TRUE_SIGHT_BOOST = 0.75; // the share of Reveal's bonus an instant Banish keeps
 const BRISTLE_BACK = 1; // of what Ward absorbs
@@ -277,6 +280,10 @@ const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
 const SPELL_BONUS = 0.03;
 const sharpen = (n: number, weapon: number) => Math.round(n * (1 + SPELL_BONUS * weapon));
 const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns']; // whose power is damage
+
+// Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
+// add up instead: multiplied, they beat the last boss every time.
+const reaped = (n: number, boost: number) => Math.round((n * (REAPER_HIT + boost)) / (1 + boost));
 
 /** What Recall would heal right now. */
 const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
@@ -292,14 +299,21 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   }
   if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${hit(n * SHATTER_HIT)} damage`;
   if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${hit(n)} damage, heals ${Math.round(hit(n) * SIPHON_HEAL)}`;
-  if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${hit(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
+  if (key === 'banish') {
+    const reaps = b.hex.turns > 0 && trioed(held, 'reaper');
+    const sees = b.boost > 0 && paired(held, 'trueSight');
+    const boost = (b.boost * (sees ? TRUE_SIGHT_BOOST : 1)) / 100;
+    if (reaps || sees) return `${reaps ? 'Reaper: strikes' : 'Strikes'} now for ${hit((reaps ? reaped(n, boost) : n) * (1 + boost))}`;
+  }
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
+  if (key === 'blink' && b.braced === 0 && trioed(held, 'phantom')) return `Dodge, hit for ${hit(n)} + 1/5 back`;
   if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${hit(n)}, leave a decoy`;
   if (key === 'recall') {
     const heal = recallHeal(b, n);
     if (heal <= 0) return 'No hit to heal back yet';
     return paired(held, 'aftershock') ? `Heals ${heal}, hits for ${hit(heal)}` : `Heals back ${heal}`;
   }
+  if (key === 'ward' && trioed(held, 'wildfire')) return `Absorbs ${n}, hits back and burns`;
   if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, all hits back`;
   return null;
 }
@@ -552,6 +566,16 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     return true;
   };
 
+  // Banish lands. With the Reaper trio it uses up a hex to hit harder, and needs no turn to charge.
+  const banish = (n: number) => {
+    const reaps = b.hex.turns > 0 && trioed(held, 'reaper');
+    if (reaps) {
+      events.push({ type: 'pair', key: 'reaper' });
+      b.hex = { turns: 0, power: 0 };
+    }
+    hitBoss(reaps ? reaped(n, b.boost / 100) : n, 'banish', true, reaps);
+  };
+
   // Your action.
   let cancelled = false;
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
@@ -560,7 +584,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     events.push({ type: 'release' });
     const n = b.charging;
     b.charging = 0;
-    hitBoss(n, 'banish', true);
+    banish(n);
   } else {
     events.push({ type: 'cast', spell: action });
     if (action === 'staff') swing();
@@ -591,7 +615,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         if (b.boost > 0 && paired(held, 'trueSight')) {
           b.boost *= TRUE_SIGHT_BOOST;
           events.push({ type: 'pair', key: 'trueSight' }, { type: 'release' });
-          hitBoss(n, action, true);
+          banish(n);
+        } else if (b.hex.turns > 0 && trioed(held, 'reaper')) {
+          events.push({ type: 'release' });
+          banish(n);
         } else b.charging = n;
       }
       else if (action === 'lightning') {
@@ -656,6 +683,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           b.decoy = Math.max(b.decoy, Math.round(BATTLE_SPELLS.decoy.power[rank - 1] * VANISH_DECOY));
           events.push({ type: 'pair', key: 'vanish' });
         }
+        if (b.bossHp > 0 && trioed(held, 'phantom')) {
+          events.push({ type: 'pair', key: 'phantom' });
+          hitBoss(Math.round(blow * PHANTOM_BACK), 'blink');
+        }
       } else if (attack) {
         const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1));
         const absorbed = Math.min(b.ward, n);
@@ -669,6 +700,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });
           hitBoss(Math.round(absorbed * BRISTLE_BACK), 'ward');
+        }
+        if (b.hp > 0 && absorbed > 0 && trioed(held, 'wildfire')) {
+          events.push({ type: 'pair', key: 'wildfire' });
+          // It never weakens a burn from Ember, only keeps it going.
+          b.burn = { turns: BURN_TURNS, power: Math.max(b.burn.turns > 0 ? b.burn.power : 0, Math.round(absorbed * WILDFIRE_BURN)) };
         }
         if (b.hp > 0 && move.venom && through > 0) {
           b.venom = { turns: VENOM_TURNS, power: b.venom.power + Math.round(move.venom * (b.form ? FORM_GROWTH[b.form.key] : 1)) };

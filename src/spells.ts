@@ -75,11 +75,14 @@ export const pairsWith = (held: Known[], spell: Spell) =>
 // Three spells that do something big together, once all of them reach TRIO_RANK. No spell is in two trios, and the
 // default starting spells don't make one. Each contains a pair, which keeps working as well.
 export const TRIO_RANK = 2;
-export type TrioKey = 'avalanche';
+export type TrioKey = 'avalanche' | 'phantom' | 'reaper' | 'wildfire';
 export type Trio = { key: TrioKey; name: string; spells: [Spell, Spell, Spell]; text: string; maze: string; battle: string };
 
 export const TRIOS: Trio[] = [
   { key: 'avalanche', name: 'Avalanche', spells: ['blast', 'freeze', 'lightning'], text: '#9fe8ff', maze: 'Hitting a frozen enemy with Blast or Lightning shatters every frozen enemy in sight, even ogres', battle: 'Blast and Lightning hit 50% harder for 2 turns after Freeze' },
+  { key: 'phantom', name: 'Phantom', spells: ['blink', 'decoy', 'recall'], text: '#c9b8ff', maze: 'Every Blink also leaves a free Recall mark where you were, unless you have placed one yourself', battle: 'Dodging an attack with Blink throws a fifth of it back at the boss' },
+  { key: 'reaper', name: 'Reaper', spells: ['drain', 'hex', 'banish'], text: '#ff7fa8', maze: 'Banishing a hexed enemy destroys every hexed enemy in sight for good', battle: 'Banish strikes a hexed boss at once and twice as hard, but ends the hex' },
+  { key: 'wildfire', name: 'Wildfire', spells: ['ward', 'thorns', 'ember'], text: '#ffc070', maze: 'A hit your ward blocks sets fire to everything within 2 steps of you', battle: 'What Ward absorbs also burns the boss, spread over 4 turns' },
 ];
 
 export const trioInfo = (key: TrioKey) => TRIOS.find((t) => t.key === key)!;
@@ -137,10 +140,11 @@ function shuffle<T>(a: T[]) {
   return a;
 }
 
-// Spells you don't hold, in random order. With the Pair finder upgrade, one that completes a pair comes first.
+// Spells you don't hold, in random order. With the Pair finder upgrade, one that completes a trio comes first, or else a pair.
 function newSpells(held: Known[], findPair: boolean) {
   const all = shuffle(SPELLS.map((s) => s.key).filter((key) => !holds(held, key)));
-  const i = findPair ? all.findIndex((key) => pairsWith(held, key).length > 0) : 0;
+  const trio = findPair ? all.findIndex((key) => triosWith(held, key).length > 0) : 0;
+  const i = trio < 0 ? all.findIndex((key) => pairsWith(held, key).length > 0) : trio;
   return i > 0 ? [all[i], ...all.filter((_, j) => j !== i)] : all;
 }
 

@@ -291,10 +291,21 @@ Simulated one at a time, Quick cast and the first four weapons added almost noth
 - [x] "Your build" in the pause menu: your spells and their next ranks, active pairs and ones a spell away, and the run's upgrades and progress
 - [x] Trios: three spells that do something big while you hold them all at rank 2. No spell is in two, so two trios fill all six slots
   - [x] Avalanche (Blast + Freeze + Lightning): hitting a frozen enemy with Blast or Lightning shatters every frozen enemy in sight, even ogres. Boss: both hit 50% harder for 2 turns after Freeze. Simulated wins on floor 24 (400 fights): 13 → 30%, upgraded 65 → 92%, careless and upgraded 21 → 42%
-  - [ ] Phantom (Blink + Decoy + Recall): every Blink leaves a free Recall mark. Boss: a full dodge throws half the attack back. Blink + Recall is already the best build there, so go easy
-  - [ ] Reaper (Drain + Hex + Banish): banishing a hexed enemy destroys every hexed enemy in sight. Boss: Banish hits a hexed boss 50% harder, but ends the hex. No extra healing
-  - [ ] Wildfire (Ward + Thorns + Ember): a hit your ward blocks sets fire to everything within 2 steps. Boss: what Ward absorbs also burns it
-  - [ ] Pair finder looks for trios too
+  - [x] Phantom (Blink + Decoy + Recall): every Blink leaves a free Recall mark, unless you placed one. Boss: a full dodge throws a fifth of the attack back (half won 99%)
+  - [x] Reaper (Drain + Hex + Banish): banishing a hexed enemy destroys every hexed enemy in sight for good. Boss: Banish strikes a hexed boss at once and twice as hard, but ends the hex. Reveal's bonus adds to that rather than multiplying it
+  - [x] Wildfire (Ward + Thorns + Ember): a hit your ward blocks sets fire to everything within 2 steps. Boss: what Ward absorbs also burns it, over 4 turns
+  - [x] Pair finder looks for trios first, then pairs
+
+Simulated wins on floor 24 for each trio's build, before and after it (400 fights each):
+
+| Build | No upgrades | Upgraded | Careless, upgraded |
+|---|---|---|---|
+| Avalanche | 13 → 30% | 65 → 92% | 21 → 42% |
+| Phantom | 21 → 40% | 94 → 95% | 49 → 64% |
+| Reaper | 0 → 5% | 1 → 75% | 0 → 28% |
+| Wildfire | 1 → 12% | 30 → 69% | 9 → 27% |
+| Reaper + True Sight | 11 → 25% | 82 → 98% | 31 → 70% |
+
 - To check by playing: whether Rare goods is too good, now that its card stays at 10 gold while other prices rise
 
 ## Phase 10: Packaging

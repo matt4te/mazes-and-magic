@@ -30,7 +30,10 @@ const SETS: Record<string, Spell[]> = {
   Recall: ['freeze', 'ward', 'recall', 'reveal', 'ember', 'drain'], // no Blast, which would be the pair
   Aftershock: ['blast', 'ward', 'recall', 'reveal', 'ember', 'drain'],
   'Blink+Recall': ['blast', 'ward', 'recall', 'blink', 'ember', 'drain'],
-  Bristle: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'],
+  Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
+  Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
+  'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight
+  Reaper: ['hex', 'ward', 'banish', 'drain', 'blast', 'ember'], // holds Siphon too
 };
 
 // A typical player by this floor: level-ups so far, and spell slots opened by bosses.
