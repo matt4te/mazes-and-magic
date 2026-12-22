@@ -69,7 +69,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
   { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
-  { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape to the next floor with +1 heart. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
+  { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
   { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good. "Backup" on the upgrades screen gives you a code to keep them safe.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
 ], [
@@ -79,7 +79,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons, which also make your spells hit harder.' },
   { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
   { icon: { sprite: 'icon-freeze' }, label: 'Braced', color: '#8ab4ff', text: 'Dodge an attack with Blink, or cancel a move with Freeze, and the boss braces for 4 turns. Until then both spells only halve its attacks, so mix in Ward and Hex.' },
-  { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 25 XP. The ones on floors 3 and 9 also open a new spell slot each.' },
+  { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 25 XP. The ones on floors 3 and 9 also open a new spell slot each. Upgrades can add gold and spell charges.' },
 ], [
   { icon: { sprite: 'spiderQueen' }, label: 'Venom', color: '#a8f05a', text: 'The Spider Queen\'s bites leave venom, which costs you health every turn for 3 turns. Each bite adds more and starts the count again. Block or dodge the whole bite and none gets in.' },
   { icon: { sprite: 'forgeGolem' }, label: 'Armor', color: '#ffb36b', text: 'The Forge Golem takes half damage from small hits. One hit of 30 or more cracks his armor for 3 turns: try Banish, or Reveal before Blast. It also opens for 2 turns after his slam, when he vents steam.' },

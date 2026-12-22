@@ -3,7 +3,7 @@ import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, 
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openLevelUp } from '../levelUp';
-import { addXp, applyCard, battleFor, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
@@ -13,7 +13,7 @@ import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, savedHero, SPRITE_SIZE, torchKey } from '../sprites';
 import { TITLE_PX } from '../titleArt';
-import { maxHearts } from '../upgrades';
+import { bossCharges, bossGold, maxHearts } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
@@ -424,6 +424,7 @@ export class BattleScene extends Phaser.Scene {
       return undefined;
     }
     const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(maxHearts(rest.perks), rest.hearts + 1), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
+    bossSpoils(next);
     addXp(next, XP_BOSS);
     openSlots(next, rest.level);
     nextCards(next);
@@ -759,7 +760,9 @@ export class BattleScene extends Phaser.Scene {
 
   private showWin(next: Run) {
     play('victory');
-    const lines = [`+${XP_BOSS} XP`];
+    const gold = bossGold(next.perks);
+    const lines = [`+${XP_BOSS} XP${gold ? `, +${gold} gold` : ''}`];
+    if (bossCharges(next.perks)) lines.push('Every spell gained a charge');
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
     this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);

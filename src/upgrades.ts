@@ -1,6 +1,6 @@
 // Permanent upgrades, bought with shards and shared by every hero. No drawing here: BoardScene shows them.
 // A run keeps its own copy of what you owned when it began (`perks` in Carry), so buying never changes a run in progress.
-import { WEAPONS } from './battle';
+import { WEAPONS, ZONE_FLOORS } from './battle';
 import { store } from './store';
 import { Known, Spell, SPELLS, START_SPELLS } from './spells';
 
@@ -26,7 +26,7 @@ export const UPGRADES: Upgrade[] = [
   { key: 'vigor', group: 'Body', name: 'Battle health', icon: 'potion', costs: [15, 25, 40], texts: ['+10 health in boss fights', '+20 health in boss fights', '+30 health in boss fights'] },
   { key: 'quick', group: 'Magic', name: 'Quick cast', icon: 'hourglass', costs: [40], texts: ['Your first spell in each boss fight recovers at once. Slow ones (3+ turns) recover a turn sooner'] },
   { key: 'loadout', group: 'Magic', name: 'Starting spells', icon: 'book', costs: [15, 30], texts: ['Swap one of your 4 starting spells', 'Choose all 4 of your starting spells'] },
-  { key: 'charges', group: 'Magic', name: 'Charged up', icon: 'orb', costs: [10, 20], texts: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell'] },
+  { key: 'charges', group: 'Magic', name: 'Charged up', icon: 'orb', costs: [10, 20, 30], texts: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell', 'Each boss you beat also gives every spell a charge'] },
   { key: 'study', group: 'Magic', name: 'Early study', icon: 'scroll', costs: [20, 40], texts: ['Start with a level-up card to pick', 'Start with 2 level-up cards to pick'] },
   { key: 'reroll', group: 'Magic', name: 'New cards', icon: 'dice', costs: [15, 25], texts: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones'] },
   {
@@ -46,11 +46,11 @@ export const UPGRADES: Upgrade[] = [
     icons: WEAPONS.slice(1).map((w) => w.icon),
   },
   { key: 'bag', group: 'Gear', name: 'Bigger bag', icon: 'satchel', costs: [20], texts: ['A 4th slot in your bag'] },
-  { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20], texts: ['Start with 3 gold', 'Start with 6 gold'] },
+  { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20, 30], texts: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Each boss you beat also pays 8 gold'] },
   { key: 'trade', group: 'Gear', name: 'Rare goods', icon: 'trader', costs: [25], texts: ['The trader also sells a level-up card, one per floor'] },
   { key: 'sight', group: 'Explore', name: 'Keen eyes', icon: 'icon-reveal', costs: [30], texts: ['See 1 step farther'] },
   { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'] },
-  { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape to the next floor, with +1 heart', '2 ladders per run', '3 ladders per run'] },
+  { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape to the next floor, with +2 hearts', '2 ladders per run', '3 ladders per run'] },
 ];
 
 // ---- What each is worth, given how many times it was bought ----
@@ -58,7 +58,14 @@ export const UPGRADES: Upgrade[] = [
 export const maxHearts = (p: Perks) => 3 + (p.hearts ?? 0);
 export const bonusHp = (p: Perks) => 10 * (p.vigor ?? 0);
 export const bagSize = (p: Perks) => 3 + (p.bag ?? 0);
-export const startGold = (p: Perks) => 3 * (p.purse ?? 0);
+export const HEART_PRICE = 3; // the trader's, on floors 1 to 3
+export const HEART_RISE = 1; // and for each zone after that
+/** Enough for a heart refill, then two, at the prices where you start. */
+export const startGold = (p: Perks, floor: number) => Math.min(2, p.purse ?? 0) * (HEART_PRICE + HEART_RISE * Math.floor((floor - 1) / ZONE_FLOORS));
+export const bossGold = (p: Perks) => ((p.purse ?? 0) >= 3 ? 8 : 0);
+export const startCharges = (p: Perks) => Math.min(2, p.charges ?? 0);
+export const bossCharges = (p: Perks) => ((p.charges ?? 0) >= 3 ? 1 : 0);
+export const LADDER_HEARTS = 2;
 export const rerollsOf = (p: Perks) => [0, 1, 3][p.reroll ?? 0];
 
 // ---- What you own ----

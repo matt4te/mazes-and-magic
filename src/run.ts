@@ -4,7 +4,7 @@ import { Battle, bossMaxHp, BOSSES, bossOn, LAST_FLOOR, startBattle, ZONE_FLOORS
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
 import { practising, store } from './store';
-import { addShards, bagSize, bankedShards, bonusHp, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startGold, startingKnown } from './upgrades';
+import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
 
@@ -116,12 +116,12 @@ export function newRun(from?: Shortcut): Run {
   const perks = ownedPerks();
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
-  for (const { key } of spells) charges[key] = perks.charges ?? 0;
+  for (const { key } of spells) charges[key] = startCharges(perks);
   return {
     level: from?.floor ?? 1,
     charges,
     hearts: maxHearts(perks),
-    gold: startGold(perks),
+    gold: startGold(perks, from?.floor ?? 1),
     bag: [],
     shield: false,
     spells,
@@ -148,6 +148,13 @@ export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.pl
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
 export function openSlots(c: Carry, floor: number) {
   c.slotPicks = Math.max(c.slotPicks, slotsBy(floor) - c.spells.length);
+}
+
+// What the Purse and Charged up upgrades add when a boss falls. Call it before a new spell slot is filled.
+export function bossSpoils(c: Carry) {
+  c.gold += bossGold(c.perks);
+  c.charges = { ...c.charges };
+  for (const { key, rank } of c.spells) c.charges[key] = Math.max(c.charges[key], Math.min(chargeCap(rank), c.charges[key] + bossCharges(c.perks)));
 }
 
 // Returns how many levels it gained you.

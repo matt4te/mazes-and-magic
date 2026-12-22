@@ -286,7 +286,7 @@ Boss fights after step 4: simulated wins from `npm run sim -- 200`, at 3 hearts 
 Simulated one at a time, Quick cast and the first four weapons added almost nothing to boss fights. Nothing bought is ever lost: only stronger effects and extra tiers.
 - [x] Backup code: copy your upgrades, shards and records out as text, and paste them back in
 - [x] Weapons also strengthen spells, 3% for each weapon; Quick cast also makes spells of 3+ turns recover a turn sooner. Simulated careless wins on floor 24 with +30 HP, Second wind, Quick cast and 4 hearts, by weapon: 44, 58, 59, 70, 88% (were 36, 39, 41, 44, 68%). With every boss upgrade and two more level-ups: 95% (was 84%)
-- [ ] Purse grows with the floor you start on, and a third tier pays gold for each boss; Charged up gets a third tier that charges every spell after a boss; ladders restore 2 hearts
+- [x] Purse grows with the floor you start on, and a third tier pays gold for each boss; Charged up gets a third tier that charges every spell after a boss; ladders restore 2 hearts
 - [ ] New: Sure-footed (Body), Trader's map (Explore), Pair finder (third tier of New cards)
 
 ## Phase 10: Packaging

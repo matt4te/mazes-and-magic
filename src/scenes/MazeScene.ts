@@ -10,7 +10,7 @@ import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
-import { bagSize, maxHearts, Perks } from '../upgrades';
+import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, chargeCap, Charges, Known, NO_CHARGES, paired, pairInfo, PairKey, pairLines, pairsIn, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
@@ -54,7 +54,7 @@ const BAR_Y = 1200;
 // `price` is on floors 1 to 3. `rise` is added for each zone after that, rounded, because gold piles up faster the deeper you go.
 const ITEMS: { key: Item; name: string; price: number; rise: number; text: string; desc: string }[] = [
   { key: 'orb', name: 'Spell orb', price: 2, rise: 0.5, text: '#d9a6ff', desc: '+1 spell charge' },
-  { key: 'heart', name: 'Heart refill', price: 3, rise: 1, text: '#ff8a9a', desc: '+1 heart' },
+  { key: 'heart', name: 'Heart refill', price: HEART_PRICE, rise: HEART_RISE, text: '#ff8a9a', desc: '+1 heart' },
   { key: 'shield', name: 'Shield', price: 4, rise: 0.7, text: '#ffd166', desc: 'Blocks 1 hit' },
 ];
 // Sold once per floor, if you have the Rare goods upgrade. Not a bag item: the card waits for you on the next floor.
@@ -3827,7 +3827,7 @@ export class MazeScene extends Phaser.Scene {
     const run: Run = { level: this.level, ...this.carry() };
     nextCards(run);
     run.level++;
-    run.hearts = Math.min(this.maxHearts, run.hearts + 1);
+    run.hearts = Math.min(this.maxHearts, run.hearts + LADDER_HEARTS);
     saveRun(run); // at once, so closing the app here doesn't undo it
     this.hintText.setText(`Up the ladder to floor ${run.level}!`).setColor('#ffd166').setDepth(DEPTH_IRIS + 1);
     this.settle();

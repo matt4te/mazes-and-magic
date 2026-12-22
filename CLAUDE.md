@@ -80,6 +80,7 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Shortcuts: `SHORTCUTS` in `src/run.ts`. `earnShortcut()` runs when a boss dies, and only counts for runs whose `start` is 1. Every "New run" button goes through `chooseStart()` (`src/startRun.ts`), which asks where to begin if you hold one and hands back the run to start.
 - Weapons: `WEAPONS` in `src/battle.ts`, picked by `b.weapon`; the action is still called `staff` in code. `sharpen()` is what each adds to every spell hit, on the buttons and in `hitBoss()` alike. `swing()` has their other perks, and `comboIn()` counts down to the strong hit.
 - Ladders: `climb()` is a floor change that isn't a clear, so it must not touch `cleared`, `recordFloor()` or XP. The trader's level-up card only adds to `picks`, so it's dealt on the next floor and this floor's save stays as it was.
+- `bossSpoils()` (`src/run.ts`) is what the last tiers of Purse and Charged up add when a boss falls.
 - Second wind (`wind`) saves you once, in `hurt()` or `takeTurn()`. `maxHearts` replaces a fixed 3. `rerolls` are spent from the level-up screen, in either scene.
 - Boss reward: `openSlots()` gives a spell slot for the bosses on `SLOT_FLOORS` (3 and 9). `slotPicks` opens "add a spell" cards on the next floor, before any level-up. `applyCard()`, `addXp()` and `nextCards()` in `src/run.ts` are shared by both scenes.
 - Hex: `e.hexed` (ms, Infinity at rank 5) makes `think()` treat any enemy as a looter, and `collide()` treat gliding into it as safe.
