@@ -1,12 +1,13 @@
 // Simulates boss fights to help balance them: `npm run sim -- [fights] [floor]`. Not part of the game.
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
-// Compare its numbers with each other rather than trusting any one of them. Set SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
+// Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, Battle, battleHp, bossMaxHp, bossOn, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { Known, Spell, SPELLS } from '../src/spells';
 
 const FIGHTS = Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
+const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
 const SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
@@ -22,7 +23,7 @@ const SETS: Record<string, Spell[]> = {
   // Built around a pair, with the rest as alike as they can be.
   Siphon: ['blast', 'ward', 'drain', 'hex', 'reveal', 'ember'],
   'True Sight': ['blast', 'ward', 'reveal', 'banish', 'ember', 'drain'],
-  Lightning: ['blast', 'ward', 'freeze', 'lightning', 'reveal', 'drain'], // the set Freeze only, with Lightning for Ember
+  Avalanche: ['blast', 'ward', 'freeze', 'lightning', 'reveal', 'drain'], // the set Freeze only, with Lightning for Ember. Holds Shatter too
   Firestorm: ['blast', 'ward', 'lightning', 'ember', 'reveal', 'drain'],
   Decoy: ['blast', 'ward', 'decoy', 'reveal', 'ember', 'drain'],
   Vanish: ['blast', 'ward', 'decoy', 'blink', 'ember', 'drain'],
@@ -93,7 +94,7 @@ for (let floor = 1; floor <= LAST_FLOOR; floor++) {
     const turns = all.reduce((sum, f) => sum + f.turn, 0) / FIGHTS;
     return `${String(Math.round((100 * all.filter((f) => f.won).length) / FIGHTS)).padStart(3)}% in ${turns.toFixed(0).padStart(2)} turns`;
   };
-  const show = (name: string, set: () => Spell[]) => console.log(`  ${name.padEnd(14)} ${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`);
+  const show = (name: string, set: () => Spell[]) => (!SET || SET === name) && console.log(`  ${name.padEnd(14)} ${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`);
   for (const [name, set] of Object.entries(SETS)) show(name, () => set);
   show('Random', randomSet);
 }

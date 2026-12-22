@@ -70,6 +70,35 @@ export const paired = (held: Known[], key: PairKey) => pairInfo(key).spells.ever
 export const pairsWith = (held: Known[], spell: Spell) =>
   PAIRS.filter((p) => p.spells.includes(spell)).map((pair) => ({ pair, partner: pair.spells.find((s) => s !== spell)! })).filter(({ partner }) => holds(held, partner));
 
+// ---- Trios ----
+
+// Three spells that do something big together, once all of them reach TRIO_RANK. No spell is in two trios, and the
+// default starting spells don't make one. Each contains a pair, which keeps working as well.
+export const TRIO_RANK = 2;
+export type TrioKey = 'avalanche';
+export type Trio = { key: TrioKey; name: string; spells: [Spell, Spell, Spell]; text: string; maze: string; battle: string };
+
+export const TRIOS: Trio[] = [
+  { key: 'avalanche', name: 'Avalanche', spells: ['blast', 'freeze', 'lightning'], text: '#9fe8ff', maze: 'Hitting a frozen enemy with Blast or Lightning shatters every frozen enemy in sight, even ogres', battle: 'Blast and Lightning hit 50% harder for 2 turns after Freeze' },
+];
+
+export const trioInfo = (key: TrioKey) => TRIOS.find((t) => t.key === key)!;
+/** The spells of this trio that you don't hold at TRIO_RANK yet. */
+export const trioLacks = (held: Known[], trio: Trio) => trio.spells.filter((s) => !held.some((k) => k.key === s && k.rank >= TRIO_RANK));
+/** The trios that work now. */
+export const triosIn = (held: Known[]) => TRIOS.filter((t) => !trioLacks(held, t).length);
+export const trioed = (held: Known[], key: TrioKey) => !trioLacks(held, trioInfo(key)).length;
+/** The trios you hold all of, but not all at TRIO_RANK. */
+export const triosWaiting = (held: Known[]) => TRIOS.filter((t) => t.spells.every((s) => holds(held, s)) && trioLacks(held, t).length);
+/** The trios this spell is the only one missing from, whatever the ranks. */
+export const triosWith = (held: Known[], spell: Spell) => TRIOS.filter((t) => t.spells.includes(spell) && !holds(held, spell) && t.spells.every((s) => s === spell || holds(held, s)));
+
+/** Either kind. */
+export type ComboKey = PairKey | TrioKey;
+export const comboInfo = (key: ComboKey): Pair | Trio => [...PAIRS, ...TRIOS].find((c) => c.key === key)!;
+/** Every trio and pair that works now, trios first. */
+export const combosIn = (held: Known[]): (Pair | Trio)[] => [...triosIn(held), ...pairsIn(held)];
+
 // Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4.
 export const chargeCap = (rank: number) => 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0);
 

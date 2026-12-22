@@ -8,7 +8,7 @@ import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCard
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
-import { pairInfo, Spell, spellInfo, XP_BOSS } from '../spells';
+import { comboInfo, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -470,10 +470,10 @@ export class BattleScene extends Phaser.Scene {
         await this.showCast(e.spell);
         break;
       case 'pair': {
-        const { name, text } = pairInfo(e.key);
+        const { name, text } = comboInfo(e.key);
         this.message.setText(`${name}!`);
         this.float(360, 660, `${name}!`, text, 54);
-        if (e.key === 'shatter') play('shatter');
+        if (e.key === 'shatter' || e.key === 'avalanche') play('shatter');
         if (e.key === 'bristle') play('thorns');
         if (e.key === 'vanish') this.showDecoy();
         await this.wait(260);

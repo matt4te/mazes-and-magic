@@ -289,6 +289,12 @@ Simulated one at a time, Quick cast and the first four weapons added almost noth
 - [x] Purse grows with the floor you start on, and a third tier pays gold for each boss; Charged up gets a third tier that charges every spell after a boss; ladders restore 2 hearts
 - [x] New: Sure-footed (Body, 35), Trader's map (Explore, 20), Pair finder (third tier of New cards, 35)
 - [x] "Your build" in the pause menu: your spells and their next ranks, active pairs and ones a spell away, and the run's upgrades and progress
+- [x] Trios: three spells that do something big while you hold them all at rank 2. No spell is in two, so two trios fill all six slots
+  - [x] Avalanche (Blast + Freeze + Lightning): hitting a frozen enemy with Blast or Lightning shatters every frozen enemy in sight, even ogres. Boss: both hit 50% harder for 2 turns after Freeze. Simulated wins on floor 24 (400 fights): 13 → 30%, upgraded 65 → 92%, careless and upgraded 21 → 42%
+  - [ ] Phantom (Blink + Decoy + Recall): every Blink leaves a free Recall mark. Boss: a full dodge throws half the attack back. Blink + Recall is already the best build there, so go easy
+  - [ ] Reaper (Drain + Hex + Banish): banishing a hexed enemy destroys every hexed enemy in sight. Boss: Banish hits a hexed boss 50% harder, but ends the hex. No extra healing
+  - [ ] Wildfire (Ward + Thorns + Ember): a hit your ward blocks sets fire to everything within 2 steps. Boss: what Ward absorbs also burns it
+  - [ ] Pair finder looks for trios too
 - To check by playing: whether Rare goods is too good, now that its card stays at 10 gold while other prices rise
 
 ## Phase 10: Packaging

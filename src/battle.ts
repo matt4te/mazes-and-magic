@@ -1,6 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
-import { Known, paired, PairKey, Spell, spellInfo } from './spells';
+import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
 
 export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard';
 export type FormKey = Exclude<BossKey, 'wizard'>; // the shapes the Evil Wizard can take
@@ -263,8 +263,10 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   decoy: { power: [15, 19, 23, 29, 36], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
   recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
 };
-// What pairs of spells add (see PAIRS in src/spells.ts).
+// What pairs and trios of spells add (see PAIRS and TRIOS in src/spells.ts).
 const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
+const AVALANCHE_HIT = 1.5; // Blast and Lightning, for AVALANCHE_TURNS after Freeze
+const AVALANCHE_TURNS = 2;
 const SIPHON_HEAL = 1.25; // Drain, on a hexed boss. Double was far too strong: 78% wins on floor 24 with no upgrades
 const TRUE_SIGHT_BOOST = 0.75; // the share of Reveal's bonus an instant Banish keeps
 const BRISTLE_BACK = 1; // of what Ward absorbs
@@ -279,10 +281,15 @@ const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'light
 /** What Recall would heal right now. */
 const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
 
-/** What a button says instead while a pair (or, for Recall, the last hit) changes what the spell does, or null. */
+/** What a button says instead while a pair or trio (or, for Recall, the last hit) changes what the spell does, or null. */
 export function pairText(b: Battle, key: Spell, held: Known[]) {
   const n = BATTLE_SPELLS[key].power[(held.find((k) => k.key === key)?.rank ?? 1) - 1];
   const hit = (dmg: number) => sharpen(Math.round(dmg), b.weapon);
+  if (key === 'blast' && b.chilled > 0 && trioed(held, 'avalanche')) return `Avalanche: ${hit(n * AVALANCHE_HIT)} damage`;
+  if (key === 'lightning' && b.chilled > 0 && trioed(held, 'avalanche')) {
+    const burns = b.burn.turns > 0 && paired(held, 'firestorm');
+    return `${burns ? '' : 'Avalanche: hits '}2 x ${hit(n * AVALANCHE_HIT)}${burns ? `, +${hit(b.burn.power * FIRESTORM_BURN)} burn each` : ''}`;
+  }
   if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${hit(n * SHATTER_HIT)} damage`;
   if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${hit(n)} damage, heals ${Math.round(hit(n) * SIPHON_HEAL)}`;
   if (key === 'banish' && b.boost > 0 && paired(held, 'trueSight')) return `Strikes now for ${hit(n * (1 + (b.boost * TRUE_SIGHT_BOOST) / 100))}`;
@@ -342,7 +349,7 @@ export type Battle = {
   dodge: number; // the hit you give back when you dodge; 0: not dodging
   charging: number; // Banish damage that lands on your next turn
   boost: number; // % on your next hit
-  chilled: number; // turns left in which Blast can shatter the ice, counting this one
+  chilled: number; // turns left in which Blast (and Lightning, with Avalanche) can shatter the ice, counting this one
   burn: { turns: number; power: number };
   thorns: { turns: number; power: number };
   hex: { turns: number; power: number };
@@ -366,7 +373,7 @@ export type Battle = {
 
 export type BattleEvent =
   | { type: 'cast'; spell: Action }
-  | { type: 'pair'; key: PairKey } // two spells you hold work together
+  | { type: 'pair'; key: ComboKey } // a pair or trio you hold goes off
   | { type: 'release' } // a charged Banish goes off
   | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean } // dulled: armor or glass took some of it
   | { type: 'copied'; spell: Action; kind: 'guard' | 'curse'; n: number } // she turned your spell into her own defence
@@ -564,14 +571,15 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       b.cooldowns[action] = b.quick ? 0 : cooldown + (b.swift && cooldown >= SLOW ? 0 : 1); // this turn's countdown takes one off
       b.quick = false;
       if (action === 'blast') {
+        const slides = b.chilled > 0 && trioed(held, 'avalanche'); // it includes Shatter, so it takes its place
         const shatters = b.chilled > 0 && paired(held, 'shatter');
-        if (shatters) events.push({ type: 'pair', key: 'shatter' });
-        hitBoss(Math.round(n * (shatters ? SHATTER_HIT : 1)), action, true, shatters);
+        if (shatters) events.push({ type: 'pair', key: slides ? 'avalanche' : 'shatter' });
+        hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : shatters ? SHATTER_HIT : 1)), action, true, shatters);
       }
       else if (action === 'ward') b.ward = n;
       else if (action === 'freeze') {
         hitBoss(n, action, true);
-        b.chilled = 2; // this turn's countdown takes one off
+        b.chilled = (trioed(held, 'avalanche') ? AVALANCHE_TURNS : 1) + 1; // this turn's countdown takes one off
         if (b.braced > 0) chilled = true;
         else cancelled = true;
       } else if (action === 'reveal') {
@@ -588,8 +596,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       }
       else if (action === 'lightning') {
         const burns = b.burn.turns > 0 && paired(held, 'firestorm');
+        const slides = b.chilled > 0 && trioed(held, 'avalanche');
+        if (slides) events.push({ type: 'pair', key: 'avalanche' });
         for (let i = 0; i < 2 && b.bossHp > 0; i++) {
-          hitBoss(n, action, true);
+          hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : 1)), action, true, slides);
           if (!burns || b.bossHp <= 0) continue;
           if (i === 0) events.push({ type: 'pair', key: 'firestorm' });
           hitBoss(Math.round(b.burn.power * FIRESTORM_BURN), 'ember');

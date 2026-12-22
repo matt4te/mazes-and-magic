@@ -1,8 +1,8 @@
-// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells. Nothing you do there is kept (see src/store.ts).
+// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need. Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
 import { applyCard, newRun, nextCards, Run } from './run';
-import { Known, NO_CHARGES, slotsBy, SPELLS, START_SPELLS } from './spells';
+import { Known, NO_CHARGES, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
 import { askedFloor, askedSpells, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
@@ -18,7 +18,7 @@ function askedLoadout(): Known[] | null {
   const asked = SPELLS.map((s) => s.key).filter((key) => askedSpells.toLowerCase().split(',').includes(key));
   if (!asked.length) return null;
   const fill = START_SPELLS.map((k) => k.key).filter((key) => !asked.includes(key));
-  return [...asked, ...fill.slice(0, Math.max(0, START_SPELLS.length - asked.length))].slice(0, MOST).map((key) => ({ key, rank: 1 }));
+  return [...asked, ...fill.slice(0, Math.max(0, START_SPELLS.length - asked.length))].slice(0, MOST).map((key) => ({ key, rank: asked.includes(key) ? TRIO_RANK : 1 }));
 }
 
 /** A run as if you'd played your way to this floor, with its level-ups already picked at random. */

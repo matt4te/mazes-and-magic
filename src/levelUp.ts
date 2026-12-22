@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { battleText } from './battle';
 import { play } from './sound';
-import { addedRank, arrivalRank, Card, Known, pairsIn, pairsWith, rankText, Spell, spellInfo } from './spells';
+import { addedRank, arrivalRank, Card, combosIn, Known, pairsWith, rankText, Spell, spellInfo, triosIn, triosWith } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
@@ -45,6 +45,19 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     opts.onPick(card, replace);
   };
 
+  // What a card would do for your trios, or else your pairs.
+  const comboNote = (card: Card) => {
+    if (card.kind === 'upgrade') {
+      const now = triosIn(opts.held);
+      const made = triosIn(opts.held.map((k) => (k.key === card.spell ? { ...k, rank: k.rank + 1 } : k))).find((t) => !now.includes(t));
+      return made && `Makes ${made.name}`;
+    }
+    const [trio] = triosWith(opts.held, card.spell);
+    if (trio) return `${trio.name} trio`;
+    const [pair] = pairsWith(opts.held, card.spell);
+    return pair && `Pairs with ${spellInfo(pair.partner).name}`;
+  };
+
   const showCards = () => {
     const parts: Phaser.GameObjects.GameObject[] = opts.cards[0]?.kind === 'add' ? heading('New spell slot!', 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
     opts.cards.forEach((card, i) => {
@@ -53,13 +66,14 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
       const rank = opts.held.find((k) => k.key === card.spell)?.rank ?? 0;
       const up = card.kind === 'upgrade';
       const tag = up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : card.kind === 'add' ? `NEW SPELL · RANK ${addedRank(opts.held)}` : 'NEW SPELL · REPLACES ONE OF YOURS';
+      const note = comboNote(card);
       const shownRank = up ? rank + 1 : card.kind === 'add' ? addedRank(opts.held) : 1;
       parts.push(
         box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card) : pick(card))),
         scene.add.image(112, y, iconKey(card.spell)).setScale(5),
         text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
         text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
-        ...(up ? [] : pairsWith(opts.held, card.spell).slice(0, 1).map(({ partner }) => text(660, y - 48, `Pairs with ${spellInfo(partner).name}`, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5))),
+        ...(note ? [text(660, y - 48, note, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5)] : []),
         text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
@@ -87,9 +101,9 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     opts.held.forEach((k, i) => {
       const old = spellInfo(k.key);
       const y = 390 + i * (opts.held.length > 4 ? 120 : 160);
-      // What this choice does to your pairs: the ones it makes, or else the ones it breaks.
-      const after = pairsIn(opts.held.map((h) => (h === k ? { ...h, key: card.spell } : h)));
-      const now = pairsIn(opts.held);
+      // What this choice does to your trios and pairs: the ones it makes, or else the ones it breaks.
+      const after = combosIn(opts.held.map((h) => (h === k ? { key: card.spell, rank: arrivalRank(h.rank) } : h)));
+      const now = combosIn(opts.held);
       const makes = after.filter((p) => !now.includes(p));
       const ends = now.filter((p) => !after.includes(p));
       parts.push(
@@ -97,7 +111,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         scene.add.image(100, y, iconKey(k.key)).setScale(4),
         text(150, y - 22, old.name, 32, old.text).setFontStyle('bold'),
         text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
-        text(150, y + 24, `${sp.name} arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
+        text(150, y + 24, `Arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
         ...(ends.length ? [text(640, y + 24, `Ends ${ends[0].name}`, 24, '#ff8a80').setOrigin(1, 0.5)] : makes.length ? [text(640, y + 24, `Makes ${makes[0].name}`, 24, '#ffd166').setOrigin(1, 0.5)] : []),
       );
     });

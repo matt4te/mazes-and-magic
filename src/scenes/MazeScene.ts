@@ -12,7 +12,7 @@ import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
-import { Card, chargeCap, Charges, Known, NO_CHARGES, paired, pairInfo, PairKey, pairsIn, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
+import { Card, chargeCap, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -46,6 +46,7 @@ const RECALL_GRACE_MS = 500; // after landing on your mark, nothing can hurt you
 const AFTERSHOCK_REACH = 2; // walking steps
 const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
+const AVALANCHE_MS = 70; // between one enemy shattered by the Avalanche trio and the next
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
 const XP_W = 130;
@@ -2108,14 +2109,14 @@ export class MazeScene extends Phaser.Scene {
   // Saved after every pick, along with the next set of cards if there are more to choose.
   private takeCard(card: Card | null, replace?: Spell) {
     const c = this.carry();
-    const had = pairsIn(this.spells);
+    const had = combosIn(this.spells);
     applyCard(c, card, replace);
     ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards } = c);
     this.saved = this.carry();
     this.save();
     this.buildSpellButtons();
-    const gained = pairsIn(this.spells).find((p) => !had.includes(p));
-    if (gained) this.flashHint(`New pair: ${gained.name}! Pause to see what it does`, gained.text);
+    const gained = combosIn(this.spells).find((p) => !had.includes(p));
+    if (gained) this.flashHint(`New ${gained.spells.length > 2 ? 'trio' : 'pair'}: ${gained.name}! Pause to see what it does`, gained.text);
     if (this.picks + this.slotPicks > 0) {
       this.openCards();
       return;
@@ -2695,8 +2696,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Names the pair of spells that just worked together.
-  private floatPair(key: PairKey, at: { x: number; y: number }) {
-    const { name, text } = pairInfo(key);
+  private floatPair(key: ComboKey, at: { x: number; y: number }) {
+    const { name, text } = comboInfo(key);
     this.floatText(at.x, at.y - this.cell * 0.4, `${name}!`, text);
   }
 
@@ -2824,6 +2825,33 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Spells ----
 
+  // The Avalanche trio: breaking one frozen enemy shatters every other one in sight, nearest first.
+  // `fallen` holds the ones this cast already accounts for, and gets the new ones. Says whether there were any.
+  private avalanche(from: Enemy, fallen: Set<Enemy>) {
+    if (!trioed(this.spells, 'avalanche')) return false;
+    fallen.add(from);
+    const { x, y } = from.img;
+    const far = (e: Enemy) => Phaser.Math.Distance.Between(x, y, e.img.x, e.img.y);
+    const rest = this.enemies.filter((e) => !fallen.has(e) && !e.dead && !e.banished && e.frozen > 0 && this.enemyInSight(e)).sort((a, b) => far(a) - far(b));
+    if (!rest.length) return false;
+    this.floatPair('avalanche', from.img);
+    const ring = this.add.circle(x, y, this.cell * 0.4, 0x9fe8ff, 0.2).setStrokeStyle(4, 0xffffff).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: ring, scale: 8, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    shake(this, 220, 0.01);
+    rest.forEach((e, i) => {
+      fallen.add(e);
+      const wait = AVALANCHE_MS * (i + 1);
+      e.frozen = Math.max(e.frozen, wait + 200); // it can't thaw before its turn
+      this.time.delayedCall(wait, () => {
+        if (e.dead || e.banished || this.done) return;
+        play('shatter');
+        this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff, 0xffffff], 16);
+        this.killEnemy(e);
+      });
+    });
+    return true;
+  }
+
   // A bolt flies down the corridor and breaks the first wall it hits, then flies on if its rank lets it break more.
   // The outer wall can't break (no charge spent if that's the first one).
   // With the Shatter pair it also destroys every frozen enemy on its way, even with no wall to break.
@@ -2862,12 +2890,14 @@ export class MazeScene extends Phaser.Scene {
     this.spend('blast');
     this.moving = true;
     const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.16, 0xff6b35).setStrokeStyle(3, 0xfff3a0).setDepth(DEPTH_FX);
+    const fallen = new Set<Enemy>();
     const shatter = (all: boolean) => {
       for (const e of iced) {
         if (e.dead || (!all && Phaser.Math.Distance.Between(bolt.x, bolt.y, e.img.x, e.img.y) > this.cell * 0.6)) continue;
         play('shatter');
         this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff, 0xffffff], 16, d);
-        this.floatPair('shatter', e.img);
+        const swept = fallen.has(e); // already part of an avalanche
+        if (!this.avalanche(e, fallen) && !swept) this.floatPair('shatter', e.img);
         this.killEnemy(e, d);
       }
     };
@@ -3143,7 +3173,12 @@ export class MazeScene extends Phaser.Scene {
       zap(this, [...path, at], this.cell * 0.09, DEPTH_FX);
       this.burst(at.x, at.y, [0xfff04d, 0xffffff], 10);
       hitStop(this, 40);
-      if (e.kind === 'ogre') {
+      const shatters = e.frozen > 0 && trioed(this.spells, 'avalanche');
+      if (shatters) {
+        play('shatter');
+        this.avalanche(e, struck);
+      }
+      if (e.kind === 'ogre' && !shatters) {
         this.stun(e);
         this.floatText(at.x, at.y, 'Stunned!', spellInfo('lightning').text);
       } else {

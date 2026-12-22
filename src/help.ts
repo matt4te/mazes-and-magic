@@ -1,7 +1,7 @@
 // "How to play" text shown from the title screen.
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
-import { PAIRS, spellInfo } from './spells';
+import { PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 
 export type HelpIcon =
   | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero, 'glass' its reflection)
@@ -9,7 +9,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Eleven pages (basics, spells on two, pairs, enemies on two, traps, the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
+// Twelve pages (basics, spells on two, pairs, trios, enemies on two, traps, the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Clear all 24 floors to win.' },
@@ -38,6 +38,9 @@ export const HELP: HelpLine[][] = [[
 ], [
   { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and "Your build" in the pause menu lists the pairs you have and the ones you\'re one spell away from. The Pair finder upgrade makes them turn up more.' },
   ...PAIRS.map((p): HelpLine => ({ icon: { sprite: `icon-${p.spells[0]}` }, label: `${p.name}: ${p.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: p.text, text: `${p.maze}. Boss fights: ${p.battle}.`, indent: true })),
+], [
+  { icon: { sprite: 'orb' }, label: 'Spell trios', color: '#ffd166', text: `Three spells that do something big together. Hold all three at rank ${TRIO_RANK} or higher and it always works. Each trio includes a pair, which keeps working too. "Your build" in the pause menu shows which spells you still need.` },
+  ...TRIOS.map((t): HelpLine => ({ icon: { sprite: `icon-${t.spells[0]}` }, label: `${t.name}: ${t.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: t.text, text: `${t.maze}. Boss fights: ${t.battle}.`, indent: true })),
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'From floor 2. Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },

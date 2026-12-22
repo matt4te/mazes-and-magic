@@ -1,19 +1,19 @@
-// "Your build": the page both pause menus open, with your spells, your pairs and the rest of your run.
+// "Your build": the page both pause menus open, with your spells, your pairs and trios, and the rest of your run.
 import Phaser from 'phaser';
 import { battleText, LAST_FLOOR } from './battle';
 import { Run, shardsEarned } from './run';
 import { play } from './sound';
-import { chargeCap, Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, xpNeeded } from './spells';
+import { chargeCap, Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
 
-type Tab = 'Spells' | 'Pairs' | 'Run';
-const TABS: Tab[] = ['Spells', 'Pairs', 'Run'];
+type Tab = 'Spells' | 'Synergy' | 'Run';
+const TABS: Tab[] = ['Spells', 'Synergy', 'Run'];
 
 type Line = { msg: string; color: string };
 type Row = {
   header?: string; // a heading above this row
-  icons?: string[]; // one or two sprites
+  icons?: string[]; // one to three sprites
   trim?: number;
   name: string;
   color: string;
@@ -26,6 +26,12 @@ const BOTTOM = 1150;
 const SIZES = [25, 24, 23, 22]; // the largest that fits on one page is used
 const PAGED = 24; // when none does
 const GAP = 10;
+// Where one, two or three icons sit beside a row, from the middle of their space.
+const ICON_SPOTS = [
+  { scale: 3.6, at: [[0, 0]] },
+  { scale: 2.8, at: [[-14, -24], [14, 24]] },
+  { scale: 2.6, at: [[0, -24], [-23, 21], [23, 21]] },
+];
 
 const MAZE = '#e9d8ff';
 const BATTLE = '#ffb3a8';
@@ -53,20 +59,28 @@ function spellRows(run: Run): Row[] {
   });
 }
 
-function pairRows(held: Known[]): Row[] {
+function synergyRows(held: Known[]): Row[] {
   const both = (p: { maze: string; battle: string }): Line[] => [
     { msg: `Maze: ${p.maze}`, color: MAZE },
     { msg: `Battle: ${p.battle}`, color: BATTLE },
   ];
-  const active = pairsIn(held).map((p): Row => ({ icons: p.spells.map(iconKey), trim: GOLD, name: p.name, color: p.text, right: p.spells.map((s) => spellInfo(s).name).join(' + '), lines: both(p) }));
+  const names = (keys: Spell[]) => keys.map((s) => spellInfo(s).name);
+  const trioRow = (t: Trio, trim: number, needs: Line[] = []): Row => ({ icons: t.spells.map(iconKey), trim, name: t.name, color: t.text, right: names(t.spells).join(' + '), lines: [...needs, ...both(t)] });
+  const waiting = triosWaiting(held).map((t) => trioRow(t, DULL, [{ msg: `Needs rank ${TRIO_RANK}: ${names(trioLacks(held, t)).join(', ')}`, color: GOLD_TEXT }]));
+  const active = triosIn(held).map((t) => trioRow(t, GOLD));
+  active.push(...pairsIn(held).map((p): Row => ({ icons: p.spells.map(iconKey), trim: GOLD, name: p.name, color: p.text, right: p.spells.map((s) => spellInfo(s).name).join(' + '), lines: both(p) })));
   const missing = SPELLS.map((s) => s.key).filter((key) => !held.some((k) => k.key === key));
   const near = missing.flatMap((key: Spell) =>
-    pairsWith(held, key).map(({ pair, partner }): Row => ({ icons: [iconKey(key)], trim: DULL, name: `Learn ${spellInfo(key).name}`, color: spellInfo(key).text, right: `Pairs with ${spellInfo(partner).name}`, lines: both(pair) })),
+    triosWith(held, key).map((t): Row => ({ icons: [iconKey(key)], trim: DULL, name: `Learn ${spellInfo(key).name}`, color: spellInfo(key).text, right: `${t.name} trio`, lines: [{ msg: `With ${names(t.spells.filter((s) => s !== key)).join(' and ')}, all at rank ${TRIO_RANK}`, color: GOLD_TEXT }, ...both(t)] })),
   );
-  if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Two spells that pair do something extra while you hold both.', color: NOTE }] });
+  near.push(...missing.flatMap((key: Spell) =>
+    pairsWith(held, key).map(({ pair, partner }): Row => ({ icons: [iconKey(key)], trim: DULL, name: `Learn ${spellInfo(key).name}`, color: spellInfo(key).text, right: `Pairs with ${spellInfo(partner).name}`, lines: both(pair) })),
+  ));
+  if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Some spells do something extra while you hold them together.', color: NOTE }] });
   active[0].header = 'Active';
+  if (waiting.length) waiting[0].header = 'Almost ready';
   if (near.length) near[0].header = 'One spell away';
-  return [...active, ...near];
+  return [...active, ...waiting, ...near];
 }
 
 function runRows(run: Run, wind: boolean): Row[] {
@@ -156,8 +170,8 @@ export function openBuild(scene: Phaser.Scene, { run, wind = run.wind, depth, on
     }
     const h = Math.ceil((y + 11 - top) / 4) * 4;
     const mid = top + h / 2;
-    const two = row.icons?.length === 2;
-    const icons = (row.icons ?? []).map((key, i) => scene.add.image(72 + (two ? (i ? 14 : -14) : 0), mid + (two ? (i ? 24 : -24) : 0), key).setScale(two ? 2.8 : 3.6));
+    const spots = ICON_SPOTS[(row.icons?.length ?? 1) - 1];
+    const icons = (row.icons ?? []).map((key, i) => scene.add.image(72 + spots.at[i][0], mid + spots.at[i][1], key).setScale(spots.scale));
     parts.push(frame(scene, 360, mid, 688, h, row.trim ?? DULL, PANEL), ...icons, ...texts);
     return { parts, h: top + h };
   };
@@ -193,7 +207,7 @@ export function openBuild(scene: Phaser.Scene, { run, wind = run.wind, depth, on
         draw();
       }, on ? GOLD : DULL, on ? STONE : PANEL, on ? GOLD_TEXT : '#8f7cb3'));
     });
-    const pages = layOut(tab === 'Spells' ? spellRows(run) : tab === 'Pairs' ? pairRows(run.spells) : runRows(run, wind));
+    const pages = layOut(tab === 'Spells' ? spellRows(run) : tab === 'Synergy' ? synergyRows(run.spells) : runRows(run, wind));
     pages.forEach((rows, i) => {
       if (i !== page) return rows.forEach((r) => r.parts.forEach((p) => p.destroy()));
       let y = TOP;
