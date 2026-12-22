@@ -9,7 +9,7 @@ const HEADROOM = 0.6; // after the limiter: leaves room for the music, so the tw
 // A little random pitch, so sounds you hear constantly don't grate.
 const vary = () => 0.94 + Math.random() * 0.12;
 
-// `n` is only used by glide: how many cells it covers.
+// `n` is only used by glide (how many cells it covers) and step.
 export const SOUNDS = {
   tap: (o) => tone(o, { f: 660, to: 880, type: 'triangle', len: 0.06, vol: 0.15 }),
   glide: (o, n) => {
@@ -54,6 +54,11 @@ export const SOUNDS = {
   exit: (o) => {
     run(o, [392, 523, 659, 784], 0.09, { type: 'triangle', len: 0.35, vol: 0.19 });
     noise(o, { f: 500, to: 180, len: 0.3, vol: 0.2, attack: 0.05 }); // the door swinging open
+  },
+  // A footstep on the way down to the next floor. `n` is how far down you are, 0 to 1: each step sounds deeper.
+  step: (o, n) => {
+    tone(o, { f: 230 - n * 110, to: 80 - n * 25, type: 'triangle', len: 0.1, vol: 0.24 });
+    noise(o, { f: 1100 - n * 600, to: 200, len: 0.05, vol: 0.12 });
   },
   // The exit of a boss floor.
   bossDoor: (o) => {

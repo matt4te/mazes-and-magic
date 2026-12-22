@@ -4,6 +4,7 @@ import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme,
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
+import type { Descent } from './DescentScene';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossName, bossOn, LAST_FLOOR, ZONE_FLOORS } from '../battle';
 import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
@@ -3919,7 +3920,7 @@ export class MazeScene extends Phaser.Scene {
       this.climbing = true;
       this.refreshLadder();
       play('tap');
-      this.flashHint('Tap again to climb to the next floor', '#ffd166');
+      this.flashHint('Tap again to climb down to the next floor', '#ffd166');
       this.climbTimer = this.time.delayedCall(CLIMB_SURE_MS, () => {
         this.climbing = false;
         this.refreshLadder();
@@ -3929,7 +3930,7 @@ export class MazeScene extends Phaser.Scene {
     this.climb();
   }
 
-  // Up and out. The floor doesn't count as cleared, so it pays no XP and no shards, but you do get the heart.
+  // Down through a hatch in the floor. The floor doesn't count as cleared, so it pays no XP and no shards, but you do get the heart.
   private climb() {
     this.done = true;
     this.climbing = false;
@@ -3945,15 +3946,17 @@ export class MazeScene extends Phaser.Scene {
     run.level++;
     run.hearts = Math.min(this.maxHearts, run.hearts + LADDER_HEARTS);
     saveRun(run); // at once, so closing the app here doesn't undo it
-    this.hintText.setText(`Up the ladder to floor ${run.level}!`).setColor('#ffd166').setDepth(DEPTH_IRIS + 1);
+    this.hintText.setText(`Down the ladder to floor ${run.level}!`).setColor('#ffd166').setDepth(DEPTH_IRIS + 1);
     this.settle();
     const { x, y } = this.player;
-    const ladder = this.add.image(x, y - this.cell * 0.4, 'ladder').setScale(this.spriteScale() * 1.4).setDepth(DEPTH_PLAYER - 0.1);
-    this.tweens.add({ targets: ladder, alpha: { from: 0, to: 1 }, duration: 120 });
-    this.tweens.add({ targets: this.player, y: y - this.cell * 1.1, alpha: 0, delay: 120, duration: 420, ease: 'Sine.easeIn' });
+    const hatch = this.add.rectangle(x, y, this.cell * 0.86, this.cell * 0.86, 0x07050d).setStrokeStyle(Math.max(4, this.cell * 0.08), 0x8a5a2b).setDepth(DEPTH_PLAYER - 0.2);
+    const ladder = this.add.image(x, y, 'ladder').setScale(this.spriteScale() * 0.8).setDepth(DEPTH_PLAYER - 0.1);
+    this.tweens.add({ targets: hatch, scaleX: { from: 0, to: 1 }, duration: 130, ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: ladder, alpha: { from: 0, to: 1 }, duration: 130 });
+    this.tweens.add({ targets: this.player, scale: this.player.scale * 0.35, y: y + this.cell * 0.12, alpha: 0, delay: 160, duration: 380, ease: 'Sine.easeIn' });
     this.tweens.add({ targets: [this.wardBubble, this.shieldBubble, this.glow], alpha: 0, duration: 200 });
-    this.time.delayedCall(400, () => irisOut(this, x, y, 500, DEPTH_IRIS));
-    this.time.delayedCall(1000, () => this.scene.restart(run));
+    this.time.delayedCall(400, () => irisOut(this, x, y, 260, DEPTH_IRIS));
+    this.time.delayedCall(680, () => this.scene.start('DescentScene', { run, by: 'ladder', note: this.hintText.text } satisfies Descent));
   }
 
   // ---- Bag ----
@@ -4088,10 +4091,10 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: [this.wardBubble, this.shieldBubble, this.glow], alpha: 0, duration: 200 });
     if (!boss) {
       this.hintText.setDepth(DEPTH_IRIS + 1);
-      this.time.delayedCall(300, () => irisOut(this, this.door.x, this.door.y, 500, DEPTH_IRIS));
+      this.time.delayedCall(300, () => irisOut(this, this.door.x, this.door.y, 260, DEPTH_IRIS));
     }
     // Saved now rather than after the delay, so closing the app here doesn't cost you the floor.
     saveRun(run);
-    this.time.delayedCall(boss ? 1000 : 900, () => (boss ? this.scene.start('BattleScene', run) : this.scene.restart(run)));
+    this.time.delayedCall(boss ? 1000 : 580, () => (boss ? this.scene.start('BattleScene', run) : this.scene.start('DescentScene', { run, note: this.hintText.text } satisfies Descent)));
   }
 }

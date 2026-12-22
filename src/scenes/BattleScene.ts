@@ -4,6 +4,7 @@ import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
+import type { Descent } from './DescentScene';
 import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
@@ -777,7 +778,7 @@ export class BattleScene extends Phaser.Scene {
     if (bossCharges(next.perks)) lines.push('Every spell gained a charge');
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
-    this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`On to floor ${next.level}`, () => this.scene.start('MazeScene', next)]]);
+    this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);
   }
 
   private showRunEnd(won: boolean) {

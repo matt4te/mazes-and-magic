@@ -56,12 +56,13 @@ function iris(scene: Phaser.Scene, x: number, y: number, from: number, to: numbe
 
 // Closes to black around (x, y) and stays shut, ready for the next scene.
 export function irisOut(scene: Phaser.Scene, x: number, y: number, ms: number, depth: number, onDone = () => {}) {
-  iris(scene, x, y, 1100, 0, ms, depth, 'Cubic.easeOut', onDone);
+  return iris(scene, x, y, 1100, 0, ms, depth, 'Cubic.easeOut', onDone);
 }
 
 // Opens from black around (x, y).
 export function irisIn(scene: Phaser.Scene, x: number, y: number, ms: number, depth: number) {
   const g = iris(scene, x, y, 0, IRIS_REACH, ms, depth, 'Cubic.easeIn', () => g.destroy());
+  return g;
 }
 
 const stops = new WeakMap<Phaser.Scene, Phaser.Time.TimerEvent>();

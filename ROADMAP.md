@@ -310,10 +310,10 @@ Simulated wins on floor 24 for each trio's build, before and after it (400 fight
 
 ## Phase 9.6: Going down
 Make it clear that each floor is deeper, not higher. Build it before Phase 10, whose story depends on it.
-- [ ] A short animation between floors: the hero walks down a torchlit spiral stair, the floor number ticks up beside them ("Floor 7", with a down arrow), and the stone changes from this floor's look to the next one's. About 1.5 seconds, a tap skips it, and it replaces today's plain close to black rather than adding to it. The next floor is saved before it plays, as now
-- [ ] It also plays after a boss, a little longer, since that's where the zones change
-- [ ] Ladders go down too: the hero climbs down through a hatch in the floor. Today they climb up, and the message says "Up the ladder to floor 8!"
-- [ ] Check every text, sound and picture for anything that suggests going up
+- [x] A short animation between floors: the hero walks down a torchlit spiral stair, the floor number ticks up beside them ("Floor 7", with a down arrow), and the stone changes from this floor's look to the next one's. About 1.5 seconds, a tap skips it, and it replaces today's plain close to black rather than adding to it. The next floor is saved before it plays, as now
+- [x] It also plays after a boss, a little longer, since that's where the zones change
+- [x] Ladders go down too: the hero climbs down through a hatch in the floor. They used to climb up
+- [x] Check every text, sound and picture for anything that suggests going up
 
 ## Phase 10: The Waking Dark (secret endgame)
 A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.

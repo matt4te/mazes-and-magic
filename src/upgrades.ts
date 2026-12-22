@@ -60,7 +60,7 @@ export const UPGRADES: Upgrade[] = [
   { key: 'sight', group: 'Explore', name: 'Keen eyes', icon: 'icon-reveal', costs: [30], texts: ['See 1 step farther'] },
   { key: 'map', group: 'Explore', name: 'Trader\'s map', icon: 'map', costs: [20], texts: ['The trader is marked on every floor from the start'] },
   { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'], now: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Start every floor with a lit torch. Torches light 4 extra steps instead of 2'] },
-  { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape to the next floor, with +2 hearts', '2 ladders per run', '3 ladders per run'] },
+  { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape down to the next floor, with +2 hearts', '2 ladders per run', '3 ladders per run'] },
 ];
 
 /** All that an upgrade does once it's been bought n times. */
