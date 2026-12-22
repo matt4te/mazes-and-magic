@@ -344,10 +344,10 @@ Step 2: the unlock
 - [x] The new title screen, with its own music and a second way in, shown only once the mode has something to play (step 3). The animation waits for that too, since it leads there: until then a win looks as it always did, and is remembered
 
 Step 3: floors 25-27, playable from start to finish
-- [ ] Last of all, open the mode: `READY` in `src/unlock.ts`
-- [ ] The spell draft and the level-up screen
-- [ ] The zone's look and music, lamp moth and false door
-- [ ] The Timekeeper
+- [x] Last of all, open the mode (`src/unlock.ts`)
+- [x] The spell draft and the level-up screen
+- [x] The zone's look and music, lamp moth and false door
+- [x] The Timekeeper. A run ends after him until step 4 is built
 
 Step 4: floors 28-30
 - [ ] The zone's look and music, gargoyle and shifting rune

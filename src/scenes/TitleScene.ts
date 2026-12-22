@@ -5,7 +5,7 @@ import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../d
 import { store } from '../store';
 import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
 import { chooseDeep, chooseStart } from '../startRun';
-import { titleMusic, unlocked, unlockWaiting } from '../unlock';
+import { met, titleMusic, unlocked, unlockWaiting } from '../unlock';
 import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
@@ -317,12 +317,13 @@ export class TitleScene extends Phaser.Scene {
 
   // A monster wanders from one side of the hall to the other.
   private spawnWalker() {
-    const kind = Phaser.Utils.Array.GetRandom(WALKER_KINDS) as string;
+    const kind = Phaser.Utils.Array.GetRandom([...WALKER_KINDS, ...met()]) as string;
+    const flies = kind === 'ghost' || kind === 'moth';
     const east = Math.random() < 0.5;
-    const y = FLOOR_Y + 4 - (SPRITE_SIZE / 2) * WALKER_SCALE - (kind === 'ghost' ? 24 : 0);
+    const y = FLOOR_Y + 4 - (SPRITE_SIZE / 2) * WALKER_SCALE - (kind === 'moth' ? 70 : flies ? 24 : 0);
     const img = this.add.image(east ? -60 : W + 60, y, kind).setScale(WALKER_SCALE).setFlipX(!east).setTint(0xb0a4c8).setDepth(DEPTH_WALKER);
     const ms = kind === 'rat' ? WALKER_MS * 0.55 : WALKER_MS;
-    const hop = this.tweens.add({ targets: img, y: y - (kind === 'ghost' ? 14 : 6), duration: kind === 'ghost' ? 700 : 170, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const hop = this.tweens.add({ targets: img, y: y - (flies ? 14 : 6), duration: flies ? 700 : 170, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({
       targets: img,
       x: east ? W + 60 : -60,

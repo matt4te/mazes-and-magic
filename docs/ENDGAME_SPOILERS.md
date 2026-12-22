@@ -18,13 +18,15 @@ The dawn and "Victory!" play as now, and the shards are paid and shown. When the
 ## Title screen
 The same hall, split open: starlight through the cracked floor, a darker title theme, the new monsters among the walkers (only ones the player has met). A rift beside the hero is the way in. Normal runs start as before. Once Satan is beaten the hall is whole again, in dawn light, with the rift still open.
 
-Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()` in TitleScene, `RIFT` in `src/titleArt.ts`) and the `waking` music. Still to do: the rift starts a new run with the usual starting spells until step 3 builds the draft (`enterRift()`); each zone's step adds its monsters to the walkers, once met; the dawn-lit hall comes with the true ending.
+Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()` in TitleScene, `RIFT` in `src/titleArt.ts`) and the `waking` music. Still to do: each later zone's step adds its monsters to the walkers, once met (`meet()` in `src/unlock.ts`; the moth is in); the dawn-lit hall comes with the true ending.
 
 ## Starting a run
 - Draft six spells, one at a time, from three cards each (`rollSlotCards()` is close). Pair finder and rerolls work here.
 - They start at rank 1. The best win's XP sets `playerLevel` (by `xpNeeded()`), and each level gained is one rank to spend, on one screen with a plus button per spell. About 16 to spend, out of 24 needed to max all six. Undo until confirmed.
 - XP of a win = everything behind its `playerLevel` and `xp`, plus the 25 the wizard himself is worth, since `reward()` returns before paying it. Levels granted by a shortcut count.
 - Perks are copied from what you own, as in `newRun()`. Shortcuts and the Outcast don't appear. The trader does, except in hell.
+
+Built in step 3 (`DraftScene`). A win from before XP was recorded counts as 940 XP. Until step 4 a run ends after floor 27 with "Sealed, for now": step 4 must raise `DEEP_OPEN` and move that ending.
 
 ## Monsters
 - **Lamp moth (25):** flutters towards your lantern, faster while a torch burns. A touch costs no heart, but takes your light: vision drops to 1 step, and the moth flees, glowing through the fog. Glide into it to get the light back. If it isn't caught, the light returns on the next floor. At most one theft at a time.
@@ -38,6 +40,7 @@ Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()`
 
 ## Bosses
 - **The Timekeeper (27):** each attack goes on a clock and lands two turns later. The screen shows what lands now, next turn and the turn after. His big move makes everything on the clock land at once. Ward and Blink answer what lands this turn; Freeze stops the clock for a turn. Decide how Hex counts (suggestion: when the attack lands).
+  - Built in step 3. 750 HP; hands of 15, 21 and 27, a 15 quarter bell, then midnight (18 on top of all that's set). Hex counts on landing, and Freeze holds everything where it is. With `SLIP=0.25`, upgraded sets win 28 to 98% (random sets 87%); without upgrades, mostly under 25%. Easier than the wizard on purpose: the next two should be harder.
 - **The Sleeper (30):** a waking bar. Damage fills it, and one big hit fills it far more than the same damage in small ones. It drains a little each turn. Asleep, its dreams hit lightly. When the bar is full it is awake for 3 turns and hits brutally, then sinks back. Burst builds (Avalanche, Reaper) must still be able to win, by bursting it down while it's awake, when it takes extra damage.
 - **Satan (33). His trick is secret: the bargain.** Every few turns he offers a deal, on two buttons. Accept and his great blow doesn't come, but you pay for the rest of the fight: one spell sealed, or a fifth of your maximum health. Refuse and the blow lands, and you can block it as usual. In his last third he stops bargaining and grows stronger for each deal you took. So deals save you now and cost you later. Never offer to seal the last attacking spell.
 
@@ -46,3 +49,8 @@ After Satan, a long climb: hell, the dream, the stars, the hall, and out into th
 
 ## Must not leak
 `src/help.ts`; "of 24" on Your build's Run page; the practice link (still capped at 24) and its floor buttons; title walkers; the victory screen before the animation; the best floor shown on the title screen; the error text of a backup code.
+
+## How the code works
+- Lamp moth: `stealLight()` and `relight()`. While `lampThief` holds your light `vision()` is 1. Only one theft at a time, and a new floor gives the light back. A moth with your light shows through the fog and runs with `fleeStep()`.
+- False doors: `fakes` maps a cell to its image; `tryDoor()` bites. Use `isDoor()` (the exit or a fake) when placing anything, and `isGoal()` only for the real exit. The tell is in the sprites (`doorLit` against `falseDoor`): keep them alike but for that.
+- Timekeeper: a `clocked` boss. `b.clock` holds what lands this turn and next, and `b.move` is what goes on it now, landing the turn after. `clockFace()` is the one place that works out what lands when: the screen, `incoming()` and `takeTurn()` all use it. A move with `tolls` lands everything at once. Freeze stops the clock for a turn, and a hex counts when the attack lands.

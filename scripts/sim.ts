@@ -2,7 +2,7 @@
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
 // Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
-import { Action, Battle, battleHp, bossMaxHp, bossOn, DEEP_LAST, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { Action, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { Known, Spell, SPELLS } from '../src/spells';
 
 const FIGHTS = Number(process.argv[2] ?? 100);
@@ -37,23 +37,24 @@ const SETS: Record<string, Spell[]> = {
 };
 
 // A typical player by this floor: level-ups so far, and spell slots opened by bosses.
-export const levelUps = (floor: number) => Math.round(0.7 * floor + 0.1);
+// A deep run starts with those of the win that opened it, and gains them more slowly, since each costs more.
+export const levelUps = (floor: number) => (floor >= DEEP_FIRST ? Math.round(16 + 0.4 * (floor - DEEP_FIRST)) : Math.round(0.7 * floor + 0.1));
 const slots = (floor: number) => (floor > SLOTS[1] ? 6 : floor > SLOTS[0] ? 5 : 4);
 const SLOTS = [3, 9];
 
 function loadout(set: Spell[], floor: number): Known[] {
   const held = set.slice(0, slots(floor)).map((key) => ({ key, rank: 1 }));
   // Two thirds of the cards are upgrades, in favour of the first few spells; the rest went on swaps to get this set.
-  for (let i = Math.round(levelUps(floor) * 0.8); i > 0; i--) {
+  for (let i = Math.round(levelUps(floor) * (floor >= DEEP_FIRST ? 1 : 0.8)); i > 0; i--) {
     const low = held.filter((k) => k.rank < 5).sort((a, b) => a.rank - b.rank || held.indexOf(a) - held.indexOf(b));
-    low[0].rank++;
+    if (low.length) low[0].rank++;
   }
   return held;
 }
 
 const randomSet = () => SPELLS.map((s) => [Math.random(), s.key] as const).sort((a, b) => a[0] - b[0]).map(([, key]) => key);
 
-const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms] });
+const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms], clock: [...b.clock] });
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const choices = (b: Battle, held: Known[]): Action[] => ['staff', ...held.map((k) => k.key).filter((k) => ready(b, k))];
 

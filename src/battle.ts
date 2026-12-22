@@ -2,8 +2,8 @@
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
 
-export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard';
-export type FormKey = Exclude<BossKey, 'wizard'>; // the shapes the Evil Wizard can take
+export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper';
+export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper'>; // the shapes the Evil Wizard can take
 export type Action = Spell | 'staff';
 
 type Move = {
@@ -18,6 +18,7 @@ type Move = {
   copies?: boolean; // she does whatever you just did, turned against you
   opens?: boolean; // his armor stays open for OPEN_TURNS turns
   locks?: boolean; // if it hits, one of your spells is locked for LOCK_TURNS turns
+  tolls?: boolean; // everything on the clock lands at once, with this on top
 };
 
 type Boss = {
@@ -29,6 +30,7 @@ type Boss = {
   hides?: boolean; // its next move is a secret unless Reveal has exposed it
   rises?: boolean; // gets up once at RISE_HP, unless Banish lands the final blow
   armored?: boolean; // hits do half damage, until one of CRACK_HIT or more breaks through
+  clocked?: boolean; // its attacks go on a clock (`b.clock`) and land two turns later
   moves: Record<string, Move>;
   next: (move: string) => string;
 };
@@ -203,7 +205,31 @@ export const BOSSES: Record<BossKey, Boss> = {
       return move === 'windup' ? 'doom' : 'shift';
     },
   },
+  timekeeper: {
+    name: 'Timekeeper',
+    hp: 750,
+    sprite: 'timekeeper',
+    intro: '"You are early. Everyone is, down here."',
+    first: 'minute',
+    clocked: true,
+    moves: {
+      second: { name: 'Second hand', damage: 15, say: 'sets the second hand' },
+      minute: { name: 'Minute hand', damage: 21, say: 'sets the minute hand' },
+      hour: { name: 'Hour hand', damage: 27, say: 'sets the hour hand' },
+      wind: { name: 'Quarter bell', damage: 15, say: 'winds the clock!' },
+      midnight: { name: 'Midnight', damage: 18, tolls: true },
+    },
+    // Two or three hands, then he winds the clock, and the turn after that it strikes.
+    next: (move) => {
+      if (move === 'second') return coin() ? 'minute' : 'hour';
+      if (move === 'minute') return coin() ? 'hour' : 'wind';
+      if (move === 'hour') return 'wind';
+      return move === 'wind' ? 'midnight' : 'second';
+    },
+  },
 };
+// What's on his clock when the fight starts, and again after it strikes: a turn to breathe, then this.
+const FRESH_CLOCK = ['', 'second'];
 
 /** Beating this floor's boss wins the run. */
 export const LAST_FLOOR = 24;
@@ -216,8 +242,8 @@ export const lastFloor = (deep: boolean) => (deep ? DEEP_OPEN : LAST_FLOOR);
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;
-// Stand-ins on floors 27, 30 and 33, until Phase 10 gives each its own boss.
-const DEEP_ORDER: BossKey[] = ['forgeGolem', 'lurker', 'wraith'];
+// Those of a deep run. The last two are stand-ins, until Phase 10 gives each zone its own boss.
+const DEEP_ORDER: BossKey[] = ['timekeeper', 'lurker', 'wraith'];
 const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard', ...DEEP_ORDER];
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
@@ -391,6 +417,7 @@ export type Battle = {
   swings: number; // its hits since the last strong one
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
   forms: FormKey[]; // the shapes he takes next, in order
+  clock: string[]; // the Timekeeper's moves that land this turn and next ('' for none); `move` lands the turn after. Fights saved before he existed don't have it
 };
 
 export type BattleEvent =
@@ -402,7 +429,7 @@ export type BattleEvent =
   | { type: 'bossHeal'; n: number }
   | { type: 'cracked' }
   | { type: 'heal'; n: number }
-  | { type: 'bossMove'; name: string; attack: boolean; say?: string }
+  | { type: 'bossMove'; name: string; attack: boolean; say?: string; tolls?: boolean }
   | { type: 'cancelled' }
   | { type: 'braced'; attack: boolean } // Blink or Freeze met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
@@ -428,15 +455,34 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms() };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [] };
   b.bossHp = bossMaxHp(b);
   return b;
 }
 
 export const bossMaxHp = (b: Battle) => BOSSES[b.boss].hp;
 
+/** Whether this boss's attacks go on a clock. */
+export const clocked = (b: Battle) => !!BOSSES[shape(b)].clocked;
+
+/** What will land on you this turn, the next and the one after, as things stand. All of it is certain, except that a coming strike can still add to the last. */
+export function clockFace(b: Battle): { n: number; name: string; tolls: boolean }[] {
+  const { moves, next } = BOSSES[b.boss];
+  const slot = (keys: string[], turn: number) => {
+    const set = keys.filter(Boolean).map((key) => moves[key]);
+    const tolls = set.some((m) => m.tolls);
+    const weaker = b.hex.turns > turn ? 1 - b.hex.power / 100 : 1; // a hex counts when the attack lands
+    return { n: Math.round(set.reduce((sum, m) => sum + m.damage, 0) * weaker), name: tolls ? 'Midnight' : (set[0]?.name ?? ''), tolls };
+  };
+  const [now, soon] = b.clock;
+  if (moves[b.move].tolls) return [slot([now, soon, b.move], 0), slot([FRESH_CLOCK[0]], 1), slot([FRESH_CLOCK[1]], 2)];
+  if (b.move === 'wind') return [slot([now], 0), slot([soon, b.move, next(b.move)], 1), slot([FRESH_CLOCK[0]], 2)];
+  return [slot([now], 0), slot([soon], 1), slot([b.move], 2)];
+}
+
 // The damage the boss's next move would do, before any ward.
 export function incoming(b: Battle) {
+  if (clocked(b)) return clockFace(b)[0].n;
   const { moves } = BOSSES[shape(b)];
   let n = moves[b.move].damage;
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
@@ -672,7 +718,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       const copy = move.copies ? mirrored(b, last, held, playerLevel) : null;
       const blow = copy ? (copy.kind === 'hit' ? copy.n : 0) : incoming(b);
       const what = last === 'staff' ? 'attack' : spellInfo(last).name;
-      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say });
+      const landing = boss.clocked ? clockFace(b)[0] : null;
+      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : landing ? landing.name : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say, tolls: landing?.tolls });
       if (copy?.kind === 'guard') b.glass = Math.max(b.glass, copy.n);
       if (copy?.kind === 'curse') b.cursed = { turns: CURSE_TURNS + 1, power: copy.n };
       if (copy && copy.kind !== 'hit') events.push({ type: 'copied', spell: last, kind: copy.kind, n: copy.n });
@@ -738,7 +785,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       }
     }
     if (over()) return events;
-    const stuck = cancelled && move.windup; // it was cancelled, so he has to start it again
+    const stuck = cancelled && (move.windup || boss.clocked); // it was cancelled, so he has to start it again (or his clock stood still)
+    if (boss.clocked && !cancelled) b.clock = move.tolls ? [...FRESH_CLOCK] : [b.clock[1], b.move];
     if (down) {
       // His next move is already set.
     } else if (b.form) {

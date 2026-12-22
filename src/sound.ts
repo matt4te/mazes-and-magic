@@ -307,6 +307,19 @@ export const SOUNDS = {
     [247, 220, 196, 165].forEach((f, i) => tone(o, { f, to: f * 0.75, type: 'sawtooth', at: i * 0.17, len: 0.15, vol: 0.26 }));
     for (const f of [82, 98, 117]) tone(o, { f, type: 'sawtooth', at: 0.1, len: 0.95, vol: 0.12 });
   },
+  // A run of ticks, then a great bell.
+  timekeeper: (o) => {
+    for (let i = 0; i < 4; i++) noise(o, { f: i % 2 ? 2400 : 3400, type: 'bandpass', q: 8, at: i * 0.13, len: 0.04, vol: 0.9 });
+    for (const [f, vol] of [[110, 0.3], [221, 0.16], [331, 0.1], [553, 0.06]]) tone(o, { f, type: 'sine', at: 0.52, len: 1.3, vol });
+  },
+  tick: (o) => {
+    noise(o, { f: 3400, type: 'bandpass', q: 8, len: 0.04, vol: 0.9 });
+    noise(o, { f: 2400, type: 'bandpass', q: 8, at: 0.16, len: 0.04, vol: 0.9 });
+  },
+  // The clock strikes: everything on it comes at once.
+  toll: (o) => {
+    for (const at of [0, 0.22]) for (const [f, vol] of [[98, 0.28], [196, 0.18], [294, 0.1], [494, 0.06]]) tone(o, { f, type: 'sine', at, len: 1, vol });
+  },
   shapeshift: (o) => {
     for (const f of [220, 277, 330]) tone(o, { f, to: f * 3, type: 'sine', len: 0.5, vol: 0.13 });
     noise(o, { f: 500, to: 5000, type: 'bandpass', q: 2, len: 0.5, vol: 0.5, attack: 0.3 });

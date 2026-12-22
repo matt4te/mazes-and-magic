@@ -172,7 +172,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4 };
+const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
@@ -202,6 +202,7 @@ function bossScore(boss: BossKey): Score {
       const bar = MARCH[Math.floor(i / 8) % MARCH.length];
       const at = i % 8;
       tone(o, { f: hz(bar.root + BASS[at] + shift), type: 'sawtooth', len: 0.19, vol: at % 4 ? 0.1 : 0.14 });
+      if (boss === 'timekeeper' && at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3600, type: 'bandpass', q: 9, len: 0.03, vol: 0.45 }); // tick, tock
       if (at === 0) pad(o, bar.root + 19 + shift, 1.9, 0.04);
       if (at % 4 === 0) tone(o, { f: 170, to: 50, type: 'triangle', len: 0.15, vol: 0.22 });
       if (at % 4 === 2) noise(o, { f: 2200, to: 900, type: 'bandpass', q: 0.8, len: 0.12, vol: 0.2 });

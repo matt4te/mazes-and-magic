@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { meet } from '../unlock';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
@@ -334,6 +335,7 @@ export class MazeScene extends Phaser.Scene {
   private bombs = new Set<string>(); // unseen smoke bombs
   private doubleMet = false; // likewise for your double
   private fakes = new Map<string, Phaser.GameObjects.Image>(); // false doors
+  private mothMet = false; // noted for the title screen
   private lampThief: Enemy | null = null; // the moth that has your light
   private lampText!: Phaser.GameObjects.Text;
   private lampGlow: Phaser.GameObjects.Image | null = null; // your light, in its keeping
@@ -1027,6 +1029,10 @@ export class MazeScene extends Phaser.Scene {
   // A ghost inside the walls glimmers through the fog, so it can't reach you unseen. So do a rogue that has you in its sights, your double, and a wizard.
   private showEnemy(e: Enemy) {
     const near = this.enemyInSight(e);
+    if (near && e.kind === 'moth' && !this.mothMet) {
+      this.mothMet = true;
+      meet('moth');
+    }
     e.img.setVisible(near || this.trueSight > 0);
     if (!near && this.trueSight > 0) {
       e.img.setDepth(DEPTH_FX).setAlpha(0.6); // True Sight: through the fog, even a rogue in hiding

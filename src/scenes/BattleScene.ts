@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
@@ -58,6 +58,7 @@ export class BattleScene extends Phaser.Scene {
   private intentInfo!: Phaser.GameObjects.Text;
   private message!: Phaser.GameObjects.Text;
   private buttons: ActionButton[] = [];
+  private clock: { when: Phaser.GameObjects.Text; hit: Phaser.GameObjects.Text; what: Phaser.GameObjects.Text }[] = []; // the Timekeeper's
   private wardRing!: Phaser.GameObjects.Arc;
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
   private pauseMenu!: Phaser.GameObjects.Container;
@@ -75,6 +76,7 @@ export class BattleScene extends Phaser.Scene {
     this.b = undefined;
     this.shortcut = null;
     this.closeBuild = undefined;
+    this.clock = [];
     this.buttons = [];
   }
 
@@ -251,6 +253,28 @@ export class BattleScene extends Phaser.Scene {
     await this.tween({ targets: this.boss, scaleX: BOSS_SCALE, duration: 320, ease: 'Back.easeOut' });
   }
 
+  // The Timekeeper's clock takes the place of the "next move" box: three columns, for now, next turn and the turn after.
+  private showClock() {
+    const b = this.b!;
+    this.intentName.setText('');
+    this.intentInfo.setText('');
+    if (!this.clock.length) {
+      this.clock = [0, 1, 2].map((i) => {
+        const x = BOSS_X + (i - 1) * 112;
+        return { when: this.label(x, 87, '', 19, '#cbbbe8').setFontStyle('bold'), hit: this.label(x, 112, '', 32, '#ffffff').setFontStyle('bold'), what: this.label(x, 136, '', 17, '#cbbbe8') };
+      });
+      for (const x of [-56, 56]) this.add.rectangle(BOSS_X + x, 112, 3, 74, VIOLET, 0.5);
+    }
+    const face = clockFace(b);
+    face.forEach(({ n, name, tolls }, i) => {
+      const { when, hit, what } = this.clock[i];
+      when.setText(['This turn', 'Next turn', 'Then'][i]);
+      hit.setText(n ? String(n) : '-').setColor(tolls ? '#ff4d5e' : !n ? '#7a6d99' : i === 0 ? '#ff8a80' : '#ffd166');
+      what.setText(name).setColor(tolls ? '#ff8a80' : '#cbbbe8');
+    });
+    this.intentBox.look({ trim: face[0].tolls || this.heavy(face[0].n) ? 0xff3b4e : face[1].tolls ? GOLD : VIOLET, heavy: face[0].tolls || face[1].tolls });
+  }
+
   private buildButtons() {
     const { spells } = this.run;
     const rows = Math.ceil(spells.length / 2) + 1; // the staff has the last row to itself
@@ -338,6 +362,7 @@ export class BattleScene extends Phaser.Scene {
       .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
       .setFontSize(shown && n > 0 ? 24 : 21);
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
+    if (clocked(b)) this.showClock();
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
@@ -367,6 +392,7 @@ export class BattleScene extends Phaser.Scene {
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
     if (action === 'staff') return `${staffDamage(playerLevel, b.weapon)} damage, always ready`;
+    if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, b.weapon).replace('cancels its move', 'stops the clock');
     return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, b.weapon);
   }
 
@@ -385,7 +411,11 @@ export class BattleScene extends Phaser.Scene {
 
   private yourTurn(prompt = true) {
     this.busy = false;
-    if (prompt) this.message.setText('Your move!');
+    const b = this.b!;
+    const [now, soon] = clocked(b) ? clockFace(b) : [];
+    if (now?.tolls) this.message.setText('Midnight! It all lands this turn. Your move!');
+    else if (soon?.tolls) this.message.setText('He winds the clock. Next turn, everything on it lands at once!');
+    else if (prompt) this.message.setText('Your move!');
     this.refresh();
   }
 
@@ -514,13 +544,19 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(350);
         break;
       case 'cancelled':
-        this.message.setText(`${boss} is frozen and loses its move!`);
+        this.message.setText(clocked(this.b!) ? 'The clock stops. Nothing lands this turn!' : `${boss} is frozen and loses its move!`);
         await this.showIce();
         break;
       case 'bossMove':
         this.message.setText(e.attack ? `${boss}: ${e.name}!` : `${boss} ${e.say ?? ''}`);
         // bossAlpha() is below 1 when it has just slipped out of sight.
-        play(e.attack ? 'lunge' : this.bossAlpha() < 1 ? 'vanish' : 'bossWindup');
+        if (e.tolls) {
+          this.message.setText('Midnight strikes! Everything lands at once!');
+          play('toll');
+          for (let i = 0; i < 3; i++) this.ring(BOSS_X, BOSS_Y, 0xffd98a, i * 130);
+          await this.wait(550);
+        }
+        play(e.attack ? 'lunge' : clocked(this.b!) ? 'tick' : this.bossAlpha() < 1 ? 'vanish' : 'bossWindup');
         if (e.attack) {
           await this.tween({ targets: this.boss, x: HERO_X + 130, y: HERO_Y - 110, alpha: 1, duration: 260, ease: 'Back.easeIn' });
         } else if (this.bossAlpha() < 1) {
@@ -790,10 +826,10 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     openRunEnd(this, {
-      // The win is a plain screen until Phase 10 gives it an ending.
-      title: won ? 'Victory!' : 'Your run is over',
+      // As deep as it goes until the next step of Phase 10 is built.
+      title: won ? 'Sealed, for now' : 'Your run is over',
       color: won ? '#ffd166' : '#ff8a80',
-      line: won ? `The ${bossName(this.run.level)} is defeated` : `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`,
+      line: won ? `The ${bossName(this.run.level)} is beaten, but the way down won't open yet` : `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
     });
