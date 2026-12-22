@@ -70,7 +70,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
   { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
   { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape to the next floor with +1 heart. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
-  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good.' },
+  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good. "Backup" on the upgrades screen gives you a code to keep them safe.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
 ], [
   { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick.' },

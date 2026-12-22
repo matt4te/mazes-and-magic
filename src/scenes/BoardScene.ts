@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { openBackup } from '../backup';
 import { playMusic } from '../music';
 import { loadRun } from '../run';
 import { chooseStart } from '../startRun';
@@ -36,6 +37,7 @@ export class BoardScene extends Phaser.Scene {
     this.sure = null;
     this.slot = null;
     this.view = undefined;
+    this.input.enabled = true;
     this.input.keyboard?.on('keydown-ESC', () => (this.slot === null ? this.scene.start('TitleScene') : this.closePicker()));
     this.draw();
   }
@@ -80,6 +82,8 @@ export class BoardScene extends Phaser.Scene {
     const count = this.text(0, 152, String(bankedShards()), 44, SHARD_TEXT).setFontStyle('bold');
     const left = 360 - (count.width + 56) / 2;
     parts.push(this.add.image(left + 18, 152, 'shard').setScale(3.4), count.setX(left + 56));
+
+    parts.push(...this.button(618, 152, 164, 64, 'Backup', 30, () => this.backup()));
 
     const w = 688 / GROUPS.length;
     GROUPS.forEach((g, i) => {
@@ -131,6 +135,16 @@ export class BoardScene extends Phaser.Scene {
       else parts.push(this.add.image(580, by, 'shard').setScale(2.6).setAlpha(open ? 1 : 0.45), this.text(602, by, String(cost), 34, open ? SHARD_TEXT : '#8f7cb3').setFontStyle('bold'));
     }
     return parts;
+  }
+
+  // The panel is part of the page, on top of the game, so the board mustn't hear taps meant for it.
+  private backup() {
+    this.disarm();
+    this.input.enabled = false;
+    openBackup(() => {
+      this.draw();
+      setTimeout(() => (this.input.enabled = true), 100);
+    });
   }
 
   private disarm() {

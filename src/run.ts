@@ -53,7 +53,7 @@ export function recordFloor(floor: number) {
   if (floor > Number(store.get(BEST_KEY) ?? 0)) store.set(BEST_KEY, String(floor));
 }
 
-const WINS_KEY = 'mm.wins';
+export const WINS_KEY = 'mm.wins';
 export const wins = () => Number(store.get(WINS_KEY) ?? 0);
 export const recordWin = () => store.set(WINS_KEY, String(wins() + 1));
 
@@ -83,7 +83,7 @@ export const SHORTCUTS: Shortcut[] = [
   { floor: 13, cost: 10, cards: 8, slots: 2 },
   { floor: 19, cost: 15, cards: 12, slots: 2 },
 ];
-const SHORTCUT_KEY = 'mm.shortcut';
+export const SHORTCUT_KEY = 'mm.shortcut';
 
 // Shortcuts from when bosses were five floors apart led to 6, 11 and 16: those now lead to the next one down.
 export const heldShortcut = () => {

@@ -1,0 +1,163 @@
+// The backup code: everything you've earned for good, as text you can copy out of the game and paste back in.
+// Progress lives only in this browser, so this is the way to keep it safe, or to carry it to another device.
+// A code holds a version, a checksum (so half a code is refused) and the values below. Keep reading old versions.
+import { LAST_FLOOR } from './battle';
+import { BEST_KEY, SHORTCUT_KEY, SHORTCUTS, WINS_KEY } from './run';
+import { store } from './store';
+import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
+
+// The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
+type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number };
+
+const HEAD = 'MAGIC1';
+
+const whole = (n: unknown) => Math.max(0, Math.floor(Number(n)) || 0);
+const parse = (text: string | null): unknown => {
+  try {
+    return JSON.parse(text ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
+function clean(raw: Record<string, unknown>): Progress {
+  const shortcut = whole(raw.shortcut);
+  return {
+    shards: whole(raw.shards),
+    upgrades: cleanPerks(raw.upgrades),
+    startSpells: Array.isArray(raw.startSpells) ? raw.startSpells : null, // startSpells() checks them each time they're read
+    shortcut: SHORTCUTS.some((s) => s.floor >= shortcut) ? shortcut : 0,
+    best: Math.min(LAST_FLOOR, whole(raw.best)),
+    wins: whole(raw.wins),
+  };
+}
+
+const current = () =>
+  clean({
+    shards: store.get(SHARDS_KEY),
+    upgrades: parse(store.get(OWNED_KEY)),
+    startSpells: parse(store.get(START_KEY)),
+    shortcut: store.get(SHORTCUT_KEY),
+    best: store.get(BEST_KEY),
+    wins: store.get(WINS_KEY),
+  });
+
+function checksum(text: string) {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+export function makeCode(p = current()) {
+  const body = btoa(JSON.stringify(p));
+  return `${HEAD}.${checksum(body)}.${body}`;
+}
+
+/** What a pasted code holds, or null if it isn't a whole one. */
+export function readCode(text: string): Progress | null {
+  const [head, sum, body] = text.replace(/\s/g, '').split('.');
+  if (head !== HEAD || !body || checksum(body) !== sum) return null;
+  try {
+    const raw = JSON.parse(atob(body));
+    return raw && typeof raw === 'object' ? clean(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function restore(p: Progress) {
+  const put = (key: string, value: string | null) => (value === null ? store.remove(key) : store.set(key, value));
+  put(SHARDS_KEY, String(p.shards));
+  put(OWNED_KEY, JSON.stringify(p.upgrades));
+  put(START_KEY, p.startSpells ? JSON.stringify(p.startSpells) : null);
+  put(SHORTCUT_KEY, p.shortcut ? String(p.shortcut) : null);
+  put(BEST_KEY, p.best ? String(p.best) : null);
+  put(WINS_KEY, p.wins ? String(p.wins) : null);
+}
+
+const summary = (p: Progress) => {
+  const bought = Object.values(p.upgrades).reduce((sum, n) => sum + n, 0);
+  return `${bought} upgrade${bought === 1 ? '' : 's'}, ${p.shards} shard${p.shards === 1 ? '' : 's'}`;
+};
+
+// ---- The panel ----
+
+// Real page elements, because phones only offer copy and paste on those.
+const BUTTON = 'flex:1;padding:14px 8px;font:bold 17px sans-serif;color:#e9d8ff;background:#2a2140;border:2px solid #9a78dc;border-radius:4px';
+const BOX = 'box-sizing:border-box;width:100%;height:84px;padding:8px;font:16px monospace;color:#e9d8ff;background:#0b0813;border:2px solid #6a5c8c;border-radius:4px;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text'; // under 16px, iPhones zoom in on it
+
+/** Opens the backup panel over the game. `onClose` says whether progress was replaced. */
+export function openBackup(onClose: (restored: boolean) => void) {
+  const shade = document.createElement('div');
+  shade.style.cssText = 'position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(7,5,13,.88);touch-action:auto';
+  const panel = document.createElement('div');
+  panel.style.cssText = 'box-sizing:border-box;width:min(92vw,430px);max-height:94vh;overflow:auto;padding:18px;background:#1d1630;border:3px solid #d9a94a;border-radius:6px;font:16px/1.4 sans-serif;color:#cbbbe8';
+  shade.append(panel);
+
+  const add = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text = '', to: HTMLElement = panel) => {
+    const el = document.createElement(tag);
+    el.style.cssText = css;
+    el.textContent = text;
+    to.append(el);
+    return el;
+  };
+  const row = () => add('div', 'display:flex;gap:10px;margin-top:10px');
+
+  add('div', 'font:bold 24px sans-serif;color:#ffd166;margin-bottom:6px', 'Backup code');
+  add('div', 'margin-bottom:10px', `Holds what you have now: ${summary(current())}. Keep it somewhere safe, like your notes. It doesn't include a run in progress.`);
+  const mine = add('textarea', BOX);
+  mine.readOnly = true;
+  mine.value = makeCode();
+  const copy = add('button', BUTTON, 'Copy code', row());
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(mine.value);
+      copy.textContent = 'Copied!';
+    } catch {
+      mine.select();
+      copy.textContent = document.execCommand('copy') ? 'Copied!' : 'Press and hold the code to copy it';
+    }
+  };
+
+  add('div', 'font:bold 19px sans-serif;color:#ffd166;margin:20px 0 6px', 'Restore from a code');
+  const theirs = add('textarea', BOX);
+  theirs.placeholder = 'Paste a code here';
+  theirs.autocapitalize = 'off';
+  theirs.spellcheck = false;
+  const note = add('div', 'min-height:44px;margin-top:8px');
+  const buttons = row();
+  const use = add('button', BUTTON, 'Restore', buttons);
+  const close = (restored: boolean) => {
+    shade.remove();
+    onClose(restored);
+  };
+  add('button', BUTTON, 'Close', buttons).onclick = () => close(false);
+
+  // Restoring replaces what's here, so it shows both and takes a second tap.
+  let sure = false;
+  const calm = () => {
+    sure = false;
+    use.textContent = 'Restore';
+    use.style.borderColor = '#9a78dc';
+    note.textContent = '';
+  };
+  theirs.oninput = calm;
+  use.onclick = () => {
+    const found = readCode(theirs.value);
+    if (!found) {
+      calm();
+      note.textContent = theirs.value.trim() ? 'That code isn\'t complete. Copy all of it and try again.' : 'Paste a code first.';
+      return;
+    }
+    if (!sure) {
+      sure = true;
+      use.textContent = 'Yes, replace';
+      use.style.borderColor = '#ff8a80';
+      note.textContent = `This replaces what you have now (${summary(current())}) with the code's ${summary(found)}.`;
+      return;
+    }
+    restore(found);
+    close(true);
+  };
+  document.body.append(shade);
+}

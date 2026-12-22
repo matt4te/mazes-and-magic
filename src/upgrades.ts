@@ -63,9 +63,9 @@ export const rerollsOf = (p: Perks) => [0, 1, 3][p.reroll ?? 0];
 
 // ---- What you own ----
 
-const SHARDS_KEY = 'mm.shards';
-const OWNED_KEY = 'mm.upgrades';
-const START_KEY = 'mm.startSpells';
+export const SHARDS_KEY = 'mm.shards';
+export const OWNED_KEY = 'mm.upgrades';
+export const START_KEY = 'mm.startSpells';
 
 const read = (key: string): unknown => {
   try {
