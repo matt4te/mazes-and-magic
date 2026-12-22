@@ -111,7 +111,7 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
   - [x] Step 2: Three Skulls (follow the skull hiding the shard), with the game picked at random and no repeats until you've seen them all
   - [x] Step 3: Knife Dance (dodge daggers across three lanes)
   - [ ] Step 4: tune the difficulty by playing (made harder in Phase 9, step 1)
-- [ ] Full balance pass, once Phase 9 is in
+- [x] Full balance pass (Phase 9, step 7)
 
 Shards: 1 per floor cleared, 3 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 48, plus up to 20 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
 
@@ -153,7 +153,7 @@ Shortcuts: beating a boss on a run from floor 1 earns its shortcut. You hold one
 | Floor 13 | 10 | 8, plus 2 spell slots |
 | Floor 19 | 15 | 12, plus 2 spell slots |
 
-Evil wizard (floor 24): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. 120 damage breaks the form early and costs him his move; freezing its wind-up also ends it. Its heaviest blow is 56 and its other attacks scale with it. In simulated fights with a full set of hearts, an excellent player wins about 20% with no upgrades and 42% with 200 shards spent. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent.
+Evil wizard (floor 24): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. 90 damage breaks the form early and costs him his move; freezing its wind-up also ends it. Its heaviest blow is 64 and its other attacks scale with it. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent. See Phase 9, step 7 for where it stands.
 
 ## Phase 7: Polish
 - [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
@@ -238,9 +238,26 @@ Pairs of spells do something extra while you hold both, at any rank. Built and s
 - [x] Decoy, and Vanish (with Blink). Leaves a copy of you that monsters chase for 6s (rank 3: 9s; rank 5: 14s). Boss: soaks up 16 to 39 damage, over as many turns as it lasts. Vanish: Blink leaves a decoy. Boss: a dodge sets up one a quarter as strong
 - [x] Recall, and Aftershock (with Blast). Tap to leave a mark, tap again to jump back for free (rank 3: 2 jumps a mark; rank 5: 3). Boss: heals back 50% to 90% of the last hit that got through. Aftershock: the mark explodes when you jump, killing within 2 steps and stunning ogres. Boss: Recall also deals what it heals
 
-Step 7: full balance pass (the one listed in Phase 8)
-- After the first four pairs, simulated wins on floor 24 are 18% with Blink, Freeze, Hex and Drain and no upgrades (10% before pairs), and 87% upgraded (71% before). Both are above the aim in Phase 8, so the Evil Wizard probably needs to get harder
-- Stacking defences is too strong. Blink, Decoy, Ward and Drain with no upgrades win about 36% on floor 24, and still 28% without the Vanish pair. They win 92% or more on every other boss. Recall with Blink wins about 40% on floor 24, and with Freeze about 21%. The simulator's Neither, Bristle and Firestorm builds, with only Ward for defence, win about 10% or less on floor 18 and 0% on floor 24
+Step 7: full balance pass (the one listed in Phase 8). The spell and boss numbers in Phases 6 and 8 are the old ones; `src/battle.ts` has today's.
+- [x] Strong setups reined in: instant Banish keeps 3/4 of Reveal's bonus, Vanish's decoy is smaller, Recall heals 45 to 80%, Blink recovers in 5 turns (was 4), Decoy absorbs a little less
+- [x] Weak spells lifted: Blast, Lightning, Thorns and Hex. Firestorm burns twice as hard, and Bristle hits back with all that Ward absorbs
+- [x] Bosses from floor 9 have more health, and the big attacks from floor 15 hit harder
+- [x] Evil Wizard: 1050 health and harder hits, but his forms break after 90 damage (was 120), which brings attacking builds much closer to defensive ones
+- [x] Trader prices rise each zone: heart 3 to 10, shield 4 to 9, orb 2 to 6
+- [x] Left alone: XP (matches what the simulator assumes) and shards (dying around floor 10 pays 18, so 200 takes about 11 runs)
+- To check by playing: whether the maze itself is fair at each depth, which the simulator can't tell
+
+Simulated wins after step 7 with random spells, at 3 hearts. Upgraded is 195 shards: +30 HP, Second wind, Quick cast, Mystic Dagger. The careless player wastes a quarter of its turns, which is closer to a person.
+
+| Floor | Boss | No upgrades | Upgraded | Careless | Careless, upgraded |
+|---|---|---|---|---|---|
+| 12 | Skeleton Warrior | 70% | 99% | 57% | 98% |
+| 15 | Forge Golem | 59% | 99% | 39% | 92% |
+| 18 | Wraith | 33% | 96% | 18% | 87% |
+| 21 | Mirror Witch | 49% | 95% | 28% | 85% |
+| 24 | Evil Wizard | 24% (was 24%) | 57% (was 50%) | 10% | 34% |
+
+On floor 24 the fixed builds in `npm run sim` win 0 to 32% with no upgrades and 2 to 75% with them (were 0 to 46% and 0 to 91%). Weakest: Recall without Blink or Blast (2%) and Decoy without Blink (11%).
 
 Boss fight numbers after step 3: simulated wins at 3 hearts with no upgrades, 300 fights each, before and after. The simulated player makes almost no mistakes and the spell ranks are guesses, so compare the columns rather than trusting any one figure.
 

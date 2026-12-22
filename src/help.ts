@@ -64,7 +64,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
   { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
 ], [
-  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. Your bag (top) holds 3 items (4 with an upgrade); tap one to use it. Orbs and hearts also have "Use now", which works with a full bag.' },
+  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. His prices rise as you go deeper. Your bag (top) holds 3 items (4 with an upgrade); tap one to use it. Orbs and hearts also have "Use now", which works with a full bag.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
   { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },

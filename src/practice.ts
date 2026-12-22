@@ -7,7 +7,7 @@ import { askedFloor, askedSpells, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
-const GOLD = 5;
+const GOLD = 15; // enough to try the shop on any floor
 
 const MOST = slotsBy(LAST_FLOOR); // spells you can ever hold
 

@@ -4,7 +4,7 @@ import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme,
 import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
-import { bossName, bossOn, LAST_FLOOR } from '../battle';
+import { bossName, bossOn, LAST_FLOOR, ZONE_FLOORS } from '../battle';
 import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
@@ -51,10 +51,11 @@ const XP_W = 130;
 const BAR_Y = 1200;
 
 // Items: bought from the trader with gold, carried in the bag until tapped.
-const ITEMS: { key: Item; name: string; price: number; text: string; desc: string }[] = [
-  { key: 'orb', name: 'Spell orb', price: 2, text: '#d9a6ff', desc: '+1 spell charge' },
-  { key: 'heart', name: 'Heart refill', price: 3, text: '#ff8a9a', desc: '+1 heart' },
-  { key: 'shield', name: 'Shield', price: 4, text: '#ffd166', desc: 'Blocks 1 hit' },
+// `price` is on floors 1 to 3. `rise` is added for each zone after that, rounded, because gold piles up faster the deeper you go.
+const ITEMS: { key: Item; name: string; price: number; rise: number; text: string; desc: string }[] = [
+  { key: 'orb', name: 'Spell orb', price: 2, rise: 0.5, text: '#d9a6ff', desc: '+1 spell charge' },
+  { key: 'heart', name: 'Heart refill', price: 3, rise: 1, text: '#ff8a9a', desc: '+1 heart' },
+  { key: 'shield', name: 'Shield', price: 4, rise: 0.7, text: '#ffd166', desc: 'Blocks 1 hit' },
 ];
 // Sold once per floor, if you have the Rare goods upgrade. Not a bag item: the card waits for you on the next floor.
 const SCROLL = { key: 'scroll' as const, name: 'Level-up card', price: 10, text: '#7bdff2', desc: 'Pick it next floor' };
@@ -3578,7 +3579,9 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
-    return this.perks.trade ? [...ITEMS, SCROLL] : ITEMS;
+    const zone = Math.floor((this.level - 1) / ZONE_FLOORS);
+    const items = ITEMS.map((i) => ({ ...i, price: i.price + Math.round(i.rise * zone) }));
+    return this.perks.trade ? [...items, SCROLL] : items;
   }
 
   private buy(key: Ware) {
@@ -3620,7 +3623,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Bought and used in one go. Like the rest of the shop it isn't saved: a reload brings back the gold instead.
   private healNow() {
-    const { price, text } = ITEMS.find((i) => i.key === 'heart')!;
+    const { price, text } = this.wares().find((i) => i.key === 'heart')!;
     if (this.hearts >= this.maxHearts) {
       this.refreshShop('Your hearts are already full', '#ff8a80');
       return;
@@ -3639,7 +3642,7 @@ export class MazeScene extends Phaser.Scene {
       this.refreshShop('Your spells are already full', '#ff8a80');
       return;
     }
-    if (!this.afford(ITEMS.find((i) => i.key === 'orb')!.price)) return;
+    if (!this.afford(this.wares().find((i) => i.key === 'orb')!.price)) return;
     for (const { row } of this.shopRows.values()) row.setVisible(false);
     this.shopLeave.setText('Back');
     this.refreshShop('Which spell gets the charge?', '#d9a6ff');
@@ -3666,7 +3669,7 @@ export class MazeScene extends Phaser.Scene {
       this.refreshShop(`${sp.name} is full. Pick another`, '#ff8a80');
       return;
     }
-    this.pay(ITEMS.find((i) => i.key === 'orb')!.price);
+    this.pay(this.wares().find((i) => i.key === 'orb')!.price);
     this.charges[s]++;
     play('orb');
     this.refreshSpellBar();
