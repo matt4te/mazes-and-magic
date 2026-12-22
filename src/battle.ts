@@ -211,17 +211,17 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   timekeeper: {
     name: 'Timekeeper',
-    hp: 750,
+    hp: 840,
     sprite: 'timekeeper',
     intro: '"You are early. Everyone is, down here."',
     first: 'minute',
     clocked: true,
     moves: {
-      second: { name: 'Second hand', damage: 15, say: 'sets the second hand' },
-      minute: { name: 'Minute hand', damage: 21, say: 'sets the minute hand' },
-      hour: { name: 'Hour hand', damage: 27, say: 'sets the hour hand' },
-      wind: { name: 'Quarter bell', damage: 15, say: 'winds the clock!' },
-      midnight: { name: 'Midnight', damage: 18, tolls: true },
+      second: { name: 'Second hand', damage: 17, say: 'sets the second hand' },
+      minute: { name: 'Minute hand', damage: 24, say: 'sets the minute hand' },
+      hour: { name: 'Hour hand', damage: 30, say: 'sets the hour hand' },
+      wind: { name: 'Quarter bell', damage: 16, say: 'winds the clock!' },
+      midnight: { name: 'Midnight', damage: 20, tolls: true },
     },
     // Two or three hands, then he winds the clock, and the turn after that it strikes.
     next: (move) => {
@@ -233,15 +233,15 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   sleeper: {
     name: 'Sleeper',
-    hp: 850,
+    hp: 900,
     sprite: 'sleeper',
     intro: 'It is asleep. Big hits will wake it...',
     first: 'dream',
     sleeps: true,
     moves: {
-      dream: { name: 'Uneasy dream', damage: 12 },
-      dream2: { name: 'Uneasy dream', damage: 12 },
-      nightmare: { name: 'Nightmare', damage: 20, stirs: 18 },
+      dream: { name: 'Uneasy dream', damage: 13 },
+      dream2: { name: 'Uneasy dream', damage: 13 },
+      nightmare: { name: 'Nightmare', damage: 22, stirs: 18 },
       grasp: { name: 'Waking grasp', damage: 42 },
       crush: { name: 'World crush', damage: 51 },
       gaze: { name: 'Open eye', damage: 59 },
@@ -255,18 +255,18 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   satan: {
     name: 'Satan',
-    hp: 800,
+    hp: 1000,
     sprite: 'satan',
     intro: '"You opened my gate. Let me thank you."',
     first: 'claw',
     bargains: true,
     moves: {
-      claw: { name: 'Burning claw', damage: 16 },
-      lash: { name: 'Barbed tail', damage: 20 },
-      wings: { name: 'Wing storm', damage: 16 },
+      claw: { name: 'Burning claw', damage: 18 },
+      lash: { name: 'Barbed tail', damage: 23 },
+      wings: { name: 'Wing storm', damage: 18 },
       offer: { name: 'A bargain', damage: 0, windup: true, offers: true, say: 'holds out his hand...', info: 'He will offer you a deal' },
       gather: { name: 'Calling hellfire', damage: 0, windup: true, say: 'calls up hellfire. Get ready!', info: 'Damnation is coming' },
-      wrath: { name: 'Damnation', damage: 70 },
+      wrath: { name: 'Damnation', damage: 76 },
     },
     // Two or three blows, then a deal, and Damnation if you turn it down. In his last third takeTurn() puts `gather` in place of the deal.
     next: (move) => {

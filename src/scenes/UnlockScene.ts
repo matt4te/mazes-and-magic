@@ -6,7 +6,7 @@ import { play } from '../sound';
 import { makeSpriteTextures } from '../sprites';
 import { TITLE_PX } from '../titleArt';
 import { READ_FONT } from '../ui';
-import { sawUnlock, titleMusic, unlockSeen } from '../unlock';
+import { sawUnlock, unlockSeen } from '../unlock';
 
 // Phase 10 opens: the dawn you just won goes wrong. It picks up exactly where VictoryScene left off, and leads to the title screen.
 // Only the first time can't be skipped, so it has to stay under 10 seconds.
@@ -110,7 +110,7 @@ export class UnlockScene extends Phaser.Scene {
       at(700, () => {
         play('quake', 1.8);
         shake(this, 1700, 0.004);
-        playMusic(titleMusic());
+        playMusic('waking');
       });
     });
     at(4700, () => {

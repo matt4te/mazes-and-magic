@@ -9,7 +9,7 @@ const AHEAD = 0.6; // seconds of music queued up, so a slow frame can't make it 
 const FADE = 1.2;
 const CUT = 0.05; // for cutMusic(): as good as instant, without a click
 
-export type Theme = 'title' | 'waking' | 'maze' | BossKey;
+export type Theme = 'title' | 'waking' | 'climb' | 'dawn' | 'maze' | BossKey;
 type Score = { step: number; echo: number; play: (o: Out, i: number) => void }; // step and echo in seconds
 
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12); // MIDI note numbers: 69 is A4, 12 to an octave
@@ -98,6 +98,52 @@ function wakingScore(): Score {
       if (failing && at === 3) for (const c of [0, 1, 6]) bell(o, bar.bass + 48 + DOWN + c, 0.05, 3);
       const note = bar.tune[at];
       if (note !== null && !(failing && at > 2)) bell(o, note + DOWN, 0.18, 2.4);
+    },
+  };
+}
+
+// The way out: footsteps, and a figure that keeps rising, from hell's crooked notes to a bright chord that waits to resolve.
+// 'dawn' is what it resolves into.
+const CLIMB: { root: number; notes: number[] }[] = [
+  { root: 33, notes: [0, 1, 4, 6] },
+  { root: 34, notes: [0, 1, 4, 6] },
+  { root: 37, notes: [0, 4, 8, 11] },
+  { root: 38, notes: [0, 4, 6, 9] },
+  { root: 38, notes: [0, 4, 7, 11] },
+  { root: 42, notes: [0, 3, 7, 10] },
+  { root: 38, notes: [0, 4, 7, 11] },
+  { root: 40, notes: [0, 4, 7, 10] }, // and it stays here until it's cut off
+];
+
+function climbScore(): Score {
+  return {
+    step: 0.22,
+    echo: 0.33,
+    play: (o, i) => {
+      const n = Math.min(CLIMB.length - 1, Math.floor(i / 8));
+      const { root, notes } = CLIMB[n];
+      const at = i % 8;
+      const grow = Math.min(1, 0.45 + i / 90);
+      if (at === 0) for (const up of [0, 12, 19]) pad(o, root + up, 2.1, 0.09 * grow, up ? 'triangle' : 'sawtooth');
+      if (at % 2 === 0) tone(o, { f: at % 4 ? 130 : 165, to: 55, type: 'triangle', len: 0.14, vol: 0.24 * grow });
+      bell(o, root + 24 + notes[at % 4] + 12 * Math.floor(at / 4) + (n > 4 ? 12 : 0), 0.13 * grow, 1.2);
+    },
+  };
+}
+
+// The title's waltz once more, in the major: every C, F and G goes up a semitone, over long warm chords.
+function dawnScore(): Score {
+  const sunny = (note: number) => note + ([0, 5, 7].includes(note % 12) ? 1 : 0);
+  return {
+    step: 0.31,
+    echo: 0.46,
+    play: (o, i) => {
+      const bar = WALTZ[Math.floor(i / 6) % WALTZ.length];
+      const at = i % 6;
+      if (at === 0) for (const n of [bar.bass + 12, ...bar.chord]) pad(o, sunny(n), 2.7, 0.06);
+      if (at === 2 || at === 4) for (const n of bar.chord) bell(o, sunny(n), 0.05, 0.9);
+      const n = bar.tune[at];
+      if (n !== null) for (const [up, vol] of [[0, 0.18], [12, 0.05]]) bell(o, sunny(n) + up, vol, 2.2);
     },
   };
 }
@@ -230,7 +276,7 @@ function bossScore(boss: BossKey): Score {
 }
 
 export function compose(theme: Theme, floor = 1): Score {
-  return theme === 'title' ? titleScore() : theme === 'waking' ? wakingScore() : theme === 'maze' ? mazeScore(depthOf(floor)) : bossScore(theme);
+  return theme === 'title' ? titleScore() : theme === 'waking' ? wakingScore() : theme === 'climb' ? climbScore() : theme === 'dawn' ? dawnScore() : theme === 'maze' ? mazeScore(depthOf(floor)) : bossScore(theme);
 }
 
 // The theme's way out: its own volume (for fading) and an echo.

@@ -4,8 +4,8 @@ import { themeOf } from './dungeon';
 import { shake } from './juice';
 import { Minigame } from './minigame';
 import { play } from './sound';
-import { savedHero } from './sprites';
 import { blend, READ_FONT } from './ui';
+import { heroLook } from './unlock';
 
 // One row per part of the dungeon. `gap`: ms between throws, shrinking to HURRY of that by the end. `fall`: ms for a dagger to reach you.
 // `pairs`: the share of throws that fill two lanes.
@@ -48,7 +48,7 @@ export const KNIFE_DANCE: Minigame = {
     scene.add.rectangle(360, 710, 640, 850, theme.tiles[0]).setStrokeStyle(12, theme.cap);
     for (const x of LANES) scene.add.rectangle(x, 755, 185, 740, blend(theme.tiles[0], 0xffffff, 0.06));
     const thrower = scene.add.image(360, 340, 'outcast').setScale(7);
-    const hero = scene.add.image(LANES[1], HERO_Y, savedHero()).setScale(7);
+    const hero = scene.add.image(LANES[1], HERO_Y, heroLook()).setScale(7);
 
     let lane = 1;
     let free = 1;

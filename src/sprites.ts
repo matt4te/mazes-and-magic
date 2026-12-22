@@ -2274,6 +2274,17 @@ const glassy = (color: string) => {
   const mix = [16, 8, 0].map((at) => Math.round(((c >> at) & 255) * 0.45 + ((GLASS >> at) & 255) * 0.55));
   return `#${mix.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 };
+/** A hero in starlight: night blue in the dark parts, white gold in the light ones, and an outline that shines, so it can't be taken for glass. */
+export const starKey = (hero: Hero) => `${hero}Star`;
+const STAR_EDGE = '#8fa4ff';
+const STAR_RAMP = ['#14153f', '#2f389a', '#6f86ee', '#d5deff', '#fff6cf'];
+const starry = (color: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const pale = Math.max(0, ((r * 0.3 + g * 0.59 + b * 0.11) / 255 - 0.08) / 0.92) ** 1.5; // pulls hair, skin and cloth apart
+  const light = Math.min(0.999, pale) * (STAR_RAMP.length - 1);
+  const i = Math.floor(light);
+  return mix(mix(STAR_RAMP[i], STAR_RAMP[i + 1], light - i), color, 0.22);
+};
 export const canBlink = (key: string) => !!SPRITES[key]?.blink;
 
 /** Mixes a '#rrggbb' colour towards another; `by` runs from 0 to 1. */
@@ -2282,7 +2293,7 @@ function mix(color: string, to: string, by: number) {
   return `#${[1, 3, 5].map((i) => Math.round(part(color, i) + (part(to, i) - part(color, i)) * by).toString(16).padStart(2, '0')).join('')}`;
 }
 
-function paintSprite(ctx: CanvasRenderingContext2D, def: SpriteDef, palette: Record<string, string>) {
+function paintSprite(ctx: CanvasRenderingContext2D, def: SpriteDef, palette: Record<string, string>, ink = INK) {
   const finish = def.finish ?? 'full';
   const at = (x: number, y: number) => palette[def.rows[y]?.[x] ?? '.'];
   const size = def.rows.length;
@@ -2294,7 +2305,7 @@ function paintSprite(ctx: CanvasRenderingContext2D, def: SpriteDef, palette: Rec
         if (!at(x, y - 1)) color = mix(color, '#fff4d6', 0.3);
         else if (!at(x, y + 1) || !at(x + 1, y)) color = mix(color, '#1a1030', 0.28);
         else if (!at(x - 1, y)) color = mix(color, '#fff4d6', 0.12);
-      } else if (!color && finish !== 'none' && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) color = INK;
+      } else if (!color && finish !== 'none' && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) color = ink;
       if (!color) continue;
       ctx.fillStyle = color;
       ctx.fillRect(x + SPRITE_PAD, y + SPRITE_PAD, 1, 1);
@@ -2303,16 +2314,20 @@ function paintSprite(ctx: CanvasRenderingContext2D, def: SpriteDef, palette: Rec
 }
 
 export function makeSpriteTextures(scene: Phaser.Scene) {
-  const make = (key: string, def: SpriteDef, palette: Record<string, string>) => {
+  const make = (key: string, def: SpriteDef, palette: Record<string, string>, ink?: string) => {
     if (scene.textures.exists(key)) return;
     const size = def.rows.length + SPRITE_PAD * 2; // square
     const tex = scene.textures.createCanvas(key, size, size);
     if (!tex) return;
-    paintSprite(tex.getContext(), def, palette);
+    paintSprite(tex.getContext(), def, palette, ink);
     tex.refresh();
     tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
-  for (const h of HEROES) make(glassKey(h), SPRITES[h], Object.fromEntries(Object.entries(SPRITES[h].palette).map(([k, c]) => [k, glassy(c)])));
+  for (const h of HEROES) {
+    const recolour = (by: (color: string) => string) => Object.fromEntries(Object.entries(SPRITES[h].palette).map(([k, c]) => [k, by(c)]));
+    make(glassKey(h), SPRITES[h], recolour(glassy));
+    make(starKey(h), SPRITES[h], recolour(starry), STAR_EDGE);
+  }
   for (const [key, def] of Object.entries(SPRITES)) {
     make(key, def, def.palette);
     if (!def.blink) continue;

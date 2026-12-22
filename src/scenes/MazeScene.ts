@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { meet } from '../unlock';
+import { heroLook, meet } from '../unlock';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
@@ -645,7 +645,7 @@ export class MazeScene extends Phaser.Scene {
     this.spawnTorches();
     this.spawnOrbs();
     this.spawnTraps();
-    this.player = this.add.image(start.x, start.y, savedHero()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
+    this.player = this.add.image(start.x, start.y, heroLook()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
     this.fog = new Fog(this, this.ox, this.oy, this.cell, DEPTH_FOG, this.open, this.theme.dark, SMOKE);
@@ -3995,7 +3995,7 @@ export class MazeScene extends Phaser.Scene {
     this.dropDecoy();
     const c = this.cellCenter(x, y);
     const s = this.spriteScale();
-    const img = this.add.image(c.x, c.y, savedHero()).setScale(s).setFlipX(this.player.flipX).setTint(DECOY_TINT);
+    const img = this.add.image(c.x, c.y, heroLook()).setScale(s).setFlipX(this.player.flipX).setTint(DECOY_TINT);
     this.tweens.add({ targets: img, scaleY: s * 0.92, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.decoy = { x, y, left: this.power('decoy'), img };
     this.burst(c.x, c.y, [0xd8b27a, 0xf0d79a, 0xa8783a], 12);

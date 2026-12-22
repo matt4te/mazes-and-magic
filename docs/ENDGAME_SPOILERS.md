@@ -19,7 +19,7 @@ The dawn and "Victory!" play as now, and the shards are paid and shown. When the
 ## Title screen
 The same hall, split open: starlight through the cracked floor, a darker title theme, the new monsters among the walkers (only ones the player has met). A rift beside the hero is the way in. Normal runs start as before. Once Satan is beaten the hall is whole again, in dawn light, with the rift still open.
 
-Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()` in TitleScene, `RIFT` in `src/titleArt.ts`) and the `waking` music. Still to do: each later zone's step adds its monsters to the walkers, once met (`meet()` in `src/unlock.ts`, called from `showEnemy()`; the moth, the gargoyle and the hellhound are in); the dawn-lit hall comes with the true ending.
+Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()` in TitleScene, `RIFT` in `src/titleArt.ts`) and the `waking` music. Still to do: each later zone's step adds its monsters to the walkers, once met (`meet()` in `src/unlock.ts`, called from `showEnemy()`; the moth, the gargoyle and the hellhound are in); the dawn-lit hall came with the true ending (`hallState()` in `src/unlock.ts`).
 
 ## Starting a run
 - Draft six spells, one at a time, from three cards each (`rollSlotCards()` is close). Pair finder and rerolls work here.
@@ -29,7 +29,7 @@ Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()`
 
 Built in step 3 (`DraftScene`). A win from before XP was recorded counts as 940 XP.
 
-Since step 5 a run goes all the way to floor 33. Until step 6 it ends there with "Hell falls silent" (`showRunEnd()` in BattleScene): put the true ending in its place. `recordDeepWin()` counts these wins in `mm.deepWins` (also in the backup code), so a win from before step 6 can still get the dawn-lit hall and the starlit heroes.
+Since step 5 a run goes all the way to floor 33. `recordDeepWin()` counts the wins in `mm.deepWins` (also in the backup code, but left out of it while there are none), and that count alone opens the dawn-lit hall and the starlit heroes.
 
 ## Monsters
 - **Lamp moth (25):** flutters towards your lantern, faster while a torch burns. A touch costs no heart, but takes your light: vision drops to 1 step, and the moth flees, glowing through the fog. Glide into it to get the light back. If it isn't caught, the light returns on the next floor. At most one theft at a time.
@@ -47,16 +47,29 @@ Since step 5 a run goes all the way to floor 33. Until step 6 it ends there with
 
 ## Bosses
 - **The Timekeeper (27):** each attack goes on a clock and lands two turns later. The screen shows what lands now, next turn and the turn after. His big move makes everything on the clock land at once. Ward and Blink answer what lands this turn; Freeze stops the clock for a turn. Decide how Hex counts (suggestion: when the attack lands).
-  - Built in step 3. 750 HP; hands of 15, 21 and 27, a 15 quarter bell, then midnight (18 on top of all that's set). Hex counts on landing, and Freeze holds everything where it is. With `SLIP=0.25`, upgraded sets win 28 to 98% (random sets 87%); without upgrades, mostly under 25%. Easier than the wizard on purpose: the next two should be harder.
+  - Built in step 3, harder since step 6. 840 HP; hands of 17, 24 and 30, a 16 quarter bell, then midnight (20 on top of all that's set). Hex counts on landing, and Freeze holds everything where it is. See Balance below.
 - **The Sleeper (30):** a waking bar. Damage fills it, and one big hit fills it far more than the same damage in small ones. It drains a little each turn. Asleep, its dreams hit lightly. When the bar is full it is awake for 3 turns and hits brutally, then sinks back. Burst builds (Avalanche, Reaper) must still be able to win, by bursting it down while it's awake, when it takes extra damage.
-  - Built in step 4. 850 HP. A hit adds its damage squared / 26 to a bar of 100, which drains 6 a turn. Asleep: dreams of 12 and a nightmare of 20 that adds 18 to the bar. Awake: 42, 51, 59, and your hits do double. Each time it goes back to sleep its dreams hit 20% harder, so stalling fails. With `SLIP=0.25`, upgraded sets win 43 to 98% (random sets 83%); without upgrades, mostly under 10%. About as hard as the Timekeeper with upgrades and harder without: look at both again in step 6.
+  - Built in step 4, a little harder since step 6. 900 HP. A hit adds its damage squared / 26 to a bar of 100, which drains 6 a turn. Asleep: dreams of 13 and a nightmare of 22 that adds 18 to the bar. Awake: 42, 51, 59, and your hits do double. Each time it goes back to sleep its dreams hit 20% harder, so stalling fails.
 - **Satan (33). His trick is secret: the bargain.** Every few turns he offers a deal, on two buttons. Accept and his great blow doesn't come, but you pay for the rest of the fight: one spell sealed, or a fifth of your maximum health. Refuse and the blow lands, and you can block it as usual. In his last third he stops bargaining and grows stronger for each deal you took. So deals save you now and cost you later. Never offer to seal the last attacking spell.
-  - Built in step 5. 800 HP. Claw 16, tail 20, sometimes wings 16, then the offer, then Damnation 70 if you refuse. A deal costs a spell or a tenth of your full health (not a fifth: deals came round too often for that), down to 40% of it, and adds 8% to his blows in his last third, when Damnation comes every time. With `SLIP=0.25`, upgraded sets win 33 to 94% (random sets 81%); without upgrades, mostly under 10%. Always accepting wins about 37% of fights, always refusing 59%, choosing well 66%: sets with no defence do better to accept, defensive ones to refuse. `DEAL=yes` or `DEAL=no` in front of the sim forces the answer.
+  - Built in step 5, much harder since step 6. 1000 HP. Claw 18, tail 23, sometimes wings 18, then the offer, then Damnation 76 if you refuse. A deal costs a spell or a tenth of your full health (not a fifth: deals came round too often for that), down to 40% of it, and adds 8% to his blows in his last third, when Damnation comes every time. Before step 6, always accepting won about 37% of fights, always refusing 59%, choosing well 66%: sets with no defence do better to accept, defensive ones to refuse. `DEAL=yes` or `DEAL=no` in front of the sim forces the answer.
 
 ## True ending (secret)
 After Satan, a long climb: hell, the dream, the stars, the hall, and out into the real sunrise, with everything you beat watching from the dark. Then the shards and the starlit heroes, which are looks-only pale recolours made the way `glassKey()` does it, picked by tapping the chosen portrait again.
 
+Built in step 6:
+- `ClimbScene`, from BattleScene's `showRunEnd()`: 13 seconds up 18 flights, the lowest nine a floor each, past `WATCHERS` in niches. The one place in the game that goes up. `drawShaft()` in `src/shaftArt.ts` paints it, shared with DescentScene.
+- `SunriseScene`: UnlockScene backwards. The crack closes, the black sun slides off, then "Daybreak!", the shards, and on the first win the heroes turn to starlight. Everything was paid and recorded when Satan fell, so both scenes only show things. A tap skips the climb, except the first time.
+- Starlight is on (`wearStarlight()`) from that first win. Tapping the chosen portrait changes it (`tapHero()` in TitleScene), for all four heroes at once, and a small star marks that portrait. `starKey()` textures have a bright outline so they can't be mistaken for your double's `glassKey()` ones.
+- `healed()` in `src/unlock.ts` means the mode has been beaten: the dawn hall, the `dawn` music, and no more UnlockScene, even after another normal win.
+
+## Balance
+Set in step 6 with `SLIP=0.25 npm run sim -- run 1000`. The draft and fights follow the real rules, but the mazes are a guess: each floor costs a random number of hearts (`LOST` is the average).
+- Well upgraded (about 430 shards: 5 hearts, health, Second wind, Quick cast, second weapon, Pair finder): wins 45% at 1 heart a floor, 30% at 1.25 and 23% at 1.5. The Timekeeper falls to about 9 in 10 who meet him, the Sleeper to 3 in 4 and Satan to 2 in 3.
+- 195 shards: 7% at 1 heart a floor, 2% at 1.5. With nothing, about 0 to 1%.
+- The simulated player looks ahead better than a person, so expect less. The first thing to check once Matt has played it is how many hearts a floor really costs him, then set `LOST` to that. If it's too hard with few upgrades, soften the Timekeeper first: he ends most of those runs.
+
 ## Must not leak
+Checked in step 6 by reading every text and texture the game shows before the unlock (title, help, board, backup panel and code, Your build, floor 24) and on `?floor=30`, which still stops at 24.
 `src/help.ts`; "of 24" on Your build's Run page; the practice link (still capped at 24) and its floor buttons; title walkers; the victory screen before the animation; the best floor shown on the title screen; the error text of a backup code.
 
 ## How the code works

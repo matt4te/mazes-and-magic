@@ -358,9 +358,9 @@ Step 5: floors 31-33
 - [x] Satan
 
 Step 6: ending and balance
-- [ ] The true ending and the starlit heroes
-- [ ] Balance with `npm run sim`, all the way from the draft to Satan. First aim, to adjust once Matt has played it: a well-upgraded player wins about 1 run in 4
-- [ ] Check that nothing gives the mode away before the unlock
+- [x] The true ending and the starlit heroes
+- [x] Balance with `npm run sim`, all the way from the draft to Satan. First aim, to adjust once Matt has played it: a well-upgraded player wins about 1 run in 4
+- [x] Check that nothing gives the mode away before the unlock
 
 ## Phase 11: Packaging
 - [ ] Capacitor wrap for App Store / Play Store

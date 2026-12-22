@@ -78,17 +78,17 @@ export function crackPixel(out: number, x: number, y: number) {
 const outside = (x: number, y: number, r: number) => (y < ARCH.y ? Math.hypot(x - ARCH.x, y - ARCH.y) : Math.abs(x - ARCH.x)) - r;
 
 // How far a point is outside the cracks of the split hall: the rift, and what it sends across the floor.
-function hallCracks() {
+function hallCracks(healed: boolean) {
   type Row = { x: number; half: number }[];
   const rows: Row[] = [];
   for (let y = 0; y < H; y++) {
     const row: Row = [];
     if (y >= RIFT.top && y < RIFT.bottom) {
       const t = (y - RIFT.top) / (RIFT.bottom - RIFT.top);
-      row.push({ x: RIFT.x + jag(y, 31, 9) * 5, half: Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.02)) ** 0.7 * 13 + jag(y, 32, 4) * 1.5 });
+      row.push({ x: RIFT.x + jag(y, 31, 9) * 5, half: Math.sin(Math.PI * Math.min(1, t * (healed ? 0.97 : 0.86) + 0.02)) ** 0.7 * 13 + jag(y, 32, 4) * 1.5 });
     }
     const d = y - RIFT.bottom;
-    if (d >= 0) {
+    if (d >= 0 && !healed) {
       const main = (at: number) => RIFT.x - at * 0.95 + jag(at, 41, 11) * 8 * Math.min(1, at / 10);
       row.push({ x: main(d), half: 4 + d / 22 + jag(y, 42, 5) });
       if (d > 14) row.push({ x: main(14) + (d - 14) * 0.45 + jag(d, 43, 9) * 5 * Math.min(1, (d - 14) / 9), half: 2 + d / 45 + jag(y, 44, 5) * 0.8 });
@@ -99,19 +99,35 @@ function hallCracks() {
   return (x: number, y: number) => Math.min(99, ...rows[y].map((c) => Math.abs(x + 0.5 - c.x) - c.half));
 }
 
-/** `split`: cracked open, with starlight coming through. */
-export function makeHall(scene: Phaser.Scene, t: Theme, split = false) {
-  const cracks = split ? hallCracks() : () => 99;
+/** `split`: cracked open, with starlight coming through. `dawn`: whole again but for the rift, with the morning in the arch. */
+export type HallState = 'whole' | 'split' | 'dawn';
+
+// The morning through the arch.
+function daybreak(x: number, y: number) {
+  const step = (v: number) => Math.min(1, Math.max(0, Math.floor(v * 9 + noise(x, y) * 0.7) / 9));
+  const toSun = Math.hypot(x + 0.5 - ARCH.x, y + 0.5 - 158);
+  const hill = (far: number, tall: number, seed: number) => ARCH.floor - tall - (jag(x, seed, 9) + 1) * far;
+  if (y > hill(2, 8, 81)) return blend(0x6f8f4e, 0x3f5a44, step((y - 204) / 11));
+  if (y > hill(4, 15, 82)) return blend(0xe08a72, 0x8a5f86, step(toSun / 70));
+  if (toSun < 11) return toSun < 9 ? 0xfff6cf : 0xffe08a;
+  const ray = Math.sin(Math.atan2(y - 158, x - ARCH.x) * 14) > 0.35 ? 0.1 : 0;
+  return blend(blend(0x6a58b4, 0xe87f98, step((y - 122) / 50)), 0xffd98f, step(1 - toSun / 48 + ray));
+}
+
+export function makeHall(scene: Phaser.Scene, t: Theme, state: HallState = 'whole') {
+  const split = state !== 'whole';
+  const dawn = state === 'dawn';
+  const cracks = split ? hallCracks(dawn) : () => 99;
   const torches = split ? TORCHES.slice(0, 1) : TORCHES;
   // Light in four flat steps, with a speckled edge between them, so it looks painted rather than airbrushed.
   const step = (v: number, x: number, y: number) => Math.min(1, Math.floor(v * 8 + noise(x, y) * 0.6) / 8);
   const pool = (x: number, y: number, cx: number, cy: number, reach: number) => Math.max(0, 1 - Math.hypot(x - cx, y - cy) / reach) ** 1.5;
   const lit = (c: number, x: number, y: number) => {
     const torch = Math.max(...torches.map((tx) => pool(x, y, tx, TORCH_Y - 8, 70)));
-    const v = step(torch * 0.9 + pool(x, y, ARCH.x, 190, 110) * 0.8, x, y);
-    const warm = blend(blend(t.dark, c, 0.3 + v * 0.7), 0xffa040, v * 0.22);
+    const v = step(Math.min(1, torch * 0.9 + pool(x, y, ARCH.x, 190, dawn ? 230 : 110) * (dawn ? 1.15 : 0.8)), x, y);
+    const warm = blend(blend(t.dark, c, (dawn ? 0.45 : 0.3) + v * (dawn ? 0.55 : 0.7)), dawn ? 0xffc89a : 0xffa040, v * (dawn ? 0.3 : 0.22));
     if (!split) return warm;
-    const cold = step(Math.max(0, 1 - cracks(x, y) / 26) ** 1.6, x, y);
+    const cold = step(Math.max(0, 1 - cracks(x, y) / (dawn ? 16 : 26)) ** 1.6, x, y);
     return blend(blend(warm, c, cold * 0.5), 0x7f97ff, cold * 0.4);
   };
   paint(scene, HALL, W, H, (x, y) => {
@@ -119,6 +135,7 @@ export function makeHall(scene: Phaser.Scene, t: Theme, split = false) {
     if (crack !== undefined) return crack;
     const out = outside(x + 0.5, y + 0.5, ARCH.r);
     if (y < ARCH.floor && out < 0) {
+      if (dawn) return out > -2 ? blend(daybreak(x, y), INK, 0.45) : daybreak(x, y);
       // Through the arch: a passage with two more arches in it, brighter the deeper it goes.
       const deep = Math.hypot(x - ARCH.x, (y - 186) * 0.8) / 44;
       const glow = blend(0xfff0b8, 0xb5521c, Math.min(1, step(deep, x, y)));
@@ -147,8 +164,8 @@ export function makeHall(scene: Phaser.Scene, t: Theme, split = false) {
       const across = (x - ARCH.x) / wide / 22 + (row % 2) * 0.5 + 50;
       const seam = (across % 1) * 22 * wide < 1;
       const stone = joint || seam ? t.grout : t.tiles[Math.floor(noise(Math.floor(across), row) * t.tiles.length)];
-      const spill = Math.abs(x - ARCH.x) < ARCH.r + d * 0.45 ? Math.max(0, 1 - d / 62) : 0;
-      return blend(lit(blend(stone, t.cap, 0.18), x, y), 0xffb045, step(spill, x, y) * 0.42);
+      const spill = Math.abs(x - ARCH.x) < ARCH.r + d * 0.45 ? Math.max(0, 1 - d / (dawn ? 105 : 62)) : 0;
+      return blend(lit(blend(stone, t.cap, 0.18), x, y), dawn ? 0xffdca0 : 0xffb045, step(spill, x, y) * (dawn ? 0.55 : 0.42));
     }
     // The wall: bricks, darker in the shadow of the arch.
     const course = Math.floor(y / 8);

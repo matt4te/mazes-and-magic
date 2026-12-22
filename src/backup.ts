@@ -53,7 +53,8 @@ function checksum(text: string) {
 }
 
 export function makeCode(p = current()) {
-  const body = btoa(JSON.stringify(p));
+  const { deepWins, ...rest } = p;
+  const body = btoa(JSON.stringify(deepWins ? p : rest)); // a code that's been unpicked says nothing about a mode you haven't found
   return `${HEAD}.${checksum(body)}.${body}`;
 }
 

@@ -7,7 +7,7 @@ import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
 import { makeSpriteTextures } from '../sprites';
 import { TITLE_PX } from '../titleArt';
-import { unlocked, unlockWaiting } from '../unlock';
+import { healed, unlocked, unlockWaiting } from '../unlock';
 
 // You beat the Evil Wizard: out of the dungeon and into the dawn. The run was already paid and deleted when he fell.
 
@@ -47,9 +47,9 @@ export class VictoryScene extends Phaser.Scene {
         run: this.run,
         depth: 10,
         low: true,
-        // The first time, every way out leads through it. After that only the one to the title screen does.
+        // The first time, every way out leads through it. After that only the one to the title screen does, until the hall is healed.
         detour: (quitting) => {
-          if (!unlockWaiting() && !(quitting && unlocked())) return false;
+          if (!unlockWaiting() && !(quitting && unlocked() && !healed())) return false;
           this.scene.start('UnlockScene');
           return true;
         },

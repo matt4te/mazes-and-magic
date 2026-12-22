@@ -1,11 +1,13 @@
 // Simulates boss fights to help balance them: `npm run sim -- [fights] [floor]`. Not part of the game.
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
 // Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
+// `npm run sim -- run [runs]` plays whole deep runs instead, from the draft to the last boss (see the end of this file). OWN=well and LOST=1 run one set of upgrades, or one kind of maze, so several can run side by side.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
-import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
-import { Known, Spell, SPELLS } from '../src/spells';
+import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { Known, levelFromXp, MAX_RANK, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
 
-const FIGHTS = Number(process.argv[2] ?? 100);
+const RUNS = process.argv[2] === 'run';
+const FIGHTS = RUNS ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
@@ -88,10 +90,9 @@ function answer(b: Battle, held: Known[], level: number) {
   answerDeal(b, DEAL ? DEAL === 'yes' : after(true) > after(false));
 }
 
-function fight(floor: number, set: Spell[], perks = {}) {
-  const held = loadout(set, floor);
-  const level = 1 + levelUps(floor);
-  const b = startBattle(floor, 3, level, perks);
+const fight = (floor: number, set: Spell[], perks = {}) => play(startBattle(floor, 3, 1 + levelUps(floor), perks), loadout(set, floor), 1 + levelUps(floor));
+
+function play(b: Battle, held: Known[], level: number) {
   for (let turn = 1; turn < 300; turn++) {
     if (b.deal) answer(b, held, level);
     const c = choices(b, held);
@@ -104,7 +105,7 @@ function fight(floor: number, set: Spell[], perks = {}) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
+for (let floor = RUNS ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
@@ -116,4 +117,103 @@ for (let floor = 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor
   const show = (name: string, set: () => Spell[]) => (!SET || SET === name) && console.log(`  ${name.padEnd(14)} ${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`);
   for (const [name, set] of Object.entries(SETS)) show(name, () => set);
   show('Random', randomSet);
+}
+
+// ---- Whole deep runs ----
+
+// The draft, the ranks and all three fights follow the game's own rules. The mazes can't be simulated, so each floor just costs
+// a random number of hearts, `LOST` on average, after whatever you heal there. Each row tries another average: which one is
+// closest to a real player is a guess, until one has played it.
+const LOST = process.env.LOST ? [Number(process.env.LOST)] : [0.5, 1, 1.5, 2];
+const DRAFT = 6;
+const WIN_XP = 940; // what the win that opens the mode is worth
+const FLOOR_XP = 40; // from a maze's monsters and its exit
+const OWNED = {
+  none: { hearts: 0, study: 0, finds: false, hp: 0, wind: false, quick: false, weapon: 0 },
+  some: { hearts: 0, study: 0, finds: false, hp: 30, wind: true, quick: true, weapon: 1 }, // 195 shards, as UPGRADED
+  well: { hearts: 2, study: 1, finds: true, hp: 30, wind: true, quick: true, weapon: 2 }, // about 430
+};
+type Owned = (typeof OWNED)[keyof typeof OWNED];
+
+const HITS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
+const SAVES: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'recall'];
+
+// Picks like someone who has read the cards: something to hit with, something to survive with, and whatever goes together.
+function draft(finds: boolean): Known[] {
+  const held: Known[] = [];
+  while (held.length < DRAFT) {
+    const has = (keys: Spell[]) => held.filter((k) => keys.includes(k.key)).length;
+    const worth = (key: Spell) =>
+      (HITS.includes(key) && has(HITS) < 2 ? 3 : 0) + (SAVES.includes(key) && has(SAVES) < 2 ? 3 : 0) + (triosWith(held, key).length ? 4 : pairsWith(held, key).length ? 2 : 0) + Math.random() * 3;
+    const [best] = rollSlotCards(held, finds).map((c) => [worth(c.spell), c.spell] as const).sort((x, y) => y[0] - x[0]);
+    held.push({ key: best[1], rank: 1 });
+  }
+  return held;
+}
+
+// Evenly, but attacks first.
+function spend(held: Known[], ranks: number) {
+  for (; ranks > 0; ranks--) {
+    const low = held.filter((k) => k.rank < MAX_RANK).sort((a, b) => a.rank - b.rank || Number(HITS.includes(b.key)) - Number(HITS.includes(a.key)));
+    if (low.length) low[0].rank++;
+  }
+}
+
+function poisson(mean: number) {
+  let n = 0;
+  for (let p = Math.random(); p > Math.exp(-mean); p *= Math.random()) n++;
+  return n;
+}
+
+/** The floor it ended on, and whether the maze or the boss ended it. */
+function deepRun(own: Owned, lost: number) {
+  const held = draft(own.finds);
+  let xp = WIN_XP;
+  let { playerLevel: level } = levelFromXp(xp);
+  spend(held, level - 1 + own.study);
+  const max = 3 + own.hearts;
+  let hearts = max;
+  let { wind } = own;
+  const gain = (n: number) => {
+    xp += n;
+    const now = levelFromXp(xp).playerLevel;
+    spend(held, now - level);
+    level = now;
+  };
+  for (let floor = DEEP_FIRST; floor <= DEEP_LAST; floor++) {
+    hearts -= poisson(lost);
+    if (hearts <= 0 && wind) {
+      wind = false;
+      hearts = 1;
+    }
+    if (hearts <= 0) return { floor, by: 'maze' };
+    hearts = Math.min(max, hearts + 1);
+    gain(FLOOR_XP);
+    if (!bossOn(floor)) continue;
+    const b = startBattle(floor, hearts, level, { hp: own.hp, wind, quick: own.quick, weapon: own.weapon });
+    if (!play(b, held, level).won) return { floor, by: 'boss' };
+    wind = b.wind;
+    hearts = Math.min(max, hearts + 1);
+    gain(25);
+  }
+  return { floor: DEEP_LAST + 1, by: 'won' };
+}
+
+if (RUNS) {
+  const n = Number(process.argv[3] ?? 400);
+  const share = (part: number, of: number) => `${String(of ? Math.round((100 * part) / of) : 0).padStart(3)}%`;
+  for (const [name, own] of Object.entries(OWNED)) {
+    if (process.env.OWN && process.env.OWN !== name) continue;
+    console.log(`\nUpgrades: ${name}`);
+    for (const lost of LOST) {
+      const all = Array.from({ length: n }, () => deepRun(own, lost));
+      const zones = [0, 1, 2].map((zone) => {
+        const boss = DEEP_FIRST - 1 + ZONE_FLOORS * (zone + 1);
+        const mazes = all.filter((r) => r.by === 'maze' && r.floor > boss - ZONE_FLOORS && r.floor <= boss).length;
+        const met = all.filter((r) => r.floor > boss || (r.floor === boss && r.by === 'boss')).length;
+        return `${bossOn(boss)} beaten ${share(all.filter((r) => r.floor > boss).length, met)} (mazes before it end ${share(mazes, met + mazes)})`;
+      });
+      console.log(`  ${lost.toFixed(1)} hearts a floor: wins ${share(all.filter((r) => r.by === 'won').length, n)}   ${zones.join('   ')}`);
+    }
+  }
 }

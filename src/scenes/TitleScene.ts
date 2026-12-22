@@ -5,7 +5,7 @@ import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../d
 import { store } from '../store';
 import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
 import { chooseDeep, chooseStart } from '../startRun';
-import { met, titleMusic, unlocked, unlockWaiting } from '../unlock';
+import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
 import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
@@ -41,6 +41,7 @@ export class TitleScene extends Phaser.Scene {
   private picks = new Map<Hero, { box: Frame; face: Phaser.GameObjects.Image }>();
   private bounce?: Phaser.Tweens.Tween;
   private help?: Phaser.GameObjects.Container;
+  private star?: Phaser.GameObjects.Star; // on the chosen hero, once they have a second look
 
   constructor() {
     super('TitleScene');
@@ -55,6 +56,7 @@ export class TitleScene extends Phaser.Scene {
     makeSpriteTextures(this);
     this.makeFxTextures();
     this.help = undefined;
+    this.star = undefined;
     playMusic(titleMusic());
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
@@ -74,9 +76,15 @@ export class TitleScene extends Phaser.Scene {
     for (const [i, h] of HEROES.entries()) {
       const x = W / 2 + (i - (HEROES.length - 1) / 2) * PICK_GAP;
       const box = frame(this, x, PICK_Y, 136, 136, DULL, PANEL).setInteractive({ useHandCursor: true }).setData('hero', h).setDepth(DEPTH_UI);
-      this.picks.set(h, { box, face: this.add.image(x, PICK_Y, h).setScale(6).setDepth(DEPTH_UI) });
+      this.picks.set(h, { box, face: this.add.image(x, PICK_Y, heroLook(h)).setScale(6).setDepth(DEPTH_UI) });
     }
     this.select(savedHero());
+    if (healed()) {
+      // A star on the chosen hero: tapping them again changes their look.
+      this.star = this.add.star(0, PICK_Y - 58, 4, 7, 21, 0xffffff).setStrokeStyle(4, 0x0b0813).setDepth(DEPTH_UI + 1);
+      this.tweens.add({ targets: this.star, scale: 0.6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.markStar();
+    }
 
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
     const prompt = this.add.text(360, 1052, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
@@ -162,7 +170,7 @@ export class TitleScene extends Phaser.Scene {
     this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.help) return;
       const hero = over.find((o) => o.getData('hero'));
-      if (hero) this.select(hero.getData('hero') as Hero);
+      if (hero) this.tapHero(hero.getData('hero') as Hero);
       else if (!over.length) go();
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
@@ -173,6 +181,7 @@ export class TitleScene extends Phaser.Scene {
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
       else if (e.key === 'ArrowDown' && unlocked()) enterRift();
+      else if (e.key === 'ArrowUp') this.tapHero(savedHero());
       else if (e.key === 'h' || e.key === '?') this.openHelp();
       else go();
     });
@@ -186,6 +195,20 @@ export class TitleScene extends Phaser.Scene {
     this.select(HEROES[(i + HEROES.length) % HEROES.length]);
   }
 
+  // Tapping the hero you've already chosen puts starlight on, or takes it off, once you've earned it.
+  private tapHero(h: Hero) {
+    if (h === savedHero() && healed()) {
+      wearStarlight(!starlit());
+      play(starlit() ? 'lampBack' : 'tap');
+      for (const [key, { face }] of this.picks) face.setTexture(heroLook(key));
+    }
+    this.select(h);
+  }
+
+  private markStar() {
+    this.star?.setX((this.picks.get(savedHero())?.box.x ?? 0) + 56).setFillStyle(starlit() ? 0xffffff : 0xffd166);
+  }
+
   private select(h: Hero) {
     localStorage.setItem(HERO_KEY, h);
     for (const [key, { box, face }] of this.picks) {
@@ -193,9 +216,10 @@ export class TitleScene extends Phaser.Scene {
       box.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL, heavy: on });
       face.setAlpha(on ? 1 : 0.55);
     }
+    this.markStar();
     // Hops into the archway, then breathes.
     this.bounce?.stop();
-    this.hero.setTexture(h).setScale(HERO_SCALE).setY(HERO_Y - 26);
+    this.hero.setTexture(heroLook(h)).setScale(HERO_SCALE).setY(HERO_Y - 26);
     this.bounce = this.tweens.add({
       targets: this.hero,
       y: HERO_Y,
@@ -220,14 +244,14 @@ export class TitleScene extends Phaser.Scene {
   // The stone is that of the floor you left off on, so coming back feels like coming back.
   private buildHall(theme: Theme) {
     const split = unlocked();
-    makeHall(this, theme, split);
+    makeHall(this, theme, hallState());
     makeLogo(this);
     makeLightTexture(this);
     this.add.image(0, 0, HALL).setOrigin(0).setScale(TITLE_PX);
     const light = (x: number, y: number, radius: number, color: number, alpha: number, depth: number) =>
       this.add.image(x, y, LIGHT).setScale(lightScale(radius)).setTint(color).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth);
 
-    const glow = light(W / 2, FLOOR_Y - 110, 330, 0xffa53a, 0.3, 0);
+    const glow = light(W / 2, FLOOR_Y - 110, 330, healed() ? 0xffd9a0 : 0xffa53a, 0.3, 0);
     this.tweens.add({ targets: glow, alpha: 0.42, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     for (const { x, y } of split ? TORCH_SPOTS.slice(0, 1) : TORCH_SPOTS) {
       const flame = light(x, y - 24, 170, 0xff9a3c, 0.5, 0);
@@ -241,7 +265,7 @@ export class TitleScene extends Phaser.Scene {
     this.add.image(W / 2, 290, LOGO).setScale(TITLE_PX).setDepth(DEPTH_UI);
 
     this.add.ellipse(W / 2, FLOOR_Y + 6, 150, 26, 0x000000, 0.45).setDepth(DEPTH_HERO);
-    this.hero = this.add.image(W / 2, HERO_Y, savedHero()).setScale(HERO_SCALE).setDepth(DEPTH_HERO);
+    this.hero = this.add.image(W / 2, HERO_Y, heroLook()).setScale(HERO_SCALE).setDepth(DEPTH_HERO);
   }
 
   // The second way in: a tear in the wall, beside the hero.
@@ -381,7 +405,7 @@ export class TitleScene extends Phaser.Scene {
       const cy = y + rowH / 2;
       const icon =
         'sprite' in line.icon
-          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? savedHero() : line.icon.sprite === 'glass' ? glassKey(savedHero()) : line.icon.sprite).setDisplaySize(48, 48)
+          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? heroLook() : line.icon.sprite === 'glass' ? glassKey(savedHero()) : line.icon.sprite).setDisplaySize(48, 48)
           : this.add.circle(iconX, cy, 11, line.icon.dot).setStrokeStyle(2, 0xffffff, 0.6);
       items.push(icon, label, body);
       y += rowH + (line.indent ? 12 : 18);

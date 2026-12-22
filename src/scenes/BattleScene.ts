@@ -13,8 +13,9 @@ import { comboInfo, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { makeSpriteTextures, savedHero, SPRITE_SIZE, torchKey } from '../sprites';
+import { makeSpriteTextures, SPRITE_SIZE, torchKey } from '../sprites';
 import { TITLE_PX } from '../titleArt';
+import { heroLook } from '../unlock';
 import { bossCharges, bossGold, maxHearts } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
@@ -138,8 +139,8 @@ export class BattleScene extends Phaser.Scene {
     this.looks = shape(b);
     this.boss = this.add.image(BOSS_X, BOSS_Y, BOSSES[this.looks].sprite).setScale(BOSS_SCALE);
     this.plainBoss();
-    this.hero = this.add.image(HERO_X, HERO_Y, savedHero()).setScale(224 / SPRITE_SIZE);
-    this.decoy = this.add.image(HERO_X + 118, HERO_Y + 36, savedHero()).setScale(150 / SPRITE_SIZE).setTint(0xf0d79a).setAlpha(0.9).setVisible(b.decoy > 0);
+    this.hero = this.add.image(HERO_X, HERO_Y, heroLook()).setScale(224 / SPRITE_SIZE);
+    this.decoy = this.add.image(HERO_X + 118, HERO_Y + 36, heroLook()).setScale(150 / SPRITE_SIZE).setTint(0xf0d79a).setAlpha(0.9).setVisible(b.decoy > 0);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
     this.bossBar = this.makeBar(24, 128, 320, bossName(this.run.level), 0xe8384f, bossMaxHp(b), b.bossHp);
@@ -971,16 +972,18 @@ export class BattleScene extends Phaser.Scene {
   private showRunEnd(won: boolean) {
     this.closeBuild?.();
     this.pauseMenu.setVisible(false);
-    if (won && !this.run.deep) {
-      this.cameras.main.fadeOut(700, 255, 236, 190);
-      this.time.delayedCall(750, () => this.scene.start('VictoryScene', this.run));
+    if (won) {
+      // Into the dawn, or for a deep run into the dark, with a long way to climb.
+      const { deep } = this.run;
+      if (deep) this.cameras.main.fadeOut(700, 7, 5, 13);
+      else this.cameras.main.fadeOut(700, 255, 236, 190);
+      this.time.delayedCall(750, () => this.scene.start(deep ? 'ClimbScene' : 'VictoryScene', this.run));
       return;
     }
     openRunEnd(this, {
-      // The real ending is the next step of Phase 10.
-      title: won ? 'Hell falls silent' : 'Your run is over',
-      color: won ? '#ffd166' : '#ff8a80',
-      line: won ? `${bossName(this.run.level)} is beaten, and nothing stirs in the deep` : `${named(this.run.level)} beat you on floor ${this.run.level}`,
+      title: 'Your run is over',
+      color: '#ff8a80',
+      line: `${named(this.run.level)} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
     });

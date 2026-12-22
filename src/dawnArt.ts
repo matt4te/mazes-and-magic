@@ -1,9 +1,10 @@
 // The world outside the dungeon: the dawn you win, and the same view once its sun goes dark. Used by VictoryScene and UnlockScene.
 import Phaser from 'phaser';
 import { LIGHT, lightScale, makeLightTexture } from './dungeon';
-import { savedHero, SPRITE_SIZE } from './sprites';
+import { SPRITE_SIZE } from './sprites';
 import { crackPixel, jag, noise, paint, starfield, TITLE_PX } from './titleArt';
 import { blend, PIXEL_FONT, READ_FONT } from './ui';
+import { heroLook } from './unlock';
 
 const DAWN = 'victory-dawn';
 export const DARK_DAWN = 'victory-dark';
@@ -26,7 +27,7 @@ export function setDawn(scene: Phaser.Scene, heroX: number, news = 'The Evil Wiz
   const glow = scene.add.image(SUN.x * TITLE_PX, SUN.y * TITLE_PX, LIGHT).setScale(lightScale(330)).setTint(0xffc46b).setAlpha(0.35).setBlendMode(Phaser.BlendModes.ADD);
   const glowing = scene.tweens.add({ targets: glow, alpha: 0.55, scale: glow.scale * 1.06, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   const shadow = scene.add.ellipse(heroX, HERO_Y + 50, 92, 20, 0x000000, 0.35).setDepth(2);
-  const hero = scene.add.image(heroX, HERO_Y, savedHero()).setScale(112 / SPRITE_SIZE).setDepth(2);
+  const hero = scene.add.image(heroX, HERO_Y, heroLook()).setScale(112 / SPRITE_SIZE).setDepth(2);
   const title = scene.add.text(360, 96, 'Victory!', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '104px', color: '#ffe9a8', fontStyle: 'bold' }).setOrigin(0.5).setStroke('#3a1436', 14).setDepth(3);
   const line = scene.add.text(360, 178, news, { fontFamily: READ_FONT, fontSize: '34px', color: '#fff4d6', fontStyle: 'bold' }).setOrigin(0.5).setStroke('#3a1436', 8).setDepth(3);
   return { glow, glowing, shadow, hero, title, line };

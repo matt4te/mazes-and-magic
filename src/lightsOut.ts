@@ -5,8 +5,9 @@ import { shake } from './juice';
 import { DELTA, Dir, generateMaze, OPPOSITE } from './maze';
 import { Minigame } from './minigame';
 import { play } from './sound';
-import { savedHero, SPRITE_SIZE } from './sprites';
+import { SPRITE_SIZE } from './sprites';
 import { blend, READ_FONT } from './ui';
+import { heroLook } from './unlock';
 
 // One row per part of the dungeon. `swipes` is how many the shortest way out takes.
 export const LEVELS = [
@@ -104,7 +105,7 @@ export const LIGHTS_OUT: Minigame = {
 
     const scale = (cell * 0.7) / SPRITE_SIZE;
     scene.add.image(at(exit).x, at(exit).y, 'door').setScale(scale);
-    const hero = scene.add.image(at(start).x, at(start).y, savedHero()).setScale(scale);
+    const hero = scene.add.image(at(start).x, at(start).y, heroLook()).setScale(scale);
 
     let here = start;
     let busy = true; // until the lights go out, and during each glide
