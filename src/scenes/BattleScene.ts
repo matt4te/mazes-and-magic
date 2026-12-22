@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, LAST_FLOOR, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
@@ -423,12 +423,12 @@ export class BattleScene extends Phaser.Scene {
   // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor: the run is won.
   private reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
-    recordFloor(rest.level);
+    recordFloor(rest);
     this.shortcut = earnShortcut(this.run);
     this.run.cleared++;
     this.run.beaten++;
-    if (rest.level >= LAST_FLOOR) {
-      recordWin();
+    if (rest.level >= lastFloor(rest.deep)) {
+      if (!rest.deep) recordWin(this.run);
       endRun(this.run);
       return undefined;
     }
@@ -784,15 +784,16 @@ export class BattleScene extends Phaser.Scene {
   private showRunEnd(won: boolean) {
     this.closeBuild?.();
     this.pauseMenu.setVisible(false);
-    if (won) {
+    if (won && !this.run.deep) {
       this.cameras.main.fadeOut(700, 255, 236, 190);
       this.time.delayedCall(750, () => this.scene.start('VictoryScene', this.run));
       return;
     }
     openRunEnd(this, {
-      title: 'Your run is over',
-      color: '#ff8a80',
-      line: `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`,
+      // The win is a plain screen until Phase 10 gives it an ending.
+      title: won ? 'Victory!' : 'Your run is over',
+      color: won ? '#ffd166' : '#ff8a80',
+      line: won ? `The ${bossName(this.run.level)} is defeated` : `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
     });

@@ -7,7 +7,7 @@ import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossName, bossOn, LAST_FLOOR, ZONE_FLOORS } from '../battle';
-import { addXp, applyCard, Carry, endRun, Item, nextCards, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
+import { addXp, applyCard, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
@@ -98,6 +98,10 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 16, who: { goblin: 3, looter: 1, skeleton: 3, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
   { from: 17, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2, necromancer: 1 } },
   { from: 20, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1 } },
+  // Deep runs only, with room left for a new kind in each zone.
+  { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 3, rogue: 2, necromancer: 1, double: 1 } },
+  { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1 } },
+  { from: 31, who: { goblin: 1, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 4, ghost: 3, rogue: 3, necromancer: 1, double: 1 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -143,6 +147,10 @@ const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 16, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1 } },
   { from: 19, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1 } },
   { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 1, mirrors: 1 } },
+  // Deep runs only, again with room for new kinds.
+  { from: 25, what: { spikes: 2, arrows: 2, smoke: 2, vents: 1, mirrors: 1 } },
+  { from: 28, what: { spikes: 2, arrows: 3, smoke: 1, vents: 1, mirrors: 1 } },
+  { from: 31, what: { spikes: 2, arrows: 2, smoke: 1, vents: 2, mirrors: 1 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
@@ -251,6 +259,7 @@ export class MazeScene extends Phaser.Scene {
   private climbTimer?: Phaser.Time.TimerEvent;
   private scrollSold = false;
   private startFloor = 1; // where this run began
+  private deep = false; // see Carry
   private bagSize = 3;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
@@ -378,6 +387,7 @@ export class MazeScene extends Phaser.Scene {
     this.climbTimer = undefined;
     this.scrollSold = false;
     this.startFloor = data.start ?? 1;
+    this.deep = data.deep ?? false;
     this.bagSize = bagSize(this.perks);
     this.heartImgs = [];
     this.danger = undefined;
@@ -405,7 +415,7 @@ export class MazeScene extends Phaser.Scene {
     this.cleared = data.cleared ?? 0;
     this.beaten = data.beaten ?? 0;
     this.bets = data.bets ?? 0;
-    this.spot = data.outcast && outcastZone(data.outcast.floor) === outcastZone(this.level) ? { ...data.outcast } : placeOutcast(this.level);
+    this.spot = this.deep ? noOutcast() : data.outcast && outcastZone(data.outcast.floor) === outcastZone(this.level) ? { ...data.outcast } : placeOutcast(this.level);
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;
@@ -491,6 +501,7 @@ export class MazeScene extends Phaser.Scene {
       rerolls: this.rerolls,
       ladders: this.ladders,
       start: this.startFloor,
+      deep: this.deep,
     };
   }
 
@@ -4079,7 +4090,7 @@ export class MazeScene extends Phaser.Scene {
       this.hintText.setText(`The ${bossName(this.level)} awaits...`).setColor('#ff8a80');
       this.cameras.main.fadeOut(900, 60, 0, 10);
     } else {
-      recordFloor(this.level);
+      recordFloor(run);
       run.level++;
       run.cleared++;
       run.hearts = Math.min(this.maxHearts, run.hearts + 1);

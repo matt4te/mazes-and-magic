@@ -335,9 +335,9 @@ How a run works:
 - It pays 2 shards a floor and 5 a boss (33 in all). Beating Satan gives a true ending and a starlit version of every hero.
 
 Step 1: groundwork (ship this before Matt beats the wizard, or that win's XP is lost)
-- [ ] Record the total XP of each win, keep the best, and add it to the backup code
-- [ ] Let the game go past floor 24 in this mode only: zones, monster and trap tables, bosses, prices, a second save. A way in for Claude's testing that the practice link doesn't reveal
-- [ ] Add the secrecy rules above to CLAUDE.md
+- [x] Record the total XP of each win, keep the best, and add it to the backup code
+- [x] Let the game go past floor 24 in this mode only: zones, monster and trap tables, bosses, prices, a second save. A way in for Claude's testing that the practice link doesn't reveal
+- [x] Add the secrecy rules above to CLAUDE.md
 
 Step 2: the unlock
 - [ ] The animation after the victory screen. A win from before this step plays it the next time the title screen opens. A practice win never does

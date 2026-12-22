@@ -1,6 +1,6 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
-import { Earnings, SHARDS_BET, SHARDS_BOSS, SHARDS_FLOOR, shardsEarned } from './run';
+import { Earnings, SHARDS_BET, shardRates, shardsEarned } from './run';
 import { practiceRun, quitToTitle } from './practice';
 import { practising } from './store';
 import { play } from './sound';
@@ -21,6 +21,7 @@ const SHARD_TEXT = '#9be8ff';
 
 export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, low = false }: RunEnd) {
   const earned = shardsEarned(run);
+  const rates = shardRates(run.deep);
   const bank = bankedShards();
   const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint, align: 'center', wordWrap: { width: 640 } }).setOrigin(originX, 0.5);
@@ -36,7 +37,8 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   };
 
   const realButtons = () => [
-    ...button(820, 'New run', () => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) })),
+    // Not after a deep run: a normal run may be waiting, and this would write over it.
+    ...(run.deep ? [] : button(820, 'New run', () => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) }))),
     ...button(940, 'Upgrades', () => scene.scene.start('BoardScene'), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
     ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
   ];
@@ -50,8 +52,8 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       scene.add.text(360, 300, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5),
       text(360, 390, line, 30, '#e9d8ff'),
       frame(scene, 360, 590, 580, 290, GOLD, PANEL),
-      ...row(rowY(0), `Floors cleared: ${run.cleared}`, run.cleared * SHARDS_FLOOR),
-      ...row(rowY(1), `Bosses beaten: ${run.beaten}`, run.beaten * SHARDS_BOSS),
+      ...row(rowY(0), `Floors cleared: ${run.cleared}`, run.cleared * rates.floor),
+      ...row(rowY(1), `Bosses beaten: ${run.beaten}`, run.beaten * rates.boss),
       ...(run.bets ? row(rowY(2), `Bets won: ${run.bets}`, run.bets * SHARDS_BET) : []),
       scene.add.rectangle(360, 600, 500, 4, GOLD, 0.6),
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),

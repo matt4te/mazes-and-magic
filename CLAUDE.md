@@ -18,10 +18,17 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - `npm run dev`: dev server on the LAN (`--host`)
 - `npm run build`: typecheck + production build (must pass before any commit)
 - `npm run typecheck`: types only
-- `npm run sim -- [fights] [floor]`: simulates boss fights with several spell loadouts, with and without upgrades (`scripts/sim.ts`), for balancing. `SLIP=0.25` in front makes the player careless, which is closer to a person, and `SET=Avalanche` runs one row. The full table at 300 fights takes over 10 minutes, so use fewer, or one floor
+- `npm run sim -- [fights] [floor]`: simulates boss fights with several spell loadouts, with and without upgrades (`scripts/sim.ts`), for balancing. `SLIP=0.25` in front makes the player careless, which is closer to a person, and `SET=Avalanche` runs one row. The full table at 300 fights takes over 10 minutes, so use fewer, or one floor. Floors past 24 only run when you ask for one
 
 ## Practice link
 `https://matt4te.github.io/mazes-and-magic/?floor=14` opens the game on any floor from 1 to 24, with random level-ups for that depth, floor-hopping buttons in the pause menu, and a yellow label. Add `&spells=ward,thorns` (up to 6) to hold those spells, at rank 2 or more so trios work. `src/practice.ts` runs it. Progress goes through `store` (`src/store.ts`), which only writes to memory in practice: never use `localStorage` directly for progress. Give Matt this link for anything deeper than floor 3. Remove it, or hide it, before the App Store.
+
+## Phase 10 is a secret
+Matt wants to be surprised by the endgame. Read `docs/ENDGAME_SPOILERS.md` before touching it, and until he has beaten the Evil Wizard and reached each part himself:
+- Replies, commit messages, `ROADMAP.md` and this file say which step is done, and name nothing beyond what Phase 10 in the roadmap already tells him. Never send him a screenshot of it.
+- Nothing about it may show before the unlock: not in `src/help.ts` (this overrides the rule below that every mechanic goes in the help), the practice link or its floor buttons, the title screen, or the text of a backup code. In exchange, everything new needs a clear warning you can see in play.
+- Normal runs still end at floor 24 and still say "of 24". In a deep run nothing says how many floors there are.
+- He won't test it, so Claude does, in the preview pane and with `npm run sim`.
 
 ## Phone workflow (how Matt tests)
 1. Claude makes the change and runs `npm run build` to confirm it compiles.
@@ -76,6 +83,8 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Evil Wizard: `b.boss` stays `wizard` for the whole fight; `b.form` is the shape he has taken (its moves come from `PLANS`) and `shape(b)` is who to look up in `BOSSES`. Damage comes off his health and the form's together. `form` and `unform` events drive the change on screen, where `looks` is the shape being shown. Each earlier boss needs a plan in `PLANS` and a `FORM_GROWTH` (how much its lesser attacks grow; the heaviest is always `FORM_BLOW`). `FORM_HP` is the damage that breaks a form: lower helps attacking spells most, so it's the dial for how far apart builds are.
 - Winning: `recordWin()` (`mm.wins`), then `VictoryScene`, which paints the dawn and puts `openRunEnd()` under it.
 - End of a run: `LAST_FLOOR` (`src/battle.ts`) is 24, and beating its boss wins. Every ending (death, win, or "New run" over a save) goes through `endRun()` in `src/run.ts`, which banks the shards (`mm.shards`) and deletes the save together. Shards come from `cleared` and `beaten` in `Carry`. `openRunEnd()` (`src/runEnd.ts`) is the screen both scenes show.
+- Deep runs (Phase 10): `deep` in `Carry` marks one. They run from `DEEP_FIRST` to `DEEP_LAST`, with their own save (`mm.deep`, `loadRun(true)`) and shard rates (`shardRates()`), and never touch the normal run, the best floor, wins or shortcuts. Always ask `lastFloor(deep)`, not `LAST_FLOOR`, whether a floor ends the run. `newDeepRun()` builds one, with no Outcast. Their themes, `DEEP_ORDER` bosses, and the last rows of `SPAWNS` and `TRAPS` are stand-ins until each zone's step.
+- Win XP: `recordWin(run)` keeps the best win's total XP in `mm.winXp` (`bestWinXp()`, also in the backup code). `totalXp()` and `levelFromXp()` in `src/spells.ts` convert between levels and XP. If `xpNeeded()` ever changes, old wins convert to a different level.
 - Upgrades: `src/upgrades.ts` has every permanent upgrade (`UPGRADES`: costs and one text per purchase), the shard bank, and your chosen starting spells. `BoardScene` lists them by group, so a new one only needs a row there, an icon sprite and its effect. `newRun()` in `src/run.ts` starts every run and copies what you own into `perks` in `Carry`; game code must read `perks`, never `ownedPerks()`, so buying can't change a saved run. Never start a run with a bare `{ level: 1 }` outside of testing.
 - Never lose what Matt has bought: `mm.upgrades` holds a count per upgrade key, so never rename or remove a key, shorten or reorder its tiers, or weaken what's owned without asking. Adding tiers and strengthening effects is safe.
 - Backup code: `src/backup.ts` turns permanent progress (not the saved run) into text and back, in a panel made of page elements, opened from BoardScene. New permanent progress must be added to its `Progress`, `current()` and `restore()`, and codes already made must keep working.
@@ -131,6 +140,7 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 - Buttons use `makeButton()` and fire on pointerup, so the finger that taps "Quit to title" doesn't also tap the title screen.
 
 ## Testing in the preview pane
+- To test a deep run: `deep(28)` in the console starts one on that floor with random spells, `deep(28, ['ward', 'thorns'])` holds those, and `deep()` carries on with its save. It's in `src/deepTest.ts`, and only dev builds have it.
 - To meet the Outcast: `game.scene.start('MazeScene', { level: 3, outcast: { floor: 3, game: 'threeSkulls', played: false } })`, then `openBet()`.
 - Jump straight into a level: `game.scene.stop('TitleScene'); game.scene.start('MazeScene', { level: 3 })`.
 - To check fog visuals without walking a maze, call `updateFog(x, y)` on a few cells (it marks them explored), then screenshot.

@@ -207,10 +207,16 @@ export const BOSSES: Record<BossKey, Boss> = {
 
 /** Beating this floor's boss wins the run. */
 export const LAST_FLOOR = 24;
+/** The floors of a `deep` run (see Carry in src/run.ts). Nothing on screen may say how many there are. */
+export const DEEP_FIRST = 25;
+export const DEEP_LAST = 33;
+export const lastFloor = (deep: boolean) => (deep ? DEEP_LAST : LAST_FLOOR);
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;
-const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard'];
+// Stand-ins on floors 27, 30 and 33, until Phase 10 gives each its own boss.
+const DEEP_ORDER: BossKey[] = ['forgeGolem', 'lurker', 'wraith'];
+const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard', ...DEEP_ORDER];
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
 

@@ -92,7 +92,7 @@ function runRows(run: Run, wind: boolean): Row[] {
     perks.reroll && `Card swaps: ${run.rerolls} of ${rerollsOf(perks)}`,
   ].filter((s): s is string => !!s);
   const progress: Row = {
-    name: `Floor ${run.level} of ${LAST_FLOOR}`,
+    name: run.deep ? `Floor ${run.level}` : `Floor ${run.level} of ${LAST_FLOOR}`,
     color: '#ffffff',
     right: `Level ${run.playerLevel}`,
     lines: [

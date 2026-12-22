@@ -1,8 +1,8 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, bossMaxHp, BOSSES, bossOn, LAST_FLOOR, startBattle, ZONE_FLOORS } from './battle';
+import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { GameKey, isGame, pickGame } from './games';
-import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, xpNeeded } from './spells';
+import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { practising, store } from './store';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
@@ -29,6 +29,7 @@ export type Carry = {
   rerolls: number; // left this run
   ladders: number; // left this run
   start: number; // the floor this run began on: 1, or later by a shortcut
+  deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
@@ -46,16 +47,30 @@ export function placeOutcast(level: number): OutcastSpot {
   return { floor: first + Math.floor(Math.random() * (last - first + 1)), game: pickGame(), played: false };
 }
 
+/** For `deep` runs, where he never appears. */
+export const noOutcast = (): OutcastSpot => ({ floor: 0, game: pickGame(), played: true });
+
 const RUN_KEY = 'mm.run';
+const DEEP_KEY = 'mm.deep'; // the save of a `deep` run, so neither kind ever touches the other's
+const saveKey = (deep?: boolean) => (deep ? DEEP_KEY : RUN_KEY);
 export const BEST_KEY = 'mm.bestLevel';
 
-export function recordFloor(floor: number) {
-  if (floor > Number(store.get(BEST_KEY) ?? 0)) store.set(BEST_KEY, String(floor));
+/** Keeps your deepest floor. A `deep` run doesn't count: the title screen shows this number. */
+export function recordFloor({ level: floor, deep }: Pick<Run, 'level' | 'deep'>) {
+  if (!deep && floor > Number(store.get(BEST_KEY) ?? 0)) store.set(BEST_KEY, String(floor));
 }
 
 export const WINS_KEY = 'mm.wins';
 export const wins = () => Number(store.get(WINS_KEY) ?? 0);
-export const recordWin = () => store.set(WINS_KEY, String(wins() + 1));
+export const WIN_XP_KEY = 'mm.winXp';
+/** All the XP of your best win: what a `deep` run gets to spend. */
+export const bestWinXp = () => Number(store.get(WIN_XP_KEY)) || 0;
+
+/** Call as the last boss falls, with the run as it was in the fight: his own XP is added here, since nothing else pays it. */
+export function recordWin(run: Run) {
+  store.set(WINS_KEY, String(wins() + 1));
+  store.set(WIN_XP_KEY, String(Math.max(bestWinXp(), totalXp(run.playerLevel, run.xp) + XP_BOSS)));
+}
 
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
@@ -63,14 +78,17 @@ export const SHARDS_FLOOR = 1;
 export const SHARDS_BOSS = 3;
 export const SHARDS_BET = 5;
 
-export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets'>;
+export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'deep'>;
 
-export const shardsEarned = (c: Earnings) => c.cleared * SHARDS_FLOOR + c.beaten * SHARDS_BOSS + c.bets * SHARDS_BET;
+/** What a floor and a boss pay in this kind of run. */
+export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 5 } : { floor: SHARDS_FLOOR, boss: SHARDS_BOSS });
+
+export const shardsEarned = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET;
 
 /** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
 export function endRun(c: Earnings) {
   addShards(shardsEarned(c));
-  clearRun();
+  store.remove(saveKey(c.deep));
 }
 
 // ---- Shortcuts ----
@@ -139,7 +157,16 @@ export function newRun(from?: Shortcut): Run {
     rerolls: rerollsOf(perks),
     ladders: perks.ladder ?? 0,
     start: from?.floor ?? 1,
+    deep: false,
   };
+}
+
+/** A `deep` run with these spells, at the level your best win's XP makes. Each level above 1 is a rank already spent on them. */
+export function newDeepRun(spells: Known[], winXp = bestWinXp()): Run {
+  const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, and gold for the prices down there
+  const charges = { ...NO_CHARGES };
+  for (const { key } of spells) charges[key] = startCharges(run.perks);
+  return { ...run, ...levelFromXp(winXp), spells, charges, outcast: noOutcast(), deep: true };
 }
 
 /** The fight at the end of this floor. */
@@ -204,22 +231,18 @@ export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
 }
 
 export function saveRun(run: Run) {
-  store.set(RUN_KEY, JSON.stringify(run));
-}
-
-function clearRun() {
-  store.remove(RUN_KEY);
+  store.set(saveKey(run.deep), JSON.stringify(run));
 }
 
 const isSpell = (key: unknown) => SPELLS.some((s) => s.key === key);
 
 // The saved run, or null if there is none (or it can't be read). Missing fields get defaults, so older saves keep working.
-export function loadRun(): Run | null {
+export function loadRun(deep = false): Run | null {
   try {
-    const r = JSON.parse(store.get(RUN_KEY) ?? 'null') as Partial<Run> | null;
+    const r = JSON.parse(store.get(saveKey(deep)) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
-    const level = Math.min(LAST_FLOOR, r.level!); // runs used to go deeper
+    const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
     const run: Run = {
       level,
@@ -237,12 +260,13 @@ export function loadRun(): Run | null {
       cleared: r.cleared ?? level - 1,
       beaten: r.beaten ?? Math.floor((level - 1) / ZONE_FLOORS),
       bets: r.bets ?? 0,
-      outcast: r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : placeOutcast(level),
+      outcast: r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
       ladders: r.ladders ?? 0,
       start: r.start ?? 1,
+      deep,
     };
     const boss = bossOn(run.level);
     if (r.atBoss && boss) {

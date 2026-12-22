@@ -2,7 +2,7 @@
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
 // Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
-import { Action, Battle, battleHp, bossMaxHp, bossOn, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { Action, Battle, battleHp, bossMaxHp, bossOn, DEEP_LAST, LAST_FLOOR, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { Known, Spell, SPELLS } from '../src/spells';
 
 const FIGHTS = Number(process.argv[2] ?? 100);
@@ -88,7 +88,7 @@ function fight(floor: number, set: Spell[], perks = {}) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = 1; floor <= LAST_FLOOR; floor++) {
+for (let floor = 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);

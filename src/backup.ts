@@ -2,12 +2,12 @@
 // Progress lives only in this browser, so this is the way to keep it safe, or to carry it to another device.
 // A code holds a version, a checksum (so half a code is refused) and the values below. Keep reading old versions.
 import { LAST_FLOOR } from './battle';
-import { BEST_KEY, SHORTCUT_KEY, SHORTCUTS, WINS_KEY } from './run';
+import { BEST_KEY, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { store } from './store';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
-type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number };
+type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number };
 
 const HEAD = 'MAGIC1';
 
@@ -29,6 +29,7 @@ function clean(raw: Record<string, unknown>): Progress {
     shortcut: SHORTCUTS.some((s) => s.floor >= shortcut) ? shortcut : 0,
     best: Math.min(LAST_FLOOR, whole(raw.best)),
     wins: whole(raw.wins),
+    winXp: whole(raw.winXp), // missing from older codes
   };
 }
 
@@ -40,6 +41,7 @@ const current = () =>
     shortcut: store.get(SHORTCUT_KEY),
     best: store.get(BEST_KEY),
     wins: store.get(WINS_KEY),
+    winXp: store.get(WIN_XP_KEY),
   });
 
 function checksum(text: string) {
@@ -73,6 +75,7 @@ function restore(p: Progress) {
   put(SHORTCUT_KEY, p.shortcut ? String(p.shortcut) : null);
   put(BEST_KEY, p.best ? String(p.best) : null);
   put(WINS_KEY, p.wins ? String(p.wins) : null);
+  put(WIN_XP_KEY, p.winXp ? String(p.winXp) : null);
 }
 
 const summary = (p: Progress) => {

@@ -63,7 +63,7 @@ export const CRYPT: Theme = {
   niches: 0,
 };
 
-// One look per zone, each ending with a boss. The last one goes on for ever.
+// One look per zone, each ending with a boss. The last three are only for `deep` runs, and are plain until Phase 10 gives them their real looks.
 // Floors stay dark and walls light, in every one, so the maze reads the same and monsters stand out.
 const THEMES: Theme[] = [
   {
@@ -197,6 +197,56 @@ const THEMES: Theme[] = [
     brick: 0x8a6a35,
     brickDark: 0x71552b,
     mortar: 0x33172c,
+  },
+  {
+    ...CRYPT,
+    name: 'The Stars Below',
+    dark: 0x070914,
+    tiles: [0x161a33, 0x191e3a, 0x13172d, 0x1d2242],
+    grout: 0x0e1124,
+    crack: 0x0b0d1c,
+    glint: 0x6f7fc0,
+    decor: { glint: 0.2, crack: 0.14 },
+    cap: 0x6a78b8,
+    capLight: 0xc3d0ff,
+    capDark: 0x535f98,
+    brick: 0x3a4478,
+    brickDark: 0x2f3764,
+    mortar: 0x191e3d,
+  },
+  {
+    ...CRYPT,
+    name: 'The Sleeper\'s Dream',
+    dark: 0x0d1416,
+    tiles: [0x24303a, 0x2a3642, 0x202b34, 0x2f3b48],
+    stone: [16, 16],
+    grout: 0x182129,
+    crack: 0x141b22,
+    growth: [0x7a5f86, 0x644d70],
+    decor: { growth: 0.3, crack: 0.08 },
+    cap: 0xa58cb8,
+    capLight: 0xe4cdf0,
+    capDark: 0x866f98,
+    brick: 0x5d6f86,
+    brickDark: 0x4c5b70,
+    mortar: 0x26303c,
+  },
+  {
+    ...CRYPT,
+    name: 'Hell',
+    dark: 0x170606,
+    tiles: [0x331414, 0x391717, 0x2d1111, 0x401b19],
+    stone: [8, 16],
+    grout: 0x220c0c,
+    crack: 0xa83a16,
+    bone: 0xb09a86,
+    decor: { crack: 0.34, bones: 0.26 },
+    cap: 0xa84a3a,
+    capLight: 0xf0906a,
+    capDark: 0x87382d,
+    brick: 0x6b2a28,
+    brickDark: 0x57211f,
+    mortar: 0x2e1010,
   },
 ];
 export const themeOf = (floor: number) => THEMES[Math.min(THEMES.length - 1, Math.floor((floor - 1) / ZONE_FLOORS))];

@@ -130,6 +130,19 @@ export const XP_FLOOR = 10;
 export const XP_BOSS = 25;
 export const xpNeeded = (playerLevel: number) => 20 + 5 * (playerLevel - 1);
 
+/** All the XP behind a player level and what's banked towards the next one. */
+export function totalXp(playerLevel: number, xp: number) {
+  for (let l = 1; l < playerLevel; l++) xp += xpNeeded(l);
+  return xp;
+}
+
+/** The other way round: the level that much XP makes, and what's left over. */
+export function levelFromXp(total: number) {
+  let playerLevel = 1;
+  while (total >= xpNeeded(playerLevel)) total -= xpNeeded(playerLevel++);
+  return { playerLevel, xp: total };
+}
+
 // ---- Level-up cards ----
 
 function shuffle<T>(a: T[]) {

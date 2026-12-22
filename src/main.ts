@@ -6,7 +6,9 @@ import { MazeScene } from './scenes/MazeScene';
 import { OutcastScene } from './scenes/OutcastScene';
 import { TitleScene } from './scenes/TitleScene';
 import { VictoryScene } from './scenes/VictoryScene';
+import { startDeepTest } from './deepTest';
 import { showPracticeLabel, practiceRun } from './practice';
+import type { Spell } from './spells';
 import { practising } from './store';
 import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
@@ -41,4 +43,4 @@ if (practising) {
 }
 
 // Dev-only handle for debugging from the console; stripped from production builds.
-if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
+if (import.meta.env.DEV) Object.assign(window, { game, deep: (floor?: number, spells?: Spell[]) => startDeepTest(game, floor, spells) });
