@@ -249,27 +249,27 @@ type BattleSpell = { power: number[]; cooldown: number; text: (n: number) => str
 
 const REVEAL_BOOST = [75, 85, 100, 115, 130]; // % on your next hit
 export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
-  blast: { power: [12, 15, 19, 24, 30], cooldown: 1, text: (n) => `${n} damage` },
+  blast: { power: [16, 21, 27, 34, 42], cooldown: 1, text: (n) => `${n} damage` },
   ward: { power: [20, 25, 31, 38, 48], cooldown: 2, text: (n) => `Absorbs ${n} this turn` },
   freeze: { power: [8, 10, 12, 15, 19], cooldown: 5, text: (n) => `${n} damage, cancels its move` },
   reveal: { power: [6, 8, 10, 12, 15], cooldown: 2, text: () => '' },
-  blink: { power: [5, 7, 9, 11, 14], cooldown: 4, text: (n) => `Dodge next attack, hit for ${n}` },
+  blink: { power: [5, 7, 9, 11, 14], cooldown: 5, text: (n) => `Dodge next attack, hit for ${n}` },
   banish: { power: [34, 42, 53, 66, 82], cooldown: 3, text: (n) => `Charge a turn, then ${n} damage` },
-  lightning: { power: [8, 10, 12, 15, 19], cooldown: 2, text: (n) => `Hits twice for ${n}` },
+  lightning: { power: [10, 13, 16, 20, 25], cooldown: 2, text: (n) => `Hits twice for ${n}` },
   ember: { power: [5, 6, 8, 10, 12], cooldown: 3, text: (n) => `Burns for ${n}, 4 turns` },
   drain: { power: [8, 10, 12, 15, 19], cooldown: 3, text: (n) => `${n} damage, heals the same` },
-  thorns: { power: [10, 13, 16, 20, 25], cooldown: 4, text: (n) => `${n} back per hit, 3 turns` },
-  hex: { power: [30, 35, 40, 45, 50], cooldown: 4, text: (n) => `Boss deals ${n}% less, 3 turns` },
-  decoy: { power: [16, 20, 25, 31, 39], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
-  recall: { power: [50, 60, 70, 80, 90], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
+  thorns: { power: [15, 19, 24, 30, 38], cooldown: 4, text: (n) => `${n} back per hit, 3 turns` },
+  hex: { power: [35, 40, 45, 50, 55], cooldown: 4, text: (n) => `Boss deals ${n}% less, 3 turns` },
+  decoy: { power: [15, 19, 23, 29, 36], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
+  recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
 };
 // What pairs of spells add (see PAIRS in src/spells.ts).
 const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
 const SIPHON_HEAL = 1.25; // Drain, on a hexed boss. Double was far too strong: 78% wins on floor 24 with no upgrades
-const TRUE_SIGHT_BOOST = 1; // the share of Reveal's bonus an instant Banish keeps
-const BRISTLE_BACK = 0.5; // of what Ward absorbs
-const VANISH_DECOY = 0.25; // of a Decoy, for each dodge
-const FIRESTORM_BURN = 1.5; // of the burn's damage, on each Lightning hit
+const TRUE_SIGHT_BOOST = 0.75; // the share of Reveal's bonus an instant Banish keeps
+const BRISTLE_BACK = 1; // of what Ward absorbs
+const VANISH_DECOY = 0.15; // of a Decoy, for each dodge
+const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
 
 /** What Recall would heal right now. */
 const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
@@ -287,7 +287,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
     if (heal <= 0) return 'No hit to heal back yet';
     return paired(held, 'aftershock') ? `Heals ${heal}, hits for ${heal}` : `Heals back ${heal}`;
   }
-  if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, half hits back`;
+  if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, all hits back`;
   return null;
 }
 
@@ -411,8 +411,8 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
-const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.5, freeze: 2, reveal: 2, banish: 0.75, lightning: 2.25, ember: 3, drain: 1.5, thorns: 1.5 };
-const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.4 }; // Recall's power is a percentage
+const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1 };
+const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.5 }; // Recall's power is a percentage
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
 export function mirrored(b: Battle, action: Action, held: Known[], playerLevel: number): { kind: 'hit' | 'guard' | 'curse'; n: number } {

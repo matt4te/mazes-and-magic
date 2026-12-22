@@ -53,8 +53,8 @@ export const PAIRS: Pair[] = [
   { key: 'shatter', name: 'Shatter', spells: ['blast', 'freeze'], text: '#bfe0ff', maze: 'Blast also destroys frozen enemies in its path', battle: 'Blast hits 50% harder the turn after Freeze' },
   { key: 'siphon', name: 'Siphon', spells: ['drain', 'hex'], text: '#ff9ab8', maze: 'With Drain active, killing a hexed enemy restores 2 hearts', battle: 'Drain heals 25% more while the boss is hexed' },
   { key: 'trueSight', name: 'True Sight', spells: ['reveal', 'banish'], text: '#e3b8ff', maze: 'Reveal shows every enemy for 10 swipes, and Banish can hit them through the fog', battle: 'After Reveal, Banish strikes at once' },
-  { key: 'bristle', name: 'Bristle', spells: ['ward', 'thorns'], text: '#aef0a0', maze: 'An enemy your ward blocks is destroyed', battle: 'Half of what Ward absorbs hits the boss back' },
-  { key: 'firestorm', name: 'Firestorm', spells: ['lightning', 'ember'], text: '#ffd08a', maze: 'Every enemy Lightning kills leaves fire where it stood', battle: 'Each Lightning hit on a burning boss burns it again, 50% harder' },
+  { key: 'bristle', name: 'Bristle', spells: ['ward', 'thorns'], text: '#aef0a0', maze: 'An enemy your ward blocks is destroyed', battle: 'Everything Ward absorbs hits the boss back' },
+  { key: 'firestorm', name: 'Firestorm', spells: ['lightning', 'ember'], text: '#ffd08a', maze: 'Every enemy Lightning kills leaves fire where it stood', battle: 'Each Lightning hit on a burning boss burns it again, twice as hard' },
   { key: 'vanish', name: 'Vanish', spells: ['blink', 'decoy'], text: '#f0c8ff', maze: 'Blink leaves a decoy where you were', battle: 'Dodging an attack with Blink also sets up a small decoy' },
   { key: 'aftershock', name: 'Aftershock', spells: ['blast', 'recall'], text: '#ffb09a', maze: 'Your mark explodes when you jump back, killing enemies within 2 steps', battle: 'Recall also hits the boss for what it heals' },
 ];
