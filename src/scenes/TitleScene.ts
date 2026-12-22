@@ -387,14 +387,22 @@ export class TitleScene extends Phaser.Scene {
       y += rowH + (line.indent ? 12 : 18);
     }
     y += 10;
-    const turn = this.add.text(W / 2, y, page < HELP.length - 1 ? 'Next ›' : '‹ First page', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
-    turn.setInteractive(new Phaser.Geom.Rectangle(-120, -20, turn.width + 240, turn.height + 40), Phaser.Geom.Rectangle.Contains);
-    turn.on('pointerup', () => {
-      this.help?.destroy();
-      this.help = undefined;
-      this.openHelp((page + 1) % HELP.length);
-    });
-    items.push(turn);
+    // Back on the left, onward on the right, each with half the panel's width to tap.
+    const turnTo = (x: number, label: string, to: number) => {
+      const turn = this.add.text(x, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
+      const tapW = panelW / 2 - 10;
+      turn.setInteractive(new Phaser.Geom.Rectangle((turn.width - tapW) / 2, -20, tapW, turn.height + 40), Phaser.Geom.Rectangle.Contains);
+      turn.on('pointerup', () => {
+        this.help?.destroy();
+        this.help = undefined;
+        this.openHelp(to);
+      });
+      items.push(turn);
+      return turn;
+    };
+    if (page > 0) turnTo(W / 2 - panelW / 4, '‹ Back', page - 1);
+    const last = page === HELP.length - 1;
+    const turn = turnTo(W / 2 + panelW / 4, last ? 'First page' : 'Next ›', last ? 0 : page + 1);
     y += turn.height + 14;
 
     const panelH = y + 20;
