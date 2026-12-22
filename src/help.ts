@@ -19,7 +19,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both. The pause menu can also turn off screen shake.' },
 ], [
-  { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random. Tap a spell to use it.' },
+  { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
   { icon: { sprite: 'icon-blast' }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
   { icon: { sprite: 'icon-reveal' }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
   { icon: { sprite: 'icon-blink' }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to jump 3 cells through walls.', indent: true },
@@ -36,7 +36,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
   { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
 ], [
-  { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and the pause menu lists the pairs you have. The Pair finder upgrade makes them turn up more.' },
+  { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and "Your build" in the pause menu lists the pairs you have and the ones you\'re one spell away from. The Pair finder upgrade makes them turn up more.' },
   ...PAIRS.map((p): HelpLine => ({ icon: { sprite: `icon-${p.spells[0]}` }, label: `${p.name}: ${p.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: p.text, text: `${p.maze}. Boss fights: ${p.battle}.`, indent: true })),
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },

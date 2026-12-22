@@ -288,6 +288,7 @@ Simulated one at a time, Quick cast and the first four weapons added almost noth
 - [x] Weapons also strengthen spells, 3% for each weapon; Quick cast also makes spells of 3+ turns recover a turn sooner. Simulated careless wins on floor 24 with +30 HP, Second wind, Quick cast and 4 hearts, by weapon: 44, 58, 59, 70, 88% (were 36, 39, 41, 44, 68%). With every boss upgrade and two more level-ups: 95% (was 84%)
 - [x] Purse grows with the floor you start on, and a third tier pays gold for each boss; Charged up gets a third tier that charges every spell after a boss; ladders restore 2 hearts
 - [x] New: Sure-footed (Body, 35), Trader's map (Explore, 20), Pair finder (third tier of New cards, 35)
+- [x] "Your build" in the pause menu: your spells and their next ranks, active pairs and ones a spell away, and the run's upgrades and progress
 - To check by playing: whether Rare goods is too good, now that its card stays at 10 gold while other prices rise
 
 ## Phase 10: Packaging

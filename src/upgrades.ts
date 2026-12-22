@@ -15,6 +15,7 @@ type Upgrade = {
   icon: string; // a sprite
   costs: number[]; // one per purchase
   texts: string[]; // what you have after each purchase
+  now?: string[]; // everything you have after each purchase, where `texts` only gives the latest
   names?: string[]; // when each purchase is a thing of its own: its name and sprite
   icons?: string[];
 };
@@ -27,9 +28,9 @@ export const UPGRADES: Upgrade[] = [
   { key: 'boots', group: 'Body', name: 'Sure-footed', icon: 'boots', costs: [35], texts: ['The first web, arrow, flame vent or smoke bomb on each floor does nothing to you'] },
   { key: 'quick', group: 'Magic', name: 'Quick cast', icon: 'hourglass', costs: [40], texts: ['Your first spell in each boss fight recovers at once. Slow ones (3+ turns) recover a turn sooner'] },
   { key: 'loadout', group: 'Magic', name: 'Starting spells', icon: 'book', costs: [15, 30], texts: ['Swap one of your 4 starting spells', 'Choose all 4 of your starting spells'] },
-  { key: 'charges', group: 'Magic', name: 'Charged up', icon: 'orb', costs: [10, 20, 30], texts: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell', 'Each boss you beat also gives every spell a charge'] },
+  { key: 'charges', group: 'Magic', name: 'Charged up', icon: 'orb', costs: [10, 20, 30], texts: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell', 'Each boss you beat also gives every spell a charge'], now: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell', 'Start with 2 charges of each spell. Each boss you beat gives every spell a charge'] },
   { key: 'study', group: 'Magic', name: 'Early study', icon: 'scroll', costs: [20, 40], texts: ['Start with a level-up card to pick', 'Start with 2 level-up cards to pick'] },
-  { key: 'reroll', group: 'Magic', name: 'New cards', icon: 'dice', costs: [15, 25, 35], names: ['New cards', 'New cards', 'Pair finder'], texts: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones', 'New-spell cards always include one that pairs with a spell you hold, if any can'] },
+  { key: 'reroll', group: 'Magic', name: 'New cards', icon: 'dice', costs: [15, 25, 35], names: ['New cards', 'New cards', 'Pair finder'], texts: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones', 'New-spell cards always include one that pairs with a spell you hold, if any can'], now: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones', '3 card swaps per run. New-spell cards always include one that pairs with a spell you hold, if any can'] },
   {
     key: 'weapon',
     group: 'Gear',
@@ -43,17 +44,27 @@ export const UPGRADES: Upgrade[] = [
       '+8 damage, spells +12%. Every 3rd hit does triple',
       '+10 damage, spells +15%. Each hit heals you for a quarter of its damage',
     ],
+    now: [
+      '+2 damage, and spells hit 3% harder',
+      '+4 damage, spells +6%. Every 3rd hit does double',
+      '+6 damage, spells +9%. Every 3rd hit does double and brings spells back a turn sooner',
+      '+8 damage, spells +12%. Every 3rd hit does triple and brings spells back a turn sooner',
+      '+10 damage, spells +15%. Every 3rd hit does triple and brings spells back a turn sooner. Each hit heals you for a quarter of its damage',
+    ],
     names: WEAPONS.slice(1).map((w) => w.name),
     icons: WEAPONS.slice(1).map((w) => w.icon),
   },
   { key: 'bag', group: 'Gear', name: 'Bigger bag', icon: 'satchel', costs: [20], texts: ['A 4th slot in your bag'] },
-  { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20, 30], texts: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Each boss you beat also pays 8 gold'] },
+  { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20, 30], texts: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Each boss you beat also pays 8 gold'], now: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper. Each boss you beat pays 8 gold'] },
   { key: 'trade', group: 'Gear', name: 'Rare goods', icon: 'trader', costs: [25], texts: ['The trader also sells a level-up card, one per floor'] },
   { key: 'sight', group: 'Explore', name: 'Keen eyes', icon: 'icon-reveal', costs: [30], texts: ['See 1 step farther'] },
   { key: 'map', group: 'Explore', name: 'Trader\'s map', icon: 'map', costs: [20], texts: ['The trader is marked on every floor from the start'] },
-  { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'] },
+  { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'], now: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Start every floor with a lit torch. Torches light 4 extra steps instead of 2'] },
   { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape to the next floor, with +2 hearts', '2 ladders per run', '3 ladders per run'] },
 ];
+
+/** All that an upgrade does once it's been bought n times. */
+export const upgradeNow = (u: Upgrade, n: number) => (u.now ?? u.texts)[n - 1];
 
 // ---- What each is worth, given how many times it was bought ----
 

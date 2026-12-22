@@ -2,12 +2,13 @@ import Phaser from 'phaser';
 import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, LAST_FLOOR, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
+import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
-import { pairInfo, pairLines, Spell, spellInfo, XP_BOSS } from '../spells';
+import { pairInfo, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -59,6 +60,7 @@ export class BattleScene extends Phaser.Scene {
   private wardRing!: Phaser.GameObjects.Arc;
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
   private pauseMenu!: Phaser.GameObjects.Container;
+  private closeBuild?: () => void; // set while "Your build" is open over the pause menu
 
   constructor() {
     super('BattleScene');
@@ -71,6 +73,7 @@ export class BattleScene extends Phaser.Scene {
     this.playing = false; // quitting can cut a turn's animation short
     this.b = undefined;
     this.shortcut = null;
+    this.closeBuild = undefined;
     this.buttons = [];
   }
 
@@ -80,7 +83,8 @@ export class BattleScene extends Phaser.Scene {
     clearStop(this);
     this.cameras.main.fadeIn(500, 60, 0, 10);
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape') this.setPaused(!this.pauseMenu?.visible);
+      if (e.key === 'Escape' && this.closeBuild) this.closeBuild();
+      else if (e.key === 'Escape') this.setPaused(!this.pauseMenu?.visible);
       else if (e.key === '0') this.act('staff');
       else if (this.run.spells[Number(e.key) - 1]) this.act(this.run.spells[Number(e.key) - 1].key);
     });
@@ -281,7 +285,7 @@ export class BattleScene extends Phaser.Scene {
   private buildPause() {
     this.menuButton(60, 66, 76, 76, 'II', 34, () => this.setPaused(true));
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
-    const title = this.add.text(360, 400, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const title = this.add.text(360, 330, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.menuButton(x, 860, 202, 100, label(), 32, () => {
         flip();
@@ -297,8 +301,8 @@ export class BattleScene extends Phaser.Scene {
       .container(0, 0, [
         shade,
         title,
-        this.label(360, 330, pairLines(this.run.spells, 'battle'), 23, '#ffd166').setWordWrapWidth(640).setLineSpacing(6).setOrigin(0.5, 1),
-        this.menuButton(360, 600, 420, 100, 'Resume', 38, () => this.setPaused(false)),
+        this.menuButton(360, 470, 420, 100, 'Resume', 38, () => this.setPaused(false)),
+        this.menuButton(360, 600, 420, 100, 'Your build', 38, () => this.showBuild()),
         this.menuButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this)),
         toggle(251, musicLabel, toggleMusic),
         toggle(469, soundLabel, toggleSound),
@@ -307,6 +311,10 @@ export class BattleScene extends Phaser.Scene {
       ])
       .setDepth(DEPTH_MENU)
       .setVisible(false);
+  }
+
+  private showBuild() {
+    this.closeBuild = openBuild(this, { run: this.run, wind: this.b!.wind, depth: DEPTH_MENU + 1, onClose: () => (this.closeBuild = undefined) });
   }
 
   private setPaused(on: boolean) {
@@ -748,6 +756,7 @@ export class BattleScene extends Phaser.Scene {
   // ---- The end ----
 
   private showEnd(title: string, color: string, lines: string, buttons: [string, () => void][]) {
+    this.closeBuild?.();
     this.pauseMenu.setVisible(false);
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.82).setInteractive();
     const head = this.add.text(360, 400, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 660 } }).setOrigin(0.5);
@@ -769,6 +778,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private showRunEnd(won: boolean) {
+    this.closeBuild?.();
     this.pauseMenu.setVisible(false);
     if (won) {
       this.cameras.main.fadeOut(700, 255, 236, 190);

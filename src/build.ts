@@ -1,0 +1,218 @@
+// "Your build": the page both pause menus open, with your spells, your pairs and the rest of your run.
+import Phaser from 'phaser';
+import { battleText, LAST_FLOOR } from './battle';
+import { Run, shardsEarned } from './run';
+import { play } from './sound';
+import { chargeCap, Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, xpNeeded } from './spells';
+import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
+
+type Tab = 'Spells' | 'Pairs' | 'Run';
+const TABS: Tab[] = ['Spells', 'Pairs', 'Run'];
+
+type Line = { msg: string; color: string };
+type Row = {
+  header?: string; // a heading above this row
+  icons?: string[]; // one or two sprites
+  trim?: number;
+  name: string;
+  color: string;
+  right?: string; // beside the name
+  lines: Line[];
+};
+
+const TOP = 200;
+const BOTTOM = 1150;
+const SIZES = [25, 24, 23, 22]; // the largest that fits on one page is used
+const PAGED = 24; // when none does
+const GAP = 10;
+
+const MAZE = '#e9d8ff';
+const BATTLE = '#ffb3a8';
+const NOTE = '#cbbbe8';
+const GOLD_TEXT = '#ffd166';
+
+// ---- What each tab says ----
+
+function spellRows(run: Run): Row[] {
+  return run.spells.map(({ key, rank }) => {
+    const sp = spellInfo(key);
+    const weapon = run.perks.weapon;
+    return {
+      icons: [iconKey(key)],
+      trim: sp.color,
+      name: sp.name,
+      color: sp.text,
+      right: `Rank ${rank} · ${run.charges[key]}/${chargeCap(rank)} charges`,
+      lines: [
+        { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
+        { msg: `Battle: ${battleText(key, rank, false, weapon)}`, color: BATTLE },
+        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, weapon)}` : 'Highest rank', color: GOLD_TEXT },
+      ],
+    };
+  });
+}
+
+function pairRows(held: Known[]): Row[] {
+  const both = (p: { maze: string; battle: string }): Line[] => [
+    { msg: `Maze: ${p.maze}`, color: MAZE },
+    { msg: `Battle: ${p.battle}`, color: BATTLE },
+  ];
+  const active = pairsIn(held).map((p): Row => ({ icons: p.spells.map(iconKey), trim: GOLD, name: p.name, color: p.text, right: p.spells.map((s) => spellInfo(s).name).join(' + '), lines: both(p) }));
+  const missing = SPELLS.map((s) => s.key).filter((key) => !held.some((k) => k.key === key));
+  const near = missing.flatMap((key: Spell) =>
+    pairsWith(held, key).map(({ pair, partner }): Row => ({ icons: [iconKey(key)], trim: DULL, name: `Learn ${spellInfo(key).name}`, color: spellInfo(key).text, right: `Pairs with ${spellInfo(partner).name}`, lines: both(pair) })),
+  );
+  if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Two spells that pair do something extra while you hold both.', color: NOTE }] });
+  active[0].header = 'Active';
+  if (near.length) near[0].header = 'One spell away';
+  return [...active, ...near];
+}
+
+function runRows(run: Run, wind: boolean): Row[] {
+  const { perks } = run;
+  const shards = shardsEarned(run);
+  const left = [
+    perks.wind && `Second wind: ${wind ? 'ready' : 'used'}`,
+    perks.ladder && `Ladders: ${run.ladders} of ${perks.ladder}`,
+    perks.reroll && `Card swaps: ${run.rerolls} of ${rerollsOf(perks)}`,
+  ].filter((s): s is string => !!s);
+  const progress: Row = {
+    name: `Floor ${run.level} of ${LAST_FLOOR}`,
+    color: '#ffffff',
+    right: `Level ${run.playerLevel}`,
+    lines: [
+      { msg: `${run.xp} of ${xpNeeded(run.playerLevel)} XP to level ${run.playerLevel + 1}`, color: MAZE },
+      { msg: `${shards} shard${shards === 1 ? '' : 's'} earned, paid when the run ends`, color: '#9be8ff' },
+      ...(left.length ? [{ msg: left.join(' · '), color: GOLD_TEXT }] : []),
+    ],
+  };
+  const list = (has: Perks, wanted: (n: number, inRun: number) => boolean, trim: number) =>
+    UPGRADES.filter((u) => wanted(has[u.key] ?? 0, perks[u.key] ?? 0)).map((u): Row => {
+      const n = has[u.key]!;
+      return { icons: [u.icons?.[n - 1] ?? u.icon], trim, name: u.names?.[n - 1] ?? u.name, color: GOLD_TEXT, right: u.costs.length > 1 ? `${n} of ${u.costs.length}` : undefined, lines: [{ msg: upgradeNow(u, n), color: NOTE }] };
+    });
+  const active = list(perks, (n) => n > 0, GOLD);
+  const later = list(ownedPerks(), (n, inRun) => n > inRun, DULL);
+  if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Shards buy upgrades on the title screen.', color: NOTE }] });
+  active[0].header = 'Upgrades in this run';
+  if (later.length) later[0].header = 'From your next run';
+  return [progress, ...active, ...later];
+}
+
+// ---- The page ----
+
+type Options = {
+  run: Run;
+  wind?: boolean; // Second wind is still to be used, if a boss fight knows better than the run
+  depth: number;
+  onClose: () => void;
+};
+
+/** Opens the page over a pause menu. Returns what closes it. Uses no tweens, because pausing stops them. */
+export function openBuild(scene: Phaser.Scene, { run, wind = run.wind, depth, onClose }: Options) {
+  let view: Phaser.GameObjects.Container | undefined;
+  let tab: Tab = 'Spells';
+  let page = 0;
+
+  const close = () => {
+    if (!view) return;
+    view.destroy();
+    view = undefined;
+    onClose();
+  };
+  const title = (x: number, y: number, msg: string, size: number, color: string) =>
+    scene.add.text(x, y, msg, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: `${size}px`, color, fontStyle: 'bold' }).setOrigin(0.5);
+  const button = (x: number, y: number, w: number, h: number, msg: string, size: number, onTap: () => void, trim = VIOLET, fill = STONE, color = '#e9d8ff') => {
+    const bg = frame(scene, x, y, w, h, trim, fill).press();
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.getDistance() > 30) return;
+      play('tap');
+      onTap();
+    });
+    return [bg, title(x, y, msg, size, color)];
+  };
+
+  // One row, drawn from y = 0 so it can be measured before it's placed.
+  const drawRow = (row: Row, size: number) => {
+    const parts: (Phaser.GameObjects.Text | Phaser.GameObjects.Image)[] = [];
+    let y = 0;
+    if (row.header) {
+      parts.push(scene.add.text(24, y + 4, row.header, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '32px', color: GOLD_TEXT, fontStyle: 'bold' }));
+      y += 48;
+    }
+    const top = y;
+    const x = row.icons ? 124 : 40;
+    const style = (n: number, color: string) => ({ fontFamily: READ_FONT, fontSize: `${n}px`, color });
+    y += 12;
+    const name = scene.add.text(x, y, row.name, { ...style(size + 5, row.color), fontStyle: 'bold' });
+    const texts = [name];
+    if (row.right) texts.push(scene.add.text(684, y + name.height / 2, row.right, style(size - 1, NOTE)).setOrigin(1, 0.5));
+    y += name.height + 2;
+    for (const { msg, color } of row.lines) {
+      const line = scene.add.text(x, y, msg, { ...style(size, color), wordWrap: { width: 684 - x } });
+      texts.push(line);
+      y += line.height + 1;
+    }
+    const h = Math.ceil((y + 11 - top) / 4) * 4;
+    const mid = top + h / 2;
+    const two = row.icons?.length === 2;
+    const icons = (row.icons ?? []).map((key, i) => scene.add.image(72 + (two ? (i ? 14 : -14) : 0), mid + (two ? (i ? 24 : -24) : 0), key).setScale(two ? 2.8 : 3.6));
+    parts.push(frame(scene, 360, mid, 688, h, row.trim ?? DULL, PANEL), ...icons, ...texts);
+    return { parts, h: top + h };
+  };
+  type Drawn = ReturnType<typeof drawRow>;
+  const tall = (rows: Drawn[]) => rows.reduce((sum, r) => sum + r.h + GAP, -GAP);
+
+  // Every row at the largest size that fits them all, or split over pages.
+  const layOut = (rows: Row[]): Drawn[][] => {
+    const drop = (drawn: Drawn[]) => drawn.forEach((r) => r.parts.forEach((p) => p.destroy()));
+    for (const size of SIZES) {
+      const drawn = rows.map((r) => drawRow(r, size));
+      if (tall(drawn) <= BOTTOM - TOP) return [drawn];
+      drop(drawn);
+    }
+    const pages: Drawn[][] = [[]];
+    for (const r of rows.map((row) => drawRow(row, PAGED))) {
+      const last = pages[pages.length - 1];
+      if (last.length && tall([...last, r]) > BOTTOM - TOP) pages.push([r]);
+      else last.push(r);
+    }
+    return pages;
+  };
+
+  const draw = () => {
+    view?.destroy();
+    const shade = scene.add.rectangle(360, 640, 720, 1280, 0x0b0814).setInteractive(); // swallows taps
+    const parts: Phaser.GameObjects.GameObject[] = [shade, title(360, 62, 'Your build', 56, GOLD_TEXT)];
+    TABS.forEach((t, i) => {
+      const on = t === tab;
+      parts.push(...button(131 + i * 229, 146, 221, 76, t, 34, () => {
+        tab = t;
+        page = 0;
+        draw();
+      }, on ? GOLD : DULL, on ? STONE : PANEL, on ? GOLD_TEXT : '#8f7cb3'));
+    });
+    const pages = layOut(tab === 'Spells' ? spellRows(run) : tab === 'Pairs' ? pairRows(run.spells) : runRows(run, wind));
+    pages.forEach((rows, i) => {
+      if (i !== page) return rows.forEach((r) => r.parts.forEach((p) => p.destroy()));
+      let y = TOP;
+      for (const r of rows) {
+        for (const p of r.parts) p.y += y;
+        parts.push(...r.parts);
+        y += r.h + GAP;
+      }
+    });
+    if (pages.length > 1) {
+      parts.push(...button(195, 1212, 310, 84, 'Back', 42, close));
+      parts.push(...button(525, 1212, 310, 84, page < pages.length - 1 ? 'More ›' : '‹ First page', 38, () => {
+        page = (page + 1) % pages.length;
+        draw();
+      }, GOLD));
+    } else parts.push(...button(360, 1212, 420, 84, 'Back', 42, close));
+    view = scene.add.container(0, 0, parts).setDepth(depth);
+  };
+
+  draw();
+  return close;
+}

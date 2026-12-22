@@ -21,24 +21,26 @@ type SpellInfo = {
   about: string;
   weight: number; // how often an orb charges it, against the others you hold
   power: number[]; // strength by rank: walls, swipes, ms, cells, targets, reach or a tier (see the cast functions)
-  rank3: string;
+  rank3: string; // what reaching it adds
   rank5: string;
+  at3: string; // all it does from then on, as `about` is for ranks 1 and 2
+  at5: string;
 };
 
 export const SPELLS: SpellInfo[] = [
-  { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c', weight: 2, about: 'Breaks a wall', power: [1, 1, 2, 2, 3], rank3: 'Breaks 2 walls in a row', rank5: 'Breaks 3 walls in a row' },
-  { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2', weight: 2, about: 'Marks the exit through the fog', power: [0, 0, 1, 1, 2], rank3: 'Also shows the trader', rank5: 'Also shows every orb' },
-  { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff', weight: 2, about: 'Jumps 3 cells, through walls', power: [3, 3, 4, 4, 5], rank3: 'Jumps 4 cells', rank5: 'Jumps 5 cells' },
-  { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff', weight: 2, about: 'Ices enemies in sight for 4s', power: [4000, 4000, 6000, 6000, 8000], rank3: 'Ice lasts 6s', rank5: 'Ice lasts 8s' },
-  { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf', weight: 2, about: 'Blocks one hit, lasts 10 swipes', power: [10, 10, 15, 15, 20], rank3: 'Lasts 15 swipes', rank5: 'Lasts 20 swipes' },
-  { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf', weight: 1, about: 'Destroys an enemy for good', power: [1, 1, 2, 2, Infinity], rank3: 'Hits 2 enemies in line', rank5: 'Hits every enemy in line' },
-  { key: 'lightning', name: 'Lightning', color: 0xfff04d, dark: 0x5c5410, text: '#fff27a', weight: 2, about: 'Kills the first enemy in line, then jumps to 1 more within 4 cells', power: [4, 4, 8, 8, 8], rank3: 'Jumps up to 8 cells', rank5: 'Jumps to 3 more enemies' },
-  { key: 'ember', name: 'Ember', color: 0xffb627, dark: 0x5e3f0a, text: '#ffc65c', weight: 2, about: 'Your next glide leaves a trail of fire that kills enemies', power: [6, 6, 9, 9, 9], rank3: 'Fire burns for 9 swipes', rank5: 'Your next 2 glides leave fire' },
-  { key: 'drain', name: 'Drain', color: 0xd62246, dark: 0x560d1c, text: '#ff6f8b', weight: 1, about: 'Your next kill within 10 swipes restores a heart', power: [10, 10, 15, 15, 15], rank3: 'Lasts 15 swipes', rank5: 'Your next 2 kills each restore a heart' },
-  { key: 'thorns', name: 'Thorns', color: 0x8bc34a, dark: 0x34501a, text: '#aee571', weight: 2, about: 'Grows brambles where you stand. Enemies can\'t pass', power: [0, 0, 1, 1, 2], rank3: 'Also fills the cells next to you', rank5: 'Kills enemies that touch it' },
-  { key: 'hex', name: 'Hex', color: 0xcfd3e6, dark: 0x474b61, text: '#dfe3f5', weight: 2, about: 'Enemies in sight wander, safe to glide into, for 10s', power: [10000, 10000, 15000, 15000, Infinity], rank3: 'Lasts 15s', rank5: 'Lasts the rest of the floor' },
-  { key: 'decoy', name: 'Decoy', color: 0xd8b27a, dark: 0x54401f, text: '#ecc994', weight: 2, about: 'Leaves a copy of you. Monsters go for it instead of you for 6s', power: [6000, 6000, 9000, 9000, 14000], rank3: 'Lasts 9s', rank5: 'Lasts 14s' },
-  { key: 'recall', name: 'Recall', color: 0x1fc7b6, dark: 0x0e4a45, text: '#5fe8d8', weight: 2, about: 'Leaves a mark. Tap again to jump back to it from anywhere', power: [1, 1, 2, 2, 3], rank3: 'Each mark lasts for 2 jumps', rank5: 'Each mark lasts for 3 jumps' },
+  { key: 'blast', name: 'Blast', color: 0xff6b35, dark: 0x5a2414, text: '#ff8a5c', weight: 2, about: 'Breaks a wall', power: [1, 1, 2, 2, 3], rank3: 'Breaks 2 walls in a row', rank5: 'Breaks 3 walls in a row', at3: 'Breaks 2 walls in a row', at5: 'Breaks 3 walls in a row' },
+  { key: 'reveal', name: 'Reveal', color: 0x7bdff2, dark: 0x1d4a55, text: '#7bdff2', weight: 2, about: 'Marks the exit through the fog', power: [0, 0, 1, 1, 2], rank3: 'Also shows the trader', rank5: 'Also shows every orb', at3: 'Marks the exit and the trader through the fog', at5: 'Marks the exit, the trader and every orb through the fog' },
+  { key: 'blink', name: 'Blink', color: 0xc77dff, dark: 0x45246b, text: '#d9a6ff', weight: 2, about: 'Jumps 3 cells, through walls', power: [3, 3, 4, 4, 5], rank3: 'Jumps 4 cells', rank5: 'Jumps 5 cells', at3: 'Jumps 4 cells, through walls', at5: 'Jumps 5 cells, through walls' },
+  { key: 'freeze', name: 'Freeze', color: 0x4d8dff, dark: 0x1b3570, text: '#8ab4ff', weight: 2, about: 'Ices enemies in sight for 4s', power: [4000, 4000, 6000, 6000, 8000], rank3: 'Ice lasts 6s', rank5: 'Ice lasts 8s', at3: 'Ices enemies in sight for 6s', at5: 'Ices enemies in sight for 8s' },
+  { key: 'ward', name: 'Ward', color: 0x4fd69c, dark: 0x1a5240, text: '#7ff0bf', weight: 2, about: 'Blocks one hit, lasts 10 swipes', power: [10, 10, 15, 15, 20], rank3: 'Lasts 15 swipes', rank5: 'Lasts 20 swipes', at3: 'Blocks one hit, lasts 15 swipes', at5: 'Blocks one hit, lasts 20 swipes' },
+  { key: 'banish', name: 'Banish', color: 0xff5fa2, dark: 0x661f40, text: '#ff8fbf', weight: 1, about: 'Destroys an enemy for good', power: [1, 1, 2, 2, Infinity], rank3: 'Hits 2 enemies in line', rank5: 'Hits every enemy in line', at3: 'Destroys 2 enemies in line for good', at5: 'Destroys every enemy in line for good' },
+  { key: 'lightning', name: 'Lightning', color: 0xfff04d, dark: 0x5c5410, text: '#fff27a', weight: 2, about: 'Kills the first enemy in line, then jumps to 1 more within 4 cells', power: [4, 4, 8, 8, 8], rank3: 'Jumps up to 8 cells', rank5: 'Jumps to 3 more enemies', at3: 'Kills the first enemy in line, then jumps to 1 more within 8 cells', at5: 'Kills the first enemy in line, then jumps to 3 more within 8 cells' },
+  { key: 'ember', name: 'Ember', color: 0xffb627, dark: 0x5e3f0a, text: '#ffc65c', weight: 2, about: 'Your next glide leaves a trail of fire that kills enemies', power: [6, 6, 9, 9, 9], rank3: 'Fire burns for 9 swipes', rank5: 'Your next 2 glides leave fire', at3: 'Your next glide leaves a trail of fire that kills enemies, for 9 swipes', at5: 'Your next 2 glides leave trails of fire that kill enemies, for 9 swipes' },
+  { key: 'drain', name: 'Drain', color: 0xd62246, dark: 0x560d1c, text: '#ff6f8b', weight: 1, about: 'Your next kill within 10 swipes restores a heart', power: [10, 10, 15, 15, 15], rank3: 'Lasts 15 swipes', rank5: 'Your next 2 kills each restore a heart', at3: 'Your next kill within 15 swipes restores a heart', at5: 'Your next 2 kills within 15 swipes each restore a heart' },
+  { key: 'thorns', name: 'Thorns', color: 0x8bc34a, dark: 0x34501a, text: '#aee571', weight: 2, about: 'Grows brambles where you stand. Enemies can\'t pass', power: [0, 0, 1, 1, 2], rank3: 'Also fills the cells next to you', rank5: 'Kills enemies that touch it', at3: 'Grows brambles where you stand and next to you. Enemies can\'t pass', at5: 'Grows brambles where you stand and next to you. They kill enemies' },
+  { key: 'hex', name: 'Hex', color: 0xcfd3e6, dark: 0x474b61, text: '#dfe3f5', weight: 2, about: 'Enemies in sight wander, safe to glide into, for 10s', power: [10000, 10000, 15000, 15000, Infinity], rank3: 'Lasts 15s', rank5: 'Lasts the rest of the floor', at3: 'Enemies in sight wander, safe to glide into, for 15s', at5: 'Enemies in sight wander, safe to glide into, for the rest of the floor' },
+  { key: 'decoy', name: 'Decoy', color: 0xd8b27a, dark: 0x54401f, text: '#ecc994', weight: 2, about: 'Leaves a copy of you. Monsters go for it instead of you for 6s', power: [6000, 6000, 9000, 9000, 14000], rank3: 'Lasts 9s', rank5: 'Lasts 14s', at3: 'Leaves a copy of you. Monsters go for it instead of you for 9s', at5: 'Leaves a copy of you. Monsters go for it instead of you for 14s' },
+  { key: 'recall', name: 'Recall', color: 0x1fc7b6, dark: 0x0e4a45, text: '#5fe8d8', weight: 2, about: 'Leaves a mark. Tap again to jump back to it from anywhere', power: [1, 1, 2, 2, 3], rank3: 'Each mark lasts for 2 jumps', rank5: 'Each mark lasts for 3 jumps', at3: 'Leaves a mark. Tap again to jump back to it, up to 2 times', at5: 'Leaves a mark. Tap again to jump back to it, up to 3 times' },
 ];
 
 export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
@@ -67,11 +69,15 @@ export const paired = (held: Known[], key: PairKey) => pairInfo(key).spells.ever
 /** The pairs this spell would complete with the ones you hold, and the spell each needs. */
 export const pairsWith = (held: Known[], spell: Spell) =>
   PAIRS.filter((p) => p.spells.includes(spell)).map((pair) => ({ pair, partner: pair.spells.find((s) => s !== spell)! })).filter(({ partner }) => holds(held, partner));
-/** One line for each pair you hold, for the pause menus. */
-export const pairLines = (held: Known[], where: 'maze' | 'battle') => pairsIn(held).map((p) => `${p.name}: ${p[where]}`).join('\n');
 
 // Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4.
 export const chargeCap = (rank: number) => 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0);
+
+/** What a spell does in the maze at this rank. */
+export const spellNow = (key: Spell, rank: number) => {
+  const { about, at3, at5 } = spellInfo(key);
+  return rank >= 5 ? at5 : rank >= 3 ? at3 : about;
+};
 
 // What reaching this rank adds.
 export function rankText(key: Spell, rank: number) {

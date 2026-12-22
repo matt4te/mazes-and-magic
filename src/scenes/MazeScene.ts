@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
+import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
@@ -11,7 +12,7 @@ import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
-import { Card, chargeCap, Charges, Known, NO_CHARGES, paired, pairInfo, PairKey, pairLines, pairsIn, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
+import { Card, chargeCap, Charges, Known, NO_CHARGES, paired, pairInfo, PairKey, pairsIn, Spell, spellInfo, START_SPELLS, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -334,7 +335,7 @@ export class MazeScene extends Phaser.Scene {
   private recalling = false; // you tapped it mid-glide: jump as soon as you stop
   private trueSight = 0; // swipes left of seeing every enemy
   private sightText!: Phaser.GameObjects.Text;
-  private pairText!: Phaser.GameObjects.Text; // in the pause menu
+  private closeBuild?: () => void; // set while "Your build" is open over the pause menu
   private emberGlides = 0; // glides still to leave fire
   private fires = new Map<string, { img: Phaser.GameObjects.Image; left: number }>(); // left: swipes it still burns
   private thorns = new Map<string, Phaser.GameObjects.Image>();
@@ -419,6 +420,7 @@ export class MazeScene extends Phaser.Scene {
     this.exitMarked = false;
     this.hintTimer = undefined;
     this.paused = false;
+    this.closeBuild = undefined;
     this.enemies = [];
     this.torches = new Map();
     // The Torches upgrade: lit at the start of the run, then of every floor.
@@ -585,6 +587,7 @@ export class MazeScene extends Phaser.Scene {
       if (this.choosing) return;
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         if (this.shopOpen) this.closeShop();
+        else if (this.closeBuild) this.closeBuild();
         else if (this.paused) this.resume();
         else this.pause();
         return;
@@ -809,8 +812,9 @@ export class MazeScene extends Phaser.Scene {
     this.makeButton(60, 76, 76, 76, 'II', 34, () => this.pause()).setDepth(DEPTH_HUD);
 
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
-    const title = this.add.text(360, 400, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
-    const resume = this.makeButton(360, 600, 420, 100, 'Resume', 38, () => this.resume());
+    const title = this.add.text(360, 330, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const resume = this.makeButton(360, 470, 420, 100, 'Resume', 38, () => this.resume());
+    const build = this.makeButton(360, 600, 420, 100, 'Your build', 38, () => this.showBuild());
     const quit = this.makeButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this));
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.makeButton(x, 860, 202, 100, label(), 32, () => {
@@ -834,15 +838,17 @@ export class MazeScene extends Phaser.Scene {
     const note = this.add
       .text(360, 1070, practising ? '' : 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pairText = this.add.text(360, 330, '', { fontFamily: READ_FONT, fontSize: '23px', color: '#ffd166', align: 'center', wordWrap: { width: 640 }, lineSpacing: 6 }).setOrigin(0.5, 1);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, this.pairText, resume, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
     if (this.paused || this.done) return;
     this.setFrozen(true);
-    this.pairText.setText(pairLines(this.spells, 'maze'));
     this.pauseMenu.setVisible(true);
+  }
+
+  private showBuild() {
+    this.closeBuild = openBuild(this, { run: { level: this.level, ...this.carry() }, depth: DEPTH_MENU + 1, onClose: () => (this.closeBuild = undefined) });
   }
 
   // Stops input, enemies, tweens and the clock (pause menu and shop).
