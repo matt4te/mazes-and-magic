@@ -2,8 +2,8 @@
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
 
-export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper';
-export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper' | 'sleeper'>; // the shapes the Evil Wizard can take
+export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper' | 'satan';
+export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper' | 'sleeper' | 'satan'>; // the shapes the Evil Wizard can take
 export type Action = Spell | 'staff';
 
 type Move = {
@@ -19,6 +19,7 @@ type Move = {
   opens?: boolean; // his armor stays open for OPEN_TURNS turns
   locks?: boolean; // if it hits, one of your spells is locked for LOCK_TURNS turns
   stirs?: number; // it adds this to the Sleeper's own waking bar
+  offers?: boolean; // it puts a deal to you (`b.deal`), to answer before your next action
   tolls?: boolean; // everything on the clock lands at once, with this on top
 };
 
@@ -33,6 +34,7 @@ type Boss = {
   armored?: boolean; // hits do half damage, until one of CRACK_HIT or more breaks through
   clocked?: boolean; // its attacks go on a clock (`b.clock`) and land two turns later
   sleeps?: boolean; // your hits wake it (`b.waking`), big ones much faster; awake (`b.awake`), it hits hard and takes more damage
+  bargains?: boolean; // he offers deals instead of his great blow, until his last third, when he makes you pay for each one
   moves: Record<string, Move>;
   next: (move: string) => string;
 };
@@ -251,6 +253,27 @@ export const BOSSES: Record<BossKey, Boss> = {
       return move === 'dream' ? (coin() ? 'dream2' : 'nightmare') : move === 'dream2' ? 'nightmare' : 'dream';
     },
   },
+  satan: {
+    name: 'Satan',
+    hp: 800,
+    sprite: 'satan',
+    intro: '"You opened my gate. Let me thank you."',
+    first: 'claw',
+    bargains: true,
+    moves: {
+      claw: { name: 'Burning claw', damage: 16 },
+      lash: { name: 'Barbed tail', damage: 20 },
+      wings: { name: 'Wing storm', damage: 16 },
+      offer: { name: 'A bargain', damage: 0, windup: true, offers: true, say: 'holds out his hand...', info: 'He will offer you a deal' },
+      gather: { name: 'Calling hellfire', damage: 0, windup: true, say: 'calls up hellfire. Get ready!', info: 'Damnation is coming' },
+      wrath: { name: 'Damnation', damage: 70 },
+    },
+    // Two or three blows, then a deal, and Damnation if you turn it down. In his last third takeTurn() puts `gather` in place of the deal.
+    next: (move) => {
+      if (move === 'offer' || move === 'gather') return 'wrath';
+      return move === 'wrath' ? 'claw' : move === 'claw' ? 'lash' : move === 'lash' && coin() ? 'wings' : 'offer';
+    },
+  },
 };
 // What's on his clock when the fight starts, and again after it strikes: a turn to breathe, then this.
 const FRESH_CLOCK = ['', 'second'];
@@ -265,22 +288,35 @@ export const AWAKE_TURNS = 3;
 export const AWAKE_HURT = 2; // what your hits are multiplied by while it's awake
 const DARKER = 0.2; // each time it sinks back to sleep its dreams hit this much harder, so waiting it out doesn't work
 
+// Satan. When he stops bargaining, what each deal you took adds to his blows from then on, what a deal can take from your health,
+// and how little of it he'll leave you with.
+const COLLECT_HP = 1 / 3;
+export const GRUDGE = 0.08;
+const DEAL_HP = 0.1;
+const DEAL_HP_LEAST = 0.4;
+// Spells you can win a fight with. He never seals the last one you have.
+const ATTACKERS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
+
 /** Beating this floor's boss wins the run. */
 export const LAST_FLOOR = 24;
 /** The floors of a `deep` run (see Carry in src/run.ts). Nothing on screen may say how many there are. */
 export const DEEP_FIRST = 25;
 export const DEEP_LAST = 33;
-/** The deepest floor of theirs that's finished: they end there for now. Raise it as each zone of Phase 10 is built. */
-export const DEEP_OPEN = 30;
+/** The deepest floor of theirs that's finished. */
+export const DEEP_OPEN = 33;
+/** Beating this floor's boss looks like the end of the run, and isn't (InterludeScene). */
+export const FALSE_END = 30;
 export const lastFloor = (deep: boolean) => (deep ? DEEP_OPEN : LAST_FLOOR);
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;
-// Those of a deep run. The last is a stand-in, until Phase 10 gives its zone a boss of its own.
-const DEEP_ORDER: BossKey[] = ['timekeeper', 'sleeper', 'wraith'];
+// Those of a deep run.
+const DEEP_ORDER: BossKey[] = ['timekeeper', 'sleeper', 'satan'];
 const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard', ...DEEP_ORDER];
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
+/** The same at the start of a sentence: Satan goes without a "The". */
+export const named = (floor: number) => (BOSSES[bossOn(floor)!].bargains ? '' : 'The ') + bossName(floor);
 
 // ---- The Evil Wizard's forms ----
 
@@ -455,7 +491,15 @@ export type Battle = {
   waking: number; // how near the Sleeper is to waking, up to WAKE_FULL
   awake: number; // its moves left before it sinks back to sleep; 0: asleep
   naps: number; // times it has gone back to sleep
+  full: number; // your full health as the fight began, before any deals
+  deal: Deal | null; // Satan's offer, waiting for your answer: call answerDeal() before the next takeTurn()
+  deals: number; // how many you took
+  sealed: Spell[]; // spells they cost you, for the rest of the fight
+  wroth: boolean; // his last third: no more deals, and his blows grow with those you took
 };
+
+/** What a deal costs you, for the rest of the fight. */
+export type Deal = { kind: 'seal'; spell: Spell } | { kind: 'health'; n: number };
 
 export type BattleEvent =
   | { type: 'cast'; spell: Action }
@@ -479,6 +523,7 @@ export type BattleEvent =
   | { type: 'unform'; broken: boolean } // and loses it: you broke it, or its time was up
   | { type: 'woke' } // the Sleeper opens its eyes
   | { type: 'slept' } // and shuts them again
+  | { type: 'wroth'; deals: number } // Satan is done bargaining, and collects
   | { type: 'wind'; hp: number } // Second wind got you back up
   | { type: 'won' }
   | { type: 'lost' };
@@ -494,7 +539,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0 };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -529,6 +574,7 @@ export function incoming(b: Battle) {
   let n = moves[b.move].damage;
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
   if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
+  if (b.wroth) n *= 1 + GRUDGE * b.deals;
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
@@ -561,11 +607,38 @@ export const armorUp = (b: Battle) => !!BOSSES[shape(b)].armored && b.cracked ==
 // What the "next move" box says about a move that isn't an attack.
 export const moveInfo = (b: Battle) => (b.boss === 'wizard' && b.move === 'shift' ? `Becomes the ${BOSSES[b.forms[0]].name}` : (BOSSES[shape(b)].moves[b.move].info ?? ''));
 
+// ---- Satan's deals ----
+
+/** What he asks for: one of your spells or a tenth of your health, whichever he can still take. */
+function makeDeal(b: Battle, held: Known[]): Deal | null {
+  const open = held.map((k) => k.key).filter((key) => !b.sealed.includes(key));
+  const attackers = open.filter((key) => ATTACKERS.includes(key));
+  const spells = open.length > 2 ? open.filter((key) => attackers.length > 1 || key !== attackers[0]) : [];
+  const n = Math.round(b.full * DEAL_HP);
+  const health = b.maxHp - n >= b.full * DEAL_HP_LEAST;
+  if (spells.length && (!health || coin())) return { kind: 'seal', spell: spells[Math.floor(Math.random() * spells.length)] };
+  return health ? { kind: 'health', n } : null;
+}
+
+/** Your answer. Taking it costs you, but his great blow doesn't come. It isn't a turn. */
+export function answerDeal(b: Battle, take: boolean) {
+  const { deal } = b;
+  b.deal = null;
+  if (!deal || !take) return;
+  b.deals++;
+  if (deal.kind === 'seal') b.sealed.push(deal.spell);
+  else {
+    b.maxHp -= deal.n;
+    b.hp = Math.min(b.hp, b.maxHp);
+  }
+  b.move = BOSSES[b.boss].first;
+}
+
 export const locked = (b: Battle, action: Action) => b.lock.turns > 0 && b.lock.spell === action;
 
 export function ready(b: Battle, action: Action) {
   if (action === 'recall' && (b.struck <= 0 || b.hp >= b.maxHp)) return false; // nothing to heal back
-  return action === 'staff' || (!b.cooldowns[action] && !locked(b, action));
+  return action === 'staff' || (!b.cooldowns[action] && !locked(b, action) && !b.sealed.includes(action));
 }
 
 // Plays one full turn. While Banish is charging, your turn is spent releasing it, whatever `action` says.
@@ -780,6 +853,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (copy && copy.kind !== 'hit') events.push({ type: 'copied', spell: last, kind: copy.kind, n: copy.n });
       if (move.stirs && b.awake === 0) b.waking = Math.min(WAKE_FULL, b.waking + move.stirs);
       if (move.fades) b.faded = FADE_TURNS + 1;
+      if (move.offers) b.deal = makeDeal(b, held);
       if (move.opens) b.cracked = Math.max(b.cracked, OPEN_TURNS + 1);
       const attack = blow > 0;
       const grazed = attack && b.dodge > 0 && b.braced > 0;
@@ -872,6 +946,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     if (over()) return events;
   }
   if (!rouse() && boss.sleeps && b.awake === 0) b.waking = Math.max(0, b.waking - DOZE); // thorns, a counter or a burn can wake it too
+  // He collects only once any deal on the table is answered, and at the end of a turn, so the blow you're shown is the one you get.
+  if (boss.bargains && !b.wroth && !b.deal && b.bossHp <= bossMaxHp(b) * COLLECT_HP) {
+    b.wroth = true;
+    events.push({ type: 'wroth', deals: b.deals });
+  }
+  if (b.wroth && b.move === 'offer') b.move = 'gather';
   b.ward = 0;
   if (b.chilled > 0) b.chilled--;
   if (b.thorns.turns > 0) b.thorns.turns--;

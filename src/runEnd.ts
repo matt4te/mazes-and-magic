@@ -15,15 +15,16 @@ type RunEnd = {
   run: Earnings; // already paid by endRun()
   depth: number;
   low?: boolean; // the victory screen draws its own picture and title above this
+  unpaid?: boolean; // the run isn't really over, so endRun() hasn't been called
   detour?: (quitting: boolean) => boolean; // called as you leave; true if it takes you somewhere else instead
 };
 
 const SHARD_TEXT = '#9be8ff';
 
-export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, low = false, detour }: RunEnd) {
+export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, low = false, unpaid = false, detour }: RunEnd) {
   const earned = shardsEarned(run);
   const rates = shardRates(run.deep);
-  const bank = bankedShards();
+  const bank = bankedShards() + (unpaid ? earned : 0); // what it comes to at the end
   const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint, align: 'center', wordWrap: { width: 640 } }).setOrigin(originX, 0.5);
   const row = (y: number, label: string, n: number) => [text(110, y, label, 30, '#e9d8ff', 0), text(610, y, `+${n}`, 32, SHARD_TEXT, 1).setFontStyle('bold')];
@@ -71,7 +72,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
     .setY(low ? 100 : 0)
     .setAlpha(0);
   scene.tweens.add({ targets: menu, alpha: 1, duration: 300 });
-  if (!earned) return;
+  if (!earned) return menu;
   scene.tweens.addCounter({
     from: bank - earned,
     to: bank,
@@ -84,4 +85,5 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       scene.tweens.add({ targets: gem, scale: 4.8, duration: 120, yoyo: true });
     },
   });
+  return menu;
 }

@@ -354,8 +354,8 @@ Step 4: floors 28-30
 - [x] The Sleeper. A run ends after it until step 5 is built
 
 Step 5: floors 31-33
-- [ ] Hell's look and music, its monster and its trap
-- [ ] Satan
+- [x] Hell's look and music, its monster and its trap
+- [x] Satan
 
 Step 6: ending and balance
 - [ ] The true ending and the starlit heroes

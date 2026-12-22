@@ -11,7 +11,7 @@ const FACE = 4; // height of the brick face under a wall's top
 const WALL_REACH = 2; // how far a wall's top reaches into the cells beside it
 
 // Floor details. `growth` creeps in from side walls; `bones` only lie in dead ends.
-type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint' | 'stars' | 'constellation' | 'drift' | 'lid';
+type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint' | 'stars' | 'constellation' | 'drift' | 'lid' | 'claws' | 'chain';
 
 /** The look of one part of the dungeon. */
 export type Theme = {
@@ -64,7 +64,7 @@ export const CRYPT: Theme = {
   niches: 0,
 };
 
-// One look per zone, each ending with a boss. The last three are only for `deep` runs, and the last of those is plain until Phase 10 gives it its real look.
+// One look per zone, each ending with a boss. The last three are only for `deep` runs.
 // Floors stay dark and walls light, in every one, so the maze reads the same and monsters stand out.
 const THEMES: Theme[] = [
   {
@@ -242,19 +242,23 @@ const THEMES: Theme[] = [
   {
     ...CRYPT,
     name: 'Hell',
-    dark: 0x170606,
-    tiles: [0x331414, 0x391717, 0x2d1111, 0x401b19],
+    dark: 0x120506,
+    tiles: [0x271619, 0x2c191c, 0x221316, 0x311c1e], // black rock, all cold: only brimstone glows
     stone: [8, 16],
-    grout: 0x220c0c,
-    crack: 0xa83a16,
+    grout: 0x1a0d10,
+    crack: 0x150a0c,
+    growth: [0xff7a2a, 0xd8431e], // fire, running down the walls
+    rune: 0x54414a, // iron
     bone: 0xb09a86,
-    decor: { crack: 0.34, bones: 0.26 },
-    cap: 0xa84a3a,
-    capLight: 0xf0906a,
-    capDark: 0x87382d,
-    brick: 0x6b2a28,
-    brickDark: 0x57211f,
-    mortar: 0x2e1010,
+    decor: { claws: 0.2, chain: 0.12, crack: 0.1, bones: 0.4 },
+    cap: 0xa83e34,
+    capLight: 0xf58a62,
+    capDark: 0x862c28,
+    brick: 0x5c2426,
+    brickDark: 0x481b1e,
+    mortar: 0x2a0d10,
+    drip: 0.13,
+    niches: 0.16,
   },
 ];
 export const themeOf = (floor: number) => THEMES[Math.min(THEMES.length - 1, Math.floor((floor - 1) / ZONE_FLOORS))];
@@ -417,6 +421,15 @@ export class DungeonArt {
         const swell = at(row + 5) * 6;
         for (let i = 0; i < 8; i++) this.set(left + from + i, top + 6 + row * 3 + Math.round(Math.sin((i + swell) / 1.7)), blend(t.tiles[0], t.glint, 0.75));
       }
+    } else if (kind === 'claws') {
+      // Three gouges, raked across the slab.
+      const gx = left + 4 + Math.floor(at(0) * 3);
+      for (let c = 0; c < 3; c++) for (let i = 0; i < 6 - (c % 2); i++) this.set(gx + c * 3 + (i >> 1), top + 6 + (c % 2) + i, t.crack);
+    } else if (kind === 'chain') {
+      // A few links of broken chain.
+      const cx = left + 4 + Math.floor(at(0) * 3);
+      const cy = top + 8 + Math.floor(at(1) * 3);
+      for (const [dx, dy] of [[0, 0], [1, -1], [2, -1], [3, 0], [2, 1], [1, 1], [4, 0], [5, 0], [6, 1], [7, 0], [8, 0], [9, 1], [8, 2], [7, 2]]) this.set(cx + dx, cy + dy, t.rune);
     } else if (kind === 'lid') {
       // A closed eye, with its lashes.
       const ex = left + 4 + Math.floor(at(0) * 2);

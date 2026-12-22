@@ -105,14 +105,15 @@ function wakingScore(): Score {
 // ---- Maze: sparse and eerie, darker every six floors ----
 
 // Lower, more crooked scales as you go down. `heart`: a slow heartbeat. `chill`: a sour note hanging over it all.
-const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number; stars?: boolean; dream?: boolean }[] = [
+const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number; stars?: boolean; dream?: boolean; hell?: boolean }[] = [
   { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], heart: 0, chill: 0, rest: 0.25 }, // floors 1 to 6: A minor
   { root: 55, scale: [0, 1, 3, 5, 7, 8, 10], heart: 0, chill: 0.02, rest: 0.3 }, // 7 to 12
   { root: 54, scale: [0, 1, 3, 5, 6, 8, 10], heart: 0.22, chill: 0.03, rest: 0.35 }, // 13 to 18
   { root: 52, scale: [0, 1, 3, 4, 6, 8, 11], heart: 0.32, chill: 0.045, rest: 0.4 }, // 19 to 24
-  // From here on there's one for each zone of three floors. Until a zone has its own, it uses the last.
+  // From here on there's one for each zone of three floors.
   { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], heart: 0, chill: 0.03, rest: 0.3, stars: true }, // 25 to 27: wide open and far too bright, over a clock
   { root: 49, scale: [0, 2, 4, 6, 8, 9, 11], heart: 0, chill: 0.025, rest: 0.45, dream: true }, // 28 to 30: a lullaby that never settles, over slow breathing
+  { root: 45, scale: [0, 1, 4, 5, 6, 8, 11], heart: 0.4, chill: 0.02, rest: 0.4, hell: true }, // 31 to 33: low and crooked, with hammers and a far-off choir
 ];
 const UPPER = 4; // how many of them are six floors each
 export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, floor <= UPPER * 6 ? Math.floor((floor - 1) / 6) : UPPER + Math.floor((floor - 1 - UPPER * 6) / 3));
@@ -130,7 +131,7 @@ const PHRASES: (number | null)[][] = [
 ];
 
 function mazeScore(depth: number): Score {
-  const { root, scale, heart, chill, rest, stars, dream } = DEPTHS[depth];
+  const { root, scale, heart, chill, rest, stars, dream, hell } = DEPTHS[depth];
   const note = (at: number) => root + scale[at % 7] + 12 * Math.floor(at / 7);
   let last = -1;
   let phrase: (number | null)[] | null = null;
@@ -171,6 +172,12 @@ function mazeScore(depth: number): Score {
         if (at === 8) noise(o, { f: 420, to: 130, type: 'bandpass', q: 1.6, len: 4.6, vol: 0.26, attack: 0.7 });
         if (at % 4 === 0) bell(o, note(at % 8 ? 4 : 2) + 12, 0.045, 2.2);
       }
+      if (hell) {
+        // `hell`: a hammer on iron, chains dragging, and voices sliding down out of tune.
+        if (at === 4 || at === 12 || (at === 14 && Math.random() < 0.5)) for (const [f, vol] of [[311, 0.05], [467, 0.035], [833, 0.02]]) tone(o, { f, type: 'triangle', len: 0.5, vol });
+        if (at === 6 && Math.random() < 0.6) for (let k = 0; k < 5; k++) noise(o, { f: 3200 + Math.random() * 1500, type: 'bandpass', q: 7, at: k * 0.09, len: 0.05, vol: 0.12 });
+        if (at === 8) for (const voice of [4, 6]) tone(o, { f: hz(note(voice) + 12), to: hz(note(voice) + 10.6), type: 'triangle', len: 3.6, vol: 0.035 });
+      }
       const n = phrase?.[at] ?? null;
       if (n !== null) bell(o, note(n) + up, 0.15 + Math.random() * 0.05, 2.4);
     },
@@ -179,7 +186,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6 };
+const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6, satan: -5 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
@@ -203,7 +210,7 @@ const MARCH: { root: number; tune: (number | null)[] }[] = [
 function bossScore(boss: BossKey): Score {
   const shift = BOSS_SHIFT[boss];
   return {
-    step: boss === 'wizard' ? 0.185 : boss === 'sleeper' ? 0.25 : 0.21, // the wizard's is faster, the Sleeper's heavier
+    step: boss === 'wizard' ? 0.185 : boss === 'satan' ? 0.178 : boss === 'sleeper' ? 0.25 : 0.21, // the wizard's is faster, Satan's faster still, the Sleeper's heavier
     echo: 0.315,
     play: (o, i) => {
       const bar = MARCH[Math.floor(i / 8) % MARCH.length];
@@ -211,6 +218,7 @@ function bossScore(boss: BossKey): Score {
       tone(o, { f: hz(bar.root + BASS[at] + shift), type: 'sawtooth', len: 0.19, vol: at % 4 ? 0.1 : 0.14 });
       if (boss === 'timekeeper' && at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3600, type: 'bandpass', q: 9, len: 0.03, vol: 0.45 }); // tick, tock
       if (boss === 'sleeper' && i % 16 === 0) noise(o, { f: 180, to: 520, type: 'bandpass', q: 1.5, len: 3.4, vol: 0.4, attack: 1.7 }); // one long breath
+      if (boss === 'satan' && at % 4 === 2) for (const f of [233, 349, 622]) tone(o, { f, type: 'triangle', len: 0.3, vol: 0.05 }); // a hammer on iron
       if (at === 0) pad(o, bar.root + 19 + shift, 1.9, 0.04);
       if (at % 4 === 0) tone(o, { f: 170, to: 50, type: 'triangle', len: 0.15, vol: 0.22 });
       if (at % 4 === 2) noise(o, { f: 2200, to: 900, type: 'bandpass', q: 0.8, len: 0.12, vol: 0.2 });

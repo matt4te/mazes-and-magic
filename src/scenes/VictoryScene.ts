@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { WEAPONS } from '../battle';
-import { DOOR, HERO_X, HERO_Y, hopForJoy, setDawn } from '../dawnArt';
+import { confetti, DOOR, HERO_X, HERO_Y, hopForJoy, setDawn } from '../dawnArt';
 import { playMusic } from '../music';
 import { Run, wins } from '../run';
 import { openRunEnd } from '../runEnd';
@@ -37,7 +37,7 @@ export class VictoryScene extends Phaser.Scene {
     title.setScale(0);
     this.tweens.add({ targets: title, scale: 1, duration: 520, delay: 350, ease: 'Back.easeOut' });
 
-    this.confetti();
+    confetti(this);
     const n = wins();
     this.time.delayedCall(2300, () =>
       openRunEnd(this, {
@@ -55,17 +55,5 @@ export class VictoryScene extends Phaser.Scene {
         },
       }),
     );
-  }
-
-  private confetti() {
-    const colors = [0xffd166, 0xff8a9a, 0x7bdff2, 0xc77dff, 0x7ff0bf];
-    for (let i = 0; i < 26; i++) {
-      const bit = this.add.rectangle(0, -20, 8, 12, colors[i % colors.length]).setDepth(4);
-      const fall = () => {
-        bit.setPosition(Phaser.Math.Between(0, 720), -20).setAlpha(1);
-        this.tweens.add({ targets: bit, y: Phaser.Math.Between(380, 500), x: bit.x + Phaser.Math.Between(-70, 70), angle: 360, alpha: { from: 1, to: 0.2 }, delay: Phaser.Math.Between(0, 2600), duration: Phaser.Math.Between(2600, 4400), onComplete: fall });
-      };
-      fall();
-    }
   }
 }

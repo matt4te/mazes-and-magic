@@ -19,7 +19,7 @@ export const HERO_X = 360;
 export const HERO_Y = 404;
 
 /** The view, the sun's glow, the hero and the heading. Whoever calls it animates them. */
-export function setDawn(scene: Phaser.Scene, heroX: number) {
+export function setDawn(scene: Phaser.Scene, heroX: number, news = 'The Evil Wizard is defeated') {
   makeLightTexture(scene);
   paintDawn(scene, false);
   scene.add.image(0, 0, DAWN).setOrigin(0).setScale(TITLE_PX);
@@ -28,8 +28,21 @@ export function setDawn(scene: Phaser.Scene, heroX: number) {
   const shadow = scene.add.ellipse(heroX, HERO_Y + 50, 92, 20, 0x000000, 0.35).setDepth(2);
   const hero = scene.add.image(heroX, HERO_Y, savedHero()).setScale(112 / SPRITE_SIZE).setDepth(2);
   const title = scene.add.text(360, 96, 'Victory!', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '104px', color: '#ffe9a8', fontStyle: 'bold' }).setOrigin(0.5).setStroke('#3a1436', 14).setDepth(3);
-  const line = scene.add.text(360, 178, 'The Evil Wizard is defeated', { fontFamily: READ_FONT, fontSize: '34px', color: '#fff4d6', fontStyle: 'bold' }).setOrigin(0.5).setStroke('#3a1436', 8).setDepth(3);
+  const line = scene.add.text(360, 178, news, { fontFamily: READ_FONT, fontSize: '34px', color: '#fff4d6', fontStyle: 'bold' }).setOrigin(0.5).setStroke('#3a1436', 8).setDepth(3);
   return { glow, glowing, shadow, hero, title, line };
+}
+
+export function confetti(scene: Phaser.Scene) {
+  const colors = [0xffd166, 0xff8a9a, 0x7bdff2, 0xc77dff, 0x7ff0bf];
+  return Array.from({ length: 26 }, (_, i) => {
+    const bit = scene.add.rectangle(0, -20, 8, 12, colors[i % colors.length]).setDepth(4);
+    const fall = () => {
+      bit.setPosition(Phaser.Math.Between(0, 720), -20).setAlpha(1);
+      scene.tweens.add({ targets: bit, y: Phaser.Math.Between(380, 500), x: bit.x + Phaser.Math.Between(-70, 70), angle: 360, alpha: { from: 1, to: 0.2 }, delay: Phaser.Math.Between(0, 2600), duration: Phaser.Math.Between(2600, 4400), onComplete: fall });
+    };
+    fall();
+    return bit;
+  });
 }
 
 export const hopForJoy = (scene: Phaser.Scene, hero: Phaser.GameObjects.Image) =>
@@ -85,8 +98,8 @@ export function paintDawn(scene: Phaser.Scene, dark: boolean) {
 
 const CRACK_TOP = GROUND - 1;
 
-/** The crack that runs from the dungeon's door down the screen. `reach` is how far along it has come and `open` how wide, both 0 to 1. */
-export function paintCrack(scene: Phaser.Scene, reach: number, open: number) {
+/** The crack that runs from the dungeon's door down the screen. `reach` is how far along it has come and `open` how wide, both 0 to 1. `fire` fills it with that instead of stars. */
+export function paintCrack(scene: Phaser.Scene, reach: number, open: number, fire = false) {
   const end = CRACK_TOP + (ART_H - CRACK_TOP) * reach;
   // Each branch: where it leaves the main crack, how it leans, and its share of the width.
   const branches = [{ from: 150, lean: 0.9, wide: 0.3 }, { from: 196, lean: -0.55, wide: 0.35 }, { from: 240, lean: 0.8, wide: 0.4 }];
@@ -102,15 +115,17 @@ export function paintCrack(scene: Phaser.Scene, reach: number, open: number) {
     });
     return row;
   });
+  const flame = (x: number, y: number) => blend(0xffb03a, 0xb01c14, Math.floor(noise(x >> 1, y >> 2) * 5) / 5);
   paint(scene, CRACK, ART_W, ART_H, (x, y) => {
     if (y < CRACK_TOP) {
       // Starlight in the doorway itself.
       const dx = Math.abs(x + 0.5 - DOOR.x);
       const arch = (y < DOOR.top + DOOR.r ? Math.hypot(dx, y + 0.5 - DOOR.top - DOOR.r) : dx) - DOOR.r;
-      return arch < 0 && dx < DOOR.r * Math.min(1, open * 3) ? starfield(x, y) : undefined;
+      return arch < 0 && dx < DOOR.r * Math.min(1, open * 3) ? (fire ? flame(x, y) : starfield(x, y)) : undefined;
     }
     if (y > end) return undefined;
     const out = Math.min(...rows[y - CRACK_TOP].map((c) => Math.abs(x + 0.5 - c.x) - c.half));
+    if (fire && out < 0) return out < -1 ? flame(x, y) : 0xfff0b0;
     return crackPixel(out, x, y);
   });
 }

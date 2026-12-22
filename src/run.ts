@@ -66,6 +66,11 @@ export const WIN_XP_KEY = 'mm.winXp';
 /** All the XP of your best win: what a `deep` run gets to spend. */
 export const bestWinXp = () => Number(store.get(WIN_XP_KEY)) || 0;
 
+/** `deep` runs beaten to the end. */
+export const DEEP_WINS_KEY = 'mm.deepWins';
+export const deepWins = () => Number(store.get(DEEP_WINS_KEY)) || 0;
+export const recordDeepWin = () => store.set(DEEP_WINS_KEY, String(deepWins() + 1));
+
 /** Call as the last boss falls, with the run as it was in the fight: his own XP is added here, since nothing else pays it. */
 export function recordWin(run: Run) {
   store.set(WINS_KEY, String(wins() + 1));

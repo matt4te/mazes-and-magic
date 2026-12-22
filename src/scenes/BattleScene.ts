@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
-import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
@@ -63,6 +63,7 @@ export class BattleScene extends Phaser.Scene {
   private wardRing!: Phaser.GameObjects.Arc;
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
   private pauseMenu!: Phaser.GameObjects.Container;
+  private dealing?: Phaser.GameObjects.Container; // Satan's offer, over the buttons until you answer it
   private closeBuild?: () => void; // set while "Your build" is open over the pause menu
 
   constructor() {
@@ -77,6 +78,7 @@ export class BattleScene extends Phaser.Scene {
     this.b = undefined;
     this.shortcut = null;
     this.closeBuild = undefined;
+    this.dealing = undefined;
     this.clock = [];
     this.buttons = [];
   }
@@ -89,6 +91,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.closeBuild) this.closeBuild();
       else if (e.key === 'Escape') this.setPaused(!this.pauseMenu?.visible);
+      else if (this.dealing) return;
       else if (e.key === '0') this.act('staff');
       else if (this.run.spells[Number(e.key) - 1]) this.act(this.run.spells[Number(e.key) - 1].key);
     });
@@ -167,7 +170,8 @@ export class BattleScene extends Phaser.Scene {
         play(this.awake ? 'wakeRoar' : b.boss);
         shake(this, 180, 0.008);
         this.tweens.add({ targets: this.boss, scaleY: BOSS_SCALE * 0.967, duration: sleeps(b) ? 1700 : 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
+        if (b.deal) this.offer();
+        else if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
         else this.yourTurn(false);
       },
     });
@@ -371,7 +375,7 @@ export class BattleScene extends Phaser.Scene {
   private setPaused(on: boolean) {
     if (!this.b || this.ended) return;
     this.pauseMenu.setVisible(on);
-    if (!on && this.b.charging > 0 && !this.playing) this.act('banish'); // it was waiting to strike
+    if (!on && this.b.charging > 0 && !this.playing && !this.b.deal) this.act('banish'); // it was waiting to strike
   }
 
   // Everything that only changes between turns: the boss's next move, cooldowns and lasting effects.
@@ -391,7 +395,7 @@ export class BattleScene extends Phaser.Scene {
     if (clocked(b)) this.showClock();
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    this.bossBar.status.setText(list([sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
     this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
@@ -402,8 +406,9 @@ export class BattleScene extends Phaser.Scene {
     for (const { action, box, wait, desc } of this.buttons) {
       desc.setText(this.describe(action));
       const left = action === 'staff' ? 0 : (b.cooldowns[action] ?? 0);
+      const sealed = b.sealed.includes(action as Spell);
       const shut = locked(b, action);
-      wait.setText(shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(shut ? '#7fd8c4' : '#ffd166');
+      wait.setText(sealed ? 'Sealed' : shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(sealed ? '#ff8a80' : shut ? '#7fd8c4' : '#ffd166');
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       box.setAlpha(this.busy ? 0.5 : ready(b, action) ? 1 : 0.4);
     }
@@ -449,11 +454,15 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private act(action: Action) {
-    if (!this.b || this.ended || this.pauseMenu.visible) return;
+    if (!this.b || this.ended || this.pauseMenu.visible || this.b.deal) return;
     const releasing = this.b.charging > 0;
     if (this.busy && !releasing) return;
     if (!releasing && !ready(this.b, action)) {
       play('deny');
+      if (this.b.sealed.includes(action as Spell)) {
+        this.message.setText(`You bargained ${spellInfo(action as Spell).name} away for this fight`);
+        return;
+      }
       const shut = locked(this.b, action);
       const n = shut ? this.b.lock.turns : (this.b.cooldowns[action as Spell] ?? 0);
       if (!n) {
@@ -487,7 +496,8 @@ export class BattleScene extends Phaser.Scene {
     this.run.cleared++;
     this.run.beaten++;
     if (rest.level >= lastFloor(rest.deep)) {
-      if (!rest.deep) recordWin(this.run);
+      if (rest.deep) recordDeepWin();
+      else recordWin(this.run);
       endRun(this.run);
       return undefined;
     }
@@ -505,14 +515,79 @@ export class BattleScene extends Phaser.Scene {
     for (const e of events) await this.show(e);
     this.playing = false;
     if (this.ended) {
-      if (next) this.showWin(next);
+      if (next?.deep && this.run.level === FALSE_END) this.falseEnd(next);
+      else if (next) this.showWin(next);
       else this.showRunEnd(this.b!.hp > 0);
-    } else if (this.b!.charging > 0) {
-      this.refresh();
-      this.message.setText('Banish is ready to strike!');
-      await this.wait(650);
-      this.act('banish');
-    } else this.yourTurn();
+    } else if (this.b!.deal) this.offer();
+    else await this.carryOn();
+  }
+
+  private async carryOn() {
+    if (!this.b!.charging) {
+      this.yourTurn();
+      return;
+    }
+    this.refresh();
+    this.message.setText('Banish is ready to strike!');
+    await this.wait(650);
+    this.act('banish');
+  }
+
+  // Satan's deal, over the buttons. Nothing goes on until you answer, and answering isn't a turn.
+  private offer() {
+    const b = this.b!;
+    const deal = b.deal!;
+    this.refresh();
+    this.message.setText('"Let me make you an offer..."');
+    play('bargain');
+    const cost = deal.kind === 'seal' ? `Your ${spellInfo(deal.spell).name}` : `${deal.n} of your full health`;
+    const text = (y: number, msg: string, size: number, color: string) => this.label(360, y, msg, size, color).setWordWrapWidth(630);
+    const button = (x: number, title: string, info: string, trim: number, take: boolean) => {
+      const bg = frame(this, x, 1150, 338, 190, trim, STONE).press();
+      bg.on('pointerup', () => void this.answer(take));
+      return [bg, this.label(x, 1100, title, 40, '#ffffff', true), this.label(x, 1176, info, 24, '#e9d8ff').setWordWrapWidth(310)];
+    };
+    this.dealing = this.add
+      .container(0, 0, [
+        this.add.rectangle(360, 1046, 720, 468, 0x0b0508, 0.94).setInteractive(), // swallows taps
+        frame(this, 360, 938, 698, 208, 0xff5a2a, PANEL),
+        text(872, 'For the rest of this fight, he wants', 26, '#cbbbe8'),
+        text(928, cost, 44, '#ffd166').setFontStyle('bold'),
+        text(990, `Each deal adds ${Math.round(GRUDGE * 100)}% to his blows once he's badly hurt`, 25, '#ff8a80'),
+        ...button(182, 'Accept', 'Damnation won\'t come', GOLD, true),
+        ...button(538, 'Refuse', `Damnation comes next. Block it, or take ${incoming(b)}`, 0xff3b4e, false),
+      ])
+      .setDepth(DEPTH_FX + 5)
+      .setAlpha(0);
+    this.tweens.add({ targets: this.dealing, alpha: 1, duration: 220 });
+  }
+
+  private async answer(take: boolean) {
+    const b = this.b!;
+    const { deal } = b;
+    if (!deal || this.pauseMenu.visible) return;
+    answerDeal(b, take);
+    saveRun(this.run);
+    this.dealing?.destroy();
+    this.dealing = undefined;
+    this.playing = true; // unpausing mustn't let a waiting Banish go early
+    if (take) {
+      play('dealt');
+      this.message.setText(deal.kind === 'seal' ? `He takes your ${spellInfo(deal.spell).name}. "A pleasure."` : `He takes ${deal.n} of your health. "A pleasure."`);
+      this.float(HERO_X, HERO_Y - 60, deal.kind === 'seal' ? `${spellInfo(deal.spell).name} sealed` : `-${deal.n} full health`, '#ff8a80', 42);
+      this.burst(HERO_X, HERO_Y, 0xff5a2a, 18);
+      this.heroBar.max = b.maxHp;
+      this.setBar(this.heroBar, b.hp);
+    } else {
+      play('satan');
+      this.message.setText('"Then be damned." Damnation is coming!');
+      shake(this, 200, 0.008);
+    }
+    this.refresh();
+    await this.wait(900);
+    this.playing = false;
+    if (b.charging > 0) await this.carryOn();
+    else this.yourTurn(take);
   }
 
   private wait(ms: number) {
@@ -703,6 +778,15 @@ export class BattleScene extends Phaser.Scene {
         this.setWaking(0);
         await this.wait(1000);
         break;
+      case 'wroth':
+        this.message.setText(e.deals ? `No more bargains. ${boss} collects on your ${e.deals === 1 ? 'deal' : `${e.deals} deals`}!` : `"No more bargains!" ${boss} is done talking.`);
+        play('satan');
+        this.cameras.main.flash(250, 255, 90, 30);
+        shake(this, 420, 0.014);
+        for (let i = 0; i < 3; i++) this.ring(BOSS_X, BOSS_Y, 0xff5a2a, i * 140);
+        if (e.deals) this.float(BOSS_X, BOSS_Y - 60, `Hits +${Math.round(GRUDGE * e.deals * 100)}%`, '#ff8a80', 54);
+        await this.wait(1300);
+        break;
       case 'braced':
         this.message.setText(e.attack ? `${boss} is braced! You only halve the blow.` : `${boss} is braced and shrugs off the ice!`);
         play('block');
@@ -876,6 +960,14 @@ export class BattleScene extends Phaser.Scene {
     this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);
   }
 
+  // It looks like the end of the run. The next floor is saved already, so closing the game here loses nothing.
+  private falseEnd(next: Run) {
+    this.closeBuild?.();
+    this.pauseMenu.setVisible(false);
+    this.cameras.main.fadeOut(700, 255, 236, 190);
+    this.time.delayedCall(750, () => this.scene.start('InterludeScene', { next, won: { ...this.run } }));
+  }
+
   private showRunEnd(won: boolean) {
     this.closeBuild?.();
     this.pauseMenu.setVisible(false);
@@ -885,10 +977,10 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     openRunEnd(this, {
-      // As deep as it goes until the next step of Phase 10 is built.
-      title: won ? 'Sealed, for now' : 'Your run is over',
+      // The real ending is the next step of Phase 10.
+      title: won ? 'Hell falls silent' : 'Your run is over',
       color: won ? '#ffd166' : '#ff8a80',
-      line: won ? `The ${bossName(this.run.level)} is beaten, but the way down won't open yet` : `The ${bossName(this.run.level)} beat you on floor ${this.run.level}`,
+      line: won ? `${bossName(this.run.level)} is beaten, and nothing stirs in the deep` : `${named(this.run.level)} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
     });

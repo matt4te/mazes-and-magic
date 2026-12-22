@@ -339,6 +339,21 @@ export const SOUNDS = {
     for (const f of [170, 180, 254]) tone(o, { f, to: f * 0.4, type: 'sawtooth', at: 0.4, len: 1, vol: 0.2 });
     noise(o, { f: 500, to: 1600, type: 'bandpass', q: 0.8, at: 0.35, len: 1, vol: 0.9, attack: 0.15 });
   },
+  // A laugh from the bottom of a pit.
+  satan: (o) => {
+    for (const [i, f] of [118, 110, 98, 84].entries()) {
+      tone(o, { f, to: f * 0.72, type: 'sawtooth', at: i * 0.2, len: 0.17, vol: 0.32 });
+      noise(o, { f: 420 - i * 50, type: 'bandpass', q: 2, at: i * 0.2, len: 0.15, vol: 0.6 });
+    }
+    noise(o, { f: 200, to: 1400, type: 'bandpass', q: 0.8, at: 0.8, len: 0.7, vol: 0.5, attack: 0.3 });
+  },
+  // He holds out his hand: a sweet chord with one wrong note in it.
+  bargain: (o) => run(o, [294, 370, 440, 622], 0.11, { type: 'triangle', len: 0.7, vol: 0.15 }),
+  // The deal is struck: a stamp, and a chain pulled tight.
+  dealt: (o) => {
+    tone(o, { f: 130, to: 45, type: 'triangle', len: 0.35, vol: 0.4 });
+    for (let i = 0; i < 6; i++) noise(o, { f: 2600 + i * 260, type: 'bandpass', q: 6, at: 0.14 + i * 0.05, len: 0.05, vol: 0.5 });
+  },
   // And sinks back: three falling notes and a long breath out.
   slumber: (o) => {
     [523, 392, 311].forEach((f, i) => tone(o, { f, to: f * 0.94, type: 'triangle', at: i * 0.2, len: 0.55, vol: 0.16 }));
@@ -366,6 +381,24 @@ export const SOUNDS = {
     for (let at = 0; at < n; at += 0.11) noise(o, { f: 500 * vary(), type: 'bandpass', q: 3, at: at + Math.random() * 0.05, len: 0.09, vol: 0.5 });
     tone(o, { f: 82, to: 55, type: 'sawtooth', len: n, vol: 0.14 });
   },
+  // A hellhound has your scent.
+  howl: (o) => {
+    for (const [f, vol] of [[290, 0.22], [297, 0.12]]) {
+      tone(o, { f, to: f * 1.9, type: 'sawtooth', len: 0.26, vol });
+      tone(o, { f: f * 1.9, to: f * 1.45, type: 'sawtooth', at: 0.25, len: 0.6, vol });
+    }
+    noise(o, { f: 900, to: 600, type: 'bandpass', q: 3, at: 0.1, len: 0.7, vol: 0.2, attack: 0.2 });
+  },
+  // It crouches to spring.
+  growl: (o) => {
+    for (let i = 0; i < 7; i++) tone(o, { f: 88 + (i % 2) * 14, type: 'sawtooth', at: i * 0.05, len: 0.05, vol: 0.3 });
+  },
+  yelp: (o) => {
+    tone(o, { f: 620, to: 1150, type: 'sawtooth', len: 0.08, vol: 0.24 });
+    tone(o, { f: 1100, to: 480, type: 'sawtooth', at: 0.09, len: 0.16, vol: 0.2 });
+  },
+  // Brimstone heating up under someone.
+  sizzle: (o) => noise(o, { f: 1800, to: 5200, type: 'bandpass', q: 1.2, len: 1.1, vol: 0.3, attack: 0.6 }),
   // The light going out of the world.
   eclipse: (o) => {
     for (const f of [392, 415, 587]) tone(o, { f, to: f / 4, type: 'triangle', len: 1.6, vol: 0.13 });
