@@ -2,8 +2,8 @@
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
 
-export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper';
-export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper'>; // the shapes the Evil Wizard can take
+export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper';
+export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper' | 'sleeper'>; // the shapes the Evil Wizard can take
 export type Action = Spell | 'staff';
 
 type Move = {
@@ -18,6 +18,7 @@ type Move = {
   copies?: boolean; // she does whatever you just did, turned against you
   opens?: boolean; // his armor stays open for OPEN_TURNS turns
   locks?: boolean; // if it hits, one of your spells is locked for LOCK_TURNS turns
+  stirs?: number; // it adds this to the Sleeper's own waking bar
   tolls?: boolean; // everything on the clock lands at once, with this on top
 };
 
@@ -31,6 +32,7 @@ type Boss = {
   rises?: boolean; // gets up once at RISE_HP, unless Banish lands the final blow
   armored?: boolean; // hits do half damage, until one of CRACK_HIT or more breaks through
   clocked?: boolean; // its attacks go on a clock (`b.clock`) and land two turns later
+  sleeps?: boolean; // your hits wake it (`b.waking`), big ones much faster; awake (`b.awake`), it hits hard and takes more damage
   moves: Record<string, Move>;
   next: (move: string) => string;
 };
@@ -227,9 +229,41 @@ export const BOSSES: Record<BossKey, Boss> = {
       return move === 'wind' ? 'midnight' : 'second';
     },
   },
+  sleeper: {
+    name: 'Sleeper',
+    hp: 850,
+    sprite: 'sleeper',
+    intro: 'It is asleep. Big hits will wake it...',
+    first: 'dream',
+    sleeps: true,
+    moves: {
+      dream: { name: 'Uneasy dream', damage: 12 },
+      dream2: { name: 'Uneasy dream', damage: 12 },
+      nightmare: { name: 'Nightmare', damage: 20, stirs: 18 },
+      grasp: { name: 'Waking grasp', damage: 42 },
+      crush: { name: 'World crush', damage: 51 },
+      gaze: { name: 'Open eye', damage: 59 },
+    },
+    // Asleep it dreams, on and on. Awake it goes through its last three, each worse than the one before.
+    next: (move) => {
+      if (move === 'grasp') return 'crush';
+      if (move === 'crush') return 'gaze';
+      return move === 'dream' ? (coin() ? 'dream2' : 'nightmare') : move === 'dream2' ? 'nightmare' : 'dream';
+    },
+  },
 };
 // What's on his clock when the fight starts, and again after it strikes: a turn to breathe, then this.
 const FRESH_CLOCK = ['', 'second'];
+
+// The Sleeper. Its first move awake, how full the waking bar gets, and what one hit adds to it: the square of the damage,
+// so one of 40 wakes it as much as sixteen of 10.
+const WOKEN = 'grasp';
+export const WAKE_FULL = 100;
+const wakes = (n: number) => (n * n) / 26;
+const DOZE = 6; // what it settles by each turn
+export const AWAKE_TURNS = 3;
+export const AWAKE_HURT = 2; // what your hits are multiplied by while it's awake
+const DARKER = 0.2; // each time it sinks back to sleep its dreams hit this much harder, so waiting it out doesn't work
 
 /** Beating this floor's boss wins the run. */
 export const LAST_FLOOR = 24;
@@ -237,13 +271,13 @@ export const LAST_FLOOR = 24;
 export const DEEP_FIRST = 25;
 export const DEEP_LAST = 33;
 /** The deepest floor of theirs that's finished: they end there for now. Raise it as each zone of Phase 10 is built. */
-export const DEEP_OPEN = 27;
+export const DEEP_OPEN = 30;
 export const lastFloor = (deep: boolean) => (deep ? DEEP_OPEN : LAST_FLOOR);
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;
-// Those of a deep run. The last two are stand-ins, until Phase 10 gives each zone its own boss.
-const DEEP_ORDER: BossKey[] = ['timekeeper', 'lurker', 'wraith'];
+// Those of a deep run. The last is a stand-in, until Phase 10 gives its zone a boss of its own.
+const DEEP_ORDER: BossKey[] = ['timekeeper', 'sleeper', 'wraith'];
 const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard', ...DEEP_ORDER];
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
 export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
@@ -418,18 +452,21 @@ export type Battle = {
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
   forms: FormKey[]; // the shapes he takes next, in order
   clock: string[]; // the Timekeeper's moves that land this turn and next ('' for none); `move` lands the turn after. Fights saved before he existed don't have it
+  waking: number; // how near the Sleeper is to waking, up to WAKE_FULL
+  awake: number; // its moves left before it sinks back to sleep; 0: asleep
+  naps: number; // times it has gone back to sleep
 };
 
 export type BattleEvent =
   | { type: 'cast'; spell: Action }
   | { type: 'pair'; key: ComboKey } // a pair or trio you hold goes off
   | { type: 'release' } // a charged Banish goes off
-  | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean } // dulled: armor or glass took some of it
+  | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean; waking: number } // dulled: armor or glass took some of it
   | { type: 'copied'; spell: Action; kind: 'guard' | 'curse'; n: number } // she turned your spell into her own defence
   | { type: 'bossHeal'; n: number }
   | { type: 'cracked' }
   | { type: 'heal'; n: number }
-  | { type: 'bossMove'; name: string; attack: boolean; say?: string; tolls?: boolean }
+  | { type: 'bossMove'; name: string; attack: boolean; say?: string; tolls?: boolean; stirs?: boolean }
   | { type: 'cancelled' }
   | { type: 'braced'; attack: boolean } // Blink or Freeze met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
@@ -440,6 +477,8 @@ export type BattleEvent =
   | { type: 'rose'; hp: number }
   | { type: 'form'; key: FormKey } // the Evil Wizard takes a shape
   | { type: 'unform'; broken: boolean } // and loses it: you broke it, or its time was up
+  | { type: 'woke' } // the Sleeper opens its eyes
+  | { type: 'slept' } // and shuts them again
   | { type: 'wind'; hp: number } // Second wind got you back up
   | { type: 'won' }
   | { type: 'lost' };
@@ -455,7 +494,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [] };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0 };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -464,6 +503,9 @@ export const bossMaxHp = (b: Battle) => BOSSES[b.boss].hp;
 
 /** Whether this boss's attacks go on a clock. */
 export const clocked = (b: Battle) => !!BOSSES[shape(b)].clocked;
+
+/** Whether this boss sleeps until your hits wake it. */
+export const sleeps = (b: Battle) => !!BOSSES[shape(b)].sleeps;
 
 /** What will land on you this turn, the next and the one after, as things stand. All of it is certain, except that a coming strike can still add to the last. */
 export function clockFace(b: Battle): { n: number; name: string; tolls: boolean }[] {
@@ -486,6 +528,7 @@ export function incoming(b: Battle) {
   const { moves } = BOSSES[shape(b)];
   let n = moves[b.move].damage;
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
+  if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
@@ -543,13 +586,15 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     const armored = !!boss.armored && b.cracked === 0;
     const cracks = armored && n >= CRACK_HIT;
     if (armored && !cracks) n = Math.ceil(n / 2);
+    if (boss.sleeps && b.awake > 0) n = Math.round(n * AWAKE_HURT);
     const stopped = Math.min(b.glass, n);
     b.glass -= stopped;
     n -= stopped;
     lastHit = from;
     b.bossHp = Math.max(0, b.bossHp - n);
     if (b.form) b.form.hp = Math.max(0, b.form.hp - n);
-    events.push({ type: 'hitBoss', n, from, boosted: boosted || strong, dulled: (armored && !cracks) || stopped > 0 });
+    if (boss.sleeps && b.awake === 0) b.waking = Math.min(WAKE_FULL, b.waking + wakes(n));
+    events.push({ type: 'hitBoss', n, from, boosted: boosted || strong, dulled: (armored && !cracks) || stopped > 0, waking: b.waking });
     if (cracks) {
       b.cracked = CRACK_TURNS + 1; // this turn's countdown takes one off
       if (b.bossHp > 0) events.push({ type: 'cracked' });
@@ -617,6 +662,15 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       events.push({ type: 'rose', hp: b.bossHp });
       return false;
     } else events.push({ type: 'won' });
+    return true;
+  };
+
+  // The bar is full: the Sleeper wakes, and shows its first real blow. Woken by your action it needs the turn to rise.
+  const rouse = () => {
+    if (!boss.sleeps || b.awake > 0 || b.waking < WAKE_FULL) return false;
+    b.awake = AWAKE_TURNS;
+    b.move = WOKEN;
+    events.push({ type: 'woke' });
     return true;
   };
 
@@ -707,8 +761,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     }
   }
   if (over()) return events;
+  if (rouse()) down = true;
 
-  // The boss's move. Getting back up takes his whole turn, and so does losing a form you broke.
+  // The boss's move. Getting back up takes his whole turn, and so does losing a form you broke, or waking.
   if (!down) {
     const move = boss.moves[b.move];
     if (cancelled) {
@@ -719,10 +774,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       const blow = copy ? (copy.kind === 'hit' ? copy.n : 0) : incoming(b);
       const what = last === 'staff' ? 'attack' : spellInfo(last).name;
       const landing = boss.clocked ? clockFace(b)[0] : null;
-      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : landing ? landing.name : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say, tolls: landing?.tolls });
+      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : landing ? landing.name : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say, tolls: landing?.tolls, stirs: !!move.stirs });
       if (copy?.kind === 'guard') b.glass = Math.max(b.glass, copy.n);
       if (copy?.kind === 'curse') b.cursed = { turns: CURSE_TURNS + 1, power: copy.n };
       if (copy && copy.kind !== 'hit') events.push({ type: 'copied', spell: last, kind: copy.kind, n: copy.n });
+      if (move.stirs && b.awake === 0) b.waking = Math.min(WAKE_FULL, b.waking + move.stirs);
       if (move.fades) b.faded = FADE_TURNS + 1;
       if (move.opens) b.cracked = Math.max(b.cracked, OPEN_TURNS + 1);
       const attack = blow > 0;
@@ -793,7 +849,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (stuck || !b.form.plan.length) dropForm(false); // freezing a wind-up also costs him the form
       else b.move = b.form.plan.shift()!;
     } else if (b.boss === 'wizard' && b.move === 'shift' && !cancelled) takeForm();
-    else if (!stuck) b.move = boss.next(b.move);
+    else if (b.awake > 0 && --b.awake === 0) {
+      b.waking = 0;
+      b.naps++;
+      b.move = boss.first;
+      events.push({ type: 'slept' });
+    } else if (!stuck) b.move = boss.next(b.move);
   }
 
   // End of the turn.
@@ -810,6 +871,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     saved();
     if (over()) return events;
   }
+  if (!rouse() && boss.sleeps && b.awake === 0) b.waking = Math.max(0, b.waking - DOZE); // thorns, a counter or a burn can wake it too
   b.ward = 0;
   if (b.chilled > 0) b.chilled--;
   if (b.thorns.turns > 0) b.thorns.turns--;

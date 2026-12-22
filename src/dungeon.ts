@@ -11,7 +11,7 @@ const FACE = 4; // height of the brick face under a wall's top
 const WALL_REACH = 2; // how far a wall's top reaches into the cells beside it
 
 // Floor details. `growth` creeps in from side walls; `bones` only lie in dead ends.
-type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint' | 'stars' | 'constellation';
+type Decor = 'crack' | 'growth' | 'bones' | 'mushrooms' | 'rune' | 'web' | 'glint' | 'stars' | 'constellation' | 'drift' | 'lid';
 
 /** The look of one part of the dungeon. */
 export type Theme = {
@@ -64,7 +64,7 @@ export const CRYPT: Theme = {
   niches: 0,
 };
 
-// One look per zone, each ending with a boss. The last three are only for `deep` runs, and are plain until Phase 10 gives them their real looks.
+// One look per zone, each ending with a boss. The last three are only for `deep` runs, and the last of those is plain until Phase 10 gives it its real look.
 // Floors stay dark and walls light, in every one, so the maze reads the same and monsters stand out.
 const THEMES: Theme[] = [
   {
@@ -222,19 +222,22 @@ const THEMES: Theme[] = [
   {
     ...CRYPT,
     name: 'The Sleeper\'s Dream',
-    dark: 0x0d1416,
-    tiles: [0x24303a, 0x2a3642, 0x202b34, 0x2f3b48],
+    dark: 0x0a1218,
+    tiles: [0x1f323b, 0x243841, 0x1b2c35, 0x293e47],
     stone: [16, 16],
-    grout: 0x182129,
-    crack: 0x141b22,
-    growth: [0x7a5f86, 0x644d70],
-    decor: { growth: 0.3, crack: 0.08 },
-    cap: 0xa58cb8,
-    capLight: 0xe4cdf0,
-    capDark: 0x866f98,
-    brick: 0x5d6f86,
-    brickDark: 0x4c5b70,
-    mortar: 0x26303c,
+    grout: 0x17262e,
+    crack: 0x2c4650,
+    growth: [0x7d4f6c, 0x653f59], // rosy mist, lying along the walls
+    glint: 0x3f5f68, // drifts of it across the floor
+    rune: 0x46606c, // eyes in the stone, fast asleep
+    decor: { drift: 0.34, lid: 0.12, growth: 0.24 },
+    cap: 0xc98fa6,
+    capLight: 0xffd3dc,
+    capDark: 0xa5708a,
+    brick: 0x5f5480,
+    brickDark: 0x4e456b,
+    mortar: 0x272440,
+    drip: 0.2,
   },
   {
     ...CRYPT,
@@ -407,6 +410,18 @@ export class DungeonArt {
         for (let k = 1; k < n; k++) this.set(Math.round(ax + ((bx - ax) * k) / n), Math.round(ay + ((by - ay) * k) / n), t.rune);
       }
       for (const [sx, sy] of stars) this.set(sx, sy, t.glint);
+    } else if (kind === 'drift') {
+      // Slow waves of mist, rolling across the slab.
+      for (let row = 0; row < 3; row++) {
+        const from = 2 + Math.floor(at(row) * 5);
+        const swell = at(row + 5) * 6;
+        for (let i = 0; i < 8; i++) this.set(left + from + i, top + 6 + row * 3 + Math.round(Math.sin((i + swell) / 1.7)), blend(t.tiles[0], t.glint, 0.75));
+      }
+    } else if (kind === 'lid') {
+      // A closed eye, with its lashes.
+      const ex = left + 4 + Math.floor(at(0) * 2);
+      const ey = top + 8 + Math.floor(at(1) * 2);
+      for (const [dx, dy] of [[0, 0], [1, 1], [2, 2], [3, 2], [4, 2], [5, 1], [6, 0], [1, 3], [3, 4], [5, 3]]) this.set(ex + dx, ey + dy, t.rune);
     } else if (kind === 'glint') {
       const gx = left + 5 + Math.floor(at(0) * 4);
       for (let i = 0; i < 5; i++) this.set(gx + i, top + 11 - i, t.glint);

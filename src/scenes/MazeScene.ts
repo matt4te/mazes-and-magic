@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { meet } from '../unlock';
-import { DELTA, Dir, generateMaze, OPPOSITE } from '../maze';
+import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
@@ -73,7 +73,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth';
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle';
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
 // Rogues (from level 10) lurk unseen in dead ends and never move. Once one spots you it throws daggers down the corridor.
@@ -83,6 +83,8 @@ type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogr
 // A wizard ('mage', from level 22, one a floor, not in SPAWNS) appears near you out of thin air, throws a fireball and vanishes again.
 // Lamp moths (from level 25) flutter to your light, faster while a torch burns. One that reaches you takes the light and no heart:
 // you see one step until you catch it, take a torch, or leave the floor. It glows with it, right through the fog.
+// Gargoyles (from level 28) are stone while you face them: your last swipe points their way, with nothing in between. Look away and one
+// near you creeps up, rears and strikes, then crumbles. Stone stops you like a wall. Spells and fire destroy it, arrows don't.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
@@ -103,7 +105,7 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 20, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1 } },
   // Deep runs only, with room left for a new kind in each zone.
   { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 3, rogue: 2, necromancer: 1, double: 1, moth: 2 } },
-  { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1 } },
+  { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1, moth: 1, gargoyle: 2 } },
   { from: 31, who: { goblin: 1, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 4, ghost: 3, rogue: 3, necromancer: 1, double: 1 } },
 ];
 type Enemy = {
@@ -132,6 +134,8 @@ type Enemy = {
   thief: boolean; // a rat met head-on: it pays no gold
   lamp: boolean; // moth: it has your light
   flit: number; // moth: steps left of its dash away with it
+  home: { x: number; y: number }; // gargoyle: where it goes when you're not near
+  stared: number; // gargoyle: ms you've faced it without a break
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
@@ -143,7 +147,8 @@ type Enemy = {
 // Flame vents (from level 14) glow, then erupt, on a steady beat. The fire hurts you and kills monsters, but only ones chasing you step on a vent.
 // Linked mirrors (from level 19) come in pairs, in dead ends: enter one and you step out of the other. Monsters keep off them.
 // False doors (from level 25) look like the exit but for their flames, which hang upside down, and the eyes that open in them now and then. They bite.
-type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'doors'; // mirrors: how many pairs
+// Shifting runes (from level 28) glow on the floor. Step on one and the walls near you move, never cutting off the exit.
+type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'doors' | 'runes'; // mirrors: how many pairs
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 6, what: { spikes: 1 } },
@@ -155,7 +160,7 @@ const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 1, mirrors: 1 } },
   // Deep runs only, again with room for new kinds.
   { from: 25, what: { spikes: 2, arrows: 2, smoke: 2, vents: 1, mirrors: 1, doors: 2 } },
-  { from: 28, what: { spikes: 2, arrows: 3, smoke: 1, vents: 1, mirrors: 1 } },
+  { from: 28, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1, doors: 1, runes: 2 } },
   { from: 31, what: { spikes: 2, arrows: 2, smoke: 1, vents: 2, mirrors: 1 } },
 ];
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
@@ -191,7 +196,7 @@ const SPIDER_START_MS = 450; // from the web breaking to its first step
 const WEBS_AT_START = 2; // per spider
 const WEBS_MAX = 5; // on the floor at once, per living spider
 const SPIN_CHANCE = 0.35; // that it leaves a web in a cell that can hold one
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6, moth: 3 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6, moth: 3, gargoyle: 5 };
 const MOTH_SENSE = 9; // walking steps from which it finds your light
 const MOTH_MS = 620; // per cell
 const MOTH_LIT_MS = 400; // while a torch burns
@@ -199,6 +204,15 @@ const MOTH_FLIT = 7; // steps it dashes with your light, before you can hope to 
 const MOTH_FLIT_MS = 120;
 const MOTH_FLEE_MS = 520;
 const MOTH_SAFE = 6; // walking steps from you at which it stops running
+const GARGOYLE_SENSE = 7; // walking steps from which it comes for you
+const GARGOYLE_SAFE = 9; // it starts at least this many from the start
+const GARGOYLE_STEP_MS = 260; // it moves in lurches: a quick step, then a wait
+const GARGOYLE_WAIT_MS = 550;
+const GARGOYLE_REAR_MS = 750; // it rears up beside you this long before it strikes: turn to face it, or go
+const GARGOYLE_CRACK_MS = 5000; // stared at for this long it starts to crack
+const GARGOYLE_STARE_MS = 9000; // and now it falls apart, so one can never trap you for good
+const RUNE_REACH = 4; // cells around you whose walls move
+const RUNE_SHIFTS = 8; // walls that open, and as many that close
 const DOOR_NEAR = 0.45; // false doors are at least this share of the longest walk from the start
 const DOOR_LOOK_MS = 3200; // between looks
 const DOOR_EYES_MS = 420; // how long the eyes stay open
@@ -335,7 +349,9 @@ export class MazeScene extends Phaser.Scene {
   private bombs = new Set<string>(); // unseen smoke bombs
   private doubleMet = false; // likewise for your double
   private fakes = new Map<string, Phaser.GameObjects.Image>(); // false doors
-  private mothMet = false; // noted for the title screen
+  private seenKinds = new Set<Kind>(); // new monsters met on this floor, noted for the title screen
+  private facing: Dir | null = null; // the way you last swiped
+  private runes = new Map<string, Phaser.GameObjects.Image>(); // shifting runes
   private lampThief: Enemy | null = null; // the moth that has your light
   private lampText!: Phaser.GameObjects.Text;
   private lampGlow: Phaser.GameObjects.Image | null = null; // your light, in its keeping
@@ -497,6 +513,9 @@ export class MazeScene extends Phaser.Scene {
     this.mageGold = 2;
     this.doubleMet = false;
     this.fakes = new Map();
+    this.seenKinds = new Set();
+    this.facing = null;
+    this.runes = new Map();
     this.lampThief = null;
     this.lampGlow = null;
     this.done = false;
@@ -931,7 +950,8 @@ export class MazeScene extends Phaser.Scene {
   // Never on the goal or within ENEMY_SAFE walking steps of the start (so no goblin can see you at the start).
   private spawnEnemies() {
     const cells: [number, number][] = [];
-    for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
+    const fromStart = this.walkDistances(0, 0, Infinity);
+    for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
       if (d < ENEMY_SAFE || this.isDoor(x, y) || this.solid(x, y)) continue;
       cells.push([x, y]);
@@ -945,6 +965,7 @@ export class MazeScene extends Phaser.Scene {
       if (kind === 'ghost') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => gx + gy > GHOST_SIGHT + 1 && !this.enemyAt(gx, gy)) ?? [x, y];
       // A dead end, so a rogue never blocks the way for you or the others.
       if (kind === 'rogue') [x, y] = cells.slice(kinds.length).find(([rx, ry]) => this.open[ry][rx].size === 1 && !this.enemyAt(rx, ry)) ?? [x, y];
+      if (kind === 'gargoyle') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => this.open[gy][gx].size === 1 && fromStart.get(`${gx},${gy}`)! >= GARGOYLE_SAFE && !this.enemyAt(gx, gy)) ?? [x, y];
       this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900);
     });
   }
@@ -954,8 +975,8 @@ export class MazeScene extends Phaser.Scene {
     const c = this.cellCenter(x, y);
     const img = this.add.image(c.x, c.y, kind === 'double' ? glassKey(savedHero()) : kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
-    this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, lamp: false, flit: 0, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
+    if (kind !== 'gargoyle') this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -1029,9 +1050,10 @@ export class MazeScene extends Phaser.Scene {
   // A ghost inside the walls glimmers through the fog, so it can't reach you unseen. So do a rogue that has you in its sights, your double, and a wizard.
   private showEnemy(e: Enemy) {
     const near = this.enemyInSight(e);
-    if (near && e.kind === 'moth' && !this.mothMet) {
-      this.mothMet = true;
-      meet('moth');
+    if (near && (e.kind === 'moth' || e.kind === 'gargoyle') && !this.seenKinds.has(e.kind) && this.spellUi.size) {
+      this.seenKinds.add(e.kind);
+      meet(e.kind);
+      if (e.kind === 'gargoyle') this.flashHint('A gargoyle! It moves when you look away', '#ff9a7a', 2600);
     }
     e.img.setVisible(near || this.trueSight > 0);
     if (!near && this.trueSight > 0) {
@@ -1069,6 +1091,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'double' && e.hexed <= 0) return DOUBLE_STEP_MS;
     if (e.kind === 'necromancer') return e.hunt ? NECRO_RUN_MS : NECRO_WALK_MS;
     if (e.kind === 'moth' && e.hexed <= 0) return e.flit > 0 ? MOTH_FLIT_MS : e.lamp ? MOTH_FLEE_MS : e.hunt && this.torchLeft > 0 ? MOTH_LIT_MS : MOTH_MS;
+    if (e.kind === 'gargoyle' && e.hexed <= 0) return GARGOYLE_STEP_MS;
     if (e.kind === 'ghost') return e.hunt ? GHOST_HUNT_MS : GHOST_DRIFT_MS;
     if (e.kind === 'rat' && e.hexed <= 0) return this.looterStepMs() / 2;
     return this.looterStepMs();
@@ -1102,6 +1125,10 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     if (e.kind === 'moth' && !e.lamp && this.chill > 0) return; // likewise
+    if (e.kind === 'gargoyle' && e.hexed <= 0) {
+      this.thinkGargoyle(e, delta);
+      return;
+    }
     if (e.kind === 'ogre' && this.chill > 0) {
       // While a ghost has you frozen it holds back: a blow you can't dodge isn't fair.
       this.calm(e);
@@ -1286,6 +1313,72 @@ export class MazeScene extends Phaser.Scene {
     this.stepEnemy(e, d);
   }
 
+  // You're facing it: your last swipe points its way, and nothing stands between you.
+  private watched(e: Enemy) {
+    return !!this.facing && this.lineFrom(this.px, this.py, this.facing).some((c, i) => i > 0 && c.x === e.x && c.y === e.y);
+  }
+
+  // Stone while you face it. Otherwise it creeps up on you a cell at a time, rears once it's beside you, then strikes.
+  // Out of reach it goes back to its dead end, so it never holds a corridor for good.
+  private thinkGargoyle(e: Enemy, delta: number) {
+    if (this.watched(e)) {
+      if (e.windup > 0) this.calm(e);
+      e.wait = GARGOYLE_WAIT_MS;
+      if (!this.enemyInSight(e)) return; // far down a dark corridor
+      if (!e.stared && e.hunt) this.cue(e, 'bump');
+      e.stared += delta;
+      if (e.stared < GARGOYLE_STARE_MS) return;
+      e.gold = 0; // patience pays nothing
+      this.killEnemy(e);
+      return;
+    }
+    e.stared = 0;
+    if (this.chill > 0) {
+      this.calm(e); // like the ogre
+      return;
+    }
+    if (e.windup > 0) {
+      const [at] = e.slam;
+      if (at.x !== this.px || at.y !== this.py) {
+        this.calm(e);
+        e.wait = GARGOYLE_WAIT_MS;
+        return;
+      }
+      e.windup -= delta;
+      for (const m of e.marks) m.setAlpha(0.25 + 0.45 * (1 - Math.max(0, e.windup) / GARGOYLE_REAR_MS));
+      if (e.windup > 0) return;
+      this.calm(e);
+      this.stepEnemy(e, e.dir!);
+      return;
+    }
+    const you = this.quarry();
+    const near = this.walkDistances(you.x, you.y, GARGOYLE_SENSE).has(`${e.x},${e.y}`);
+    e.hunt = near ? you : e.x === e.home.x && e.y === e.home.y ? null : { ...e.home };
+    e.wait -= delta;
+    if (!e.hunt || e.wait > 0) return;
+    const d = this.huntStep(e);
+    if (d === 'wait') {
+      e.wait = 150;
+      return;
+    }
+    const x = e.x + DELTA[d][0];
+    const y = e.y + DELTA[d][1];
+    if (x === this.px && y === this.py) {
+      e.dir = d;
+      e.windup = GARGOYLE_REAR_MS;
+      e.slam = [{ x, y }];
+      const c = this.cellCenter(x, y);
+      e.marks.push(this.add.rectangle(c.x, c.y, this.cell * 0.9, this.cell * 0.9, 0xff3b3b).setAlpha(0.25).setDepth(DEPTH_GROUND + 0.1));
+      this.face(e, d);
+      this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+      this.cue(e, 'alert');
+      return;
+    }
+    e.wait = near ? GARGOYLE_WAIT_MS : GARGOYLE_WAIT_MS / 3;
+    this.stepEnemy(e, d);
+    this.cue(e, 'scrape');
+  }
+
   // A rogue never moves. Spotting you reveals it ("!"), then it raises an arm, throws, and leaves a gap before the next one.
   private thinkRogue(e: Enemy, delta: number) {
     if (e.hexed > 0) return;
@@ -1362,7 +1455,8 @@ export class MazeScene extends Phaser.Scene {
       const slit = k.img.texture.key === 'arrow';
       this.burst(k.img.x, k.img.y, k.img.texture.key === 'fireball' ? [0xff7b29, 0xffcf4a, 0xd9381e] : [0xcfd6dd, 0x8d96a6], 5);
       k.img.destroy();
-      if (struck) this.killEnemy(struck);
+      if (struck && struck.kind === 'gargoyle' && this.repels(struck)) play('clang'); // off the stone
+      else if (struck) this.killEnemy(struck);
       if (!hit || this.chill > 0) continue; // a ghost's ice stops it
       if (slit && this.time.now >= this.invulnUntil && this.stepSure()) continue;
       this.hurt(1, k.by);
@@ -1423,7 +1517,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.stunned <= 0) this.calm(e);
   }
 
-  // Ends an ogre's windup or stun, or lowers a rogue's arm.
+  // Ends an ogre's or a gargoyle's windup, or a stun, or lowers a rogue's arm.
   private calm(e: Enemy) {
     e.windup = 0;
     e.stunned = 0;
@@ -1563,8 +1657,8 @@ export class MazeScene extends Phaser.Scene {
         this.showEnemy(e);
         // Fire and deadly brambles get it before it gets you.
         if (!e.dead && e.kind !== 'ghost' && this.deadly(e.x, e.y)) this.killEnemy(e);
-        // Walked into you. If you're mid-slide it counts as your hit instead, except for a ghost: it came at you.
-        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'ghost');
+        // Walked into you. If you're mid-slide it counts as your hit instead, except for a ghost or a gargoyle: it came at you.
+        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'ghost' && !(e.kind === 'gargoyle' && e.hexed <= 0));
       },
     });
   }
@@ -1606,14 +1700,22 @@ export class MazeScene extends Phaser.Scene {
     if (costs) this.hurt();
   }
 
-  // An ogre you bounce off rather than kill.
+  // An ogre or a gargoyle you bounce off rather than kill.
   private repels(e: Enemy) {
-    return e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0;
+    return (e.kind === 'ogre' || e.kind === 'gargoyle') && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0;
   }
 
   // You ran into an ogre that repels you, and are on your way back. Into its face, when you could see it coming, costs hearts, and it rests as it does after a slam.
   // From behind or the side, or out of the fog, you're unhurt, but it wakes and starts its slam as soon as it can.
+  // A gargoyle is only stone: it stops you, and that's all.
   private bumpOgre(e: Enemy, faceOn: boolean) {
+    if (e.kind === 'gargoyle') {
+      e.wait = Math.max(e.wait, GARGOYLE_WAIT_MS);
+      play('bump');
+      shake(this, 90, 0.004);
+      this.flashHint('Solid stone! It moves when you look away', '#ff9a7a', 2200);
+      return;
+    }
     e.hunt = { x: this.px, y: this.py };
     if (faceOn) {
       this.calm(e);
@@ -1772,7 +1874,7 @@ export class MazeScene extends Phaser.Scene {
     const img = e.img;
     this.tweens.killTweensOf(img);
     img.setVisible(true);
-    play(e.kind === 'double' ? 'shatter' : 'kill');
+    play(e.kind === 'double' ? 'shatter' : e.kind === 'gargoyle' ? 'crumble' : 'kill');
     if (e.ice) {
       e.ice.destroy();
       e.ice = null;
@@ -1811,6 +1913,7 @@ export class MazeScene extends Phaser.Scene {
       double: [0xc9d2ff, 0x9fc4ff, 0xffffff],
       moth: [0xcfd8ff, 0x8f9be0, 0xffd98a],
       necromancer: [0x4a3563, 0x9b4dff, 0xe8e4d4],
+      gargoyle: [0x96909c, 0x6a6472, 0xff5a3c],
     };
     this.burst(img.x, img.y, colors[e.kind], way ? 14 : 10, way);
     shake(this, 80, 0.004);
@@ -1818,7 +1921,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'necromancer') this.flashHint('The necromancer is dead. Its magic fades', '#d9a6ff');
     // Banish is for good. Skeletons rise by themselves, so a necromancer has nothing to add.
     else if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
-    else if (!e.banished) this.raiseDead(e);
+    else if (!e.banished && e.kind !== 'gargoyle') this.raiseDead(e); // rubble was never alive
   }
 
   // ---- Traps ----
@@ -1845,6 +1948,10 @@ export class MazeScene extends Phaser.Scene {
       this.spikes.set(`${x},${y}`, { img, up: 0 });
     }
     this.spawnSlits(what.arrows ?? 0, fromStart);
+    for (let i = 0; i < (what.runes ?? 0) && cells.length; i++) {
+      const [x, y] = cells.splice(i === 0 ? Math.max(0, cells.findIndex(onRoute)) : 0, 1)[0];
+      this.addRune(x, y);
+    }
     for (const [x, y] of cells.splice(0, what.smoke ?? 0)) this.bombs.add(`${x},${y}`);
     // So does the first vent. None under a monster, since a goblin or a rogue would stand there until it burned.
     const grates = cells.filter(([x, y]) => !this.enemyAt(x, y));
@@ -1957,6 +2064,44 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
+  private addRune(x: number, y: number) {
+    const c = this.cellCenter(x, y);
+    const light = this.halo(c.x, c.y, 0xff9fc6);
+    const img = this.add.image(c.x, c.y, 'shiftRune').setScale(this.spriteScale()).setDepth(DEPTH_GROUND).setAlpha(0.95);
+    this.halos.push({ of: img, light, alpha: 0.4 });
+    this.tweens.add({ targets: img, scale: this.spriteScale() * 0.88, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.runes.set(`${x},${y}`, img);
+  }
+
+  // You're on a rune: the walls around you move, and you lose your bearings. Call updateFog() after it. True if it caught you.
+  private tripRune(x: number, y: number) {
+    const key = `${x},${y}`;
+    const img = this.runes.get(key);
+    if (!img || this.done) return false;
+    this.runes.delete(key);
+    this.tweens.killTweensOf(img);
+    this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 2.4, angle: 120, duration: 450, onComplete: () => img.destroy() });
+    if (this.stepSure()) return false;
+    // Nothing moves that anyone or anything is standing on, or hangs from.
+    const held = new Set([...this.glasses, ...this.webs, ...this.torches, ...this.orbs, ...this.spikes, ...this.vents, ...this.runes, ...this.fakes].map(([k]) => k));
+    for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, ...this.slits]) held.add(`${c.x},${c.y}`);
+    for (const e of this.enemies) for (const c of [e, { x: e.fx, y: e.fy }, e.home, ...e.slam]) held.add(`${c.x},${c.y}`);
+    const moved = shiftWalls(this.open, x, y, RUNE_REACH, RUNE_SHIFTS, held, () => this.canReachExit());
+    play('runeShift');
+    for (let cy = y - RUNE_REACH; cy <= y + RUNE_REACH; cy++) {
+      for (let cx = x - RUNE_REACH; cx <= x + RUNE_REACH; cx++) if (this.inBounds(cx, cy)) this.explored[cy][cx] = false;
+    }
+    this.art.draw();
+    this.fog.repaint();
+    for (const m of moved) {
+      const c = this.cellCenter(m.x, m.y);
+      this.burst(c.x + (DELTA[m.d][0] * this.cell) / 2, c.y + (DELTA[m.d][1] * this.cell) / 2, [this.theme.capLight, this.theme.cap, this.theme.brick], 6);
+    }
+    shake(this, 420, 0.009);
+    this.flashHint('A shifting rune! The walls have moved', '#ffb3d4', 2600);
+    return true;
+  }
+
   private addVent(x: number, y: number) {
     const c = this.cellCenter(x, y);
     const s = this.spriteScale();
@@ -2011,7 +2156,7 @@ export class MazeScene extends Phaser.Scene {
     const key = `${x},${y}`;
     const [a, b, more] = [...this.open[y][x]];
     if (!b || more || b !== OPPOSITE[a]) return false;
-    return !this.isGoal(x, y) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
+    return !this.isGoal(x, y) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
   }
 
   private addWeb(x: number, y: number) {
@@ -2574,6 +2719,7 @@ export class MazeScene extends Phaser.Scene {
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
           this.takeOrb(`${p.cx},${p.cy}`);
           this.tripBomb(p.cx, p.cy);
+          const shifted = this.tripRune(p.cx, p.cy);
           this.updateFog(p.cx, p.cy);
           const caught = this.tearWeb(p.cx, p.cy);
           this.scorch(p.cx, p.cy);
@@ -2582,7 +2728,7 @@ export class MazeScene extends Phaser.Scene {
           if (e) this.collide(e, true);
           const held = this.chill > 0; // a ghost caught you mid-glide
           const glass = !e && !held && !this.done && this.glasses.has(`${p.cx},${p.cy}`);
-          if (e || held || caught || this.done || i === path.length - 1) finish(!!e || held || caught || glass);
+          if (e || held || caught || shifted || this.done || i === path.length - 1) finish(!!e || held || caught || shifted || glass);
           else step(i + 1);
           if (glass) this.stepThrough();
         },
@@ -2643,6 +2789,13 @@ export class MazeScene extends Phaser.Scene {
       if (e.kind === 'moth') {
         e.img.setTexture(Math.floor(t / (e.lamp || e.stepping ? 70 : 130)) % 2 ? 'mothUp' : 'moth');
         this.stand(e.img, 1.5 + Math.sin(t / 190) * 1.5);
+        continue;
+      }
+      if (e.kind === 'gargoyle') {
+        const still = e.hexed <= 0 && !e.stepping && (e.stared > 0 || !e.hunt);
+        e.img.setTexture(!still ? 'gargoyle' : e.stared > GARGOYLE_CRACK_MS ? 'gargoyleCracked' : 'gargoyleStone');
+        this.stand(e.img, e.windup > 0 ? 3 : e.stepping ? Math.abs(Math.sin(t / 60)) * 1.5 : 0);
+        e.img.setAngle(e.windup > 0 ? (e.img.flipX ? 1 : -1) * 10 + Math.sin(t / 40) * 2 : 0);
         continue;
       }
       if (e.kind === 'rat') continue; // turns on its side to run up and down
@@ -2777,6 +2930,7 @@ export class MazeScene extends Phaser.Scene {
   // A swipe casts the armed spell that way, otherwise it moves you.
   private swipe(d: Dir) {
     if (this.paused || this.moving || this.done || this.chill > 0) return;
+    this.facing = d;
     if (this.pickingOrb) {
       this.stopPicking();
       this.refreshSpellBar();
@@ -3051,13 +3205,13 @@ export class MazeScene extends Phaser.Scene {
 
   // A bolt flies down the corridor and breaks the first wall it hits, then flies on if its rank lets it break more.
   // The outer wall can't break (no charge spent if that's the first one).
-  // With the Shatter pair it also destroys every frozen enemy on its way, even with no wall to break.
+  // With the Shatter pair it also destroys every frozen enemy on its way, even with no wall to break. Gargoyles need no pair.
   private castBlast(d: Dir) {
     const stops: { x: number; y: number; nx: number; ny: number; wall: boolean }[] = [];
     const iced: Enemy[] = [];
     const pass = (cx: number, cy: number) => {
-      if (!paired(this.spells, 'shatter')) return;
-      const e = this.enemies.find((o) => !o.dead && !o.banished && o.frozen > 0 && !iced.includes(o) && ((o.x === cx && o.y === cy) || (o.stepping && o.fx === cx && o.fy === cy)));
+      const shatters = paired(this.spells, 'shatter');
+      const e = this.enemies.find((o) => !o.dead && !o.banished && ((shatters && o.frozen > 0) || o.kind === 'gargoyle') && !iced.includes(o) && ((o.x === cx && o.y === cy) || (o.stepping && o.fx === cx && o.fy === cy)));
       if (e) iced.push(e);
     };
     let x = this.px;
@@ -3091,6 +3245,10 @@ export class MazeScene extends Phaser.Scene {
     const shatter = (all: boolean) => {
       for (const e of iced) {
         if (e.dead || (!all && Phaser.Math.Distance.Between(bolt.x, bolt.y, e.img.x, e.img.y) > this.cell * 0.6)) continue;
+        if (e.frozen <= 0 || !paired(this.spells, 'shatter')) {
+          this.killEnemy(e, d); // a gargoyle, blown to bits
+          continue;
+        }
         play('shatter');
         this.burst(e.img.x, e.img.y, [0x8ab4ff, 0xe3f0ff, 0xffffff], 16, d);
         const swept = fallen.has(e); // already part of an avalanche
@@ -3705,6 +3863,7 @@ export class MazeScene extends Phaser.Scene {
     this.takeTorch(`${x},${y}`);
     this.takeOrb(`${x},${y}`);
     this.tripBomb(x, y);
+    this.tripRune(x, y);
     this.updateFog(x, y);
     this.tearWeb(x, y);
     this.tryDoor(x, y);

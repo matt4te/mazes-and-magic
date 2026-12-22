@@ -17,6 +17,7 @@ const HALLS: Record<BossKey, Hall> = {
   mirrorWitch: { dark: 0x0e0e1c, brick: 0x565a86, brickDark: 0x484b72, mortar: 0x232544, cap: 0xc3c9e8, tiles: [0x34385c, 0x434870, 0x34385c], grout: 0x1f2140, trim: 0xf2f4ff, banner: 0x6a55b8, light: 0xc9d2ff, deep: 0x14152c },
   wizard: { dark: 0x0c0614, brick: 0x3d2450, brickDark: 0x311c42, mortar: 0x180c24, cap: 0x8d6aa6, tiles: [0x33213f, 0x3a2648, 0x2c1c38], grout: 0x170d20, trim: 0xffd166, banner: 0x7a1a5c, light: 0xff6ad8, deep: 0x0a0414 },
   timekeeper: { dark: 0x060816, brick: 0x2f3a78, brickDark: 0x263064, mortar: 0x121835, cap: 0x8f9fd8, tiles: [0x1f2750, 0x252e5c, 0x1b2247], grout: 0x0f1430, trim: 0xffd98a, banner: 0x27357e, light: 0x8fd0ff, deep: 0x070a1e },
+  sleeper: { dark: 0x0a1016, brick: 0x3c5a66, brickDark: 0x314b56, mortar: 0x1a2a32, cap: 0xc98fa6, tiles: [0x283b46, 0x2e434f, 0x23343e], grout: 0x16232a, trim: 0xffd3dc, banner: 0x6a4378, light: 0xff9fc0, deep: 0x0e1a24 },
 };
 /** The colour of a boss's torchlight. */
 export const hallLight = (boss: BossKey) => HALLS[boss].light;
@@ -169,6 +170,19 @@ const NOOKS: Record<BossKey, Nook> = {
     if (star < 0.03) return star < 0.01 ? 0xffffff : 0x8fa8f0;
     return blend(0x070a1e, 0x26357e, Math.max(0, Math.sin(x / 11 - y / 9) * 0.5 + noise(x, y) * 0.1));
   },
+  // A dreamt sky: a crescent moon and paper stars on threads, over a sea of rosy cloud.
+  sleeper: (x, y) => {
+    const dx = x + 0.5 - NOOK.x;
+    const cloud = y - (90 + Math.sin(x / 5) * 3 + Math.sin(x / 11 + 2) * 4);
+    if (cloud > 0) return cloud < 1.5 ? 0xffe3ea : blend(0xd98fb0, 0x5a3f74, Math.min(1, Math.floor(cloud / 4) / 5));
+    if (Math.hypot(dx + 20, y - 62) < 9) return Math.hypot(dx + 16, y - 60) < 8 ? 0x24485a : 0xfff3d6;
+    for (const [sx, sy] of [[9, 53], [18, 66], [26, 57], [-6, 52], [-30, 78], [29, 80]]) {
+      const d = Math.abs(dx - sx) + Math.abs(y + 0.5 - sy);
+      if (d < 3.2) return d < 1.6 ? 0xffffff : 0xffd98a;
+      if (Math.abs(dx - sx) < 0.6 && y < sy) return 0x5f8c96; // its thread
+    }
+    return blend(0x16303e, 0x8a5a86, Math.floor(Math.max(0, (y - 45) / 50 + noise(x, y) * 0.06) * 8) / 8);
+  },
 };
 
 /** Paints the hall once for each boss and returns its texture key. */
@@ -230,7 +244,7 @@ export function makeBossHall(scene: Phaser.Scene, boss: BossKey) {
     if (out < 0) {
       const c = NOOKS[boss](x, y, h);
       const back = blend(h.deep, h.light, step(pool(x, y, NOOK.x, 92, 50) * 0.3, x, y));
-      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' || boss === 'mirrorWitch' || boss === 'timekeeper' ? c : blend(lit(c, x, y), c, 0.35);
+      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' || boss === 'mirrorWitch' || boss === 'timekeeper' || boss === 'sleeper' ? c : blend(lit(c, x, y), c, 0.35);
     }
     if (out < 5) {
       if (out < 1 || out >= 4) return 0x0b0813;

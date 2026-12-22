@@ -347,11 +347,11 @@ Step 3: floors 25-27, playable from start to finish
 - [x] Last of all, open the mode (`src/unlock.ts`)
 - [x] The spell draft and the level-up screen
 - [x] The zone's look and music, lamp moth and false door
-- [x] The Timekeeper. A run ends after him until step 4 is built
+- [x] The Timekeeper
 
 Step 4: floors 28-30
-- [ ] The zone's look and music, gargoyle and shifting rune
-- [ ] The Sleeper
+- [x] The zone's look and music, gargoyle and shifting rune
+- [x] The Sleeper. A run ends after it until step 5 is built
 
 Step 5: floors 31-33
 - [ ] Hell's look and music, its monster and its trap

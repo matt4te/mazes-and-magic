@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
@@ -51,6 +51,7 @@ export class BattleScene extends Phaser.Scene {
   private looks: BossKey = 'goblinKing'; // whose shape is on screen, which the rules can be a step ahead of
   private formBar!: Phaser.GameObjects.Rectangle; // what's left of the Evil Wizard's form
   private formLeft = 0;
+  private awake = false; // whether the Sleeper on screen has its eyes open, which the rules can be a step ahead of
   private bossBar!: Bar;
   private heroBar!: Bar;
   private intentBox!: Frame;
@@ -141,6 +142,7 @@ export class BattleScene extends Phaser.Scene {
     this.bossBar = this.makeBar(24, 128, 320, bossName(this.run.level), 0xe8384f, bossMaxHp(b), b.bossHp);
     this.formBar = this.add.rectangle(38, 206, 292, 8, 0xc77dff).setOrigin(0, 0.5);
     this.setForm(b.form?.hp ?? 0, false);
+    if (sleeps(b)) this.dream();
     this.heroBar = this.makeBar(376, 590, 320, `You · Lv ${this.run.playerLevel}`, 0x4fd69c, b.maxHp, b.hp);
 
     this.intentBox = frame(this, BOSS_X, 112, 356, 96, VIOLET, PANEL);
@@ -162,9 +164,9 @@ export class BattleScene extends Phaser.Scene {
       duration: 800,
       ease: 'Cubic.easeOut',
       onComplete: () => {
-        play(b.boss);
+        play(this.awake ? 'wakeRoar' : b.boss);
         shake(this, 180, 0.008);
-        this.tweens.add({ targets: this.boss, scaleY: BOSS_SCALE * 0.967, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.tweens.add({ targets: this.boss, scaleY: BOSS_SCALE * 0.967, duration: sleeps(b) ? 1700 : 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
         else this.yourTurn(false);
       },
@@ -232,6 +234,30 @@ export class BattleScene extends Phaser.Scene {
   private setForm(left: number, animate = true) {
     this.formLeft = Math.max(0, left);
     const scaleX = this.formLeft / (this.b!.form?.max ?? Math.max(1, this.formLeft));
+    if (animate) this.tweens.add({ targets: this.formBar, scaleX, duration: 260, ease: 'Cubic.easeOut' });
+    else this.formBar.setScale(scaleX, 1);
+  }
+
+  // The Sleeper as the fight finds it. While it's asleep, z's drift up from it.
+  private dream() {
+    this.awake = this.b!.awake > 0;
+    this.boss.setTexture(this.awake ? 'sleeperAwake' : 'sleeper');
+    this.time.addEvent({
+      delay: 1300,
+      loop: true,
+      callback: () => {
+        if (this.awake || this.ended) return;
+        const z = this.label(BOSS_X + 80, BOSS_Y - 100, 'z', 44, '#ffd3dc', true).setStroke('#14101f', 7).setAlpha(0.9);
+        this.tweens.add({ targets: z, x: z.x + 60, y: z.y - 60, scale: 1.4, alpha: 0, duration: 2100, onComplete: () => z.destroy() });
+      },
+    });
+    this.setWaking(this.b!.waking, false);
+  }
+
+  // The bar under the Sleeper's health: how near it is to waking, or how long it has left awake.
+  private setWaking(waking: number, animate = true) {
+    const scaleX = this.awake ? this.b!.awake / AWAKE_TURNS : waking / WAKE_FULL;
+    this.formBar.setFillStyle(this.awake ? 0xff8a4a : waking >= WAKE_FULL * 0.6 ? 0xffe27a : 0x8fd6c8);
     if (animate) this.tweens.add({ targets: this.formBar, scaleX, duration: 260, ease: 'Cubic.easeOut' });
     else this.formBar.setScale(scaleX, 1);
   }
@@ -358,18 +384,19 @@ export class BattleScene extends Phaser.Scene {
     const hint = this.run.spells.some((k) => k.key === 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
     this.intentName.setText(shown ? `Next: ${move.name}` : 'Next: ???');
     this.intentInfo
-      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : move.venom ? ', then venom' : ' to you'}` : moveInfo(b))
+      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : move.venom ? ', then venom' : move.stirs ? ', and it stirs' : ' to you'}` : moveInfo(b))
       .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
       .setFontSize(shown && n > 0 ? 24 : 21);
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     if (clocked(b)) this.showClock();
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
+    this.bossBar.status.setText(list([sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`]));
     this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
-    this.setForm(b.form?.hp ?? 0);
+    if (sleeps(b)) this.setWaking(b.waking);
+    else this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
     for (const { action, box, wait, desc } of this.buttons) {
@@ -415,6 +442,8 @@ export class BattleScene extends Phaser.Scene {
     const [now, soon] = clocked(b) ? clockFace(b) : [];
     if (now?.tolls) this.message.setText('Midnight! It all lands this turn. Your move!');
     else if (soon?.tolls) this.message.setText('He winds the clock. Next turn, everything on it lands at once!');
+    else if (prompt && b.awake > 0) this.message.setText(b.awake === 1 ? 'One more blow, then it sleeps. Your move!' : `It's awake for ${b.awake} more blows, and your hits do double!`);
+    else if (prompt && b.waking >= WAKE_FULL * 0.6) this.message.setText('It stirs. A big hit will wake it! Your move!');
     else if (prompt) this.message.setText('Your move!');
     this.refresh();
   }
@@ -524,6 +553,7 @@ export class BattleScene extends Phaser.Scene {
         play(e.dulled ? 'clang' : e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
         if (this.looks !== this.b!.boss) this.setForm(this.formLeft - e.n);
+        if (sleeps(this.b!) && !this.awake) this.setWaking(e.waking);
         this.float(BOSS_X, BOSS_Y - 60, `${label}${e.n}${e.boosted ? '!' : ''}`, e.dulled ? '#b3adbf' : e.boosted ? '#ffd166' : '#ffffff', e.dulled ? 46 : e.boosted ? 78 : 58);
         this.burst(BOSS_X, BOSS_Y, e.from === 'staff' ? WEAPONS[this.b!.weapon].color : spellInfo(e.from).color, e.boosted ? 22 : 12);
         this.boss.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
@@ -555,6 +585,12 @@ export class BattleScene extends Phaser.Scene {
           play('toll');
           for (let i = 0; i < 3; i++) this.ring(BOSS_X, BOSS_Y, 0xffd98a, i * 130);
           await this.wait(550);
+        }
+        if (e.attack && sleeps(this.b!) && !this.awake) {
+          // It never stirs from its place: the dream drifts over to you.
+          play('vanish');
+          await this.bolt(0xb98ad6, e.stirs ? 40 : 26, true);
+          break;
         }
         play(e.attack ? 'lunge' : clocked(this.b!) ? 'tick' : this.bossAlpha() < 1 ? 'vanish' : 'bossWindup');
         if (e.attack) {
@@ -645,6 +681,27 @@ export class BattleScene extends Phaser.Scene {
         }
         await this.changeShape('wizard');
         await this.wait(e.broken ? 800 : 450);
+        break;
+      case 'woke':
+        this.message.setText(`${boss} wakes!`);
+        this.awake = true;
+        play('wakeRoar');
+        this.boss.setTexture('sleeperAwake');
+        this.cameras.main.flash(250, 255, 200, 120);
+        shake(this, 500, 0.016);
+        for (let i = 0; i < 3; i++) this.ring(BOSS_X, BOSS_Y, 0xffe27a, i * 140);
+        this.float(BOSS_X, BOSS_Y - 60, 'Awake!', '#ffe27a', 64);
+        this.setWaking(WAKE_FULL);
+        await this.wait(1000);
+        break;
+      case 'slept':
+        this.message.setText(`${boss} sinks back. Its dreams grow darker...`);
+        this.awake = false;
+        play('slumber');
+        this.boss.setTexture('sleeper');
+        this.burst(BOSS_X, BOSS_Y, 0xb98ad6, 14);
+        this.setWaking(0);
+        await this.wait(1000);
         break;
       case 'braced':
         this.message.setText(e.attack ? `${boss} is braced! You only halve the blow.` : `${boss} is braced and shrugs off the ice!`);
@@ -756,9 +813,11 @@ export class BattleScene extends Phaser.Scene {
     this.burst(this.decoy.x, this.decoy.y, 0xd8b27a, 14);
   }
 
-  private async bolt(color: number, size: number) {
-    const ball = this.add.circle(HERO_X + 70, HERO_Y - 50, size, color).setStrokeStyle(5, 0xffffff, 0.8).setDepth(DEPTH_FX);
-    await this.tween({ targets: ball, x: BOSS_X, y: BOSS_Y, duration: 230, ease: 'Quad.easeIn' });
+  // From you to the boss, or `back` the other way.
+  private async bolt(color: number, size: number, back = false) {
+    const from = { x: HERO_X + 70, y: HERO_Y - 50 };
+    const ball = this.add.circle(back ? BOSS_X - 40 : from.x, back ? BOSS_Y + 40 : from.y, size, color).setStrokeStyle(5, 0xffffff, 0.8).setDepth(DEPTH_FX);
+    await this.tween({ targets: ball, x: back ? HERO_X : BOSS_X, y: back ? HERO_Y : BOSS_Y, duration: back ? 420 : 230, ease: 'Quad.easeIn' });
     ball.destroy();
   }
 

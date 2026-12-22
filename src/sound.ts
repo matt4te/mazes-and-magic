@@ -182,6 +182,21 @@ export const SOUNDS = {
     for (const at of [0, 0.09]) noise(o, { f: 3200, to: 700, at, len: 0.07, vol: 0.75 });
     noise(o, { f: 1500, to: 200, at: 0.22, len: 0.35, vol: 0.4 }); // and crumbles
   },
+  // A gargoyle drags itself a step closer.
+  scrape: (o) => {
+    noise(o, { f: 900 * vary(), to: 420, type: 'bandpass', q: 3, len: 0.24, vol: 0.6, attack: 0.05 });
+    tone(o, { f: 95, to: 70, type: 'sawtooth', len: 0.2, vol: 0.08 });
+  },
+  crumble: (o) => {
+    for (let i = 0; i < 7; i++) noise(o, { f: 1500 * vary() - i * 120, type: 'bandpass', q: 1.6, at: i * 0.045 * vary(), len: 0.08, vol: 0.75 });
+    tone(o, { f: 150, to: 45, type: 'triangle', len: 0.3, vol: 0.3 });
+  },
+  // The walls move: stone grinding under three notes that slide out of tune.
+  runeShift: (o) => {
+    for (const f of [392, 494, 622]) tone(o, { f, to: f * 1.19, type: 'triangle', len: 0.7, vol: 0.12 });
+    noise(o, { f: 240, to: 620, type: 'bandpass', q: 1.4, len: 0.75, vol: 1, attack: 0.15 });
+    tone(o, { f: 70, to: 50, type: 'sawtooth', at: 0.1, len: 0.6, vol: 0.12 });
+  },
   // A flame vent erupts: a whoosh over a low thump. It repeats on a beat, so it's kept soft.
   vent: (o) => {
     noise(o, { f: 400, to: 1500, type: 'bandpass', q: 0.7, len: 0.5, vol: 0.4, attack: 0.05 });
@@ -311,6 +326,23 @@ export const SOUNDS = {
   timekeeper: (o) => {
     for (let i = 0; i < 4; i++) noise(o, { f: i % 2 ? 2400 : 3400, type: 'bandpass', q: 8, at: i * 0.13, len: 0.04, vol: 0.9 });
     for (const [f, vol] of [[110, 0.3], [221, 0.16], [331, 0.1], [553, 0.06]]) tone(o, { f, type: 'sine', at: 0.52, len: 1.3, vol });
+  },
+  // A snore that could move a mountain.
+  sleeper: (o) => {
+    noise(o, { f: 130, to: 420, type: 'bandpass', q: 2, len: 0.9, vol: 1, attack: 0.6 });
+    tone(o, { f: 52, to: 78, type: 'sawtooth', len: 0.8, vol: 0.2 });
+    noise(o, { f: 700, to: 220, type: 'bandpass', q: 1.5, at: 0.95, len: 0.8, vol: 0.5, attack: 0.15 });
+  },
+  // It wakes: a rumble that opens into a roar.
+  wakeRoar: (o) => {
+    tone(o, { f: 45, to: 170, type: 'sawtooth', len: 0.45, vol: 0.34 });
+    for (const f of [170, 180, 254]) tone(o, { f, to: f * 0.4, type: 'sawtooth', at: 0.4, len: 1, vol: 0.2 });
+    noise(o, { f: 500, to: 1600, type: 'bandpass', q: 0.8, at: 0.35, len: 1, vol: 0.9, attack: 0.15 });
+  },
+  // And sinks back: three falling notes and a long breath out.
+  slumber: (o) => {
+    [523, 392, 311].forEach((f, i) => tone(o, { f, to: f * 0.94, type: 'triangle', at: i * 0.2, len: 0.55, vol: 0.16 }));
+    noise(o, { f: 600, to: 160, type: 'bandpass', q: 1.2, at: 0.2, len: 1, vol: 0.5, attack: 0.3 });
   },
   tick: (o) => {
     noise(o, { f: 3400, type: 'bandpass', q: 8, len: 0.04, vol: 0.9 });

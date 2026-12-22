@@ -105,13 +105,14 @@ function wakingScore(): Score {
 // ---- Maze: sparse and eerie, darker every six floors ----
 
 // Lower, more crooked scales as you go down. `heart`: a slow heartbeat. `chill`: a sour note hanging over it all.
-const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number; stars?: boolean }[] = [
+const DEPTHS: { root: number; scale: number[]; heart: number; chill: number; rest: number; stars?: boolean; dream?: boolean }[] = [
   { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], heart: 0, chill: 0, rest: 0.25 }, // floors 1 to 6: A minor
   { root: 55, scale: [0, 1, 3, 5, 7, 8, 10], heart: 0, chill: 0.02, rest: 0.3 }, // 7 to 12
   { root: 54, scale: [0, 1, 3, 5, 6, 8, 10], heart: 0.22, chill: 0.03, rest: 0.35 }, // 13 to 18
   { root: 52, scale: [0, 1, 3, 4, 6, 8, 11], heart: 0.32, chill: 0.045, rest: 0.4 }, // 19 to 24
   // From here on there's one for each zone of three floors. Until a zone has its own, it uses the last.
   { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], heart: 0, chill: 0.03, rest: 0.3, stars: true }, // 25 to 27: wide open and far too bright, over a clock
+  { root: 49, scale: [0, 2, 4, 6, 8, 9, 11], heart: 0, chill: 0.025, rest: 0.45, dream: true }, // 28 to 30: a lullaby that never settles, over slow breathing
 ];
 const UPPER = 4; // how many of them are six floors each
 export const depthOf = (floor: number) => Math.min(DEPTHS.length - 1, floor <= UPPER * 6 ? Math.floor((floor - 1) / 6) : UPPER + Math.floor((floor - 1 - UPPER * 6) / 3));
@@ -129,14 +130,14 @@ const PHRASES: (number | null)[][] = [
 ];
 
 function mazeScore(depth: number): Score {
-  const { root, scale, heart, chill, rest, stars } = DEPTHS[depth];
+  const { root, scale, heart, chill, rest, stars, dream } = DEPTHS[depth];
   const note = (at: number) => root + scale[at % 7] + 12 * Math.floor(at / 7);
   let last = -1;
   let phrase: (number | null)[] | null = null;
   let up = 0;
   return {
-    step: 0.5,
-    echo: 0.75,
+    step: dream ? 0.62 : 0.5,
+    echo: dream ? 0.93 : 0.75,
     play: (o, i) => {
       const at = i % 16;
       if (at === 0) {
@@ -164,6 +165,12 @@ function mazeScore(depth: number): Score {
         if (at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3400, type: 'bandpass', q: 9, len: 0.03, vol: at % 4 ? 0.22 : 0.3 });
         if (Math.random() < 0.12) bell(o, note(7 + Math.floor(Math.random() * 7)) + 24, 0.035, 2.8);
       }
+      if (dream) {
+        // `dream`: something huge breathes in and out, and a cradle rocks between two notes.
+        if (at === 0) noise(o, { f: 160, to: 480, type: 'bandpass', q: 1.6, len: 4.2, vol: 0.34, attack: 2.4 });
+        if (at === 8) noise(o, { f: 420, to: 130, type: 'bandpass', q: 1.6, len: 4.6, vol: 0.26, attack: 0.7 });
+        if (at % 4 === 0) bell(o, note(at % 8 ? 4 : 2) + 12, 0.045, 2.2);
+      }
       const n = phrase?.[at] ?? null;
       if (n !== null) bell(o, note(n) + up, 0.15 + Math.random() * 0.05, 2.4);
     },
@@ -172,7 +179,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1 };
+const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
@@ -196,13 +203,14 @@ const MARCH: { root: number; tune: (number | null)[] }[] = [
 function bossScore(boss: BossKey): Score {
   const shift = BOSS_SHIFT[boss];
   return {
-    step: boss === 'wizard' ? 0.185 : 0.21, // the last fight is faster
+    step: boss === 'wizard' ? 0.185 : boss === 'sleeper' ? 0.25 : 0.21, // the wizard's is faster, the Sleeper's heavier
     echo: 0.315,
     play: (o, i) => {
       const bar = MARCH[Math.floor(i / 8) % MARCH.length];
       const at = i % 8;
       tone(o, { f: hz(bar.root + BASS[at] + shift), type: 'sawtooth', len: 0.19, vol: at % 4 ? 0.1 : 0.14 });
       if (boss === 'timekeeper' && at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3600, type: 'bandpass', q: 9, len: 0.03, vol: 0.45 }); // tick, tock
+      if (boss === 'sleeper' && i % 16 === 0) noise(o, { f: 180, to: 520, type: 'bandpass', q: 1.5, len: 3.4, vol: 0.4, attack: 1.7 }); // one long breath
       if (at === 0) pad(o, bar.root + 19 + shift, 1.9, 0.04);
       if (at % 4 === 0) tone(o, { f: 170, to: 50, type: 'triangle', len: 0.15, vol: 0.22 });
       if (at % 4 === 2) noise(o, { f: 2200, to: 900, type: 'bandpass', q: 0.8, len: 0.12, vol: 0.2 });
