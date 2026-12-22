@@ -340,10 +340,11 @@ Step 1: groundwork (ship this before Matt beats the wizard, or that win's XP is 
 - [x] Add the secrecy rules above to CLAUDE.md
 
 Step 2: the unlock
-- [ ] The animation after the victory screen. A win from before this step plays it the next time the title screen opens. A practice win never does
-- [ ] The new title screen, with its own music and a second way in, shown only once the mode has something to play (step 3)
+- [x] The animation after the victory screen. A win from before this step plays it the next time the title screen opens. A practice win never does
+- [x] The new title screen, with its own music and a second way in, shown only once the mode has something to play (step 3). The animation waits for that too, since it leads there: until then a win looks as it always did, and is remembered
 
 Step 3: floors 25-27, playable from start to finish
+- [ ] Last of all, open the mode: `READY` in `src/unlock.ts`
 - [ ] The spell draft and the level-up screen
 - [ ] The zone's look and music, lamp moth and false door
 - [ ] The Timekeeper

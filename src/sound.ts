@@ -303,6 +303,23 @@ export const SOUNDS = {
     run(o, [1568, 1245, 932, 622], 0.05, { type: 'triangle', len: 0.2, vol: 0.18 });
     noise(o, { f: 6000, to: 900, type: 'bandpass', q: 1, len: 0.4, vol: 0.7 });
   },
+  // The ground shaking, for about as long as `n` seconds.
+  quake: (o, n) => {
+    noise(o, { f: 260, to: 120, len: n, vol: 1, attack: n * 0.3 });
+    for (let at = 0; at < n; at += 0.11) noise(o, { f: 500 * vary(), type: 'bandpass', q: 3, at: at + Math.random() * 0.05, len: 0.09, vol: 0.5 });
+    tone(o, { f: 82, to: 55, type: 'sawtooth', len: n, vol: 0.14 });
+  },
+  // The light going out of the world.
+  eclipse: (o) => {
+    for (const f of [392, 415, 587]) tone(o, { f, to: f / 4, type: 'triangle', len: 1.6, vol: 0.13 });
+    noise(o, { f: 3000, to: 200, type: 'bandpass', q: 1, len: 1.6, vol: 0.4, attack: 0.6 });
+  },
+  // Stone tearing open, and cold light behind it.
+  rift: (o) => {
+    for (let i = 0; i < 9; i++) noise(o, { f: 1700 * vary() - i * 90, type: 'bandpass', q: 2, at: i * 0.06 * vary(), len: 0.07, vol: 0.9 });
+    tone(o, { f: 190, to: 48, type: 'sawtooth', len: 0.6, vol: 0.3 });
+    for (const f of [831, 880, 1245]) tone(o, { f, to: f * 1.01, type: 'sine', at: 0.4, len: 1.8, vol: 0.08 });
+  },
 } satisfies Record<string, (o: Out, n: number) => void>;
 
 export type Sound = keyof typeof SOUNDS;

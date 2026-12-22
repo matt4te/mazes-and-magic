@@ -5,6 +5,7 @@ import { DescentScene } from './scenes/DescentScene';
 import { MazeScene } from './scenes/MazeScene';
 import { OutcastScene } from './scenes/OutcastScene';
 import { TitleScene } from './scenes/TitleScene';
+import { UnlockScene } from './scenes/UnlockScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { startDeepTest } from './deepTest';
 import { showPracticeLabel, practiceRun } from './practice';
@@ -32,7 +33,7 @@ const game = new Phaser.Game({
     height: 1280,
   },
   // The first scene starts by itself; a practice link goes straight to its floor instead.
-  scene: practising ? [] : [TitleScene, MazeScene, DescentScene, OutcastScene, BattleScene, BoardScene, VictoryScene],
+  scene: practising ? [] : [TitleScene, MazeScene, DescentScene, OutcastScene, BattleScene, BoardScene, VictoryScene, UnlockScene],
 });
 if (practising) {
   showPracticeLabel();

@@ -16,7 +16,9 @@ const GOLD = 0xffd166;
 const INK = 0x0b0813;
 const TORCHES = [24, 156]; // x of each wall torch
 const TORCH_Y = 150;
-/** Where the wall torches hang, in screen pixels. */
+/** The way in to the Phase 10 mode: a tear in the wall where the right-hand torch hung, in art pixels. */
+export const RIFT = { x: 155, top: 128, bottom: ARCH.floor };
+/** Where the wall torches hang, in screen pixels. The split hall has only the first. */
 export const TORCH_SPOTS = TORCHES.map((x) => ({ x: x * TITLE_PX, y: TORCH_Y * TITLE_PX }));
 
 export function noise(x: number, y: number) {
@@ -42,19 +44,79 @@ export function paint(scene: Phaser.Scene, key: string, w: number, h: number, at
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
+// ---- Cracks with stars behind them, for the unlock and the title screen after it ----
+
+/** The sky underneath: deep blue with drifts of violet, and stars. */
+export function starfield(x: number, y: number) {
+  const n = noise(x, y + 4000);
+  if (n < 0.012) return 0xffffff;
+  if (n < 0.03) return 0x9fb4ff;
+  if (n < 0.05) return 0x5a62b0;
+  const drift = Math.sin(x * 0.07 + y * 0.045) + Math.sin(y * 0.06 - x * 0.03 + 2);
+  const shade = Math.floor((drift + 2) * 1.5 + noise(x, y) * 0.8) / 6;
+  return blend(0x080a24, 0x33246e, Math.min(1, Math.max(0, shade)));
+}
+
+/** A jagged line: from -1 to 1, with a corner every `every` pixels. */
+export function jag(at: number, seed: number, every: number) {
+  const i = Math.floor(at / every);
+  const t = at / every - i;
+  return (noise(i, seed) + (noise(i + 1, seed) - noise(i, seed)) * t) * 2 - 1;
+}
+
+/** What a crack paints this far (`out`) from its opening: stars inside, a bright rim, a dark edge, then nothing. */
+export function crackPixel(out: number, x: number, y: number) {
+  if (out < -1) return starfield(x, y);
+  if (out < 0) return 0xcfdcff;
+  if (out < 1.2) return INK;
+  return undefined;
+}
+
+// ---- The hall ----
+
 // How far outside the arch's opening a point is; negative inside it.
 const outside = (x: number, y: number, r: number) => (y < ARCH.y ? Math.hypot(x - ARCH.x, y - ARCH.y) : Math.abs(x - ARCH.x)) - r;
 
-export function makeHall(scene: Phaser.Scene, t: Theme) {
+// How far a point is outside the cracks of the split hall: the rift, and what it sends across the floor.
+function hallCracks() {
+  type Row = { x: number; half: number }[];
+  const rows: Row[] = [];
+  for (let y = 0; y < H; y++) {
+    const row: Row = [];
+    if (y >= RIFT.top && y < RIFT.bottom) {
+      const t = (y - RIFT.top) / (RIFT.bottom - RIFT.top);
+      row.push({ x: RIFT.x + jag(y, 31, 9) * 5, half: Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.02)) ** 0.7 * 13 + jag(y, 32, 4) * 1.5 });
+    }
+    const d = y - RIFT.bottom;
+    if (d >= 0) {
+      const main = (at: number) => RIFT.x - at * 0.95 + jag(at, 41, 11) * 8 * Math.min(1, at / 10);
+      row.push({ x: main(d), half: 4 + d / 22 + jag(y, 42, 5) });
+      if (d > 14) row.push({ x: main(14) + (d - 14) * 0.45 + jag(d, 43, 9) * 5 * Math.min(1, (d - 14) / 9), half: 2 + d / 45 + jag(y, 44, 5) * 0.8 });
+      if (d > 34) row.push({ x: main(34) - (d - 34) * 2.1 + jag(d, 45, 6) * 4 * Math.min(1, (d - 34) / 6), half: Math.max(0, 3.5 - (d - 34) / 16) });
+    }
+    rows.push(row);
+  }
+  return (x: number, y: number) => Math.min(99, ...rows[y].map((c) => Math.abs(x + 0.5 - c.x) - c.half));
+}
+
+/** `split`: cracked open, with starlight coming through. */
+export function makeHall(scene: Phaser.Scene, t: Theme, split = false) {
+  const cracks = split ? hallCracks() : () => 99;
+  const torches = split ? TORCHES.slice(0, 1) : TORCHES;
   // Light in four flat steps, with a speckled edge between them, so it looks painted rather than airbrushed.
   const step = (v: number, x: number, y: number) => Math.min(1, Math.floor(v * 8 + noise(x, y) * 0.6) / 8);
   const pool = (x: number, y: number, cx: number, cy: number, reach: number) => Math.max(0, 1 - Math.hypot(x - cx, y - cy) / reach) ** 1.5;
   const lit = (c: number, x: number, y: number) => {
-    const torch = Math.max(...TORCHES.map((tx) => pool(x, y, tx, TORCH_Y - 8, 70)));
+    const torch = Math.max(...torches.map((tx) => pool(x, y, tx, TORCH_Y - 8, 70)));
     const v = step(torch * 0.9 + pool(x, y, ARCH.x, 190, 110) * 0.8, x, y);
-    return blend(blend(t.dark, c, 0.3 + v * 0.7), 0xffa040, v * 0.22);
+    const warm = blend(blend(t.dark, c, 0.3 + v * 0.7), 0xffa040, v * 0.22);
+    if (!split) return warm;
+    const cold = step(Math.max(0, 1 - cracks(x, y) / 26) ** 1.6, x, y);
+    return blend(blend(warm, c, cold * 0.5), 0x7f97ff, cold * 0.4);
   };
   paint(scene, HALL, W, H, (x, y) => {
+    const crack = crackPixel(cracks(x, y), x, y);
+    if (crack !== undefined) return crack;
     const out = outside(x + 0.5, y + 0.5, ARCH.r);
     if (y < ARCH.floor && out < 0) {
       // Through the arch: a passage with two more arches in it, brighter the deeper it goes.

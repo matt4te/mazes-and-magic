@@ -7,8 +7,9 @@ const MUSIC_KEY = 'mm.music'; // 'off' when muted
 const VOLUME = 0.5; // well under the effects
 const AHEAD = 0.6; // seconds of music queued up, so a slow frame can't make it stutter
 const FADE = 1.2;
+const CUT = 0.05; // for cutMusic(): as good as instant, without a click
 
-export type Theme = 'title' | 'maze' | BossKey;
+export type Theme = 'title' | 'waking' | 'maze' | BossKey;
 type Score = { step: number; echo: number; play: (o: Out, i: number) => void }; // step and echo in seconds
 
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12); // MIDI note numbers: 69 is A4, 12 to an octave
@@ -71,6 +72,32 @@ function titleScore(): Score {
       if (at === 2 || at === 4) for (const n of bar.chord) bell(o, n, 0.05, 0.9);
       const n = bar.tune[at];
       if (n !== null) bell(o, n, 0.2);
+    },
+  };
+}
+
+// The same waltz once the hall has split (Phase 10): lower and slower over a heartbeat, with bars where the music box
+// runs down and something else answers.
+function wakingScore(): Score {
+  const DOWN = -5;
+  return {
+    step: 0.38,
+    echo: 0.57,
+    play: (o, i) => {
+      const n = Math.floor(i / 6);
+      const bar = WALTZ[n % WALTZ.length];
+      const at = i % 6;
+      const failing = n % 4 === 3;
+      if (at === 0) {
+        pad(o, bar.bass + 12 + DOWN, 3.2, 0.11);
+        pad(o, bar.bass + DOWN, 3.2, 0.09, 'sawtooth');
+        pad(o, bar.bass + 37 + DOWN, 3.4, failing ? 0.05 : 0.02, 'sine'); // a semitone off, hanging over it
+        for (const beat of [0, 0.3]) tone(o, { f: 150, to: 62, type: 'triangle', at: beat, len: 0.17, vol: beat ? 0.18 : 0.26 });
+      }
+      if ((at === 2 || at === 4) && !failing) for (const c of bar.chord) bell(o, c + DOWN, 0.04, 1);
+      if (failing && at === 3) for (const c of [0, 1, 6]) bell(o, bar.bass + 48 + DOWN + c, 0.05, 3);
+      const note = bar.tune[at];
+      if (note !== null && !(failing && at > 2)) bell(o, note + DOWN, 0.18, 2.4);
     },
   };
 }
@@ -178,7 +205,7 @@ function bossScore(boss: BossKey): Score {
 }
 
 export function compose(theme: Theme, floor = 1): Score {
-  return theme === 'title' ? titleScore() : theme === 'maze' ? mazeScore(depthOf(floor)) : bossScore(theme);
+  return theme === 'title' ? titleScore() : theme === 'waking' ? wakingScore() : theme === 'maze' ? mazeScore(depthOf(floor)) : bossScore(theme);
 }
 
 // The theme's way out: its own volume (for fading) and an echo.
@@ -206,6 +233,7 @@ type Playing = { key: string; score: Score; i: number; next: number } & ReturnTy
 let on = localStorage.getItem(MUSIC_KEY) !== 'off';
 let want: { key: string; theme: Theme; floor: number } | null = null;
 let now: Playing | null = null;
+let fade = FADE;
 
 // Runs several times a second: switches theme if needed, then queues the next few notes.
 function pump() {
@@ -218,10 +246,11 @@ function pump() {
   if (now && now.key !== next?.key) {
     const { volume } = now;
     volume.gain.setValueAtTime(VOLUME, t);
-    volume.gain.linearRampToValueAtTime(0, t + FADE);
-    setTimeout(() => volume.disconnect(), FADE * 1000 + 500);
+    volume.gain.linearRampToValueAtTime(0, t + fade);
+    setTimeout(() => volume.disconnect(), fade * 1000 + 500);
     now = null;
-    start = t + FADE * 0.6;
+    start = t + fade * 0.6;
+    fade = FADE;
   }
   if (!next) return;
   if (!now) {
@@ -247,6 +276,14 @@ export function playMusic(theme: Theme, floor = 1) {
 // Fades out, and stays quiet until the next playMusic().
 export function stopMusic() {
   want = null;
+}
+
+// Stops dead, mid-note.
+export function cutMusic() {
+  want = null;
+  if (!now) return;
+  fade = CUT;
+  pump();
 }
 
 export const musicOn = () => on;

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { openBackup } from '../backup';
 import { playMusic } from '../music';
+import { titleMusic } from '../unlock';
 import { loadRun } from '../run';
 import { chooseStart } from '../startRun';
 import { play } from '../sound';
@@ -32,7 +33,7 @@ export class BoardScene extends Phaser.Scene {
     makeSpriteTextures(this);
     this.cameras.main.setBackgroundColor('#100c1a');
     this.cameras.main.fadeIn(250, 7, 5, 13);
-    playMusic('title');
+    playMusic(titleMusic());
     this.tab = 'Body';
     this.sure = null;
     this.slot = null;

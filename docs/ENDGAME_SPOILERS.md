@@ -12,10 +12,13 @@ Claude: this is the full design behind Phase 10 in `ROADMAP.md`. Don't quote the
 The dawn and "Victory!" play as now, and the shards are paid and shown. When the player leaves that screen: the music cuts out, the ground shakes, the sun goes dark, and the dungeon door cracks open with stars below it. Fade to the new title screen. Keep it under 10 seconds, and let a tap skip it after the first viewing.
 
 - Unlocked means `wins() > 0`, so backup codes already carry it. A separate flag says the animation has been seen.
+- Built in step 2 as `UnlockScene`: after the first win every button on the victory screen leads to it, later only "Quit to title" does. If the title screen opens it, it shows the dawn again and waits for a tap, because phones allow no sound before one.
 - Practice (`practising`) must never play it: the practice link reaches the wizard, and Matt uses it.
 
 ## Title screen
 The same hall, split open: starlight through the cracked floor, a darker title theme, the new monsters among the walkers (only ones the player has met). A rift beside the hero is the way in. Normal runs start as before. Once Satan is beaten the hall is whole again, in dawn light, with the rift still open.
+
+Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()` in TitleScene, `RIFT` in `src/titleArt.ts`) and the `waking` music. Still to do: the rift starts a new run with the usual starting spells until step 3 builds the draft (`enterRift()`); each zone's step adds its monsters to the walkers, once met; the dawn-lit hall comes with the true ending.
 
 ## Starting a run
 - Draft six spells, one at a time, from three cards each (`rollSlotCards()` is close). Pair finder and rerolls work here.

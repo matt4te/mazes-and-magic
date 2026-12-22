@@ -3,14 +3,15 @@ import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { store } from '../store';
-import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
+import { BEST_KEY, endRun, heldShortcut, loadRun, newDeepRun, shardsEarned, wins } from '../run';
 import { chooseStart } from '../startRun';
-import { bankedShards, canBuyAny } from '../upgrades';
+import { titleMusic, unlocked, unlockWaiting } from '../unlock';
+import { bankedShards, canBuyAny, startingKnown } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { glassKey, HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
-import { ARCH, HALL, LOGO, makeHall, makeLogo, TITLE_PX, TORCH_SPOTS } from '../titleArt';
+import { ARCH, HALL, LOGO, makeHall, makeLogo, RIFT, TITLE_PX, TORCH_SPOTS } from '../titleArt';
 import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 const W = 720;
@@ -18,6 +19,7 @@ const H = 1280;
 const FLOOR_Y = ARCH.floor * TITLE_PX; // where the hall's wall meets its floor
 const HERO_SCALE = 10; // the chosen hero, standing in the archway
 const HERO_Y = FLOOR_Y + 6 - (SPRITE_SIZE / 2) * HERO_SCALE;
+const RIFT_SPOT = { x: RIFT.x * TITLE_PX, y: ((RIFT.top + RIFT.bottom) / 2) * TITLE_PX };
 const PICK_Y = 955; // the row of portraits, in HEROES order
 const PICK_GAP = 156;
 
@@ -45,20 +47,26 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create() {
+    // A win from before there was anything to unlock, or one whose victory screen was never left.
+    if (unlockWaiting()) {
+      this.scene.start('UnlockScene', { recall: true });
+      return;
+    }
     makeSpriteTextures(this);
     this.makeFxTextures();
     this.help = undefined;
-    playMusic('title');
+    playMusic(titleMusic());
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
     const run = loadRun();
     this.buildHall(run ? themeOf(run.level) : CRYPT);
     this.buildSparkles();
 
+    const outline = unlocked() ? 8 : 0; // keeps text clear of the cracks behind it
     const best = Number(store.get(BEST_KEY) ?? 0);
     const shortcut = heldShortcut();
     if (best > 0) {
-      this.add.text(360, 1092, `${wins() ? `Wins: ${wins()}` : `Best: floor ${best}`}${shortcut ? `  ·  Shortcut to floor ${shortcut.floor} ready` : ''}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI);
+      this.add.text(360, 1092, `${wins() ? `Wins: ${wins()}` : `Best: floor ${best}`}${shortcut ? `  ·  Shortcut to floor ${shortcut.floor} ready` : ''}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     }
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
@@ -71,17 +79,17 @@ export class TitleScene extends Phaser.Scene {
     this.select(savedHero());
 
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
-    const prompt = this.add.text(360, 1052, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI);
+    const prompt = this.add.text(360, 1052, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     let started = false;
-    const start = (from: object, scene = 'MazeScene') => {
+    const start = (from: object, scene = 'MazeScene', into = { x: W / 2, y: HERO_Y - 10 }) => {
       if (started) return;
       started = true;
       play('tap');
       // The hero walks off into the light.
       this.bounce?.stop();
-      this.tweens.add({ targets: this.hero, scale: HERO_SCALE * 0.6, y: HERO_Y - 10, duration: 340, ease: 'Sine.easeIn' });
-      irisOut(this, W / 2, HERO_Y, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
+      this.tweens.add({ targets: this.hero, scale: HERO_SCALE * 0.6, x: into.x, y: into.y, duration: 340, ease: 'Sine.easeIn' });
+      irisOut(this, into.x, into.y + 10, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
     };
     // A new run. With a shortcut in hand it asks where to begin. Any saved run ends only once that's settled.
     let choosing = false;
@@ -101,6 +109,14 @@ export class TitleScene extends Phaser.Scene {
       if (run) start(run, boss ? 'BattleScene' : 'MazeScene');
       else fresh();
     };
+    const enterRift = () => {
+      if (started || choosing || this.help) return;
+      const deep = loadRun(true);
+      // A new one starts with your usual spells until the draft is built (Phase 10, step 3).
+      const from = deep ?? newDeepRun(startingKnown());
+      start(from, deep?.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT);
+    };
+    if (unlocked()) this.openRift(enterRift);
     this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp());
     // The upgrade board, with your shards on its button. Gold when you can afford something.
     const board = this.makeButton(360, 1148, 640, 72, 'Upgrades', () => this.scene.start('BoardScene'));
@@ -146,6 +162,7 @@ export class TitleScene extends Phaser.Scene {
       }
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
+      else if (e.key === 'ArrowDown' && unlocked()) enterRift();
       else if (e.key === 'h' || e.key === '?') this.openHelp();
       else go();
     });
@@ -192,7 +209,8 @@ export class TitleScene extends Phaser.Scene {
 
   // The stone is that of the floor you left off on, so coming back feels like coming back.
   private buildHall(theme: Theme) {
-    makeHall(this, theme);
+    const split = unlocked();
+    makeHall(this, theme, split);
     makeLogo(this);
     makeLightTexture(this);
     this.add.image(0, 0, HALL).setOrigin(0).setScale(TITLE_PX);
@@ -201,7 +219,7 @@ export class TitleScene extends Phaser.Scene {
 
     const glow = light(W / 2, FLOOR_Y - 110, 330, 0xffa53a, 0.3, 0);
     this.tweens.add({ targets: glow, alpha: 0.42, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    for (const { x, y } of TORCH_SPOTS) {
+    for (const { x, y } of split ? TORCH_SPOTS.slice(0, 1) : TORCH_SPOTS) {
       const flame = light(x, y - 24, 170, 0xff9a3c, 0.5, 0);
       this.tweens.add({ targets: flame, alpha: 0.36, scale: flame.scale * 0.94, duration: 150 + x / 8, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       const torch = this.add.image(x, y, 'torch').setScale(6);
@@ -214,6 +232,37 @@ export class TitleScene extends Phaser.Scene {
 
     this.add.ellipse(W / 2, FLOOR_Y + 6, 150, 26, 0x000000, 0.45).setDepth(DEPTH_HERO);
     this.hero = this.add.image(W / 2, HERO_Y, savedHero()).setScale(HERO_SCALE).setDepth(DEPTH_HERO);
+  }
+
+  // The second way in: a tear in the wall, beside the hero.
+  private openRift(onTap: () => void) {
+    const { x, y } = RIFT_SPOT;
+    const tall = (RIFT.bottom - RIFT.top) * TITLE_PX;
+    const glow = this.add.image(x, y, LIGHT).setScale(lightScale(230)).setTint(0x7f97ff).setAlpha(0.3).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({ targets: glow, alpha: 0.6, scale: glow.scale * 1.1, duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // Stars drift out of it.
+    this.add
+      .particles(0, 0, 'spark', {
+        x: { min: x - 24, max: x + 24 },
+        y: { min: y - tall * 0.3, max: y + tall * 0.4 },
+        speedX: { min: -46, max: 6 },
+        speedY: { min: -30, max: 10 },
+        lifespan: { min: 1800, max: 3600 },
+        scale: { min: 0.25, max: 0.7 },
+        alpha: { start: 1, end: 0 },
+        tint: [0xffffff, 0x9fb4ff, 0xb79aff],
+        frequency: 190,
+        blendMode: 'ADD',
+        advance: 3000,
+      })
+      .setDepth(DEPTH_SPARKLE);
+    const deep = loadRun(true);
+    this.add
+      .text(x, RIFT.top * TITLE_PX - 8, deep ? `The Waking Dark\nFloor ${deep.level}` : 'The Waking Dark', { fontFamily: READ_FONT, fontSize: '23px', color: '#cfdcff', fontStyle: 'bold', align: 'center' })
+      .setOrigin(0.5, 1)
+      .setStroke('#0b0813', 7)
+      .setDepth(DEPTH_UI);
+    this.add.zone(x, y, 170, tall + 20).setInteractive({ useHandCursor: true }).on('pointerup', onTap);
   }
 
   private buildSparkles() {

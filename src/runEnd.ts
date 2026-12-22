@@ -15,11 +15,12 @@ type RunEnd = {
   run: Earnings; // already paid by endRun()
   depth: number;
   low?: boolean; // the victory screen draws its own picture and title above this
+  detour?: (quitting: boolean) => boolean; // called as you leave; true if it takes you somewhere else instead
 };
 
 const SHARD_TEXT = '#9be8ff';
 
-export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, low = false }: RunEnd) {
+export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth, low = false, detour }: RunEnd) {
   const earned = shardsEarned(run);
   const rates = shardRates(run.deep);
   const bank = bankedShards();
@@ -36,11 +37,14 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
     return [bg, scene.add.text(360, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '44px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5)];
   };
 
+  const leave = (go: () => void, quitting = false) => () => {
+    if (!detour?.(quitting)) go();
+  };
   const realButtons = () => [
     // Not after a deep run: a normal run may be waiting, and this would write over it.
-    ...(run.deep ? [] : button(820, 'New run', () => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) }))),
-    ...button(940, 'Upgrades', () => scene.scene.start('BoardScene'), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
-    ...button(1060, 'Quit to title', () => scene.scene.start('TitleScene')),
+    ...(run.deep ? [] : button(820, 'New run', leave(() => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) })))),
+    ...button(940, 'Upgrades', leave(() => scene.scene.start('BoardScene')), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
+    ...button(1060, 'Quit to title', leave(() => scene.scene.start('TitleScene'), true)),
   ];
 
   const rowY = (i: number) => (run.bets ? 480 + i * 45 : 495 + i * 55);
