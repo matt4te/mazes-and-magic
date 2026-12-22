@@ -210,7 +210,9 @@ export const LAST_FLOOR = 24;
 /** The floors of a `deep` run (see Carry in src/run.ts). Nothing on screen may say how many there are. */
 export const DEEP_FIRST = 25;
 export const DEEP_LAST = 33;
-export const lastFloor = (deep: boolean) => (deep ? DEEP_LAST : LAST_FLOOR);
+/** The deepest floor of theirs that's finished: they end there for now. Raise it as each zone of Phase 10 is built. */
+export const DEEP_OPEN = 27;
+export const lastFloor = (deep: boolean) => (deep ? DEEP_OPEN : LAST_FLOOR);
 
 /** Every third floor has a boss behind its exit door, and ends its zone. */
 export const ZONE_FLOORS = 3;

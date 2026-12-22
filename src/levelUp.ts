@@ -13,6 +13,8 @@ type Options = {
   onPick: (card: Card | null, replace?: Spell) => void; // null: skipped
   rerolls: number; // left this run
   onReroll: () => void;
+  title?: string; // instead of 'New spell slot!'
+  sub?: string;
 };
 
 // It closes itself before calling onPick or onReroll.
@@ -59,7 +61,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   };
 
   const showCards = () => {
-    const parts: Phaser.GameObjects.GameObject[] = opts.cards[0]?.kind === 'add' ? heading('New spell slot!', 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
+    const parts: Phaser.GameObjects.GameObject[] = opts.cards[0]?.kind === 'add' ? heading(opts.title ?? 'New spell slot!', opts.sub ?? 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
     opts.cards.forEach((card, i) => {
       const sp = spellInfo(card.spell);
       const y = 425 + i * 246;

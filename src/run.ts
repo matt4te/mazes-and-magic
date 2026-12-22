@@ -161,12 +161,74 @@ export function newRun(from?: Shortcut): Run {
   };
 }
 
-/** A `deep` run with these spells, at the level your best win's XP makes. Each level above 1 is a rank already spent on them. */
-export function newDeepRun(spells: Known[], winXp = bestWinXp()): Run {
+// ---- Starting a `deep` run: a draft of spells, then ranks to spend on them ----
+
+export const DRAFT_SPELLS = 6;
+const DEEP_CHARGES = 2; // of each spell, at least: nobody starts that far down with nothing
+const USUAL_WIN_XP = 940; // what a win is worth, for one from before its XP was kept
+
+/** All the XP a `deep` run starts with. */
+const deepXp = () => bestWinXp() || USUAL_WIN_XP;
+
+/** The spells picked so far and the cards on offer. Saved after every pick, so closing the app can't deal new ones. */
+export type Draft = { spells: Spell[]; cards: Card[]; rerolls: number };
+const DRAFT_KEY = 'mm.draft';
+export const drafted = (d: Draft): Known[] => d.spells.map((key) => ({ key, rank: 1 }));
+
+const saveDraft = (d: Draft) => store.set(DRAFT_KEY, JSON.stringify(d));
+const dealDraft = (d: Draft) => (d.cards = d.spells.length < DRAFT_SPELLS ? rollSlotCards(drafted(d), findsPairs(ownedPerks())) : []);
+
+/** The draft under way, or a new one. */
+export function openDraft(): Draft {
+  try {
+    const d = JSON.parse(store.get(DRAFT_KEY) ?? 'null') as Draft | null;
+    const spells = d?.spells.filter((key, i, all) => isSpell(key) && all.indexOf(key) === i).slice(0, DRAFT_SPELLS);
+    if (d && spells) {
+      const cards = d.cards.filter((c) => c.kind === 'add' && isSpell(c.spell) && !spells.includes(c.spell));
+      const draft: Draft = { spells, cards, rerolls: Math.max(0, Math.floor(Number(d.rerolls)) || 0) };
+      if (!cards.length) dealDraft(draft);
+      return draft;
+    }
+  } catch {
+    // It can't be read, so start again.
+  }
+  const draft: Draft = { spells: [], cards: [], rerolls: rerollsOf(ownedPerks()) };
+  dealDraft(draft);
+  saveDraft(draft);
+  return draft;
+}
+
+export function draftSpell(d: Draft, key: Spell) {
+  d.spells.push(key);
+  dealDraft(d);
+  saveDraft(d);
+}
+
+export function rerollDraft(d: Draft) {
+  if (d.rerolls <= 0) return;
+  d.rerolls--;
+  dealDraft(d);
+  saveDraft(d);
+}
+
+/** Ranks to spend on the drafted spells: one for each level above 1, and the cards Early study would have given. */
+export const draftRanks = () => Math.min(DRAFT_SPELLS * (MAX_RANK - 1), levelFromXp(deepXp()).playerLevel - 1 + (ownedPerks().study ?? 0));
+
+/** Turns a finished draft into the saved run. */
+export function finishDraft(d: Draft, spells: Known[]): Run {
+  const run = newDeepRun(spells);
+  run.rerolls = d.rerolls; // the draft and the run share them
+  saveRun(run);
+  store.remove(DRAFT_KEY);
+  return run;
+}
+
+/** A `deep` run with these spells, at the level your best win's XP makes. Its ranks are already spent on them. */
+export function newDeepRun(spells: Known[]): Run {
   const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, and gold for the prices down there
   const charges = { ...NO_CHARGES };
-  for (const { key } of spells) charges[key] = startCharges(run.perks);
-  return { ...run, ...levelFromXp(winXp), spells, charges, outcast: noOutcast(), deep: true };
+  for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
+  return { ...run, ...levelFromXp(deepXp()), picks: 0, spells, charges, outcast: noOutcast(), deep: true };
 }
 
 /** The fight at the end of this floor. */

@@ -3,10 +3,10 @@ import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { store } from '../store';
-import { BEST_KEY, endRun, heldShortcut, loadRun, newDeepRun, shardsEarned, wins } from '../run';
-import { chooseStart } from '../startRun';
+import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
+import { chooseDeep, chooseStart } from '../startRun';
 import { titleMusic, unlocked, unlockWaiting } from '../unlock';
-import { bankedShards, canBuyAny, startingKnown } from '../upgrades';
+import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -112,9 +112,19 @@ export class TitleScene extends Phaser.Scene {
     const enterRift = () => {
       if (started || choosing || this.help) return;
       const deep = loadRun(true);
-      // A new one starts with your usual spells until the draft is built (Phase 10, step 3).
-      const from = deep ?? newDeepRun(startingKnown());
-      start(from, deep?.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT);
+      if (!deep) return start({}, 'DraftScene', RIFT_SPOT);
+      choosing = true;
+      play('tap');
+      chooseDeep(this, {
+        run: deep,
+        depth: DEPTH_HELP,
+        onContinue: () => start(deep, deep.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT),
+        onNew: () => {
+          endRun(deep); // it still pays its shards
+          start({}, 'DraftScene', RIFT_SPOT);
+        },
+        onCancel: () => (choosing = false),
+      });
     };
     if (unlocked()) this.openRift(enterRift);
     this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp());

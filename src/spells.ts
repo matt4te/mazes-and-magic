@@ -122,7 +122,7 @@ export function rankText(key: Spell, rank: number) {
 export const arrivalRank = (replacedRank: number) => Math.max(1, replacedRank - 1);
 
 // One that fills a new slot arrives at the rank of your weakest spell.
-export const addedRank = (held: Known[]) => Math.min(...held.map((k) => k.rank));
+export const addedRank = (held: Known[]) => (held.length ? Math.min(...held.map((k) => k.rank)) : 1);
 
 // ---- XP ----
 
