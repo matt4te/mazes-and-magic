@@ -1,4 +1,4 @@
-// Paints the pictures of the opening story: the village by day, the same village in the long night, and the dungeon door up close.
+// Paints the pictures of the story: the village by day, in the long night and once all is well (`home`), and the dungeon door up close.
 // Four screen pixels to one art pixel, like the title screen. No game rules in here.
 import Phaser from 'phaser';
 import { jag, noise, paint, TITLE_PX } from './titleArt';
@@ -6,6 +6,8 @@ import { blend } from './ui';
 
 export const VALE_DAY = 'story-day';
 export const VALE_NIGHT = 'story-night';
+export const VALE_HOME = 'story-home'; // only seen at the end of a deep run
+export const WIZARD_STONE = 'story-stone';
 export const DOORSTEP = 'story-door';
 export const LANTERN = 'story-lantern';
 
@@ -17,6 +19,8 @@ export const PICTURE_H = H * TITLE_PX;
 // All in art pixels.
 const HORIZON = 118;
 export const VALE_SUN = { x: 126, y: 82, r: 14 };
+export const HOME_SUN = { x: 108, y: 44, r: 15 };
+export const STONE_SPOT = { x: 66, y: 156 };
 export const VALE_DOOR = { x: 34, top: 92, r: 16, base: 144 };
 export const NEAR_DOOR = { x: 116, y: 98, r: 36, base: 164 };
 
@@ -116,18 +120,37 @@ function moundPixel(x: number, y: number, night: boolean) {
 
 const pathAt = (x: number) => 166 + 7 * Math.sin((x - 20) * 0.045);
 
+// Flags on a string between two points; undefined off it.
+const STRINGS = [{ x: 96, y: 118, to: 134, end: 108 }, { x: 142, y: 108, to: 162, end: 120 }, { x: 122, y: 122, to: 154, end: 131 }];
+function buntingPixel(x: number, y: number) {
+  for (const s of STRINGS) {
+    if (x < s.x || x > s.to) continue;
+    const t = (x - s.x) / (s.to - s.x);
+    const down = y - Math.round(s.y + (s.end - s.y) * t + Math.sin(t * Math.PI) * 5);
+    if (down === 0) return 0xf4ead8;
+    const along = (x - s.x) % 6;
+    if (down > 0 && down <= 4 && along < 5 && Math.abs(along - 2) <= 2 - down * 0.5) return [0xe8384f, 0xffd166, 0x4aa8e0, 0xf4ead8][Math.floor((x - s.x) / 6) % 4];
+  }
+  return undefined;
+}
+
 /** The village, with the dungeon's door on the hill beside it. */
-export function paintVale(scene: Phaser.Scene, night: boolean) {
-  const key = night ? VALE_NIGHT : VALE_DAY;
+export function paintVale(scene: Phaser.Scene, when: 'day' | 'night' | 'home') {
+  const night = when === 'night';
+  const home = when === 'home';
+  const key = night ? VALE_NIGHT : home ? VALE_HOME : VALE_DAY;
+  const sun = home ? HOME_SUN : VALE_SUN;
   if (scene.textures.exists(key)) return;
   const steps = (x: number, y: number, v: number) => Math.min(1, Math.max(0, Math.floor(v * 9 + noise(x, y) * 0.7) / 9));
   // What light there is: things keep their colours by day and lose most of them at night.
   const lit = (c: number) => (night && c !== 0xffc65a ? blend(c, 0x0a0c26, c === 0xe6ecff || c === FROST || c === 0xd4defc ? 0.38 : 0.66) : c);
   paint(scene, key, W, H, (x, y) => {
-    const toSun = Math.hypot(x + 0.5 - VALE_SUN.x, y + 0.5 - VALE_SUN.y);
+    const toSun = Math.hypot(x + 0.5 - sun.x, y + 0.5 - sun.y);
     const fade = (c: number) => blend(c, 0x14101f, steps(x, y, (y - 188) / 26)); // into the words below
     const well = wellPixel(x, y, night);
     if (well !== undefined) return fade(lit(well));
+    const flag = home ? buntingPixel(x, y) : undefined;
+    if (flag !== undefined) return flag;
     const pine = pinePixel(x, y, night);
     if (pine !== undefined) return fade(lit(pine));
     for (let i = HOUSES.length - 1; i >= 0; i--) {
@@ -142,7 +165,7 @@ export function paintVale(scene: Phaser.Scene, night: boolean) {
       if (toDoor || Math.abs(y - pathAt(x)) < 3.5 + jag(x, 13, 4)) return fade(lit(noise(x, y) < 0.15 ? 0x9a7a58 : 0xb89468));
       if (night) return fade(lit(blend(0x4a6a58, FROST, noise(x >> 2, y >> 1) < 0.45 ? 0.75 : 0.5)));
       const n = noise(x, y + 11);
-      if (y > 150 && n < 0.012) return fade(n < 0.006 ? 0xffe27a : 0xff9fb8); // flowers
+      if (y > (home ? 124 : 150) && n < (home ? 0.05 : 0.012)) return fade(n < 0.006 ? 0xffe27a : n < 0.02 ? 0xff9fb8 : n < 0.035 ? 0xffffff : 0xffd166); // flowers
       return fade(blend(n < 0.12 ? 0xa3c060 : 0x6d9a4c, 0x3f6f48, steps(x, y, (y - HORIZON) / 80)));
     }
     const near = 108 - (jag(x, 3, 26) + 1) * 7;
@@ -156,14 +179,22 @@ export function paintVale(scene: Phaser.Scene, night: boolean) {
       return blend(0x060819, 0x1d2550, steps(x, y, y / 110));
     }
     if (y > near) return blend(0x5f7a6a, 0xe0a070, steps(x, y, 0.8 - toSun / 90));
-    if (toSun < VALE_SUN.r && y <= far) return toSun < VALE_SUN.r - 3 ? 0xfff6cf : 0xffe08a;
+    if (toSun < sun.r && y <= far) return toSun < sun.r - 3 ? 0xfff6cf : 0xffe08a;
     if (y > far) return blend(0x8a6a92, 0xffb27a, steps(x, y, 0.9 - toSun / 90));
-    const ray = Math.sin(Math.atan2(y - VALE_SUN.y, x - VALE_SUN.x) * 14) > 0.35 ? 0.1 : 0;
-    const sky = blend(blend(0x5a62b8, 0xe88fa0, steps(x, y, y / 85)), 0xffcf80, steps(x, y, 1 - toSun / 85 + ray));
+    const ray = Math.sin(Math.atan2(y - sun.y, x - sun.x) * 14) > 0.35 ? 0.1 : 0;
+    const sky = blend(home ? blend(0x4a8ad8, 0xb8dcee, steps(x, y, y / 95)) : blend(0x5a62b8, 0xe88fa0, steps(x, y, y / 85)), 0xffcf80, steps(x, y, 1 - toSun / 85 + ray));
     // Clouds: a few flat-bottomed drifts, thinner at the ends.
     const cloud = CLOUDS.some((c) => y <= c.y && c.y - y < 5 * (1 - (Math.abs(x - c.x) / c.w) ** 2) + jag(x, c.y, 4) * 1.2 && Math.abs(x - c.x) < c.w);
     return cloud ? blend(sky, 0xfff2dc, 0.5) : sky;
   });
+}
+
+// A standing stone, with a pointed hat left on it.
+const STONE_ROWS = ['......v......', '.....vvv.....', '.....vVv.....', '....vvVvv....', '....ggggg....', '..vvvvvvvvv..', '...kkkkkkk...', '..kssssssSk..', '..kslllsSSk..', '..kssssssSk..', '..ksllllsSk..', '..kssssssSk..', '..kslllssSk..', '..kssssssSk..', '.pkkkkkkkkky.', 'ygpgygpgygpgy'];
+export function paintStone(scene: Phaser.Scene) {
+  if (scene.textures.exists(WIZARD_STONE)) return;
+  const colors: Record<string, number> = { v: 0x7a56c4, V: 0x4a2f86, g: 0x6d9a4c, k: 0x3a3450, s: 0xb8b2c8, S: 0x8f88a6, l: 0x6a6284, p: 0xff9fb8, y: 0xffe27a };
+  paint(scene, WIZARD_STONE, STONE_ROWS[0].length, STONE_ROWS.length, (x, y) => (y === 4 && STONE_ROWS[y][x] === 'g' ? 0xffd166 : colors[STONE_ROWS[y][x]]));
 }
 
 /** The dungeon's door from its doorstep, at night. */

@@ -63,8 +63,8 @@ export class OpeningScene extends Phaser.Scene {
     makeLightTexture(this);
     clearStop(this);
     // All painted now, while nothing is moving.
-    paintVale(this, false);
-    paintVale(this, true);
+    paintVale(this, 'day');
+    paintVale(this, 'night');
     paintDoorstep(this);
     paintLantern(this);
     this.cameras.main.setBackgroundColor(0x14101f);

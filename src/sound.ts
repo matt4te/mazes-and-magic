@@ -414,6 +414,11 @@ export const SOUNDS = {
     for (const f of [392, 415, 587]) tone(o, { f, to: f / 4, type: 'triangle', len: 1.6, vol: 0.13 });
     noise(o, { f: 3000, to: 200, type: 'bandpass', q: 1, len: 1.6, vol: 0.4, attack: 0.6 });
   },
+  // The bell in the village, once.
+  villageBell: (o) => {
+    for (const [f, len, vol] of [[523, 2.2, 0.2], [1052, 1.6, 0.12], [1245, 1.2, 0.08], [2110, 0.6, 0.06]]) tone(o, { f, type: 'triangle', len, vol });
+    noise(o, { f: 3000, type: 'bandpass', q: 2, len: 0.04, vol: 0.3 });
+  },
   // Wind over the hills, in the opening. Called again and again, so it overlaps itself.
   wind: (o) => {
     noise(o, { f: 420, to: 760 * vary(), type: 'bandpass', q: 3, len: 4.4, vol: 0.9, attack: 1.8 });

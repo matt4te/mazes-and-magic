@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { WRITINGS } from '../battle';
 import { confetti, CRACK, HERO_X, HERO_Y, hopForJoy, paintCrack, setDawn } from '../dawnArt';
 import { clearStop, shake } from '../juice';
 import { cutMusic, playMusic } from '../music';
@@ -7,11 +8,14 @@ import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
 import { makeSpriteTextures } from '../sprites';
 import { TITLE_PX } from '../titleArt';
+import { READ_FONT } from '../ui';
 
 // Deep runs only, after the boss of floor FALSE_END: a victory just like VictoryScene's, until it burns away and drops the hero a floor deeper.
 // `next` is that floor's run, already saved, so closing the game at any point here carries on from it. Nothing here is paid or recorded.
 
 const TURN_MS = 6500; // when it goes wrong by itself. Any button sets it off sooner
+
+const FALL_MS = 3000;
 
 const DEPTH_FIRE = 1; // over the view, under the hero and headings
 const DEPTH_FRONT = 6; // over them, under the shard count
@@ -130,8 +134,18 @@ export class InterludeScene extends Phaser.Scene {
     });
     at(3500, () => {
       const dark = this.add.rectangle(360, 640, 720, 1280, 0x120506).setDepth(DEPTH_END).setAlpha(0);
-      this.tweens.add({ targets: dark, alpha: 1, duration: 450, onComplete: () => this.scene.start('MazeScene', this.next) });
+      this.tweens.add({ targets: dark, alpha: 1, duration: 450, onComplete: () => this.fall() });
     });
+  }
+
+  // Nothing but the dark, and a line to read on the way.
+  private fall() {
+    const words = this.add
+      .text(360, 640, WRITINGS[this.next.level] ?? '', { fontFamily: READ_FONT, fontSize: '38px', color: '#ffb38a', fontStyle: 'bold', align: 'center', lineSpacing: 10, wordWrap: { width: 600 } })
+      .setOrigin(0.5)
+      .setDepth(DEPTH_END + 1)
+      .setAlpha(0);
+    this.tweens.add({ targets: words, alpha: 1, duration: 400, hold: FALL_MS, yoyo: true, onComplete: () => this.scene.start('MazeScene', this.next) });
   }
 
   // Sparks and tongues of fire, climbing the screen.

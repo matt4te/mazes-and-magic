@@ -363,6 +363,7 @@ Step 5: the story (needs nothing from the steps above, so it can be built any ti
 - [x] Matt reviews the texts in `docs/LORE.md`
 - [x] An opening before each new run that says why you're hunting the wizard: four pictures, in full every time, with a Skip button
 - [x] Longer, better text after you beat the Evil Wizard
+- [x] More story in Phase 10, and a longer ending to it (secret: Matt hasn't seen the words)
 
 ## Phase 10: The Waking Dark (secret endgame)
 A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.

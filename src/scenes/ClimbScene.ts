@@ -186,6 +186,6 @@ export class ClimbScene extends Phaser.Scene {
   private leave(x: number, ms: number) {
     if (this.leaving) return;
     this.leaving = true;
-    irisOut(this, x, LOOK_Y - HERO_PX / 2, ms, DEPTH_IRIS, () => this.scene.start('SunriseScene', this.run)).setScrollFactor(0);
+    irisOut(this, x, LOOK_Y - HERO_PX / 2, ms, DEPTH_IRIS, () => this.scene.start('SunriseScene', { run: this.run })).setScrollFactor(0);
   }
 }

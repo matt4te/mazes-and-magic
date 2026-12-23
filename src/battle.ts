@@ -302,6 +302,12 @@ export const LAST_FLOOR = 24;
 /** The floors of a `deep` run (see Carry in src/run.ts). Nothing on screen may say how many there are. */
 export const DEEP_FIRST = 25;
 export const DEEP_LAST = 33;
+/** What the wizard left on the walls, read on the way down to these floors of a `deep` run. */
+export const WRITINGS: Record<number, string> = {
+  25: "On the wall, in the wizard's hand: 'Something down here is counting. I never learned to what.'",
+  28: "The same hand, shakier: 'It sleeps across a gate. I gave it the dawn, so it would never wake.'",
+  31: "Burned into the rock, his last words: 'He will offer you a bargain. He offered me one.'",
+};
 /** The deepest floor of theirs that's finished. */
 export const DEEP_OPEN = 33;
 /** Beating this floor's boss looks like the end of the run, and isn't (InterludeScene). */

@@ -7,39 +7,51 @@ import { deepWins, Run } from '../run';
 import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
 import { HEROES, makeSpriteTextures, savedHero, starKey } from '../sprites';
+import { tellStory } from '../story';
 import { TITLE_PX } from '../titleArt';
-import { READ_FONT } from '../ui';
+import { READ_FONT, skipButton } from '../ui';
 import { heroLook, wearStarlight } from '../unlock';
 
 // The true ending of a deep run, second half: UnlockScene run backwards. The black sun slides away, the crack in the
-// world closes, and this time the morning stays. The first time, the heroes turn to starlight too.
+// world closes, and this time the morning stays. Then HomeScene has the rest of the story, and it comes back here (`after`)
+// for the shards. The first time, the heroes turn to starlight too.
+
+const LINES = [
+  'Far below, the gate swings shut. Nothing sleeps on it now, and nothing needs to.',
+  'You think of the writing on the walls. He stole the morning, and never told a soul the reason. Nobody had thought to ask.',
+];
 
 const CRACK_FRAME_MS = 80;
 
 const DEPTH_DARK = 1; // under the hero and headings, which setDawn() makes
+const DEPTH_TEXT = 5;
 const DEPTH_MENU = 10;
 
 export class SunriseScene extends Phaser.Scene {
   private run!: Run;
+  private after = false;
+  private leaving = false;
 
   constructor() {
     super('SunriseScene');
   }
 
-  init(run: Run) {
+  init({ run, after = false }: { run: Run; after?: boolean }) {
     this.run = run;
+    this.after = after;
+    this.leaving = false;
   }
 
   create() {
     makeSpriteTextures(this);
     clearStop(this);
     stopMusic();
-    const first = deepWins() <= 1;
+    if (this.after) return this.celebrate();
     const doorX = DOOR.x * TITLE_PX;
-    const { glow, glowing, hero, shadow, title, line } = setDawn(this, doorX, 'This time the sun stays');
+    const { glow, glowing, hero, shadow, title, line } = setDawn(this, doorX);
     const at = (ms: number, then: () => void) => this.time.delayedCall(ms, then);
-    title.setText('Daybreak!').setScale(0);
-    line.setAlpha(0);
+    title.setVisible(false);
+    line.setVisible(false);
     hero.setAlpha(0);
     shadow.setAlpha(0);
     glowing.pause();
@@ -87,17 +99,34 @@ export class SunriseScene extends Phaser.Scene {
       this.tweens.add({ targets: glow, alpha: 0.35, duration: 1700, onComplete: () => glowing.resume() });
       this.tweens.addCounter({ from: 150, to: 255, duration: 1500, onUpdate: (t) => hero.setTint(Phaser.Display.Color.GetColor(t.getValue() ?? 255, t.getValue() ?? 255, Math.min(255, (t.getValue() ?? 255) + 70))), onComplete: () => hero.clearTint() });
     });
-    at(4100, () => {
-      play('victory');
-      this.cameras.main.flash(500, 255, 236, 190);
-      this.tweens.add({ targets: title, scale: 1, duration: 520, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: line, alpha: 1, delay: 300, duration: 400 });
-      confetti(this);
-      hopForJoy(this, hero);
-    });
-    at(5400, () => playMusic('dawn'));
-    if (first) at(5900, () => this.turnToStars(hero));
-    at(first ? 7200 : 5800, () => this.showEnd(first));
+    at(4000, () => playMusic('dawn'));
+    at(4600, () => tellStory(this, { depth: DEPTH_TEXT, lines: LINES, onDone: () => this.leave('HomeScene') }));
+    if (deepWins() > 1) skipButton(this, DEPTH_TEXT + 1, () => this.leave('SunriseScene'));
+  }
+
+  private leave(to: 'HomeScene' | 'SunriseScene') {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.cameras.main.fadeOut(400, 255, 236, 190);
+    this.time.delayedCall(420, () => this.scene.start(to, { run: this.run, after: true }));
+  }
+
+  // The second half, once the story is told.
+  private celebrate() {
+    const first = deepWins() <= 1;
+    const at = (ms: number, then: () => void) => this.time.delayedCall(ms, then);
+    const { hero, title, line } = setDawn(this, HERO_X, 'This time the sun stays');
+    this.cameras.main.fadeIn(500, 255, 236, 190);
+    title.setText('Daybreak!').setScale(0);
+    line.setAlpha(0);
+    play('victory');
+    this.tweens.add({ targets: title, scale: 1, duration: 520, delay: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: line, alpha: 1, delay: 500, duration: 400 });
+    confetti(this);
+    hopForJoy(this, hero);
+    at(1500, () => playMusic('dawn'));
+    if (first) at(1800, () => this.turnToStars(hero));
+    at(first ? 3100 : 1700, () => this.showEnd(first));
   }
 
   // The reward: your hero in starlight, from now on or until you change back on the title screen.

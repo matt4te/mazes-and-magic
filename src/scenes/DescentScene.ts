@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { WRITINGS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
 import { irisIn, irisOut } from '../juice';
 import { playMusic } from '../music';
@@ -20,6 +21,7 @@ const LOOK_Y = 600; // where on the screen the hero stays
 
 const FLIGHTS = 2;
 const BOSS_FLIGHTS = 4; // a boss ends its zone, so the way down is longer
+const WRITING_FLIGHTS = 6; // long enough to read it
 const FLIGHT_MS = 640;
 const OPEN_MS = 180;
 const CLOSE_MS = 260;
@@ -52,7 +54,8 @@ export class DescentScene extends Phaser.Scene {
     makeSpriteTextures(this);
     makeLightTexture(this);
     playMusic('maze', this.run.level);
-    const flights = this.by === 'boss' ? BOSS_FLIGHTS : FLIGHTS;
+    const writing = this.run.deep ? WRITINGS[this.run.level] : undefined;
+    const flights = writing ? WRITING_FLIGHTS : this.by === 'boss' ? BOSS_FLIGHTS : FLIGHTS;
     const from = themeOf(this.run.level - 1);
     const to = themeOf(this.run.level);
     const torches = drawShaft(this, { flights, ladder: this.by === 'ladder', themeAt: themesBetween(from, to, flights) });
@@ -97,7 +100,8 @@ export class DescentScene extends Phaser.Scene {
     this.time.delayedCall(OPEN_MS / 2 + flights * FLIGHT_MS - CLOSE_MS, () => this.leave(this.by === 'ladder' ? hero.x : LEFT * TITLE_PX, CLOSE_MS));
 
     this.showDepth(flights * FLIGHT_MS);
-    if (this.note) this.label(1130, this.note, 34, '#ffd166');
+    if (writing) this.label(1090, writing, 36, '#cfdcff');
+    else if (this.note) this.label(1130, this.note, 34, '#ffd166');
     irisIn(this, hero.x, LOOK_Y - HERO_PX / 2, OPEN_MS, DEPTH_IRIS).setScrollFactor(0);
 
     const opened = performance.now();
