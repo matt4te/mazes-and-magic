@@ -337,8 +337,8 @@ Step 1: quick tuning
 - [ ] If late floors are still too easy after that, 2 or 3 more monsters from floor 17, where mazes are a little emptier than before (17 cells to a monster, against 14 or 15). Not both at once: 9.7 added the orbs because these floors were too hard, and more monsters also pay more gold and XP
 
 Step 2: call the trader (shard board)
-- [ ] New upgrade, "Trader's bell" (Gear, about 40 shards): once you've had the trader in sight, open his shop from anywhere on that floor. Being marked by Trader's map doesn't count as finding him. Like the bag, it doesn't work while a ghost has you frozen
-- To decide: the shop stops the game, so this also means healing in the middle of a chase. Suggestion: allow it, since it gives late gold a use, and raise the shard price if it's too good
+- [x] New upgrade, "Trader's bell" (Gear, 40 shards): once you've had the trader in sight, open his shop from anywhere on that floor, once per floor. Being marked by Trader's map or Reveal doesn't count as finding him. Like the bag, it doesn't work while a ghost has you frozen
+- Decided: it works in the middle of a chase, and one ring per floor keeps late gold from turning into endless hearts
 
 Step 3: a use for XP and gold once you're maxed
 - [ ] Boons: when no spell can rank up, a level-up (or a card from the trader) offers three small lasting bonuses for the run instead (battle health, a bigger charge cap for one spell, longer torches, a shield). At today's prices that can be about 20 boons a run, so each must be small or limited in number

@@ -37,6 +37,7 @@ export function practiceRun(at = floor): Run {
   }
   for (const { key } of run.spells) run.charges[key] = Math.max(run.charges[key], CHARGES);
   run.gold = Math.max(run.gold, GOLD);
+  run.perks.bell = 1; // to try it before paying for it
   return run;
 }
 

@@ -69,13 +69,14 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
   { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
 ], [
-  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. His prices rise as you go deeper. Your bag (top) holds 3 items (4 with an upgrade); tap one to use it. Orbs and hearts also have "Use now", which works with a full bag.' },
+  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. His prices rise as you go deeper. Tap an item in your bag (top) to use it. "Use now" works even with a full bag.' },
   { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
   { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
   { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
+  { icon: { sprite: 'bell' }, label: 'Trader\'s bell', color: '#ffd166', text: 'An upgrade. Opens the shop from anywhere, once per floor, after you\'ve seen the trader yourself.', indent: true },
   { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape down to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
-  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good. "Backup" on the upgrades screen gives you a code to keep them safe.' },
+  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good. "Backup" on that screen gives you a code to keep them safe.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
 ], [
   { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick.' },

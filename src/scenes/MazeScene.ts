@@ -359,6 +359,9 @@ export class MazeScene extends Phaser.Scene {
   private footing = false; // Sure-footed: the next web, arrow, vent or smoke bomb does nothing
   private bootsIcon?: Phaser.GameObjects.Image;
   private traderSeen = false; // once seen he stays on the map
+  private traderMet = false; // you've had him in sight yourself, so the Trader's bell can call him
+  private bellRung = false; // it works once a floor
+  private bellUi?: { bg: Frame; icon: Phaser.GameObjects.Image };
   private spot!: OutcastSpot; // the floor the Outcast waits on, in this part of the dungeon
   private outcast: Phaser.GameObjects.Image | null = null; // null on floors without him, and once you've taken his bet
   private outcastX = -1;
@@ -480,6 +483,9 @@ export class MazeScene extends Phaser.Scene {
     this.shield = data.shield ?? false;
     this.pickingOrb = false;
     this.traderSeen = !!this.perks.map; // the Trader's map upgrade marks him from the start
+    this.traderMet = false;
+    this.bellRung = false;
+    this.bellUi = undefined;
     this.footing = !!this.perks.boots;
     this.bootsIcon = undefined;
     this.shopOpen = false;
@@ -911,6 +917,11 @@ export class MazeScene extends Phaser.Scene {
     if (traderNear && !this.traderSeen) {
       this.traderSeen = true;
       if (this.spellUi.size) this.flashHint('A trader! Glide into him to shop', '#ffd166');
+    }
+    if (traderNear && !this.traderMet) {
+      this.traderMet = true;
+      this.refreshBell();
+      if (this.bellUi) pop(this, this.bellUi.icon, 1.4);
     }
     this.trader.setVisible(this.traderSeen).setAlpha(traderNear ? 1 : 0.6).setDepth(traderNear ? DEPTH_TRADER : DEPTH_FX);
     if (!this.outcast) return;
@@ -4424,11 +4435,11 @@ export class MazeScene extends Phaser.Scene {
     this.shopMenu = this.add.container(0, 0, [shade, panel, face, title, coin, this.shopGold, this.shopMsg, ...rows, leave]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
-  private openShop() {
+  private openShop(greeting = '"Gold for goods, young one."') {
     if (this.paused || this.done) return;
     this.shopOpen = true;
     this.setFrozen(true);
-    this.refreshShop('"Gold for goods, young one."', '#e9d8ff');
+    this.refreshShop(greeting, '#e9d8ff');
     this.shopMenu.setVisible(true);
   }
 
@@ -4719,10 +4730,16 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Bag ----
 
+  // The Trader's bell shares the row, so everything in it shrinks a little to stay clear of the pause and ladder buttons.
   private buildBag() {
+    const bell = !!this.perks.bell;
+    const boxes = this.bagSize + (bell ? 1 : 0);
+    const size = bell ? 88 : 92;
+    const at = (i: number) => (bell ? 348 : 360) + (i - (boxes - 1) / 2) * (bell ? 96 : 104);
+    if (bell) this.buildBell(at(this.bagSize), size);
     for (let i = 0; i < this.bagSize; i++) {
-      const x = 360 + (i - (this.bagSize - 1) / 2) * 104;
-      const bg = frame(this, x, 66, 92, 92, DULL, STONE).setInteractive({ useHandCursor: true }).setDepth(DEPTH_HUD);
+      const x = at(i);
+      const bg = frame(this, x, 66, size, size, DULL, STONE).setInteractive({ useHandCursor: true }).setDepth(DEPTH_HUD);
       bg.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (this.isTap(p)) this.tapBag(i);
       });
@@ -4759,6 +4776,39 @@ export class MazeScene extends Phaser.Scene {
     }
     this.refreshBag();
     this.refreshSpellBar();
+  }
+
+  // ---- Trader's bell ----
+
+  private buildBell(x: number, size: number) {
+    const bg = frame(this, x, 66, size, size, DULL, STONE).setInteractive({ useHandCursor: true }).setDepth(DEPTH_HUD);
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.isTap(p)) this.ringBell();
+    });
+    this.bellUi = { bg, icon: this.add.image(x, 66, 'bell').setScale(4).setDepth(DEPTH_HUD) };
+    this.refreshBell();
+  }
+
+  private refreshBell() {
+    if (!this.bellUi) return;
+    const ready = this.traderMet && !this.bellRung;
+    this.bellUi.bg.look({ trim: ready ? GOLD : DULL, fill: ready ? STONE : PANEL });
+    this.bellUi.icon.setAlpha(ready ? 1 : 0.35);
+  }
+
+  // Opens the shop from anywhere, once a floor. Like the bag, it works in the middle of a glide.
+  private ringBell() {
+    if (this.paused || this.chill > 0 || this.done) return;
+    if (this.traderX < 0) return this.flashHint('No trader hears it down here', '#8f7cb3');
+    if (this.bellRung) return this.flashHint('The bell works once per floor', '#8f7cb3');
+    if (!this.traderMet) return this.flashHint('Find the trader first, then ring for him', '#8f7cb3');
+    this.bellRung = true;
+    this.armed = null;
+    this.stopPicking();
+    this.refreshSpellBar();
+    this.refreshBell();
+    play('bell');
+    this.openShop('"You rang, young one?"');
   }
 
   private stopPicking() {

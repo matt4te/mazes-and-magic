@@ -2195,6 +2195,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  bell: {
+    palette: { y: '#ffd166', Y: '#c98f2b', w: '#fff3c4', b: '#8a5a2b', k: '#7d4d22' },
+    rows: [
+      '................',
+      '......bbbb......',
+      '......b..b......',
+      '......bbbb......',
+      '......yyyY......',
+      '.....ywyyyY.....',
+      '....ywyyyyyY....',
+      '....ywyyyyyY....',
+      '....ywyyyyyY....',
+      '....ywyyyyyY....',
+      '...ywyyyyyyyY...',
+      '..yyyyyyyyyyyY..',
+      '..YYYYYYYYYYYY..',
+      '......kkkk......',
+      '.......kk.......',
+      '................',
+    ],
+  },
   satchel: {
     palette: { b: '#b5793f', B: '#7d4d22', l: '#d9a066', y: '#ffd166' },
     rows: [

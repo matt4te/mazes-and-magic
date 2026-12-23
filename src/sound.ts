@@ -28,6 +28,13 @@ export const SOUNDS = {
     tone(o, { f: 988, at: 0.1, len: 0.07, vol: 0.13 });
     tone(o, { f: 1319, at: 0.17, len: 0.24, vol: 0.13 });
   },
+  // The Trader's bell: two rings, each with a bell's off-key overtone.
+  bell: (o) => {
+    for (const at of [0, 0.16]) {
+      tone(o, { f: 1568, at, len: 0.5, vol: 0.15 });
+      tone(o, { f: 4327, at, len: 0.18, vol: 0.05 });
+    }
+  },
   // A rat takes a gold: a squeak, and the coin's chime falling instead of rising.
   snatch: (o) => {
     tone(o, { f: 1900, to: 2600, type: 'triangle', len: 0.07, vol: 0.2 });

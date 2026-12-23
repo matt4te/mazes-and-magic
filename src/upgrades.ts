@@ -4,7 +4,7 @@ import { WEAPONS, ZONE_FLOORS } from './battle';
 import { store } from './store';
 import { Known, Spell, SPELLS, START_SPELLS } from './spells';
 
-export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll' | 'weapon' | 'bag' | 'purse' | 'trade' | 'sight' | 'torch' | 'ladder' | 'boots' | 'map';
+export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll' | 'weapon' | 'bag' | 'purse' | 'trade' | 'bell' | 'sight' | 'torch' | 'ladder' | 'boots' | 'map';
 export type Perks = Partial<Record<UpgradeKey, number>>; // how many times each has been bought
 export type Group = 'Body' | 'Magic' | 'Gear' | 'Explore';
 
@@ -57,6 +57,7 @@ export const UPGRADES: Upgrade[] = [
   { key: 'bag', group: 'Gear', name: 'Bigger bag', icon: 'satchel', costs: [20], texts: ['A 4th slot in your bag'] },
   { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20, 30], texts: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Each boss you beat also pays 8 gold'], now: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper. Each boss you beat pays 8 gold'] },
   { key: 'trade', group: 'Gear', name: 'Rare goods', icon: 'trader', costs: [25], texts: ['The trader also sells a level-up card, one per floor'] },
+  { key: 'bell', group: 'Gear', name: 'Trader\'s bell', icon: 'bell', costs: [40], texts: ['Once per floor, after you find the trader, open his shop from anywhere'] },
   { key: 'sight', group: 'Explore', name: 'Keen eyes', icon: 'icon-reveal', costs: [30], texts: ['See 1 step farther'] },
   { key: 'map', group: 'Explore', name: 'Trader\'s map', icon: 'map', costs: [20], texts: ['The trader is marked on every floor from the start'] },
   { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'], now: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Start every floor with a lit torch. Torches light 4 extra steps instead of 2'] },
