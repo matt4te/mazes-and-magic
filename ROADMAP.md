@@ -315,6 +315,11 @@ Make it clear that each floor is deeper, not higher. Build it before Phase 10, w
 - [x] Ladders go down too: the hero climbs down through a hatch in the floor. They used to climb up
 - [x] Check every text, sound and picture for anything that suggests going up
 
+## Phase 9.7: Fairer deep mazes
+From Matt's playing: the maze, not the bosses, was the problem on later floors.
+- [x] Orbs and torches keep growing with the maze: 5 orbs on floor 8, 7 on floor 14 and 10 from floor 17 (were 5), and up to 6 torches (were 3)
+- [x] Orbs are three times as likely to charge an empty spell, and Reveal's are half as common, like Banish's
+
 ## Phase 10: The Waking Dark (secret endgame)
 A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.
 

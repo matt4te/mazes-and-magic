@@ -19,7 +19,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both. The pause menu can also turn off screen shake.' },
 ], [
-  { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
+  { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random, most often one that\'s empty. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
   { icon: { sprite: 'icon-blast' }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
   { icon: { sprite: 'icon-reveal' }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
   { icon: { sprite: 'icon-blink' }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to jump 3 cells through walls.', indent: true },

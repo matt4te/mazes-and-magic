@@ -31,6 +31,9 @@ const VISION = 3; // walking steps you can see
 const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 15; // swipes a torch lasts
+const TORCH_CELLS = 55; // on big floors, one torch to this many cells
+const ORB_CELLS = 33; // likewise for orbs
+const EMPTY_PULL = 3; // an orb is this many times as likely to charge a spell with nothing left
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
@@ -746,9 +749,9 @@ export class MazeScene extends Phaser.Scene {
     return VISION + (this.perks.sight ?? 0) + (this.torchLeft > 0 ? torch : 0);
   }
 
-  // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6. Never within 5 steps of the start, on the goal or on an enemy.
+  // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
   private spawnTorches() {
-    const count = Math.min(1 + Math.floor(this.level / 3), 3);
+    const count = Math.max(Math.min(1 + Math.floor(this.level / 3), 3), Math.round((this.cols * this.rows) / TORCH_CELLS));
     const fromStart = this.walkDistances(0, 0, Infinity);
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
@@ -3211,10 +3214,11 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Spell charges ----
 
-  // Orbs grant a random spell you aren't full on. 3 per level, 4 from level 4, 5 from level 8.
+  // Orbs grant a random spell you aren't full on, most often an empty one. 3 per level, 4 from level 4, 5 from level 8, then more
+  // as the maze grows (10 at full size).
   // Never within 3 steps of the start, on the goal, an enemy or a torch.
   private spawnOrbs() {
-    const count = Math.min(3 + Math.floor(this.level / 4), 5);
+    const count = Math.max(Math.min(3 + Math.floor(this.level / 4), 5), Math.round((this.cols * this.rows) / ORB_CELLS));
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
@@ -3242,7 +3246,7 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('Spells full', '#8f7cb3');
       return;
     }
-    const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(o.weight).fill(o) as typeof open)) as (typeof open)[number];
+    const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(o.weight * (this.charges[o.key] === 0 ? EMPTY_PULL : 1)).fill(o) as typeof open)) as (typeof open)[number];
     this.charges[sp.key]++;
     play('orb');
     this.orbs.delete(key);
