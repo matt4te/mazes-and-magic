@@ -233,6 +233,12 @@ export const SOUNDS = {
     run(o, [880, 1175, 932, 1245, 988], 0.055, { type: 'triangle', len: 0.07, vol: 0.2 });
     run(o, [2637, 3136, 2794, 3520], 0.07, { type: 'sine', at: 0.26, len: 0.14, vol: 0.09 });
   },
+  // The rat king is hit: an outraged squeal.
+  squeal: (o) => {
+    tone(o, { f: 1500, to: 2500, type: 'square', len: 0.09, vol: 0.12 });
+    tone(o, { f: 2500, to: 1100, type: 'sawtooth', at: 0.09, len: 0.26, vol: 0.16 });
+    tone(o, { f: 180, to: 90, type: 'triangle', len: 0.16, vol: 0.35 });
+  },
   // You caught him: a small fanfare over spilling coins.
   loot: (o) => {
     run(o, [587, 784, 988, 1175], 0.07, { type: 'triangle', len: 0.28, vol: 0.19 });

@@ -367,7 +367,7 @@ Step 4: more to find on late floors, one at a time, best first
 - [ ] Strange floors: now and then a late floor has a twist, named on arrival, with better pay to match
   - From floor 11, about two a run, never two floors in a row. Not on a floor with a vault or the Runesmith, and no champion there. Matt's call: not in Phase 10
   - [x] Pitch dark (not "Lights out", which is one of the Outcast's games): you see 2 steps and forget the way behind you, with twice the torches. Kills pay double gold and XP
-  - [ ] Rat king's nest: only rats, and a king who takes 3 hits, runs and throws out more rats at each. He holds the gold they steal. Two prizes for killing him, but you can just leave
+  - [x] Rat king's nest: only rats, and a king who takes 3 hits, runs and calls 2 more rats at each. He holds the gold they steal. Two prizes for killing him, but you can just leave
   - [ ] Goblin market: three stalls with one thing each at half price. Only goblins and looters, more of them, and each hit from one also costs 3 gold
 - [ ] The goblin's hoard: now and then, catching the treasure goblin opens a portal to a small room full of gold. Only worth it once gold has a use
 - Lower priority: a lost hero to lead to the exit. Charming, but hard to make fair when one swipe crosses half a corridor

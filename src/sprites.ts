@@ -147,6 +147,29 @@ export const SPRITES: Record<string, SpriteDef> = {
       '.....kkk..kkk...',
     ],
   },
+  // The rat king: fat and upright, in a crown and a red cloak.
+  ratKing: {
+    blink: { e: 'B' },
+    palette: { b: '#8a7f8c', B: '#5f5666', p: '#f2a0a8', P: '#d98a90', e: '#ff4d4d', t: '#d98a90', w: '#d8cfd6', y: '#ffd166', r: '#e8384f', c: '#b02a44', C: '#7a1a30' },
+    rows: [
+      '................',
+      '.......y.y.y....',
+      '.......yryry....',
+      '.......yyyyy....',
+      '......pBbbbBp...',
+      '......pbbbbbbb..',
+      '......BbbebbbbbP',
+      '.....ccbbbbwwww.',
+      't...cccwcwcwtw..',
+      '.t.ccccbbwwwbb..',
+      '.t.cccbbwwwwwbp.',
+      '.ttcccbbwwwwwb..',
+      '..tcCcbbbwwwbb..',
+      '...cCccbbbbbbb..',
+      '...cCCcBbbbbB...',
+      '......ppp.ppp...',
+    ],
+  },
   // Bosses are 32x32.
   goblinKing: {
     palette: { c: '#ffd166', C: '#c9a227', r: '#e8384f', g: '#5fae42', G: '#3f852d', l: '#86cf5c', y: '#ffe14d', e: '#2b1a10', m: '#3a1418', w: '#f4f0d8', p: '#a3243f', P: '#6b1530', f: '#f0e6d2', F: '#b9a68c', a: '#7a552f', A: '#553819', B: '#8a5a2b', D: '#63401d', k: '#3b2a1a' },

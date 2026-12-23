@@ -3,14 +3,15 @@
 import { LAST_FLOOR } from './battle';
 import { askedStrange } from './store';
 
-export type Strange = 'dark';
+export type Strange = 'dark' | 'rats';
 
-/** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. */
-export type StrangeSpot = { floor: number; kind: Strange | null; last?: Strange };
+/** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. `done`: the rat king is dead and has paid, so a reload doesn't bring him back. */
+export type StrangeSpot = { floor: number; kind: Strange | null; last?: Strange; done?: boolean };
 
 type StrangeInfo = { key: Strange; name: string; icon: string; text: string; hint: string; about: string };
 export const STRANGE: StrangeInfo[] = [
   { key: 'dark', name: 'Pitch dark', icon: 'torch', text: '#aebcff', hint: 'You can barely see. Kills pay double here!', about: 'You see only 2 steps, and forget the way behind you. Kills pay double gold and XP, and there are more torches.' },
+  { key: 'rats', name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
 ];
 export const strangeInfo = (key: Strange) => STRANGE.find((s) => s.key === key)!;
 const isStrange = (key: unknown): key is Strange => STRANGE.some((s) => s.key === key);

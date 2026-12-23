@@ -42,6 +42,15 @@ const DARK_VISION = 2; // on a pitch dark floor, whatever your upgrades
 const DARK_MEMORY = 5; // walking steps from you at which you forget its cells
 const DARK_PAY = 2; // times the usual gold and XP for a kill there
 const DARK_TORCHES = 2; // times as many
+const NEST_RATS = 0.6; // rats in the rat king's nest, as a share of the monsters the floor would have
+const KING_LIVES = 3; // hits he takes
+const KING_SPARED_MS = 1200; // nothing can hit him again for this long
+const KING_RUNS_MS = 4500; // how long he runs after a hit
+const KING_STEP_MS = 270; // per cell, running
+const KING_RATS = 2; // that come at each hit
+const KING_SIZE = 1.45;
+const KING_SAFE = 9; // he starts at least this many walking steps from the start
+const KING_COLORS = [0x8a7f8c, 0xb02a44, 0xffd166];
 const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 15; // swipes a torch lasts
@@ -100,7 +109,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals one spell charge.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure';
+type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure' | 'ratKing';
 // The treasure goblin (on one floor in three from level 2, not in SPAWNS) isn't a monster: he never hurts you, and nothing kills him.
 // He runs once you see him, and vanishes when he's been out of your sight for long enough. Catch him for a prize (src/treasure.ts).
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
@@ -118,6 +127,7 @@ type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogr
 // show on your trail through the fog. Glide into one and it yelps and runs; the second time it dies. A jump (Blink, Recall, a mirror) breaks the trail.
 // Champions (on one floor in three from level 10) are ordinary monsters, bigger and glowing, with one trick: fast, split in two, or
 // shielded against the first hit. The last blow pays a prize like the treasure goblin's (src/champion.ts).
+// The rat king (only in his nest, a strange floor) wanders until something hits him, then runs for a while. Three hits kill him. If he walks into you it costs a heart.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
@@ -181,6 +191,9 @@ type Enemy = {
   guard: boolean; // a champion's shield is up: it takes the next hit, whatever that is
   aura: Phaser.GameObjects.Image | null; // a champion's glow
   ring: Phaser.GameObjects.Arc | null; // and its shield
+  lives: number; // the rat king: hits he still takes
+  spared: number; // and until when none counts
+  runs: number; // and until when he runs
   phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
 };
@@ -242,7 +255,7 @@ const SPIDER_START_MS = 450; // from the web breaking to its first step
 const WEBS_AT_START = 2; // per spider
 const WEBS_MAX = 5; // on the floor at once, per living spider
 const SPIN_CHANCE = 0.35; // that it leaves a web in a cell that can hold one
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6, moth: 3, gargoyle: 5, hellhound: 6, treasure: 0 };
+const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6, moth: 3, gargoyle: 5, hellhound: 6, treasure: 0, ratKing: 15 };
 const TREASURE_SAFE = 8; // he starts at least this many walking steps from the start
 const TREASURE_WALK_MS = 700; // per cell, until you see him
 const TREASURE_RUN_MS = 250; // a player who takes 0.6 s over each swipe catches him about two times in three, with no monsters about
@@ -440,6 +453,9 @@ export class MazeScene extends Phaser.Scene {
   private champion!: ChampionSpot; // whether a champion is on this floor
   private championMet = false;
   private strange!: StrangeSpot; // whether this floor has a twist
+  private kingMet = false;
+  private hoard = 0; // gold the rats took to their king, and how much of it the save lost
+  private hoardSaved = 0;
   private treasureLost = -1; // ms he's been out of your sight; -1 until you first see him
   private shopOpen = false;
   private shopMenu!: Phaser.GameObjects.Container;
@@ -606,6 +622,8 @@ export class MazeScene extends Phaser.Scene {
     this.championMet = false;
     this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor]);
     if (this.strange.kind) this.champion.trick = null; // one big thing at a time
+    this.kingMet = false;
+    this.hoard = this.hoardSaved = 0;
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;
@@ -663,7 +681,7 @@ export class MazeScene extends Phaser.Scene {
     this.smoke = new Set();
     this.necroMet = false;
     this.necroGlow = null;
-    this.mageWait = this.level >= MAGE_FROM ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
+    this.mageWait = this.level >= MAGE_FROM && !this.is('rats') ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
     this.mageGold = 2 * this.killPay();
     this.doubleMet = false;
     this.fakes = new Map();
@@ -814,7 +832,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.strange.kind) {
       const { hint, text } = strangeInfo(this.strange.kind);
-      this.flashHint(hint, text, 4000);
+      this.flashHint(this.strange.done ? 'The king is dead. Only his rats are left' : hint, text, 4000);
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
 
@@ -1183,7 +1201,14 @@ export class MazeScene extends Phaser.Scene {
     this.goldText.setText(`${this.gold}`);
   }
 
-  // SPAWNS says how many of each.
+  // How many of each kind this floor has: what SPAWNS says, unless it's a strange floor with monsters of its own.
+  private whoLives(): Partial<Record<Kind, number>> {
+    const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
+    const usual = Object.values(who).reduce((sum, n) => sum + n, 0);
+    if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: this.strange.done ? 0 : 1 };
+    return who;
+  }
+
   // Never on the goal or within ENEMY_SAFE walking steps of the start (so no goblin can see you at the start).
   private spawnEnemies() {
     const cells: [number, number][] = [];
@@ -1194,7 +1219,7 @@ export class MazeScene extends Phaser.Scene {
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
-    const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
+    const who = this.whoLives();
     const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
     const able = kinds.flatMap((k, i) => (CHAMPION_KINDS.includes(k) && !(k === 'rat' && this.champion.trick === 'fast') && i < cells.length ? [i] : [])); // rats are fast already
     const champ = this.champion.trick && able.length ? (Phaser.Utils.Array.GetRandom(able) as number) : -1;
@@ -1206,22 +1231,23 @@ export class MazeScene extends Phaser.Scene {
       if (kind === 'rogue') [x, y] = cells.slice(kinds.length).find(([rx, ry]) => this.open[ry][rx].size === 1 && !this.enemyAt(rx, ry)) ?? [x, y];
       if (kind === 'gargoyle') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => this.open[gy][gx].size === 1 && fromStart.get(`${gx},${gy}`)! >= GARGOYLE_SAFE && !this.enemyAt(gx, gy)) ?? [x, y];
       if (kind === 'hellhound') [x, y] = cells.slice(kinds.length).find(([hx, hy]) => fromStart.get(`${hx},${hy}`)! >= HOUND_SAFE && !this.enemyAt(hx, hy)) ?? [x, y];
+      if (kind === 'ratKing') [x, y] = cells.find(([kx, ky]) => fromStart.get(`${kx},${ky}`)! >= KING_SAFE && !this.enemyAt(kx, ky)) ?? [x, y];
       this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900, i === champ ? this.champion.trick : null);
     });
   }
 
   // `champ`: the trick, for a champion; `half`: it's what one split into.
   private addEnemy(kind: Kind, x: number, y: number, wait: number, champ: Trick | null = null, half = false) {
-    const s = this.spriteScale() * (kind === 'ogre' ? 1.15 : half ? HALF_SIZE : champ ? CHAMPION_SIZE : 1);
+    const s = this.spriteScale() * (kind === 'ogre' ? 1.15 : kind === 'ratKing' ? KING_SIZE : half ? HALF_SIZE : champ ? CHAMPION_SIZE : 1);
     const c = this.cellCenter(x, y);
     const img = this.add.image(c.x, c.y, kind === 'double' ? glassKey(savedHero()) : kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     if (kind !== 'gargoyle') this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const color = champ ? trickInfo(champ).color : 0;
-    const aura = champ ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
+    const color = champ ? trickInfo(champ).color : 0xffc83d;
+    const aura = champ || kind === 'ratKing' ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
     const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
     const gold = (kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1) * this.killPay();
-    const e: Enemy = { champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, phase: Math.random() * 10, img };
+    const e: Enemy = { lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     this.dressChampion(e, 0);
@@ -1367,6 +1393,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'moth' && e.hexed <= 0) return e.flit > 0 ? MOTH_FLIT_MS : e.lamp ? MOTH_FLEE_MS : e.hunt && this.torchLeft > 0 ? MOTH_LIT_MS : MOTH_MS;
     if (e.kind === 'gargoyle' && e.hexed <= 0) return GARGOYLE_STEP_MS;
     if (e.kind === 'hellhound' && e.hexed <= 0 && (e.flit > 0 || e.scent >= 0 || e.lost > 0)) return e.flit > 0 ? HOUND_SPRING_MS : e.scent >= 0 ? HOUND_STEP_MS : e.yelped ? HOUND_FLEE_MS : this.looterStepMs();
+    if (e.kind === 'ratKing' && e.hunt) return KING_STEP_MS;
     if (e.kind === 'treasure') return e.hunt ? TREASURE_RUN_MS : TREASURE_WALK_MS;
     if (e.kind === 'ghost') return e.hunt ? GHOST_HUNT_MS : GHOST_DRIFT_MS;
     if (e.kind === 'rat' && e.hexed <= 0) return this.looterStepMs() / 2;
@@ -1478,6 +1505,7 @@ export class MazeScene extends Phaser.Scene {
       }
       e.hunt = near ? { x, y } : null;
     }
+    if (e.kind === 'ratKing' && e.hexed <= 0) e.hunt = this.time.now < e.runs ? this.quarry() : null;
     e.wait -= delta;
     if (e.wait > 0) return;
     if (e.kind === 'rat' && e.hexed <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
@@ -1489,7 +1517,7 @@ export class MazeScene extends Phaser.Scene {
         return;
       }
     }
-    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : (e.kind === 'necromancer' || e.kind === 'treasure' || e.lamp) && e.hunt ? this.fleeStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider' || e.kind === 'moth') && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : (e.kind === 'necromancer' || e.kind === 'treasure' || e.kind === 'ratKing' || e.lamp) && e.hunt ? this.fleeStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider' || e.kind === 'moth') && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (e.flit > 0) e.flit = d === 'wait' ? 0 : e.flit - 1;
     if (d === 'wait') e.wait = 150;
     else if (d) {
@@ -1579,10 +1607,17 @@ export class MazeScene extends Phaser.Scene {
 
   // A treasure goblin's prize, or a champion's. It works at once and is saved at once. `at`: where it comes from.
   private payLoot(at: { x: number; y: number }, lead: string) {
+    const { msg, color } = this.grantLoot(at);
+    this.flashHint(`${lead} ${msg}`, color, 2600);
+  }
+
+  // `up`: cells to raise its text by, when there's more than one.
+  private grantLoot(at: { x: number; y: number }, up = 0) {
+    let said = { msg: '', color: '' };
     const loot = rollLoot({ ...this.carry(), maxHearts: this.maxHearts }, Math.floor((this.level - 1) / ZONE_FLOORS));
     const got = (msg: string, color: string) => {
-      this.floatText(this.player.x, this.player.y, msg, color);
-      this.flashHint(`${lead} ${msg}`, color, 2600);
+      this.floatText(this.player.x, this.player.y - up * this.cell, msg, color);
+      said = { msg, color };
     };
     if (loot.kind === 'heart') {
       this.hearts++;
@@ -1619,12 +1654,78 @@ export class MazeScene extends Phaser.Scene {
       this.chargeSparks(at.x, at.y, loot.spell);
     }
     this.save();
+    return said;
+  }
+
+  // ---- The rat king ----
+
+  private tickKing(e: Enemy, time: number) {
+    this.dressChampion(e, time);
+    if (this.kingMet || !this.enemyInSight(e) || !this.spellUi.size) return;
+    this.kingMet = true;
+    this.cue(e, 'squeal');
+    this.flashHint(`The rat king! Hit him ${KING_LIVES} times`, strangeInfo('rats').text, 2600);
+  }
+
+  // Something hit him, but not for the last time: he shakes off ice, calls more rats and runs. For a moment after that nothing counts.
+  private hitKing(e: Enemy) {
+    this.unbanish(e);
+    if (this.time.now < e.spared) {
+      play('bump');
+      return;
+    }
+    e.lives--;
+    e.spared = this.time.now + KING_SPARED_MS;
+    e.runs = this.time.now + KING_RUNS_MS;
+    e.wait = 0;
+    this.calm(e);
+    if (e.frozen > 0) this.tickIce(e, e.frozen);
+    this.callRats(e);
+    play('squeal');
+    this.burst(e.img.x, e.img.y, KING_COLORS, 14);
+    this.tweens.add({ targets: e.img, alpha: 0.35, duration: 100, yoyo: true, repeat: 5 });
+    this.floatText(e.img.x, e.img.y, `${e.lives} more hit${e.lives === 1 ? '' : 's'}!`, '#ffd166');
+    shake(this, 100, 0.006);
+    hitStop(this, 45);
+  }
+
+  // Out of the walls near him, never beside you. They stand still for a moment first.
+  private callRats(e: Enemy) {
+    const you = this.walkDistances(this.px, this.py, 1);
+    const spots = [...this.walkDistances(e.x, e.y, SPLIT_REACH).keys()].filter((key) => {
+      const [x, y] = key.split(',').map(Number);
+      return !you.has(key) && !this.isDoor(x, y) && !this.solid(x, y) && !this.deadly(x, y) && !this.vents.has(key) && !this.enemyAt(x, y);
+    });
+    for (const key of (Phaser.Utils.Array.Shuffle(spots) as string[]).slice(0, KING_RATS)) {
+      const [x, y] = key.split(',').map(Number);
+      const rat = this.addEnemy('rat', x, y, 0);
+      rat.rising = RISING_MS;
+      const c = this.cellCenter(x, y);
+      if (rat.img.visible) this.burst(c.x, c.y, [0x9a7b62, 0x6b5242], 6);
+    }
+  }
+
+  // His hoard goes back to you, with two prizes on top. All of it is saved at once, and so is his death, so a reload can't pay it twice.
+  private fellKing(e: Enemy) {
+    this.strange.done = this.saved.strange.done = true;
+    const back = this.hoard;
+    this.gold += back;
+    this.saved.gold += this.hoardSaved;
+    this.hoard = this.hoardSaved = 0;
+    this.updateGold();
+    play('loot');
+    hitStop(this, 60);
+    this.burst(e.img.x, e.img.y, TREASURE_COLORS, 22);
+    const first = this.grantLoot(e.img, 0.5);
+    const second = this.grantLoot(e.img, -0.2);
+    this.flashHint(`${first.msg} · ${second.msg}${back ? ` · ${back} stolen gold` : ''}`, '#ffd166', 4000);
   }
 
   // ---- Champions ----
 
   private tickChampion(time: number) {
     for (const e of this.enemies) {
+      if (e.kind === 'ratKing') this.tickKing(e, time);
       if (!e.champ) continue;
       this.dressChampion(e, time);
       if (this.championMet || !this.enemyInSight(e) || !this.spellUi.size) continue;
@@ -2331,6 +2432,12 @@ export class MazeScene extends Phaser.Scene {
       this.hitGuard(e, playerMoving);
       return;
     }
+    if (e.kind === 'ratKing' && (!playerMoving || this.repels(e))) {
+      if (playerMoving) this.hitKing(e);
+      else if (e.frozen <= 0) this.hurt(1, e);
+      if (!e.dead && !e.stepping && e.x === this.px && e.y === this.py) this.shove(e);
+      return;
+    }
     if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
       if (!playerMoving) this.hurt(OGRE_DAMAGE, e);
       if (!e.dead) this.backOff(e);
@@ -2352,9 +2459,10 @@ export class MazeScene extends Phaser.Scene {
     if (costs) this.hurt();
   }
 
-  // An ogre, a gargoyle, a champion with its shield up, or a hellhound the first time: you bounce off rather than kill it.
+  // An ogre, a gargoyle, the rat king, a champion with its shield up, or a hellhound the first time: you bounce off rather than kill it.
   private repels(e: Enemy) {
     if (e.guard) return true;
+    if (e.kind === 'ratKing') return e.lives > 1 || this.time.now < e.spared; // until the last hit
     return (e.kind === 'ogre' || e.kind === 'gargoyle' || (e.kind === 'hellhound' && !e.yelped)) && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0;
   }
 
@@ -2364,6 +2472,10 @@ export class MazeScene extends Phaser.Scene {
   private bumpOgre(e: Enemy, faceOn: boolean) {
     if (e.guard) {
       this.hitGuard(e, true);
+      return;
+    }
+    if (e.kind === 'ratKing') {
+      this.hitKing(e);
       return;
     }
     if (e.kind === 'hellhound') {
@@ -2416,6 +2528,11 @@ export class MazeScene extends Phaser.Scene {
     e.thief = true;
     if (this.gold <= 0) return;
     this.gold--;
+    if (this.is('rats') && !this.strange.done) {
+      if (!this.hoard) this.flashHint('The rats bring your gold to their king', strangeInfo('rats').text, 2600);
+      this.hoard++;
+      if (this.saved.gold > 0) this.hoardSaved++;
+    }
     this.saved.gold = Math.max(0, this.saved.gold - 1);
     this.save();
     play('snatch');
@@ -2545,6 +2662,10 @@ export class MazeScene extends Phaser.Scene {
       this.breakGuard(e);
       return;
     }
+    if (e.kind === 'ratKing' && this.repels(e)) {
+      this.hitKing(e);
+      return;
+    }
     e.dead = true;
     e.aura?.destroy();
     e.ring?.destroy();
@@ -2597,6 +2718,7 @@ export class MazeScene extends Phaser.Scene {
       gargoyle: [0x96909c, 0x6a6472, 0xff5a3c],
       hellhound: [0x6b3a44, 0xff8a2a, 0xffe27a],
       treasure: TREASURE_COLORS,
+      ratKing: KING_COLORS,
     };
     this.burst(img.x, img.y, colors[e.kind], way ? 14 : 10, way);
     shake(this, 80, 0.004);
@@ -2605,6 +2727,10 @@ export class MazeScene extends Phaser.Scene {
     // Halves, and what split into them, are gone for good, or there would be no end to them.
     if (e.champ === 'split') {
       this.fellChampion(e);
+      return;
+    }
+    if (e.kind === 'ratKing') {
+      this.fellKing(e);
       return;
     }
     // Banish is for good. Skeletons rise by themselves, so a necromancer has nothing to add.
@@ -4529,7 +4655,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Whether what's under it kills it now. A champion whose shield just broke gets that moment to live.
   private burns(e: Enemy) {
-    return e.kind !== 'ghost' && e.kind !== 'treasure' && !(e.champ && e.stunned > 0) && this.deadly(e.x, e.y);
+    return e.kind !== 'ghost' && e.kind !== 'treasure' && this.time.now >= e.spared && !(e.champ && e.stunned > 0) && this.deadly(e.x, e.y);
   }
 
   // Which spell made this cell deadly, if one did.
