@@ -2,14 +2,15 @@
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
 // Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
 // `npm run sim -- run [runs]` plays whole deep runs instead, from the draft to the last boss (see the end of this file). OWN=well and LOST=1 run one set of upgrades, or one kind of maze, so several can run side by side.
+// NEW=0 leaves boons and the Runesmith out of those runs, XP=1600 is what the win that opened them was worth, and TRADE=1 buys the trader's level-up card on every floor that has him.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
-import { boonHp, Boons, boonSharp } from '../src/boons';
-import { RuneKey, Runes } from '../src/runes';
-import { Known, levelFromXp, MAX_RANK, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
+import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
+import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
+import { Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
 const FIGHTS = RUNS ? 0 : Number(process.argv[2] ?? 100);
@@ -139,7 +140,10 @@ for (let floor = RUNS ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : 
 // closest to a real player is a guess, until one has played it.
 const LOST = process.env.LOST ? [Number(process.env.LOST)] : [0.5, 1, 1.5, 2];
 const DRAFT = 6;
-const WIN_XP = 940; // what the win that opens the mode is worth
+const WIN_XP = Number(process.env.XP ?? 940); // what the win that opens the mode is worth
+const NEW = process.env.NEW !== '0';
+const TRADE = !!process.env.TRADE;
+const TRADER_TO = 30; // he isn't on the last floors
 const FLOOR_XP = 40; // from a maze's monsters and its exit
 const OWNED = {
   none: { hearts: 0, study: 0, finds: false, hp: 0, wind: false, quick: false, weapon: 0 },
@@ -164,11 +168,26 @@ function draft(finds: boolean): Known[] {
   return held;
 }
 
-// Evenly, but attacks first.
+// Evenly, but attacks first. Returns what's left once everything is at the highest rank.
 function spend(held: Known[], ranks: number) {
   for (; ranks > 0; ranks--) {
     const low = held.filter((k) => k.rank < MAX_RANK).sort((a, b) => a.rank - b.rank || Number(HITS.includes(b.key)) - Number(HITS.includes(a.key)));
-    if (low.length) low[0].rank++;
+    if (!low.length) break;
+    low[0].rank++;
+  }
+  return ranks;
+}
+
+// The boons that help in a fight, best first. The rest only matter in a maze, which isn't simulated.
+const FIGHTING: BoonKey[] = ['vigor', 'sharp', 'health'];
+
+// The rune that helps most in a fight, on the spell it suits: Shelter where it's cast often to survive, Haste and Echo on attacks.
+function buyRune(c: { runes: Runes; casts: Casts }, offers: RuneKey[], held: Known[]) {
+  const suits: Record<RuneKey, Spell[]> = { shelter: ['ward', 'drain', 'ember', 'blast'], haste: ['lightning', 'blast', 'banish', 'ward', 'freeze', 'drain'], echo: ['lightning', 'banish', 'blast', 'freeze', 'ward'], greed: [] };
+  for (const rune of ['shelter', 'haste', 'echo'] as RuneKey[]) {
+    if (!offers.includes(rune)) continue;
+    const on = suits[rune].find((s) => runeTargets(rune, held, c.runes).includes(s) && !c.runes[s]);
+    if (on) return carve(c, rune, on);
   }
 }
 
@@ -183,14 +202,26 @@ function deepRun(own: Owned, lost: number) {
   const held = draft(own.finds);
   let xp = WIN_XP;
   let { playerLevel: level } = levelFromXp(xp);
-  spend(held, level - 1 + own.study);
   const max = 3 + own.hearts;
   let hearts = max;
+  const boons: Boons = {};
+  const magic = { runes: {} as Runes, casts: {} as Casts };
+  let smith: ReturnType<typeof smithFor> | undefined;
+  // Ranks first, then a boon for each level left over.
+  const levelUp = (n: number, bosses = true) => {
+    for (let left = spend(held, n); NEW && left > 0; left--) {
+      const cards = rollBoons({ spells: held, charges: { ...NO_CHARGES }, well: null, boons }, hearts < max, bosses);
+      const key = hearts < max - 1 && cards.includes('heart') ? 'heart' : FIGHTING.find((k) => cards.includes(k)) ?? cards[0];
+      boons[key] = (boons[key] ?? 0) + 1;
+      if (key === 'heart') hearts++;
+    }
+  };
+  levelUp(level - 1 + own.study);
   let { wind } = own;
   const gain = (n: number) => {
     xp += n;
     const now = levelFromXp(xp).playerLevel;
-    spend(held, now - level);
+    levelUp(now - level);
     level = now;
   };
   for (let floor = DEEP_FIRST; floor <= DEEP_LAST; floor++) {
@@ -202,8 +233,11 @@ function deepRun(own: Owned, lost: number) {
     if (hearts <= 0) return { floor, by: 'maze' };
     hearts = Math.min(max, hearts + 1);
     gain(FLOOR_XP);
+    if (TRADE && floor <= TRADER_TO) levelUp(1);
+    smith = smithFor(floor, smith, 0);
+    if (NEW && smith.floor === floor) buyRune(magic, smithOffers(smith, held, magic.runes), held);
     if (!bossOn(floor)) continue;
-    const b = startBattle(floor, hearts, level, { hp: own.hp, wind, quick: own.quick, weapon: own.weapon });
+    const b = startBattle(floor, hearts, level, { hp: own.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: own.quick, weapon: own.weapon, runes: magic.runes });
     if (!play(b, held, level).won) return { floor, by: 'boss' };
     wind = b.wind;
     hearts = Math.min(max, hearts + 1);

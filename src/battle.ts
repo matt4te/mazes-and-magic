@@ -234,7 +234,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   sleeper: {
     name: 'Sleeper',
-    hp: 900,
+    hp: 940,
     sprite: 'sleeper',
     intro: 'It is asleep. Big hits will wake it...',
     first: 'dream',
@@ -256,7 +256,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   satan: {
     name: 'Satan',
-    hp: 1000,
+    hp: 1060,
     sprite: 'satan',
     intro: '"You opened my gate. Let me thank you."',
     first: 'claw',

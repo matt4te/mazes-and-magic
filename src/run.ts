@@ -1,6 +1,6 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
+import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
@@ -240,8 +240,12 @@ export function rerollDraft(d: Draft) {
   saveDraft(d);
 }
 
-/** Ranks to spend on the drafted spells: one for each level above 1, and the cards Early study would have given. */
-export const draftRanks = () => Math.min(DRAFT_SPELLS * (MAX_RANK - 1), levelFromXp(deepXp()).playerLevel - 1 + (ownedPerks().study ?? 0));
+// One for each level above 1, and the cards Early study would have given.
+const draftLevels = () => levelFromXp(deepXp()).playerLevel - 1 + (ownedPerks().study ?? 0);
+const MOST_RANKS = DRAFT_SPELLS * (MAX_RANK - 1); // every spell at the highest rank
+
+/** Ranks to spend on the drafted spells. */
+export const draftRanks = () => Math.min(MOST_RANKS, draftLevels());
 
 /** Turns a finished draft into the saved run. */
 export function finishDraft(d: Draft, spells: Known[]): Run {
@@ -252,12 +256,12 @@ export function finishDraft(d: Draft, spells: Known[]): Run {
   return run;
 }
 
-/** A `deep` run with these spells, at the level your best win's XP makes. Its ranks are already spent on them. */
+/** A `deep` run with these spells, at the level your best win's XP makes. Its ranks are already spent on them, and levels past the last rank wait as level-ups, which deal boons. */
 export function newDeepRun(spells: Known[]): Run {
   const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, and gold for the prices down there
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
-  return { ...run, ...levelFromXp(deepXp()), picks: 0, spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), deep: true };
+  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), deep: true };
 }
 
 /** The fight at the end of this floor. */
@@ -299,10 +303,10 @@ export function addXp(c: Carry, n: number) {
 }
 
 // Whether a boss is still ahead that pays you as it falls: all but the last do.
-const bossesAhead = (c: Carry) => Math.floor((c.start - 1) / ZONE_FLOORS) + c.beaten < LAST_FLOOR / ZONE_FLOORS - 1;
+const bossesAhead = (c: Carry) => Math.floor((c.start - 1) / ZONE_FLOORS) + c.beaten < lastFloor(c.deep) / ZONE_FLOORS - 1;
 
 // Boons, once no spell can rank up. The new spells you could swap for are dealt with them, so looking at those can't reroll either.
-const boonCards = (c: Carry): Card[] => (c.deep || !allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
+const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
 
 // Deals the cards for the next choice waiting, if there is one. Hearts and charges must be up to date, since boons depend on them.
 export function nextCards(c: Carry) {

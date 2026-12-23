@@ -74,6 +74,10 @@ const STRETCHES = [
   { from: 10, to: 14, price: 25 },
   { from: 15, to: 19, price: 30 },
   { from: 20, to: 23, price: 35 },
+  // `deep` runs only.
+  { from: 25, to: 27, price: 30 },
+  { from: 28, to: 30, price: 35 },
+  { from: 31, to: 33, price: 40 },
 ];
 const ASKED_FROM = STRETCHES[0].from; // for &runesmith on the practice link
 const stretch = (floor: number) => STRETCHES.findIndex((s) => floor >= s.from && floor <= s.to);
