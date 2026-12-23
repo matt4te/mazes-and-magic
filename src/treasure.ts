@@ -1,6 +1,7 @@
 // The treasure goblin: which floors he turns up on, and what he pays when you catch him.
 // No Phaser here, so the odds can be checked in Node. How he runs is in MazeScene.
-import { chargeCap, Charges, Known, MAX_RANK, Spell } from './spells';
+import { holdsUpTo } from './boons';
+import { Charges, Known, MAX_RANK, Spell } from './spells';
 import { askedGoblin } from './store';
 
 /** Rolled once for each floor and saved. `here` turns false as soon as you've seen him, so a reload is no second chance. */
@@ -14,7 +15,7 @@ export const noTreasure = (floor: number): TreasureSpot => ({ floor, here: false
 
 export type Loot = { kind: 'charges'; spell: Spell } | { kind: 'heart' } | { kind: 'shield' } | { kind: 'gold'; amount: number } | { kind: 'rank'; spell: Spell };
 
-type Needs = { hearts: number; maxHearts: number; shield: boolean; spells: Known[]; charges: Charges };
+type Needs = { hearts: number; maxHearts: number; shield: boolean; spells: Known[]; charges: Charges; well: Spell | null };
 
 const ODDS: Record<Loot['kind'], number> = { charges: 30, heart: 25, shield: 20, gold: 15, rank: 10 };
 const GOLD = 5; // and one more for each zone below the first
@@ -29,7 +30,7 @@ function pick<T>(from: [T, number][]): T {
 /** Only ever something you can use: what you can't is left out, and the rest get likelier. Gold always fits. */
 export function rollLoot(you: Needs, zone: number): Loot {
   // An emptier spell is likelier to be the one he fills.
-  const empty = you.spells.map(({ key, rank }): [Spell, number] => [key, chargeCap(rank) - you.charges[key]]).filter(([, n]) => n > 0);
+  const empty = you.spells.map(({ key }): [Spell, number] => [key, holdsUpTo(you, key) - you.charges[key]]).filter(([, n]) => n > 0);
   const low = you.spells.filter((k) => k.rank < MAX_RANK).map((k): [Spell, number] => [k.key, 1]);
   const kinds: Loot['kind'][] = ['gold'];
   if (empty.length) kinds.push('charges');

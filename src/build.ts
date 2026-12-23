@@ -1,9 +1,10 @@
 // "Your build": the page both pause menus open, with your spells, your pairs and trios, and the rest of your run.
 import Phaser from 'phaser';
-import { battleText, LAST_FLOOR } from './battle';
+import { battleText, LAST_FLOOR, spellBonus } from './battle';
+import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { Run, shardsEarned } from './run';
 import { play } from './sound';
-import { chargeCap, Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
+import { Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
 
@@ -43,17 +44,17 @@ const GOLD_TEXT = '#ffd166';
 function spellRows(run: Run): Row[] {
   return run.spells.map(({ key, rank }) => {
     const sp = spellInfo(key);
-    const weapon = run.perks.weapon;
+    const bonus = spellBonus(run.perks.weapon, boonSharp(run.boons));
     return {
       icons: [iconKey(key)],
       trim: sp.color,
       name: sp.name,
       color: sp.text,
-      right: `Rank ${rank} · ${run.charges[key]}/${chargeCap(rank)} charges`,
+      right: `Rank ${rank} · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
       lines: [
         { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
-        { msg: `Battle: ${battleText(key, rank, false, weapon)}`, color: BATTLE },
-        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, weapon)}` : 'Highest rank', color: GOLD_TEXT },
+        { msg: `Battle: ${battleText(key, rank, false, bonus)}`, color: BATTLE },
+        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
       ],
     };
   });
@@ -101,6 +102,16 @@ function runRows(run: Run, wind: boolean): Row[] {
       ...(left.length ? [{ msg: left.join(' · '), color: GOLD_TEXT }] : []),
     ],
   };
+  // The ones that keep working. A heart, charges or gold were spent as you took them.
+  const boons = BOONS.filter((b) => run.boons[b.key] && !['heart', 'charge', 'gold'].includes(b.key)).map((b): Row => ({
+    icons: [b.icon],
+    trim: b.color,
+    name: b.name,
+    color: b.text,
+    right: b.key === 'well' && run.well ? spellInfo(run.well).name : run.boons[b.key]! > 1 ? `x${run.boons[b.key]}` : undefined,
+    lines: [{ msg: b.about, color: NOTE }],
+  }));
+  if (boons.length) boons[0].header = 'Boons';
   const list = (has: Perks, wanted: (n: number, inRun: number) => boolean, trim: number) =>
     UPGRADES.filter((u) => wanted(has[u.key] ?? 0, perks[u.key] ?? 0)).map((u): Row => {
       const n = has[u.key]!;
@@ -111,7 +122,7 @@ function runRows(run: Run, wind: boolean): Row[] {
   if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Shards buy upgrades on the title screen.', color: NOTE }] });
   active[0].header = 'Upgrades in this run';
   if (later.length) later[0].header = 'From your next run';
-  return [progress, ...active, ...later];
+  return [progress, ...boons, ...active, ...later];
 }
 
 // ---- The page ----

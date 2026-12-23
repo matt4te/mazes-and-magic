@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, spellBonus } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
-import { addXp, applyCard, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
@@ -72,7 +72,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(run: Run) {
-    this.run = { ...run, perks: run.perks ?? {} }; // jumping straight here in testing can leave them out
+    this.run = { ...run, perks: run.perks ?? {}, boons: run.boons ?? {}, well: run.well ?? null }; // jumping straight here in testing can leave them out
     this.busy = true;
     this.ended = false;
     this.playing = false; // quitting can cut a turn's animation short
@@ -110,6 +110,7 @@ export class BattleScene extends Phaser.Scene {
     openLevelUp(this, {
       cards: run.cards,
       held: run.spells,
+      magic: run,
       picks: run.picks,
       depth: DEPTH_MENU,
       onPick: (card, replace) => {
@@ -425,8 +426,8 @@ export class BattleScene extends Phaser.Scene {
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
     if (action === 'staff') return `${staffDamage(playerLevel, b.weapon)} damage, always ready`;
-    if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, b.weapon).replace('cancels its move', 'stops the clock');
-    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, b.weapon);
+    if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, spellBonus(b.weapon, b.sharp)).replace('cancels its move', 'stops the clock');
+    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, spellBonus(b.weapon, b.sharp));
   }
 
   // A blow worth saving a defence for.
@@ -505,6 +506,7 @@ export class BattleScene extends Phaser.Scene {
     const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(maxHearts(rest.perks), rest.hearts + 1), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
     bossSpoils(next);
     addXp(next, XP_BOSS);
+    arrive(next);
     openSlots(next, rest.level);
     nextCards(next);
     saveRun(next);
@@ -956,6 +958,7 @@ export class BattleScene extends Phaser.Scene {
     const gold = bossGold(next.perks);
     const lines = [`+${XP_BOSS} XP${gold ? `, +${gold} gold` : ''}`];
     if (bossCharges(next.perks)) lines.push('Every spell gained a charge');
+    if (next.boons.spoils) lines.push('Spoils: a shield');
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
     this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);

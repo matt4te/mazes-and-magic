@@ -2,8 +2,10 @@
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
 // Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
 // `npm run sim -- run [runs]` plays whole deep runs instead, from the draft to the last boss (see the end of this file). OWN=well and LOST=1 run one set of upgrades, or one kind of maze, so several can run side by side.
+// BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { boonHp, Boons, boonSharp } from '../src/boons';
 import { Known, levelFromXp, MAX_RANK, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
@@ -15,6 +17,11 @@ const AHEAD = 14; // turns each try looks ahead
 const SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
 const GUARDS: Action[] = ['ward', 'freeze', 'blink', 'decoy'];
 const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
+
+const MAXED = !!process.env.BOONS;
+// Boons by this floor, for someone who takes the fighting ones: both big ones, then a little health every other time.
+const boonsBy = (floor: number): Boons => ({ vigor: 1, sharp: 1, health: Math.max(0, Math.round((floor - 15) * 0.75)) });
+const withBoons = (floor: number) => ({ ...UPGRADED, hp: UPGRADED.hp + boonHp(boonsBy(floor)), sharp: boonSharp(boonsBy(floor)) });
 
 // Added in this order as spell slots open.
 const SETS: Record<string, Spell[]> = {
@@ -46,7 +53,7 @@ const slots = (floor: number) => (floor > SLOTS[1] ? 6 : floor > SLOTS[0] ? 5 : 
 const SLOTS = [3, 9];
 
 function loadout(set: Spell[], floor: number): Known[] {
-  const held = set.slice(0, slots(floor)).map((key) => ({ key, rank: 1 }));
+  const held = set.slice(0, slots(floor)).map((key) => ({ key, rank: MAXED ? MAX_RANK : 1 }));
   // Two thirds of the cards are upgrades, in favour of the first few spells; the rest went on swaps to get this set.
   for (let i = Math.round(levelUps(floor) * (floor >= DEEP_FIRST ? 1 : 0.8)); i > 0; i--) {
     const low = held.filter((k) => k.rank < 5).sort((a, b) => a.rank - b.rank || held.indexOf(a) - held.indexOf(b));
@@ -107,14 +114,14 @@ function play(b: Battle, held: Known[], level: number) {
 
 for (let floor = RUNS ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
-  if (!boss || (ONLY && floor !== ONLY)) continue;
+  if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
   const rate = (set: () => Spell[], perks: object) => {
     const all = Array.from({ length: FIGHTS }, () => fight(floor, set(), perks));
     const turns = all.reduce((sum, f) => sum + f.turn, 0) / FIGHTS;
     return `${String(Math.round((100 * all.filter((f) => f.won).length) / FIGHTS)).padStart(3)}% in ${turns.toFixed(0).padStart(2)} turns`;
   };
-  const show = (name: string, set: () => Spell[]) => (!SET || SET === name) && console.log(`  ${name.padEnd(14)} ${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`);
+  const show = (name: string, set: () => Spell[]) => (!SET || SET === name) && console.log(`  ${name.padEnd(14)} ${MAXED ? `${rate(set, UPGRADED)}   boons ${rate(set, withBoons(floor))}` : `${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`}`);
   for (const [name, set] of Object.entries(SETS)) show(name, () => set);
   show('Random', randomSet);
 }

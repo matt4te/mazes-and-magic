@@ -16,6 +16,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for 15 swipes, even through smoke.' },
   { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },
   { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
+  { icon: { sprite: 'book' }, label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons instead: bonuses for the rest of the run. Big ones come once each, small ones can repeat. You can still swap a spell.', indent: true },
   { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both. The pause menu can also turn off screen shake.' },
 ], [

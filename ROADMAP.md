@@ -334,14 +334,14 @@ Why builds max out: Rare goods. Its level-up card stays at 10 gold while floors 
 
 Step 1: quick tuning
 - [x] Fewer orbs in big mazes: 8 from floor 17 (were 10), 7 on floors 15 and 16 (were 8), 6 on floors 13 and 14 (were 7), 5 on floors 11 and 12 (were 6). Floors 1 to 10 are unchanged
-- [ ] If late floors are still too easy after that, 2 or 3 more monsters from floor 17, where mazes are a little emptier than before (17 cells to a monster, against 14 or 15). Not both at once: 9.7 added the orbs because these floors were too hard, and more monsters also pay more gold and XP
+- Decided: no extra monsters from floor 17. Matt finds these floors fine with fewer orbs
 
 Step 2: call the trader (shard board)
 - [x] New upgrade, "Trader's bell" (Gear, 40 shards): once you've had the trader in sight, open his shop from anywhere on that floor, once per floor. Being marked by Trader's map or Reveal doesn't count as finding him. Like the bag, it doesn't work while a ghost has you frozen
 - Decided: it works in the middle of a chase, and one ring per floor keeps late gold from turning into endless hearts
 
 Step 3: a use for XP and gold once you're maxed
-- [ ] Boons: when no spell can rank up, a level-up (or a card from the trader) offers three small lasting bonuses for the run instead (battle health, a bigger charge cap for one spell, longer torches, a shield). At today's prices that can be about 20 boons a run, so each must be small or limited in number
+- [x] Boons: when no spell can rank up, a level-up (or a card from the trader) offers three bonuses for the run instead. Eight big ones, once each (battle health, harder spells, a bigger charge cap for one spell, a charge on each new floor, longer torches, shorter freezes, longer safety after a hit, a shield from each boss), then small ones that repeat (a little battle health, a heart, charges, gold). You can still swap a spell instead. Vigor, Sharp mind and the small health boon were cut after simulating: at +15, 5% and +2 they made careless play too safe
 - [ ] More in the shop from about floor 10, all for one floor or one fight, so they never run out of use: a potion for the next boss, a scroll that marks every monster, a trap kit that disarms what you step on
 - [ ] The Runesmith: a rare trader from about floor 10 who sells one rune for one spell, for a lot of gold ("one cast in four is free", "kills with it pay double"). A new face and a use for gold in one
 - [ ] Fusion, the big one: with both spells of a pair at rank 5, fuse them into one button that does both. That frees a slot for a new spell at rank 1, so the build opens up again. Start with two or three pairs. Needs a balance pass with `npm run sim`, for bosses above all

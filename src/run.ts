@@ -1,8 +1,9 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, ZONE_FLOORS } from './battle';
+import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
+import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { GameKey, isGame, pickGame } from './games';
-import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
+import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { practising, store } from './store';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
@@ -30,6 +31,8 @@ export type Carry = {
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
   ladders: number; // left this run
+  boons: Boons; // taken this run (src/boons.ts)
+  well: Spell | null; // the spell that has the Deep well boon
   start: number; // the floor this run began on: 1, or later by a shortcut
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
 };
@@ -164,6 +167,8 @@ export function newRun(from?: Shortcut): Run {
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
     ladders: perks.ladder ?? 0,
+    boons: {},
+    well: null,
     start: from?.floor ?? 1,
     deep: false,
   };
@@ -179,7 +184,7 @@ const USUAL_WIN_XP = 940; // what a win is worth, for one from before its XP was
 const deepXp = () => bestWinXp() || USUAL_WIN_XP;
 
 /** The spells picked so far and the cards on offer. Saved after every pick, so closing the app can't deal new ones. */
-export type Draft = { spells: Spell[]; cards: Card[]; rerolls: number };
+export type Draft = { spells: Spell[]; cards: SpellCard[]; rerolls: number };
 const DRAFT_KEY = 'mm.draft';
 export const drafted = (d: Draft): Known[] => d.spells.map((key) => ({ key, rank: 1 }));
 
@@ -240,18 +245,28 @@ export function newDeepRun(spells: Known[]): Run {
 }
 
 /** The fight at the end of this floor. */
-export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon });
+export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon });
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
 export function openSlots(c: Carry, floor: number) {
   c.slotPicks = Math.max(c.slotPicks, slotsBy(floor) - c.spells.length);
 }
 
-// What the Purse and Charged up upgrades add when a boss falls. Call it before a new spell slot is filled.
+// What the Purse and Charged up upgrades and the Spoils boon add when a boss falls. Call it before a new spell slot is filled.
 export function bossSpoils(c: Carry) {
   c.gold += bossGold(c.perks);
   c.charges = { ...c.charges };
-  for (const { key, rank } of c.spells) c.charges[key] = Math.max(c.charges[key], Math.min(chargeCap(rank), c.charges[key] + bossCharges(c.perks)));
+  for (const { key } of c.spells) c.charges[key] = Math.max(c.charges[key], Math.min(holdsUpTo(c, key), c.charges[key] + bossCharges(c.perks)));
+  if (!c.boons.spoils) return;
+  if (!c.shield) c.shield = true;
+  else if (c.bag.length < bagSize(c.perks)) c.bag = [...c.bag, 'shield'];
+}
+
+/** What the Head start boon does as you reach a new floor. Call it once, on the run about to be saved for that floor. */
+export function arrive(c: Carry) {
+  if (!c.boons.head) return;
+  const [low] = c.spells.map((k) => k.key).filter((key) => c.charges[key] < holdsUpTo(c, key)).sort((a, b) => c.charges[a] - c.charges[b]);
+  if (low) c.charges = { ...c.charges, [low]: c.charges[low] + 1 };
 }
 
 // Returns how many levels it gained you.
@@ -267,10 +282,16 @@ export function addXp(c: Carry, n: number) {
   return gained;
 }
 
-// Deals the cards for the next choice waiting, if there is one.
+// Whether a boss is still ahead that pays you as it falls: all but the last do.
+const bossesAhead = (c: Carry) => Math.floor((c.start - 1) / ZONE_FLOORS) + c.beaten < LAST_FLOOR / ZONE_FLOORS - 1;
+
+// Boons, once no spell can rank up. The new spells you could swap for are dealt with them, so looking at those can't reroll either.
+const boonCards = (c: Carry): Card[] => (c.deep || !allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
+
+// Deals the cards for the next choice waiting, if there is one. Hearts and charges must be up to date, since boons depend on them.
 export function nextCards(c: Carry) {
   const pair = findsPairs(c.perks);
-  c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells, pair) : c.picks > 0 ? rollCards(c.spells, pair) : [];
+  c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells, pair) : c.picks > 0 ? [...boonCards(c), ...rollCards(c.spells, pair)] : [];
 }
 
 // Swaps the cards on offer for new ones.
@@ -280,20 +301,32 @@ export function rerollCards(c: Carry) {
   nextCards(c);
 }
 
-// Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place and charges.
+// `on`: the spell it goes to, for one that asks.
+function takeBoon(c: Carry, key: BoonKey, on = boonTargets(key, c)[0]) {
+  c.boons = { ...c.boons, [key]: (c.boons[key] ?? 0) + 1 };
+  if (key === 'well') c.well = on;
+  else if (key === 'heart') c.hearts = Math.min(maxHearts(c.perks), c.hearts + 1);
+  else if (key === 'gold') c.gold += BOON_GOLD;
+  else if (key === 'charge' && on) c.charges[on] = Math.max(c.charges[on], Math.min(holdsUpTo(c, on), c.charges[on] + BOON_CHARGES));
+}
+
+// Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place, charges and Deep well.
+// `replace`: the spell it replaces or, for a boon that asks, the one it goes to.
 export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
   if (card?.kind === 'add') {
     c.spells.push({ key: card.spell, rank: addedRank(c.spells) });
     c.charges[card.spell] = 1;
     c.slotPicks--;
   } else {
-    if (card?.kind === 'upgrade') c.spells.find((k) => k.key === card.spell)!.rank++;
+    if (card?.kind === 'boon') takeBoon(c, card.boon, replace);
+    else if (card?.kind === 'upgrade') c.spells.find((k) => k.key === card.spell)!.rank++;
     else if (card) {
       const i = c.spells.findIndex((k) => k.key === replace);
       const rank = arrivalRank(c.spells[i].rank);
-      c.charges[card.spell] = Math.min(c.charges[replace!], chargeCap(rank));
-      c.charges[replace!] = 0;
       c.spells[i] = { key: card.spell, rank };
+      if (c.well === replace) c.well = card.spell;
+      c.charges[card.spell] = Math.min(c.charges[replace!], holdsUpTo(c, card.spell));
+      c.charges[replace!] = 0;
     }
     c.picks--;
   }
@@ -326,7 +359,7 @@ export function loadRun(deep = false): Run | null {
       playerLevel: r.playerLevel ?? 1,
       picks: r.picks ?? 0,
       slotPicks: r.slotPicks ?? 0,
-      cards: (r.cards ?? []).filter((c) => isSpell(c.spell)),
+      cards: (r.cards ?? []).filter((c) => (c.kind === 'boon' ? isBoon(c.boon) : isSpell(c.spell))),
       cleared: r.cleared ?? level - 1,
       beaten: r.beaten ?? Math.floor((level - 1) / ZONE_FLOORS),
       bets: r.bets ?? 0,
@@ -336,6 +369,8 @@ export function loadRun(deep = false): Run | null {
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
       ladders: r.ladders ?? 0,
+      boons: cleanBoons(r.boons),
+      well: spells.some((k) => k.key === r.well) ? r.well! : null,
       start: r.start ?? 1,
       deep,
     };

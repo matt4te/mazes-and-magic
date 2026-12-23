@@ -1,9 +1,11 @@
 // Every spell, what its ranks do in the maze, and the XP and level-up rules.
+import type { BoonKey } from './boons';
 
 export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex' | 'decoy' | 'recall';
 export type Charges = Record<Spell, number>;
 export type Known = { key: Spell; rank: number }; // a spell you hold
-export type Card = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' replaces a spell, 'add' fills a new slot
+export type SpellCard = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' replaces a spell, 'add' fills a new slot
+export type Card = SpellCard | { kind: 'boon'; boon: BoonKey }; // boons: src/boons.ts
 
 export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, lightning: 0, ember: 0, drain: 0, thorns: 0, hex: 0, decoy: 0, recall: 0 };
 export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
@@ -162,14 +164,14 @@ function newSpells(held: Known[], findPair: boolean) {
 }
 
 // Up to three different cards, with at least one upgrade and one new spell when there are any.
-export function rollCards(held: Known[], findPair = false): Card[] {
-  const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): Card => ({ kind: 'upgrade', spell: k.key })));
-  const news = newSpells(held, findPair).map((spell): Card => ({ kind: 'new', spell }));
+export function rollCards(held: Known[], findPair = false): SpellCard[] {
+  const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): SpellCard => ({ kind: 'upgrade', spell: k.key })));
+  const news = newSpells(held, findPair).map((spell): SpellCard => ({ kind: 'new', spell }));
   const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
   return shuffle([...sure, ...shuffle([...ups, ...news]).slice(0, 3 - sure.length)]);
 }
 
 // Three new spells to fill a slot a boss opened.
-export function rollSlotCards(held: Known[], findPair = false): Card[] {
-  return shuffle(newSpells(held, findPair).slice(0, 3).map((spell): Card => ({ kind: 'add', spell })));
+export function rollSlotCards(held: Known[], findPair = false): SpellCard[] {
+  return shuffle(newSpells(held, findPair).slice(0, 3).map((spell): SpellCard => ({ kind: 'add', spell })));
 }

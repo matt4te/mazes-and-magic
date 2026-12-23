@@ -388,7 +388,9 @@ const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
 
 // Each weapon also makes everything your spells do to the boss hit harder.
 const SPELL_BONUS = 0.03;
-const sharpen = (n: number, weapon: number) => Math.round(n * (1 + SPELL_BONUS * weapon));
+/** How much harder your spells hit: the weapon's share, and `sharp` % from the Sharp mind boon. */
+export const spellBonus = (weapon = 0, sharp = 0) => SPELL_BONUS * weapon + sharp / 100;
+const sharpen = (n: number, bonus: number) => Math.round(n * (1 + bonus));
 const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns']; // whose power is damage
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
@@ -401,7 +403,7 @@ const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math
 /** What a button says instead while a pair or trio (or, for Recall, the last hit) changes what the spell does, or null. */
 export function pairText(b: Battle, key: Spell, held: Known[]) {
   const n = BATTLE_SPELLS[key].power[(held.find((k) => k.key === key)?.rank ?? 1) - 1];
-  const hit = (dmg: number) => sharpen(Math.round(dmg), b.weapon);
+  const hit = (dmg: number) => sharpen(Math.round(dmg), spellBonus(b.weapon, b.sharp));
   if (key === 'blast' && b.chilled > 0 && trioed(held, 'avalanche')) return `Avalanche: ${hit(n * AVALANCHE_HIT)} damage`;
   if (key === 'lightning' && b.chilled > 0 && trioed(held, 'avalanche')) {
     const burns = b.burn.turns > 0 && paired(held, 'firestorm');
@@ -432,9 +434,9 @@ const BURN_TURNS = 4;
 const THORN_TURNS = 3;
 const HEX_TURNS = 3;
 
-export function battleText(key: Spell, rank: number, braced = false, weapon = 0) {
+export function battleText(key: Spell, rank: number, braced = false, bonus = 0) {
   const power = BATTLE_SPELLS[key].power[rank - 1];
-  const n = HITTERS.includes(key) ? sharpen(power, weapon) : power;
+  const n = HITTERS.includes(key) ? sharpen(power, bonus) : power;
   if (braced && key === 'blink') return `Halve next attack, hit for ${n}`;
   if (braced && key === 'freeze') return `${n} damage, halves its attack`;
   return key === 'reveal' ? `${n} damage, next hit +${REVEAL_BOOST[rank - 1]}%` : BATTLE_SPELLS[key].text(n);
@@ -490,6 +492,7 @@ export type Battle = {
   quick: boolean; // Quick cast: the next spell needs no time to recover
   swift: boolean; // and slow spells recover a turn sooner, all fight
   weapon: number; // which of WEAPONS you hold
+  sharp: number; // % your spells hit harder, from a boon
   swings: number; // its hits since the last strong one
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
   forms: FormKey[]; // the shapes he takes next, in order
@@ -540,12 +543,12 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 
 const WIND_HP = 0.25; // of your full health
 
-// `perks`: what your permanent upgrades bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number } = {}): Battle {
+// `perks`: what your permanent upgrades and boons bring to the fight.
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -659,7 +662,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       n = Math.round(n * (1 + b.boost / 100));
       b.boost = 0;
     }
-    if (from !== 'staff') n = sharpen(n, b.weapon);
+    if (from !== 'staff') n = sharpen(n, spellBonus(b.weapon, b.sharp));
     if (b.cursed.turns > 0) n = Math.round(n * (1 - b.cursed.power / 100));
     if (b.faded > 0) n = Math.ceil(n / 2);
     const armored = !!boss.armored && b.cracked === 0;

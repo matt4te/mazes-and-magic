@@ -8,13 +8,14 @@ import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossOn, named, LAST_FLOOR, ZONE_FLOORS } from '../battle';
-import { addXp, applyCard, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
+import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
+import { addXp, applyCard, arrive, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { BetData } from './OutcastScene';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
-import { Card, chargeCap, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
+import { Card, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
@@ -317,6 +318,8 @@ export class MazeScene extends Phaser.Scene {
   private hearts = 3;
   private maxHearts = 3;
   private perks: Perks = {}; // the permanent upgrades this run has
+  private boons: Boons = {}; // taken this run
+  private well: Spell | null = null; // the spell with the Deep well boon
   private wind = false; // Second wind is still to be used
   private windIcon?: Phaser.GameObjects.Image;
   private rerolls = 0;
@@ -462,6 +465,8 @@ export class MazeScene extends Phaser.Scene {
     this.maxHearts = maxHearts(this.perks);
     this.hearts = data.hearts ?? this.maxHearts;
     this.wind = data.wind ?? false;
+    this.boons = { ...data.boons };
+    this.well = data.well ?? null;
     this.windIcon = undefined;
     this.rerolls = data.rerolls ?? 0;
     this.ladders = data.ladders ?? 0;
@@ -526,7 +531,7 @@ export class MazeScene extends Phaser.Scene {
     this.torches = new Map();
     // The Torches upgrade: lit at the start of the run, then of every floor.
     const lit = this.perks.torch ?? 0;
-    this.torchLeft = lit >= 2 || (lit === 1 && this.level === this.startFloor) ? TORCH_SWIPES : 0;
+    this.torchLeft = lit >= 2 || (lit === 1 && this.level === this.startFloor) ? this.torchSwipes() : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
     this.trueSight = 0;
@@ -600,6 +605,8 @@ export class MazeScene extends Phaser.Scene {
       wind: this.wind,
       rerolls: this.rerolls,
       ladders: this.ladders,
+      boons: { ...this.boons },
+      well: this.well,
       start: this.startFloor,
       deep: this.deep,
     };
@@ -800,6 +807,10 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  private torchSwipes() {
+    return TORCH_SWIPES + boonSwipes(this.boons);
+  }
+
   // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
   private takeTorch(key: string) {
     const t = this.torches.get(key);
@@ -807,7 +818,7 @@ export class MazeScene extends Phaser.Scene {
     this.torches.delete(key);
     this.tweens.killTweensOf(t);
     this.tweens.add({ targets: t, y: t.y - this.cell * 0.5, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
-    this.torchLeft = TORCH_SWIPES;
+    this.torchLeft = this.torchSwipes();
     play('torch');
     this.relight();
     this.updateTorchHud();
@@ -2213,7 +2224,7 @@ export class MazeScene extends Phaser.Scene {
 
   // No moves, spells or items until it wears off or something hits you.
   private freezePlayer() {
-    this.chill = CHILL_MS;
+    this.chill = CHILL_MS * chillTimes(this.boons);
     this.player.setTint(0x9cc4ff);
     const size = this.cell * 0.9;
     this.chillIce ??= this.add.rectangle(this.player.x, this.player.y, size, size, 0x8ab4ff, 0.4).setStrokeStyle(4, 0xe3f0ff).setDepth(DEPTH_PLAYER + 0.2);
@@ -2533,7 +2544,7 @@ export class MazeScene extends Phaser.Scene {
   private scorch(x: number, y: number) {
     if (!this.erupting(x, y) || this.chill > 0 || this.done || this.time.now < this.invulnUntil) return;
     if (this.stepSure()) {
-      this.invulnUntil = this.time.now + INVULN_MS; // until the fire dies down
+      this.invulnUntil = this.time.now + this.safeMs(); // until the fire dies down
       return;
     }
     this.flashHint('Burned! Cross a vent after its fire dies down', '#ff9a5c');
@@ -2836,7 +2847,7 @@ export class MazeScene extends Phaser.Scene {
   private openCards() {
     this.choosing = true;
     this.setFrozen(true);
-    openLevelUp(this, { cards: this.cards, held: this.spells, picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace), rerolls: this.rerolls, onReroll: () => this.reroll() });
+    openLevelUp(this, { cards: this.cards, held: this.spells, magic: this.carry(), picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace), rerolls: this.rerolls, onReroll: () => this.reroll() });
   }
 
   // Saved at once, so a reload can't bring the reroll back.
@@ -2854,7 +2865,18 @@ export class MazeScene extends Phaser.Scene {
     const c = this.carry();
     const had = combosIn(this.spells);
     applyCard(c, card, replace);
-    ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards } = c);
+    ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards, boons: this.boons, well: this.well, hearts: this.hearts, gold: this.gold } = c);
+    if (card?.kind === 'boon') {
+      // One that's already burning gets the longer wick too.
+      if (card.boon === 'wick' && this.torchLeft > 0) {
+        this.torchLeft = this.torchSwipes();
+        this.updateTorchHud();
+      }
+      this.updateHearts();
+      this.updateGold();
+      const { name, text } = boonInfo(card.boon);
+      this.flashHint(`Boon: ${name}`, text);
+    }
     this.saved = this.carry();
     this.save();
     this.buildSpellButtons();
@@ -2873,7 +2895,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private cap(s: Spell) {
-    return chargeCap(this.rank(s));
+    return holdsUpTo({ spells: this.spells, well: this.well }, s);
   }
 
   // The spell's strength at its current rank.
@@ -2882,6 +2904,11 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // ---- Hearts ----
+
+  /** How long nothing can hurt you after a hit. */
+  private safeMs() {
+    return INVULN_MS * safeTimes(this.boons);
+  }
 
   private updateHearts() {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
@@ -2949,14 +2976,14 @@ export class MazeScene extends Phaser.Scene {
     this.updateHearts();
     const lost = this.heartImgs.slice(this.hearts, had);
     this.tweens.add({ targets: lost, scale: 4.2, duration: 120, yoyo: true });
-    this.invulnUntil = this.time.now + INVULN_MS;
+    this.invulnUntil = this.time.now + this.safeMs();
     // An ogre's two hearts land much harder than one.
     const big = n > 1;
     this.cameras.main.flash(big ? 320 : 200, big ? 255 : 200, 30, 50);
     shake(this, big ? 300 : 160, big ? 0.018 : 0.008);
     hitStop(this, big ? 110 : 60);
     if (big) this.burst(this.player.x, this.player.y, [0xff3b3b, 0xff8a80, 0xffffff], 18);
-    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 4, onComplete: () => this.player.setAlpha(1) });
+    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 5 * safeTimes(this.boons) - 1, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver();
   }
 
@@ -2979,7 +3006,7 @@ export class MazeScene extends Phaser.Scene {
       this.wardLeft = 0;
       play('block');
       this.updateWardHud();
-      this.invulnUntil = this.time.now + INVULN_MS;
+      this.invulnUntil = this.time.now + this.safeMs();
       this.burst(this.player.x, this.player.y, [0x4fd69c, 0xd6ffec], 14);
       this.floatText(this.player.x, this.player.y, 'Blocked!', '#7ff0bf');
       if (by && !by.dead && paired(this.spells, 'bristle')) {
@@ -2997,7 +3024,7 @@ export class MazeScene extends Phaser.Scene {
       this.saved.shield = false;
       this.save();
       this.shieldBubble.setVisible(false);
-      this.invulnUntil = this.time.now + INVULN_MS;
+      this.invulnUntil = this.time.now + this.safeMs();
       this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0], 14);
       this.floatText(this.player.x, this.player.y, 'Shield broke!', '#ffd166');
       return true;
@@ -3547,12 +3574,14 @@ export class MazeScene extends Phaser.Scene {
       const armed = this.armed === sp.key || marked;
       // A row of small gems, lit for each charge.
       const cap = this.cap(key);
+      const gap = cap > 5 ? 12 : 18; // Deep well's two extra have to squeeze in
+      const w = cap > 5 ? 6 : 10;
       ui.pips.clear();
       for (let i = 0; i < cap; i++) {
-        const x = (i - (cap - 1) / 2) * 18;
-        ui.pips.fillStyle(0x0b0813).fillRect(x - 7, 31, 14, 14);
-        ui.pips.fillStyle(i < n ? sp.color : blend(sp.dark, 0x0b0813, 0.3)).fillRect(x - 5, 33, 10, 10);
-        if (i < n) ui.pips.fillStyle(0xffffff, 0.75).fillRect(x - 5, 33, 4, 4);
+        const x = (i - (cap - 1) / 2) * gap;
+        ui.pips.fillStyle(0x0b0813).fillRect(x - w / 2 - 2, 31, w + 4, 14);
+        ui.pips.fillStyle(i < n ? sp.color : blend(sp.dark, 0x0b0813, 0.3)).fillRect(x - w / 2, 33, w, 10);
+        if (i < n) ui.pips.fillStyle(0xffffff, 0.75).fillRect(x - w / 2, 33, 4, 4);
       }
       ui.bg.look({ fill: armed ? sp.dark : STONE, heavy: armed });
       ui.box.setAlpha(this.pickingOrb ? (n < this.cap(key) ? 1 : 0.3) : n > 0 || marked ? 1 : 0.45);
@@ -4711,9 +4740,10 @@ export class MazeScene extends Phaser.Scene {
     this.hintTimer?.remove();
     play('exit');
     const run: Run = { level: this.level, ...this.carry() };
-    nextCards(run);
     run.level++;
     run.hearts = Math.min(this.maxHearts, run.hearts + LADDER_HEARTS);
+    arrive(run);
+    nextCards(run);
     saveRun(run); // at once, so closing the app here doesn't undo it
     this.hintText.setText(`Down the ladder to floor ${run.level}!`).setColor('#ffd166').setDepth(DEPTH_IRIS + 1);
     this.settle();
@@ -4880,7 +4910,6 @@ export class MazeScene extends Phaser.Scene {
     play(boss ? 'bossDoor' : 'exit');
     if (boss) stopMusic();
     const run: Run = { level: this.level, ...this.carry() };
-    nextCards(run);
     if (boss) {
       // The door leads to the boss; the floor only counts once it's beaten.
       run.atBoss = true;
@@ -4891,8 +4920,10 @@ export class MazeScene extends Phaser.Scene {
       run.level++;
       run.cleared++;
       run.hearts = Math.min(this.maxHearts, run.hearts + 1);
+      arrive(run);
       this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
     }
+    nextCards(run); // after the heart and the charge, since boons only offer what you can use
     // The hero steps through the door, then the floor closes around it. The message stays readable on top.
     this.pose?.stop();
     this.tweens.add({ targets: this.player, x: this.door.x, y: this.door.y, scale: 0, angle: 0, duration: 300, ease: 'Back.easeIn' });

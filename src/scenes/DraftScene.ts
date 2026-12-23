@@ -79,7 +79,7 @@ export class DraftScene extends Phaser.Scene {
       sub: `${held.length + 1} of ${DRAFT_SPELLS}`,
       rerolls: draft.rerolls,
       onPick: (card) => {
-        draftSpell(draft, card!.spell);
+        if (card && card.kind !== 'boon') draftSpell(draft, card.spell);
         this.next();
       },
       onReroll: () => {

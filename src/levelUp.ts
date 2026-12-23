@@ -1,16 +1,18 @@
-// The level-up screen: pick one of three cards; a new spell then asks which one it replaces, unless it fills a new slot.
+// The level-up screen: pick one of three cards; a new spell then asks which one it replaces, unless it fills a new slot. Once your spells are maxed it offers boons, with new spells behind a button.
 import Phaser from 'phaser';
 import { battleText } from './battle';
+import { BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
 import { play } from './sound';
-import { addedRank, arrivalRank, Card, combosIn, Known, pairsWith, rankText, Spell, spellInfo, triosIn, triosWith } from './spells';
+import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, rankText, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
   cards: Card[];
   held: Known[];
+  magic?: { spells: Known[]; charges: Charges; well: Spell | null; boons: Boons }; // where boons can turn up
   picks: number; // including this one
   depth: number;
-  onPick: (card: Card | null, replace?: Spell) => void; // null: skipped
+  onPick: (card: Card | null, replace?: Spell) => void; // null: skipped. replace: for a boon, the spell it goes to
   rerolls: number; // left this run
   onReroll: () => void;
   title?: string; // instead of 'New spell slot!'
@@ -20,6 +22,8 @@ type Options = {
 // It closes itself before calling onPick or onReroll.
 export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
+  const boons = opts.cards.flatMap((c) => (c.kind === 'boon' ? [c] : []));
+  const spellCards = opts.cards.flatMap((c) => (c.kind === 'boon' ? [] : [c]));
 
   const show = (parts: Phaser.GameObjects.GameObject[]) => {
     view?.destroy();
@@ -48,7 +52,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   };
 
   // What a card would do for your trios, or else your pairs.
-  const comboNote = (card: Card) => {
+  const comboNote = (card: SpellCard) => {
     if (card.kind === 'upgrade') {
       const now = triosIn(opts.held);
       const made = triosIn(opts.held.map((k) => (k.key === card.spell ? { ...k, rank: k.rank + 1 } : k))).find((t) => !now.includes(t));
@@ -60,9 +64,62 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     return pair && `Pairs with ${spellInfo(pair.partner).name}`;
   };
 
+  const rerollButton = () =>
+    opts.rerolls <= 0
+      ? []
+      : [
+          box(1092, 84, VIOLET, () => {
+            view?.destroy();
+            view = undefined;
+            opts.onReroll();
+          }),
+          text(360, 1092, `New cards (${opts.rerolls} left)`, 32, '#e9d8ff').setFontStyle('bold').setOrigin(0.5),
+        ];
+  const lowButton = (msg: string, onTap: () => void) => [box(1190, 84, VIOLET, onTap), text(360, 1190, msg, 34, '#e9d8ff', true).setOrigin(0.5)];
+
+  const showBoons = () => {
+    const parts: Phaser.GameObjects.GameObject[] = heading('Level up!', `Your spells are all at the highest rank.\n${opts.picks > 1 ? `Pick a boon (${opts.picks} level-ups to choose)` : 'Pick a boon for this run'}`);
+    boons.forEach((card, i) => {
+      const b = boonInfo(card.boon);
+      const y = 445 + i * 226;
+      parts.push(
+        box(y, 208, b.color, () => (b.aims ? showTargets(card.boon) : pick(card))),
+        scene.add.image(112, y, b.icon).setScale(5),
+        text(172, y - 66, b.small ? 'SMALL BOON' : 'BOON · ONCE PER RUN', 21, '#ffd166').setFontStyle('bold'),
+        text(172, y - 26, b.name, 38, b.text).setFontStyle('bold'),
+        text(172, y + 38, b.about, 27, '#e9d8ff').setWordWrapWidth(490),
+      );
+    });
+    parts.push(...rerollButton(), ...(spellCards.length ? lowButton('Swap a spell instead', showCards) : []));
+    show(parts);
+  };
+
+  const showTargets = (key: BoonKey) => {
+    const b = boonInfo(key);
+    const { magic } = opts;
+    if (!magic) return;
+    const can = boonTargets(key, magic);
+    const parts: Phaser.GameObjects.GameObject[] = heading(b.name, b.aims!);
+    magic.spells.forEach((k, i) => {
+      const sp = spellInfo(k.key);
+      const y = 390 + i * (magic.spells.length > 4 ? 120 : 160);
+      const open = can.includes(k.key);
+      const row = [
+        box(y, magic.spells.length > 4 ? 106 : 136, sp.color, () => open && pick({ kind: 'boon', boon: key }, k.key)),
+        scene.add.image(100, y, iconKey(k.key)).setScale(4),
+        text(150, y, sp.name, 34, sp.text).setFontStyle('bold'),
+        text(640, y, `${magic.charges[k.key]} of ${holdsUpTo(magic, k.key)} charges`, 27, '#cbbbe8').setOrigin(1, 0.5),
+      ];
+      if (!open) row.forEach((part) => part.setAlpha(0.4));
+      parts.push(...row);
+    });
+    parts.push(box(1150, 90, VIOLET, showBoons), text(360, 1150, 'Back', 34, '#e9d8ff', true).setOrigin(0.5));
+    show(parts);
+  };
+
   const showCards = () => {
-    const parts: Phaser.GameObjects.GameObject[] = opts.cards[0]?.kind === 'add' ? heading(opts.title ?? 'New spell slot!', opts.sub ?? 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
-    opts.cards.forEach((card, i) => {
+    const parts: Phaser.GameObjects.GameObject[] = boons.length ? heading('New spell', 'Swap one of yours for it, instead of a boon') : opts.cards[0]?.kind === 'add' ? heading(opts.title ?? 'New spell slot!', opts.sub ?? 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
+    spellCards.forEach((card, i) => {
       const sp = spellInfo(card.spell);
       const y = 425 + i * 246;
       const rank = opts.held.find((k) => k.key === card.spell)?.rank ?? 0;
@@ -80,24 +137,14 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
     });
-    if (opts.rerolls > 0) {
-      parts.push(
-        box(1092, 84, VIOLET, () => {
-          view?.destroy();
-          view = undefined;
-          opts.onReroll();
-        }),
-        text(360, 1092, `New cards (${opts.rerolls} left)`, 32, '#e9d8ff').setFontStyle('bold').setOrigin(0.5),
-      );
-    }
+    parts.push(...rerollButton());
     // With nothing left to upgrade, every card is a swap you may not want.
-    if (opts.cards.every((c) => c.kind === 'new')) {
-      parts.push(box(1190, 84, VIOLET, () => pick(null)), text(360, 1190, 'Keep my spells', 34, '#e9d8ff', true).setOrigin(0.5));
-    }
+    if (boons.length) parts.push(...lowButton('Back to boons', showBoons));
+    else if (spellCards.every((c) => c.kind === 'new')) parts.push(...lowButton('Keep my spells', () => pick(null)));
     show(parts);
   };
 
-  const showReplace = (card: Card) => {
+  const showReplace = (card: SpellCard) => {
     const sp = spellInfo(card.spell);
     const parts: Phaser.GameObjects.GameObject[] = heading(`Learn ${sp.name}`, 'Which spell does it replace?');
     opts.held.forEach((k, i) => {
@@ -121,5 +168,6 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     show(parts);
   };
 
-  showCards();
+  if (boons.length) showBoons();
+  else showCards();
 }
