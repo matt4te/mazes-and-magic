@@ -414,6 +414,11 @@ export const SOUNDS = {
     for (const f of [392, 415, 587]) tone(o, { f, to: f / 4, type: 'triangle', len: 1.6, vol: 0.13 });
     noise(o, { f: 3000, to: 200, type: 'bandpass', q: 1, len: 1.6, vol: 0.4, attack: 0.6 });
   },
+  // Wind over the hills, in the opening. Called again and again, so it overlaps itself.
+  wind: (o) => {
+    noise(o, { f: 420, to: 760 * vary(), type: 'bandpass', q: 3, len: 4.4, vol: 0.9, attack: 1.8 });
+    noise(o, { f: 1100 * vary(), to: 700, type: 'bandpass', q: 7, at: 0.7, len: 3.2, vol: 0.5, attack: 1.4 });
+  },
   // Stone tearing open, and cold light behind it.
   rift: (o) => {
     for (let i = 0; i < 9; i++) noise(o, { f: 1700 * vary() - i * 90, type: 'bandpass', q: 2, at: i * 0.06 * vary(), len: 0.07, vol: 0.9 });

@@ -108,7 +108,7 @@ export class TitleScene extends Phaser.Scene {
         depth: DEPTH_HELP,
         incoming: run ? shardsEarned(run) : 0,
         before: () => run && endRun(run), // it still pays its shards
-        go: (next) => start(next),
+        go: (next) => start({ run: next }, 'OpeningScene'),
         onCancel: () => (choosing = false),
       });
     };

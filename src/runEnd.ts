@@ -43,7 +43,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   };
   const realButtons = () => [
     // Not after a deep run: a normal run may be waiting, and this would write over it.
-    ...(run.deep ? [] : button(820, 'New run', leave(() => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('MazeScene', next) })))),
+    ...(run.deep ? [] : button(820, 'New run', leave(() => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('OpeningScene', { run: next }) })))),
     ...button(940, 'Upgrades', leave(() => scene.scene.start('BoardScene')), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
     ...button(1060, 'Quit to title', leave(() => scene.scene.start('TitleScene'), true)),
   ];

@@ -1,7 +1,8 @@
 // Starting a new run. If you hold a shortcut, this asks whether to use it; otherwise the run just begins.
+// It's saved before `go` is called, so closing the app during the opening story can't lose it.
 import Phaser from 'phaser';
 import { bossName, bossOn } from './battle';
-import { heldShortcut, newRun, Run, shardsEarned, takeShortcut } from './run';
+import { heldShortcut, newRun, Run, saveRun, shardsEarned, takeShortcut } from './run';
 import { play } from './sound';
 import { bankedShards } from './upgrades';
 import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
@@ -14,11 +15,17 @@ type Options = {
   onCancel?: () => void;
 };
 
+function savedNew() {
+  const run = newRun();
+  saveRun(run);
+  return run;
+}
+
 export function chooseStart(scene: Phaser.Scene, { depth, incoming = 0, before, go, onCancel }: Options) {
   const cut = heldShortcut();
   if (!cut) {
     before?.();
-    go(newRun());
+    go(savedNew());
     return;
   }
   const bank = bankedShards() + incoming;
@@ -38,7 +45,7 @@ export function chooseStart(scene: Phaser.Scene, { depth, incoming = 0, before, 
     play('tap');
     before?.();
     menu.destroy();
-    go(make() ?? newRun());
+    go(make() ?? savedNew());
   };
 
   const price = text(764, short > 0 ? `Costs ${cut.cost}. You need ${short} more` : `${cut.cost} of your ${bank}`, 30, short > 0 ? '#ff8a80' : '#9be8ff').setFontStyle('bold').setX(380);
@@ -47,7 +54,7 @@ export function chooseStart(scene: Phaser.Scene, { depth, incoming = 0, before, 
     scene.add.rectangle(360, 640, 720, 1280, 0x0b0814, 0.88).setInteractive(), // swallows taps
     frame(scene, 360, 640, 660, 800, GOLD, PANEL).setInteractive(),
     text(310, 'Where to begin?', 54, '#ffd166', true),
-    box(450, 150, VIOLET, STONE, () => begin(() => newRun())),
+    box(450, 150, VIOLET, STONE, () => begin(savedNew)),
     text(424, 'Floor 1', 38, '#ffffff').setFontStyle('bold'),
     text(474, 'A full run, with every shard to earn', 25, '#cbbbe8'),
     box(680, 250, short > 0 ? DULL : GOLD, short > 0 ? PANEL : STONE, () => (short > 0 ? play('deny') : begin(takeShortcut))),

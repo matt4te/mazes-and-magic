@@ -361,7 +361,7 @@ Step 4: more to find on late floors, one at a time, best first
 
 Step 5: the story (needs nothing from the steps above, so it can be built any time)
 - [x] Matt reviews the texts in `docs/LORE.md`
-- [ ] An opening before each new run that says why you're hunting the wizard: four pictures, in full every time, with a Skip button
+- [x] An opening before each new run that says why you're hunting the wizard: four pictures, in full every time, with a Skip button
 - [ ] Longer, better text after you beat the Evil Wizard
 
 ## Phase 10: The Waking Dark (secret endgame)
