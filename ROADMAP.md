@@ -333,7 +333,7 @@ From Matt's playing: his build was maxed well before the Mirror Witch (floor 21)
 Why builds max out: Rare goods. Its level-up card stays at 10 gold while floors come to pay about 20, so it's bought on nearly every floor and doubles your level-ups. Maxing six spells takes about 22 to 24, which comes around floors 11 to 14 (without the card: floor 24 or never). Decided: the price stays at 10. Boons, consumables, fusion and the Runesmith give gold and XP a use instead.
 
 Step 1: quick tuning
-- [ ] Fewer orbs in big mazes: 8 from floor 17 (now 10), 7 on floor 15, 6 on floor 13. Floors 1 to 12 stay about the same
+- [x] Fewer orbs in big mazes: 8 from floor 17 (were 10), 7 on floors 15 and 16 (were 8), 6 on floors 13 and 14 (were 7), 5 on floors 11 and 12 (were 6). Floors 1 to 10 are unchanged
 - [ ] If late floors are still too easy after that, 2 or 3 more monsters from floor 17, where mazes are a little emptier than before (17 cells to a monster, against 14 or 15). Not both at once: 9.7 added the orbs because these floors were too hard, and more monsters also pay more gold and XP
 
 Step 2: call the trader (shard board)

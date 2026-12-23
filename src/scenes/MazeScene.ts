@@ -33,7 +33,7 @@ const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 15; // swipes a torch lasts
 const TORCH_CELLS = 55; // on big floors, one torch to this many cells
-const ORB_CELLS = 33; // likewise for orbs
+const ORB_CELLS = 41; // likewise for orbs
 const EMPTY_PULL = 3; // an orb is this many times as likely to charge a spell with nothing left
 const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
@@ -3387,7 +3387,7 @@ export class MazeScene extends Phaser.Scene {
   // ---- Spell charges ----
 
   // Orbs grant a random spell you aren't full on, most often an empty one. 3 per level, 4 from level 4, 5 from level 8, then more
-  // as the maze grows (10 at full size).
+  // as the maze grows: 6 on level 13, 7 on 15 and 8 at full size, from 17.
   // Never within 3 steps of the start, on the goal, an enemy or a torch.
   private spawnOrbs() {
     const count = Math.max(Math.min(3 + Math.floor(this.level / 4), 5), Math.round((this.cols * this.rows) / ORB_CELLS));
