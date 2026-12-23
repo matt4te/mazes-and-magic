@@ -13,6 +13,7 @@ export const askedGoblin = practising && params.has('goblin'); // &goblin: the t
 export const askedSmith = practising && params.has('runesmith'); // &runesmith: the Runesmith is on every floor from 10
 export const askedVault = practising && params.has('vault'); // &vault: a locked vault is on every floor from 10
 export const askedArena = practising && params.has('arena'); // &arena: the same, but every one is the colosseum
+export const askedChampion = practising ? params.get('champion') : null; // &champion: one on every floor from 10; &champion=split picks its trick (fast, split or shield)
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 
 const memory = new Map<string, string | null>(); // null: deleted

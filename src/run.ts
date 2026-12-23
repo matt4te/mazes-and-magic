@@ -2,6 +2,7 @@
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
+import { championFor, ChampionSpot, rollChampion } from './champion';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
@@ -32,6 +33,7 @@ export type Carry = {
   bets: number; // won against the Outcast this run
   outcast: OutcastSpot;
   treasure: TreasureSpot; // whether the treasure goblin is on this floor
+  champion: ChampionSpot; // whether a champion is on this floor, and its trick
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
@@ -179,6 +181,7 @@ export function newRun(from?: Shortcut): Run {
     bets: 0,
     outcast,
     treasure: rollTreasure(from?.floor ?? 1),
+    champion: rollChampion(from?.floor ?? 1),
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
@@ -397,6 +400,7 @@ export function loadRun(deep = false): Run | null {
       bets: r.bets ?? 0,
       outcast,
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
+      champion: championFor(level, r.champion),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,

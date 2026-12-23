@@ -1,9 +1,9 @@
-// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &vault to find a locked vault on each of those, and &arena for a fake one. Nothing you do there is kept (see src/store.ts).
+// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &vault to find a locked vault on each of those, &arena for a fake one, and &champion (or &champion=fast, split or shield) for a champion on each. Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
 import { applyCard, newRun, nextCards, Run, SPECIALS_FROM } from './run';
 import { Known, MAX_RANK, NO_CHARGES, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedFloor, askedGoblin, askedSmith, askedSpells, askedVault, practising } from './store';
+import { askedArena, askedBoons, askedChampion, askedFloor, askedGoblin, askedSmith, askedSpells, askedVault, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
@@ -52,7 +52,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}`);
+  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

@@ -13,7 +13,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Fifteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the locked vault and the colosseum, boss fights, bosses' tricks), because each must fit the screen.
+// Fifteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the locked vault and the colosseum, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -69,6 +69,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'mirror' }, label: 'Linked mirrors', color: '#c9d2ff', text: 'From floor 19. They stand in dead ends, two to a floor. Glide into one and you step out of the other, wherever it is. To go back, step away and glide in again. Monsters won\'t touch them.' },
 ], [
   { icon: { sprite: 'treasure' }, label: 'Treasure goblin', color: '#ffd166', text: 'May be on any floor from 2. He never hurts you, but runs once you see him, and is gone for good after 5 seconds out of your sight. Glide into him to get a prize you can use: a spell filled up, a heart, a shield, gold or a spell rank. Dead ends trap him, Freeze holds him still, and Lightning or Banish only stuns him.' },
+  { icon: { sprite: 'goblin' }, label: 'Champions', color: '#ffb066', text: 'On about one floor in three from 10. A bigger, glowing monster with a trick. Red is fast. Green splits into two small ones, unless you Banish it. Blue has a shield that takes the first hit, then reels, so hit it again. Finish one off for a prize like the treasure goblin\'s.' },
   { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every six. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
   { icon: { sprite: 'door' }, label: 'Lights Out', color: '#d9a6ff', text: 'One of his games. Study a small maze for 3 seconds, then swipe to the exit in the dark. Touch a wall and you lose.', indent: true },
   { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },

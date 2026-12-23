@@ -23,6 +23,7 @@ import type { BetData } from './OutcastScene';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
+import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -110,6 +111,8 @@ type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogr
 // near you creeps up, rears and strikes, then crumbles. Stone stops you like a wall. Spells and fire destroy it, arrows don't.
 // Hellhounds (from level 31) pick up your scent where you've walked and follow your very steps, out of sight or not. Their glowing prints
 // show on your trail through the fog. Glide into one and it yelps and runs; the second time it dies. A jump (Blink, Recall, a mirror) breaks the trail.
+// Champions (on one floor in three from level 10) are ordinary monsters, bigger and glowing, with one trick: fast, split in two, or
+// shielded against the first hit. The last blow pays a prize like the treasure goblin's (src/champion.ts).
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
 // From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
 const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
@@ -168,6 +171,11 @@ type Enemy = {
   yelped: boolean; // hellhound: you've run into it once, so the next time kills it
   walk: Phaser.Tweens.Tween | null; // the step it's taking
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
+  champ: Trick | null; // a champion, and its trick
+  half: boolean; // one of the two a champion split into
+  guard: boolean; // a champion's shield is up: it takes the next hit, whatever that is
+  aura: Phaser.GameObjects.Image | null; // a champion's glow
+  ring: Phaser.GameObjects.Arc | null; // and its shield
   phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
 };
@@ -238,6 +246,12 @@ const TREASURE_CLEAR = 8; // walking steps from you at which he stops running
 const TREASURE_LOST_MS = 5000; // out of your sight this long, he's gone
 const KEY_KINDS: Kind[] = ['goblin', 'looter', 'skeleton', 'spider', 'rat', 'ogre']; // who can carry a vault's key: ordinary monsters that walk about
 const KEY_COLOR = '#ffd166';
+const CHAMPION_KINDS: Kind[] = ['goblin', 'looter', 'skeleton', 'spider', 'rat']; // ordinary monsters that one hit kills
+const CHAMPION_SIZE = 1.3;
+const HALF_SIZE = 0.8;
+const CHAMPION_PACE = 0.65; // a fast one takes this share of the usual time over each step
+const GUARD_STUN_MS = 1300; // it reels this long once its shield breaks, and is free to hit
+const SPLIT_REACH = 5; // the halves land within this many walking steps of where it fell
 const TREASURE_COLORS = [0xffd166, 0xfff3a0, 0xf2c53d];
 const NO_TRADER_FROM = 31; // he won't go down there
 const HOUND_SAFE = 10; // it starts at least this many walking steps from the start
@@ -418,6 +432,8 @@ export class MazeScene extends Phaser.Scene {
   private keyUi?: Phaser.GameObjects.Image;
   private hoards = 0;
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
+  private champion!: ChampionSpot; // whether a champion is on this floor
+  private championMet = false;
   private treasureLost = -1; // ms he's been out of your sight; -1 until you first see him
   private shopOpen = false;
   private shopMenu!: Phaser.GameObjects.Container;
@@ -580,6 +596,8 @@ export class MazeScene extends Phaser.Scene {
     this.shelterUntil = 0;
     this.treasure = this.deep ? noTreasure(this.level) : data.treasure?.floor === this.level ? { ...data.treasure } : rollTreasure(this.level);
     this.treasureLost = -1;
+    this.champion = championFor(this.level, data.champion);
+    this.championMet = false;
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;
@@ -672,6 +690,7 @@ export class MazeScene extends Phaser.Scene {
       bets: this.bets,
       outcast: { ...this.spot },
       treasure: { ...this.treasure },
+      champion: { ...this.champion },
       perks: { ...this.perks },
       wind: this.wind,
       rerolls: this.rerolls,
@@ -840,6 +859,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
     this.tickKey(time);
+    this.tickChampion(time);
     this.tickEmbers(delta);
     if (this.necroGlow) this.tickNecroGlow(delta);
     if (this.decoy) this.tickDecoy(delta);
@@ -856,7 +876,7 @@ export class MazeScene extends Phaser.Scene {
     this.tickTreasure(delta);
     for (const e of [...this.enemies]) {
       if (e.dead || e.banished) continue;
-      if (!e.stepping && e.kind !== 'ghost' && e.kind !== 'treasure' && this.deadly(e.x, e.y)) {
+      if (!e.stepping && this.burns(e)) {
         this.killEnemy(e, null, this.burnedBy(e.x, e.y));
         continue;
       }
@@ -1146,6 +1166,8 @@ export class MazeScene extends Phaser.Scene {
     Phaser.Utils.Array.Shuffle(cells);
     const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
     const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
+    const able = kinds.flatMap((k, i) => (CHAMPION_KINDS.includes(k) && !(k === 'rat' && this.champion.trick === 'fast') && i < cells.length ? [i] : [])); // rats are fast already
+    const champ = this.champion.trick && able.length ? (Phaser.Utils.Array.GetRandom(able) as number) : -1;
     cells.slice(0, kinds.length).forEach(([x, y], i) => {
       const kind = kinds[i];
       // Walls don't stop a ghost, so it also has to start out of reach as the crow flies.
@@ -1154,19 +1176,24 @@ export class MazeScene extends Phaser.Scene {
       if (kind === 'rogue') [x, y] = cells.slice(kinds.length).find(([rx, ry]) => this.open[ry][rx].size === 1 && !this.enemyAt(rx, ry)) ?? [x, y];
       if (kind === 'gargoyle') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => this.open[gy][gx].size === 1 && fromStart.get(`${gx},${gy}`)! >= GARGOYLE_SAFE && !this.enemyAt(gx, gy)) ?? [x, y];
       if (kind === 'hellhound') [x, y] = cells.slice(kinds.length).find(([hx, hy]) => fromStart.get(`${hx},${hy}`)! >= HOUND_SAFE && !this.enemyAt(hx, hy)) ?? [x, y];
-      this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900);
+      this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900, i === champ ? this.champion.trick : null);
     });
   }
 
-  private addEnemy(kind: Kind, x: number, y: number, wait: number) {
-    const s = this.spriteScale() * (kind === 'ogre' ? 1.15 : 1);
+  // `champ`: the trick, for a champion; `half`: it's what one split into.
+  private addEnemy(kind: Kind, x: number, y: number, wait: number, champ: Trick | null = null, half = false) {
+    const s = this.spriteScale() * (kind === 'ogre' ? 1.15 : half ? HALF_SIZE : champ ? CHAMPION_SIZE : 1);
     const c = this.cellCenter(x, y);
     const img = this.add.image(c.x, c.y, kind === 'double' ? glassKey(savedHero()) : kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     if (kind !== 'gargoyle') this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
+    const color = champ ? trickInfo(champ).color : 0;
+    const aura = champ ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
+    const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
+    const e: Enemy = { champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
+    this.dressChampion(e, 0);
     return e;
   }
 
@@ -1296,6 +1323,10 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private stepMs(e: Enemy) {
+    return this.paceMs(e) * (e.champ === 'fast' ? CHAMPION_PACE : 1);
+  }
+
+  private paceMs(e: Enemy) {
     if (e.kind === 'goblin' && e.hexed <= 0) return GOBLIN_STEP_MS;
     if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
     if (e.kind === 'spider' && e.hunt) return SPIDER_RUSH_MS;
@@ -1490,12 +1521,16 @@ export class MazeScene extends Phaser.Scene {
 
   // What would kill a monster only stuns him, which is as good as catching him if you're near.
   private daze(e: Enemy) {
-    if (e.banished) {
-      e.banished = false;
-      if (e.frozen <= 0) for (const t of this.tweens.getTweensOf(e.img)) t.resume();
-    }
+    this.unbanish(e);
     this.stun(e);
     if (e.img.visible) this.floatText(e.img.x, e.img.y, 'Stunned!', '#ffe14d');
+  }
+
+  // It took a Banish bolt and is still here, so it can move again.
+  private unbanish(e: Enemy) {
+    if (!e.banished) return;
+    e.banished = false;
+    if (e.frozen <= 0) for (const t of this.tweens.getTweensOf(e.img)) t.resume();
   }
 
   // Got him. The prize works at once, and goes into the save too, so a reload can't take it back.
@@ -1508,10 +1543,15 @@ export class MazeScene extends Phaser.Scene {
     this.burst(img.x, img.y, TREASURE_COLORS, 18);
     play('loot');
     hitStop(this, 60);
+    this.payLoot(img, 'Caught him!');
+  }
+
+  // A treasure goblin's prize, or a champion's. It works at once and is saved at once. `at`: where it comes from.
+  private payLoot(at: { x: number; y: number }, lead: string) {
     const loot = rollLoot({ ...this.carry(), maxHearts: this.maxHearts }, Math.floor((this.level - 1) / ZONE_FLOORS));
     const got = (msg: string, color: string) => {
       this.floatText(this.player.x, this.player.y, msg, color);
-      this.flashHint(`Caught him! ${msg}`, color, 2600);
+      this.flashHint(`${lead} ${msg}`, color, 2600);
     };
     if (loot.kind === 'heart') {
       this.hearts++;
@@ -1529,7 +1569,7 @@ export class MazeScene extends Phaser.Scene {
       this.saved.gold += loot.amount;
       this.updateGold();
       for (let i = 0; i < loot.amount; i++) {
-        const coin = this.add.image(img.x, img.y, 'coin').setScale(2.2).setDepth(DEPTH_FLY);
+        const coin = this.add.image(at.x, at.y, 'coin').setScale(2.2).setDepth(DEPTH_FLY);
         flyTo(this, coin, this.goldIcon.x, this.goldIcon.y, 120 + i * 60, () => pop(this, this.goldIcon, 1.4));
       }
       got(`+${loot.amount} gold`, '#ffd166');
@@ -1545,9 +1585,88 @@ export class MazeScene extends Phaser.Scene {
         got(`${sp.name} is now rank ${this.rank(loot.spell)}!`, sp.text);
       }
       this.refreshSpellBar();
-      this.chargeSparks(img.x, img.y, loot.spell);
+      this.chargeSparks(at.x, at.y, loot.spell);
     }
     this.save();
+  }
+
+  // ---- Champions ----
+
+  private tickChampion(time: number) {
+    for (const e of this.enemies) {
+      if (!e.champ) continue;
+      this.dressChampion(e, time);
+      if (this.championMet || !this.enemyInSight(e) || !this.spellUi.size) continue;
+      this.championMet = true;
+      const { hint, text } = trickInfo(e.champ);
+      this.flashHint(hint, text, 2600);
+    }
+  }
+
+  // Keeps the glow and the shield on it, for as long as you can see it.
+  private dressChampion({ img, aura, ring }: Enemy, time: number) {
+    const { x, y, visible, depth, alpha } = img;
+    aura?.setVisible(visible).setPosition(x, y).setDepth(depth - 0.05).setAlpha((0.8 + Math.sin(time / 170) * 0.2) * alpha);
+    ring?.setVisible(visible).setPosition(x, y).setDepth(depth + 0.05).setAlpha(alpha).setScale(1 + Math.sin(time / 240) * 0.04);
+  }
+
+  // The shield takes the hit. It reels for a moment, which nothing but the next hit can use: fire waits until it's over.
+  private breakGuard(e: Enemy) {
+    e.guard = false;
+    e.ring?.destroy();
+    e.ring = null;
+    this.unbanish(e);
+    this.stun(e, GUARD_STUN_MS);
+    if (!e.img.visible) return;
+    const { color, text } = trickInfo('shield');
+    play('glass');
+    this.burst(e.img.x, e.img.y, [color, 0xc4e2ff, 0xffffff], 14);
+    this.floatText(e.img.x, e.img.y, 'Shield broken!', text);
+    hitStop(this, 45);
+  }
+
+  // You touched a shielded champion, or it walked into you. That hurts when it usually would, but only the shield breaks.
+  private hitGuard(e: Enemy, playerMoving: boolean) {
+    const costs = e.frozen <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
+    this.breakGuard(e);
+    if (costs) this.hurt(1, e);
+    if (e.dead || this.done || e.stepping || e.x !== this.px || e.y !== this.py) return;
+    if (!this.shove(e)) this.killEnemy(e);
+  }
+
+  // Back the way it came, so you never share a cell. Says whether it had room to.
+  private shove(e: Enemy) {
+    if (e.frozen <= 0) this.backOff(e);
+    return e.x !== this.px || e.y !== this.py;
+  }
+
+  // Two smaller ones land nearby, never beside you, and stand still for a moment first. They pay nothing until both are dead.
+  private splitUp(e: Enemy) {
+    const you = this.walkDistances(this.px, this.py, 1);
+    const spots = [...this.walkDistances(e.x, e.y, SPLIT_REACH)].flatMap(([key, d]) => {
+      const [x, y] = key.split(',').map(Number);
+      const fits = d > 0 && !you.has(key) && !this.isDoor(x, y) && !this.solid(x, y) && !this.deadly(x, y) && !this.vents.has(key) && !this.enemyAt(x, y);
+      return fits ? [[x, y]] : [];
+    });
+    for (const [x, y] of spots.slice(0, 2)) {
+      const half = this.addEnemy(e.kind, x, y, 0, 'split', true);
+      half.gold = 0;
+      half.rising = RISING_MS;
+      const c = this.cellCenter(x, y);
+      half.img.setPosition(e.img.x, e.img.y);
+      this.tweens.add({ targets: half.img, x: c.x, y: c.y, duration: 280, ease: 'Cubic.easeOut' });
+    }
+    if (spots.length && e.img.visible) this.floatText(e.img.x, e.img.y - this.cell * 0.4, 'It split in two!', trickInfo('split').text);
+  }
+
+  // A champion fell. One that splits pays once its last half is dead, or at once if it was banished whole.
+  private fellChampion(e: Enemy) {
+    if (e.champ === 'split' && !e.half && !e.banished) this.splitUp(e);
+    if (this.enemies.some((o) => o.champ && !o.dead)) return;
+    this.champion.trick = this.saved.champion.trick = null;
+    play('loot');
+    this.burst(e.img.x, e.img.y, TREASURE_COLORS, 18);
+    this.payLoot(e.img, 'Champion beaten!');
   }
 
   // Counts down to the wizard's next visit, then picks a cell in line with you. It waits for you to stand still, and for a ghost's ice to melt.
@@ -1990,9 +2109,9 @@ export class MazeScene extends Phaser.Scene {
     this.stun(e);
   }
 
-  private stun(e: Enemy) {
+  private stun(e: Enemy, ms = OGRE_STUN_MS) {
     this.calm(e);
-    e.stunned = OGRE_STUN_MS;
+    e.stunned = ms;
     const c = this.cellCenter(e.x, e.y);
     e.marks.push(this.add.text(c.x, c.y - this.cell * 0.6, '★ ★ ★', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.3)}px`, color: '#ffe14d', stroke: '#14101f', strokeThickness: 4 }).setOrigin(0.5).setDepth(DEPTH_FX).setVisible(e.img.visible));
   }
@@ -2000,8 +2119,10 @@ export class MazeScene extends Phaser.Scene {
   private tickStun(e: Enemy, delta: number) {
     e.stunned -= delta;
     e.img.setAngle(Math.sin(e.stunned / 90) * 8); // sways
-    for (const m of e.marks) m.setVisible(e.img.visible);
-    if (e.stunned <= 0) this.calm(e);
+    for (const m of e.marks) m.setVisible(e.img.visible).setPosition(e.img.x, e.img.y - this.cell * 0.6);
+    if (e.stunned > 0) return;
+    this.calm(e);
+    if (e.kind === 'goblin') e.dir = null; // it has to spot you again
   }
 
   // Ends an ogre's or a gargoyle's windup, or a stun, or lowers a rogue's arm.
@@ -2144,9 +2265,11 @@ export class MazeScene extends Phaser.Scene {
         e.fy = e.y;
         this.showEnemy(e);
         // Fire and deadly brambles get it before it gets you.
-        if (!e.dead && e.kind !== 'ghost' && e.kind !== 'treasure' && this.deadly(e.x, e.y)) this.killEnemy(e, null, this.burnedBy(e.x, e.y));
+        if (!e.dead && this.burns(e)) this.killEnemy(e, null, this.burnedBy(e.x, e.y));
         // A hellhound that springs as you leave lands on nothing.
         if (e.kind === 'hellhound' && this.moving && e.hexed <= 0 && e.frozen <= 0) return;
+        // Its shield broke on its way onto your cell: back it goes, still reeling.
+        if (!e.dead && e.champ && e.stunned > 0 && e.x === this.px && e.y === this.py && this.shove(e)) return;
         // Walked into you. If you're mid-slide it counts as your hit instead, except for a ghost or a gargoyle: it came at you.
         if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'ghost' && !(e.kind === 'gargoyle' && e.hexed <= 0));
       },
@@ -2173,6 +2296,10 @@ export class MazeScene extends Phaser.Scene {
       this.catchTreasure(e);
       return;
     }
+    if (e.guard) {
+      this.hitGuard(e, playerMoving);
+      return;
+    }
     if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
       if (!playerMoving) this.hurt(OGRE_DAMAGE, e);
       if (!e.dead) this.backOff(e);
@@ -2194,8 +2321,9 @@ export class MazeScene extends Phaser.Scene {
     if (costs) this.hurt();
   }
 
-  // An ogre, a gargoyle, or a hellhound the first time: you bounce off rather than kill it.
+  // An ogre, a gargoyle, a champion with its shield up, or a hellhound the first time: you bounce off rather than kill it.
   private repels(e: Enemy) {
+    if (e.guard) return true;
     return (e.kind === 'ogre' || e.kind === 'gargoyle' || (e.kind === 'hellhound' && !e.yelped)) && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0;
   }
 
@@ -2203,6 +2331,10 @@ export class MazeScene extends Phaser.Scene {
   // From behind or the side, or out of the fog, you're unhurt, but it wakes and starts its slam as soon as it can.
   // A gargoyle is only stone: it stops you, and that's all.
   private bumpOgre(e: Enemy, faceOn: boolean) {
+    if (e.guard) {
+      this.hitGuard(e, true);
+      return;
+    }
     if (e.kind === 'hellhound') {
       this.yelp(e);
       return;
@@ -2378,7 +2510,13 @@ export class MazeScene extends Phaser.Scene {
       this.daze(e);
       return;
     }
+    if (e.guard) {
+      this.breakGuard(e);
+      return;
+    }
     e.dead = true;
+    e.aura?.destroy();
+    e.ring?.destroy();
     this.enemies = this.enemies.filter((o) => o !== e);
     this.calm(e);
     const img = e.img;
@@ -2432,9 +2570,16 @@ export class MazeScene extends Phaser.Scene {
     shake(this, 80, 0.004);
     if (e.kind === 'mage') this.flashHint('You caught the wizard!', '#ff9a5c');
     if (e.kind === 'necromancer') this.flashHint('The necromancer is dead. Its magic fades', '#d9a6ff');
+    // Halves, and what split into them, are gone for good, or there would be no end to them.
+    if (e.champ === 'split') {
+      this.fellChampion(e);
+      return;
+    }
     // Banish is for good. Skeletons rise by themselves, so a necromancer has nothing to add.
-    else if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+    if (e.kind === 'necromancer') return;
+    if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
     else if (!e.banished && e.kind !== 'gargoyle') this.raiseDead(e); // rubble was never alive
+    if (e.champ) this.fellChampion(e); // what rises again is an ordinary one
   }
 
   // ---- Traps ----
@@ -3892,9 +4037,11 @@ export class MazeScene extends Phaser.Scene {
     this.moving = true;
     const bolt = this.add.circle(this.player.x, this.player.y, this.cell * 0.16, 0xff6b35).setStrokeStyle(3, 0xfff3a0).setDepth(DEPTH_FX);
     const fallen = new Set<Enemy>();
+    const struck = new Set<Enemy>(); // hit once each: a champion can outlive it, without its shield
     const shatter = (all: boolean) => {
       for (const e of iced) {
-        if (e.dead || (!all && Phaser.Math.Distance.Between(bolt.x, bolt.y, e.img.x, e.img.y) > this.cell * 0.6)) continue;
+        if (e.dead || struck.has(e) || (!all && Phaser.Math.Distance.Between(bolt.x, bolt.y, e.img.x, e.img.y) > this.cell * 0.6)) continue;
+        struck.add(e);
         if (e.frozen <= 0 || !paired(this.spells, 'shatter')) {
           this.killEnemy(e, d, 'blast'); // a gargoyle, blown to bits
           continue;
@@ -4196,7 +4343,7 @@ export class MazeScene extends Phaser.Scene {
       } else if (e.kind === 'treasure') this.daze(e);
       else {
         this.killEnemy(e, null, 'lightning');
-        if (paired(this.spells, 'firestorm') && !this.isNpc(x, y) && !this.isDoor(x, y)) {
+        if (e.dead && paired(this.spells, 'firestorm') && !this.isNpc(x, y) && !this.isDoor(x, y)) {
           this.ignite(x, y);
           if (!named) this.floatPair('firestorm', at);
           named = true;
@@ -4346,6 +4493,11 @@ export class MazeScene extends Phaser.Scene {
   private deadly(x: number, y: number) {
     const key = `${x},${y}`;
     return this.fires.has(key) || this.erupting(x, y) || (this.thorns.has(key) && this.power('thorns') >= 2);
+  }
+
+  // Whether what's under it kills it now. A champion whose shield just broke gets that moment to live.
+  private burns(e: Enemy) {
+    return e.kind !== 'ghost' && e.kind !== 'treasure' && !(e.champ && e.stunned > 0) && this.deadly(e.x, e.y);
   }
 
   // Which spell made this cell deadly, if one did.
@@ -5016,7 +5168,7 @@ export class MazeScene extends Phaser.Scene {
       this.hasKey = true; // it already stands open
       return;
     }
-    const able = this.enemies.filter((e) => KEY_KINDS.includes(e.kind));
+    const able = this.enemies.filter((e) => KEY_KINDS.includes(e.kind) && !e.champ);
     if (!able.length) {
       this.hasKey = true; // nobody to carry it: never leave a vault that can't be opened
       return;

@@ -360,7 +360,10 @@ Step 4: more to find on late floors, one at a time, best first
   - Winning pays better than a real vault: two of its three prizes. Losing costs 2 hearts and pays nothing, but never takes your last heart
   - About one vault in three is one. 3 monsters on floors 10 to 15, 4 to floor 21 and 5 after. The battle potion and Second wind stay out of it
   - Simulated wins with random spells at 2 or 3 hearts, careful and careless: about 61% and 52% with no upgrades, 89% and 82% with 195 shards of them
-- [ ] Champions: now and then a monster is bigger, glows and has one extra trick (fast, splits in two, shielded once). Killing it drops a prize like the treasure goblin's
+- [x] Champions: now and then a monster is bigger, glows and has one extra trick (fast, splits in two, shielded once). Killing it drops a prize like the treasure goblin's
+  - On about one floor in three from floor 10, one at most. Only goblins, looters, skeletons, spiders and rats: ogres and ghosts are unfair enough already
+  - Red is fast. Green splits into two small ones, and pays when both are dead, but Banish stops the split. Blue's shield takes the first hit, whatever it is, and then it reels for a moment
+  - Phase 10 has them too
 - [ ] Strange floors: about one in six late floors has a twist, named on arrival ("Goblin market", "Lights out", "Rat king's nest"), with better pay to match
 - [ ] The goblin's hoard: now and then, catching the treasure goblin opens a portal to a small room full of gold. Only worth it once gold has a use
 - Lower priority: a lost hero to lead to the exit. Charming, but hard to make fair when one swipe crosses half a corridor
