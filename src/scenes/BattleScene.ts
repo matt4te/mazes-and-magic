@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, echoing, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
 import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { ECHO_EVERY, GREED_BOSS, runeInfo } from '../runes';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
@@ -44,6 +45,7 @@ export class BattleScene extends Phaser.Scene {
   private run!: Run;
   private b?: Battle;
   private shortcut: Shortcut | null = null; // earned by winning this fight
+  private greed = 0; // gold from the Greed rune, for the final blow
   private busy = true; // a turn is playing out, or the fight is over
   private ended = false;
   private playing = false; // a turn is being animated
@@ -72,12 +74,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(run: Run) {
-    this.run = { ...run, perks: run.perks ?? {}, boons: run.boons ?? {}, well: run.well ?? null }; // jumping straight here in testing can leave them out
+    this.run = { ...run, perks: run.perks ?? {}, boons: run.boons ?? {}, well: run.well ?? null, runes: run.runes ?? {}, casts: run.casts ?? {} }; // jumping straight here in testing can leave them out
     this.busy = true;
     this.ended = false;
     this.playing = false; // quitting can cut a turn's animation short
     this.b = undefined;
     this.shortcut = null;
+    this.greed = 0;
     this.closeBuild = undefined;
     this.dealing = undefined;
     this.clock = [];
@@ -108,9 +111,11 @@ export class BattleScene extends Phaser.Scene {
     }
     if (!run.cards.length) nextCards(run);
     openLevelUp(this, {
+      runes: this.run.runes,
       cards: run.cards,
       held: run.spells,
       magic: run,
+      runes: run.runes,
       picks: run.picks,
       depth: DEPTH_MENU,
       onPick: (card, replace) => {
@@ -331,7 +336,9 @@ export class BattleScene extends Phaser.Scene {
       const title = this.label(-w / 2 + 70, -20, name, 31, textColor).setFontStyle('bold').setOrigin(0, 0.5);
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
-      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait]), wait, desc });
+      const rune = action === 'staff' ? undefined : this.b!.runes[action];
+      const mark = rune ? [this.add.image(-w / 2 + 14, -h / 2 + 12, runeInfo(rune).icon).setScale(1.7)] : [];
+      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait, ...mark]), wait, desc });
     };
     spells.forEach(({ key }, i) => {
       const sp = spellInfo(key);
@@ -422,6 +429,8 @@ export class BattleScene extends Phaser.Scene {
       const sealed = b.sealed.includes(action as Spell);
       const shut = locked(b, action);
       wait.setText(sealed ? 'Sealed' : shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(sealed ? '#ff8a80' : shut ? '#7fd8c4' : '#ffd166');
+      const rune = action === 'staff' ? undefined : b.runes[action];
+      if (action !== 'staff' && rune === 'echo' && !wait.text) wait.setText(echoing(b, action) ? 'Echo next!' : `Echo ${b.casts[action] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo(rune).text);
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       box.setAlpha(this.busy ? 0.5 : ready(b, action) ? 1 : 0.4);
     }
@@ -488,13 +497,15 @@ export class BattleScene extends Phaser.Scene {
     if (this.playing) return;
     this.busy = true;
     const events = takeTurn(this.b, action, this.run.spells, this.run.playerLevel);
-    const last = events[events.length - 1].type;
+    const end = events[events.length - 1];
+    const last = end.type;
     let next: Run | undefined;
     if (last === 'lost') {
       this.ended = true;
       endRun(this.run);
     } else if (last === 'won') {
       this.ended = true;
+      if (end.type === 'won' && end.by !== 'staff' && this.b.runes[end.by] === 'greed') this.greed = GREED_BOSS;
       next = this.reward();
     } else saveRun(this.run);
     for (const { box } of this.buttons) box.setAlpha(0.5);
@@ -515,6 +526,7 @@ export class BattleScene extends Phaser.Scene {
       return undefined;
     }
     const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(maxHearts(rest.perks), rest.hearts + 1), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
+    next.gold += this.greed;
     bossSpoils(next);
     addXp(next, XP_BOSS);
     arrive(next);
@@ -629,6 +641,14 @@ export class BattleScene extends Phaser.Scene {
         if (e.key === 'reaper') play('drain');
         if (e.key === 'vanish') this.showDecoy();
         await this.wait(260);
+        break;
+      }
+      case 'rune': {
+        const { name, text } = runeInfo(e.key);
+        play('runeGlow');
+        this.message.setText(e.key === 'echo' ? `Echo! ${spellInfo(e.spell).name} needs no time to recover` : 'Shelter softens the blow');
+        this.float(HERO_X, HERO_Y - 110, `${name}!`, text, 46);
+        await this.wait(240);
         break;
       }
       case 'release':
@@ -966,7 +986,7 @@ export class BattleScene extends Phaser.Scene {
 
   private showWin(next: Run) {
     play('victory');
-    const gold = bossGold(next.perks);
+    const gold = bossGold(next.perks) + this.greed;
     const lines = [`+${XP_BOSS} XP${gold ? `, +${gold} gold` : ''}`];
     if (bossCharges(next.perks)) lines.push('Every spell gained a charge');
     if (next.boons.spoils) lines.push('Spoils: a shield');

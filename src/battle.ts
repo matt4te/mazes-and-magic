@@ -1,5 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
+import { Casts, countCast, ECHO_EVERY, RuneKey, Runes, SHELTER_CUT } from './runes';
 import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
 
 export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper' | 'satan';
@@ -503,6 +504,8 @@ export type Battle = {
   weapon: number; // which of WEAPONS you hold
   sharp: number; // % your spells hit harder, from a boon
   potion: number; // turns left of the trader's battle potion, counting this one
+  runes: Runes; // carved on your spells
+  casts: Casts; // in this fight, towards Echo's next one
   swings: number; // its hits since the last strong one
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
   forms: FormKey[]; // the shapes he takes next, in order
@@ -523,6 +526,7 @@ export type Deal = { kind: 'seal'; spell: Spell } | { kind: 'health'; n: number 
 export type BattleEvent =
   | { type: 'cast'; spell: Action }
   | { type: 'pair'; key: ComboKey } // a pair or trio you hold goes off
+  | { type: 'rune'; key: RuneKey; spell: Spell } // the rune on that spell just helped you
   | { type: 'release' } // a charged Banish goes off
   | { type: 'hitBoss'; n: number; from: Action; boosted?: boolean; dulled?: boolean; waking: number } // dulled: armor or glass took some of it
   | { type: 'copied'; spell: Action; kind: 'guard' | 'curse'; n: number } // she turned your spell into her own defence
@@ -544,21 +548,30 @@ export type BattleEvent =
   | { type: 'slept' } // and shuts them again
   | { type: 'wroth'; deals: number } // Satan is done bargaining, and collects
   | { type: 'wind'; hp: number } // Second wind got you back up
-  | { type: 'won' }
+  | { type: 'won'; by: Action } // by: what landed the final blow
   | { type: 'lost' };
 
 const SLOW = 3; // turns of recovery from which Quick cast takes one off
+
+/** Turns until you can cast it again. Quick cast and the Haste rune each take one off. */
+const recovery = (key: Spell, swift: boolean, rune?: RuneKey) => {
+  const { cooldown } = BATTLE_SPELLS[key];
+  return cooldown - (swift && cooldown >= SLOW ? 1 : 0) - (rune === 'haste' ? 1 : 0);
+};
+
+/** Whether Echo makes the next cast of this spell need no time to recover. */
+export const echoing = (b: Battle, key: Spell) => b.runes[key] === 'echo' && (b.casts[key] ?? 0) >= ECHO_EVERY - 1;
 
 export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * hearts + 5 * (playerLevel - 1);
 
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -753,7 +766,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       down = true;
       events.push({ type: 'rose', hp: b.bossHp });
       return false;
-    } else events.push({ type: 'won' });
+    } else events.push({ type: 'won', by: lastHit });
     return true;
   };
 
@@ -779,6 +792,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // Your action.
   let cancelled = false;
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
+  let sheltered = false; // the Shelter rune: the boss's attack is weaker this turn
   let chilled = false; // Freeze on a braced boss: its attack is only halved
   if (b.charging > 0) {
     events.push({ type: 'release' });
@@ -791,8 +805,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     else {
       const rank = held.find((k) => k.key === action)?.rank ?? 1;
       const n = BATTLE_SPELLS[action].power[rank - 1];
-      const { cooldown } = BATTLE_SPELLS[action];
-      b.cooldowns[action] = b.quick ? 0 : cooldown + (b.swift && cooldown >= SLOW ? 0 : 1); // this turn's countdown takes one off
+      const rune = b.runes[action];
+      const echoes = echoing(b, action);
+      b.casts = countCast(b.runes, b.casts, action);
+      if (echoes) events.push({ type: 'rune', key: 'echo', spell: action });
+      sheltered = rune === 'shelter';
+      b.cooldowns[action] = b.quick || echoes ? 0 : recovery(action, b.swift, rune) + 1; // this turn's countdown takes one off
       b.quick = false;
       if (action === 'blast') {
         const slides = b.chilled > 0 && trioed(held, 'avalanche'); // it includes Shatter, so it takes its place
@@ -892,7 +910,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           hitBoss(Math.round(blow * PHANTOM_BACK), 'blink');
         }
       } else if (attack) {
-        const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1));
+        const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1) * (sheltered ? 1 - SHELTER_CUT : 1));
+        if (sheltered) events.push({ type: 'rune', key: 'shelter', spell: action as Spell });
         const absorbed = Math.min(b.ward, n);
         const decoyed = Math.min(b.decoy, n - absorbed);
         b.decoy -= decoyed;

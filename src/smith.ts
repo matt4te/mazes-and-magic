@@ -1,0 +1,141 @@
+// The Runesmith's menu: pick one of his runes, then the spell it's carved on. It only asks: the scene pays and carves.
+import Phaser from 'phaser';
+import { RuneKey, runeInfo, Runes, runeTargets } from './runes';
+import { play } from './sound';
+import { Known, Spell, spellInfo } from './spells';
+import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+
+type Options = {
+  offers: RuneKey[];
+  price: number;
+  gold: number;
+  held: Known[];
+  runes: Runes;
+  depth: number;
+  onBuy: (rune: RuneKey, on: Spell) => void;
+  onClose: () => void;
+};
+
+const SAY = '#e9d8ff';
+const NO = '#ff8a80';
+
+// Returns a function that closes it.
+export function openSmith(scene: Phaser.Scene, opts: Options) {
+  let view: Phaser.GameObjects.Container | undefined;
+  let gold = opts.gold;
+
+  const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
+    scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
+  const box = (x: number, y: number, w: number, h: number, trim: number, onTap: () => void, fill = STONE) => {
+    const bg = frame(scene, x, y, w, h, trim, fill).press();
+    // Fires on release, and not at the end of a swipe.
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) < 30) onTap();
+    });
+    return bg;
+  };
+  const button = (y: number, msg: string, onTap: () => void, trim = VIOLET, color = SAY, x = 360) => [
+    box(360, y, 420, 90, trim, () => {
+      play('tap');
+      onTap();
+    }),
+    scene.add.text(x, y, msg, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '40px', color, fontStyle: 'bold' }).setOrigin(0.5),
+  ];
+
+  const close = () => {
+    view?.destroy();
+    view = undefined;
+    opts.onClose();
+  };
+
+  const show = (say: string, color: string, parts: Phaser.GameObjects.GameObject[]) => {
+    const old = view;
+    const base = [
+      scene.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(), // swallows taps
+      frame(scene, 360, 655, 660, 1040, 0xff8a3c, PANEL).setInteractive(),
+      scene.add.image(140, 244, 'smith').setScale(8),
+      scene.add.text(230, 206, 'The Runesmith', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '46px', color: '#ffb066', fontStyle: 'bold' }).setOrigin(0, 0.5),
+      scene.add.image(250, 270, 'coin').setScale(3),
+      text(284, 270, `${gold}`, 34, '#ffd166', true),
+      text(360, 346, say, 27, color).setOrigin(0.5).setAlign('center').setWordWrapWidth(610),
+    ];
+    view = scene.add.container(0, 0, [...base, ...parts]).setDepth(opts.depth);
+    old?.destroy();
+  };
+
+  const showRunes = (say = opts.offers.length ? `"One rune a visit. ${opts.price} gold, whichever you like."` : '"Nothing I carve would suit your spells."', color = SAY) => {
+    const rich = gold >= opts.price;
+    const rows = opts.offers.flatMap((key, i) => {
+      const r = runeInfo(key);
+      const y = 484 + i * 192;
+      const row = [
+        box(360, y, 600, 178, rich ? r.color : DULL, () => {
+          if (!rich) {
+            play('deny');
+            showRunes(`You need ${opts.price - gold} more gold`, NO);
+            return;
+          }
+          play('tap');
+          showSpells(key);
+        }),
+        scene.add.image(114, y, r.icon).setScale(4.6),
+        text(172, y - 58, r.name, 32, r.text, true),
+        scene.add.image(560, y - 58, 'coin').setScale(2.2),
+        text(582, y - 58, `${opts.price}`, 30, rich ? '#ffd166' : NO, true),
+        text(172, y - 6, `Maze: ${r.maze}`, 23, SAY).setWordWrapWidth(470),
+        text(172, y + 50, `Battle: ${r.battle}`, 23, '#ffb3a8').setWordWrapWidth(470),
+      ];
+      if (!rich) row.forEach((p, j) => j && p.setAlpha(0.6));
+      return row;
+    });
+    show(say, color, [...rows, ...button(1105, 'Leave', close)]);
+  };
+
+  // Nothing is paid until you tap Carve it.
+  const showSpells = (rune: RuneKey, on?: Spell, note?: string) => {
+    const r = runeInfo(rune);
+    const can = runeTargets(rune, opts.held, opts.runes);
+    const why = (key: Spell) => (opts.runes[key] === rune ? `${spellInfo(key).name} already has this rune` : `${spellInfo(key).name} can't kill anything yet, so ${r.name} does nothing on it`);
+    const old = on && opts.runes[on];
+    const say = note ?? (!on ? `Which spell gets ${r.name}?` : old ? `${r.name} on ${spellInfo(on).name}. Its ${runeInfo(old).name} rune will be lost!` : `${r.name} on ${spellInfo(on).name}, until your run ends`);
+    const cells = opts.held.flatMap(({ key, rank }, i) => {
+      const sp = spellInfo(key);
+      const x = i % 2 ? 511 : 209;
+      const y = 484 + Math.floor(i / 2) * 142;
+      const open = can.includes(key);
+      const has = opts.runes[key];
+      const cell = [
+        box(x, y, 290, 128, on === key ? GOLD : open ? sp.color : DULL, () => {
+          play(open ? 'tap' : 'deny');
+          if (open) showSpells(rune, key);
+          else showSpells(rune, on, why(key));
+        }, on === key ? sp.dark : STONE),
+        scene.add.image(x - 96, y, iconKey(key)).setScale(3.8),
+        text(x - 46, y - 20, sp.name, 30, sp.text, true),
+        text(x - 46, y + 22, has ? `Has ${runeInfo(has).name}` : `Rank ${rank}`, 24, has ? runeInfo(has).text : '#cbb8e8'),
+      ];
+      if (!open) cell.forEach((p) => p.setAlpha(0.45));
+      return cell;
+    });
+    const info = [scene.add.image(100, 906, r.icon).setScale(3), text(140, 886, `Maze: ${r.maze}`, 21, SAY), text(140, 924, `Battle: ${r.battle}`, 21, '#ffb3a8')];
+    for (const line of info.slice(1) as Phaser.GameObjects.Text[]) line.setScale(Math.min(1, 520 / line.width));
+    const buy = on
+      ? [...button(1010, 'Carve it', () => {
+          gold -= opts.price;
+          opts.onBuy(rune, on);
+          show(`"There. It'll hold as long as you do."`, r.text, [
+            scene.add.image(360, 590, iconKey(on)).setScale(9),
+            scene.add.image(440, 660, r.icon).setScale(5),
+            text(360, 780, `${spellInfo(on).name} has the ${r.name} rune`, 32, r.text, true).setOrigin(0.5),
+            text(360, 850, `Maze: ${r.maze}`, 24, SAY).setOrigin(0.5).setAlign('center').setWordWrapWidth(560),
+            text(360, 920, `Battle: ${r.battle}`, 24, '#ffb3a8').setOrigin(0.5).setAlign('center').setWordWrapWidth(560),
+            ...button(1105, 'Leave', close),
+          ]);
+        }, GOLD, '#ffd166', 316), scene.add.image(474, 1010, 'coin').setScale(2.4), text(498, 1010, `${opts.price}`, 34, '#ffd166', true)]
+      : [];
+    show(say, old && !note ? NO : note ? NO : on ? r.text : SAY, [...cells, ...info, ...buy, ...button(1112, 'Back', () => showRunes())]);
+  };
+
+  showRunes();
+  return close;
+}

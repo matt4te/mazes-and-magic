@@ -4,9 +4,11 @@
 // `npm run sim -- run [runs]` plays whole deep runs instead, from the draft to the last boss (see the end of this file). OWN=well and LOST=1 run one set of upgrades, or one kind of maze, so several can run side by side.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
+// RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { boonHp, Boons, boonSharp } from '../src/boons';
+import { RuneKey, Runes } from '../src/runes';
 import { Known, levelFromXp, MAX_RANK, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
@@ -21,6 +23,7 @@ const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
 
 const MAXED = !!process.env.BOONS;
 const POTION = !!process.env.POTION;
+const CARVED: Runes | null = process.env.RUNES ? Object.fromEntries(process.env.RUNES.split(',').map((r) => r.split(':').reverse() as [Spell, RuneKey])) : null;
 // Boons by this floor, for someone who takes the fighting ones: both big ones, then a little health every other time.
 const boonsBy = (floor: number): Boons => ({ vigor: 1, sharp: 1, health: Math.max(0, Math.round((floor - 15) * 0.75)) });
 const withBoons = (floor: number) => ({ ...UPGRADED, hp: UPGRADED.hp + boonHp(boonsBy(floor)), sharp: boonSharp(boonsBy(floor)) });
@@ -66,7 +69,7 @@ function loadout(set: Spell[], floor: number): Known[] {
 
 const randomSet = () => SPELLS.map((s) => [Math.random(), s.key] as const).sort((a, b) => a[0] - b[0]).map(([, key]) => key);
 
-const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms], clock: [...b.clock], sealed: [...b.sealed] });
+const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, casts: { ...b.casts }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms], clock: [...b.clock], sealed: [...b.sealed] });
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const choices = (b: Battle, held: Known[]): Action[] => ['staff', ...held.map((k) => k.key).filter((k) => ready(b, k))];
 
@@ -123,9 +126,10 @@ for (let floor = RUNS ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : 
     const turns = all.reduce((sum, f) => sum + f.turn, 0) / FIGHTS;
     return `${String(Math.round((100 * all.filter((f) => f.won).length) / FIGHTS)).padStart(3)}% in ${turns.toFixed(0).padStart(2)} turns`;
   };
-  const show = (name: string, set: () => Spell[]) => (!SET || SET === name) && console.log(`  ${name.padEnd(14)} ${POTION ? `${rate(set, UPGRADED)}   potion ${rate(set, { ...UPGRADED, potion: true })}` : MAXED ? `${rate(set, UPGRADED)}   boons ${rate(set, withBoons(floor))}` : `${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`}`);
-  for (const [name, set] of Object.entries(SETS)) show(name, () => set);
-  show('Random', randomSet);
+  const holdsAll = (set: Spell[]) => !CARVED || (Object.keys(CARVED) as Spell[]).every((s) => set.slice(0, slots(floor)).includes(s));
+  const show = (name: string, set: () => Spell[]) => (!SET || SET === name) && console.log(`  ${name.padEnd(14)} ${CARVED ? `${rate(set, UPGRADED)}   runes ${rate(set, { ...UPGRADED, runes: CARVED })}` : POTION ? `${rate(set, UPGRADED)}   potion ${rate(set, { ...UPGRADED, potion: true })}` : MAXED ? `${rate(set, UPGRADED)}   boons ${rate(set, withBoons(floor))}` : `${rate(set, {})}   upgraded ${rate(set, UPGRADED)}`}`);
+  for (const [name, set] of Object.entries(SETS)) if (holdsAll(set)) show(name, () => set);
+  if (!CARVED) show('Random', randomSet);
 }
 
 // ---- Whole deep runs ----

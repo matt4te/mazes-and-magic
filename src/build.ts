@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { battleText, LAST_FLOOR, spellBonus } from './battle';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { Run, shardsEarned } from './run';
+import { ECHO_EVERY, runeInfo } from './runes';
 import { play } from './sound';
 import { Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
@@ -44,6 +45,7 @@ const GOLD_TEXT = '#ffd166';
 function spellRows(run: Run): Row[] {
   return run.spells.map(({ key, rank }) => {
     const sp = spellInfo(key);
+    const rune = run.runes[key] && runeInfo(run.runes[key]);
     const bonus = spellBonus(run.perks.weapon, boonSharp(run.boons));
     return {
       icons: [iconKey(key)],
@@ -52,6 +54,7 @@ function spellRows(run: Run): Row[] {
       color: sp.text,
       right: `Rank ${rank} · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
       lines: [
+        ...(rune ? [{ msg: `${rune.name} rune: ${rune.maze}${rune.key === 'echo' ? ` (${ECHO_EVERY - (run.casts[key] ?? 0)} to go)` : ''}. Battle: ${rune.battle}`, color: rune.text }] : []),
         { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
         { msg: `Battle: ${battleText(key, rank, false, bonus)}`, color: BATTLE },
         { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },

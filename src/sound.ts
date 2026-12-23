@@ -35,6 +35,23 @@ export const SOUNDS = {
       tone(o, { f: 4327, at, len: 0.18, vol: 0.05 });
     }
   },
+  // The Runesmith's hammer, heard as you reach his floor: two taps, far off.
+  hammer: (o) => {
+    for (const at of [0, 0.34]) {
+      tone(o, { f: 1245, at, type: 'triangle', len: 0.22, vol: 0.14 });
+      tone(o, { f: 3310, at, len: 0.09, vol: 0.05 });
+    }
+  },
+  // He carves a rune: three blows, then it lights up.
+  carve: (o) => {
+    for (const at of [0, 0.17, 0.34]) {
+      tone(o, { f: 1245, at, type: 'triangle', len: 0.2, vol: 0.24 });
+      noise(o, { f: 3400, type: 'bandpass', q: 2, at, len: 0.05, vol: 0.45 });
+    }
+    run(o, [523, 784, 1047, 1568], 0.07, { at: 0.5, type: 'triangle', len: 0.3, vol: 0.16 });
+  },
+  // Echo or Haste pays for a cast.
+  runeGlow: (o) => run(o, [1047, 1568], 0.06, { at: 0.05, type: 'triangle', len: 0.2, vol: 0.13 }),
   // The battle potion: three gulps, then a warm glow.
   drink: (o) => {
     for (const at of [0, 0.13, 0.26]) tone(o, { f: 190, to: 340, at, type: 'triangle', len: 0.09, vol: 0.26 });

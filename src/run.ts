@@ -4,6 +4,7 @@ import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, s
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
+import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
 import { practising, store } from './store';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
@@ -37,6 +38,9 @@ export type Carry = {
   boons: Boons; // taken this run (src/boons.ts)
   well: Spell | null; // the spell that has the Deep well boon
   potion: boolean; // the trader's battle potion, bought and waiting for the next boss
+  runes: Runes; // the Runesmith's, carved on your spells (src/runes.ts)
+  casts: Casts; // towards the next free one, for spells with Echo
+  smith: SmithSpot; // the floor he's on next, and what he deals there
   start: number; // the floor this run began on: 1, or later by a shortcut
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
 };
@@ -49,11 +53,14 @@ const OUTCAST_FLOORS = 6;
 /** Which of his stretches of the dungeon a floor is in: 0 to 3. */
 export const outcastZone = (floor: number) => Math.floor((floor - 1) / OUTCAST_FLOORS);
 
-/** Picks his floor among those left in this stretch. Never floor 1. */
-export function placeOutcast(level: number): OutcastSpot {
+/** Picks his floor among those left in this stretch, but not `avoid`, the Runesmith's. Never floor 1. */
+export function placeOutcast(level: number, avoid = 0): OutcastSpot {
   const first = Math.max(2, level);
   const last = (outcastZone(level) + 1) * OUTCAST_FLOORS;
-  return { floor: first + Math.floor(Math.random() * (last - first + 1)), game: pickGame(), played: false };
+  const all = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const free = all.filter((f) => f !== avoid);
+  const from = free.length ? free : all;
+  return { floor: from[Math.floor(Math.random() * from.length)], game: pickGame(), played: false };
 }
 
 /** For `deep` runs, where he never appears. */
@@ -146,6 +153,7 @@ export function takeShortcut(): Run | null {
 /** A run with everything you own, from floor 1 or past a shortcut. */
 export function newRun(from?: Shortcut): Run {
   const perks = ownedPerks();
+  const smith = smithFor(from?.floor ?? 1, undefined, 0);
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
@@ -165,7 +173,7 @@ export function newRun(from?: Shortcut): Run {
     cleared: 0,
     beaten: 0,
     bets: 0,
-    outcast: placeOutcast(from?.floor ?? 1),
+    outcast: placeOutcast(from?.floor ?? 1, smith.floor),
     treasure: rollTreasure(from?.floor ?? 1),
     perks,
     wind: !!perks.wind,
@@ -174,6 +182,9 @@ export function newRun(from?: Shortcut): Run {
     boons: {},
     well: null,
     potion: false,
+    runes: {},
+    casts: {},
+    smith,
     start: from?.floor ?? 1,
     deep: false,
   };
@@ -250,7 +261,7 @@ export function newDeepRun(spells: Known[]): Run {
 }
 
 /** The fight at the end of this floor. */
-export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion });
+export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes });
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
 export function openSlots(c: Carry, floor: number) {
@@ -315,7 +326,7 @@ function takeBoon(c: Carry, key: BoonKey, on = boonTargets(key, c)[0]) {
   else if (key === 'charge' && on) c.charges[on] = Math.max(c.charges[on], Math.min(holdsUpTo(c, on), c.charges[on] + BOON_CHARGES));
 }
 
-// Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place, charges and Deep well.
+// Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place, charges and Deep well, but its rune is lost.
 // `replace`: the spell it replaces or, for a boon that asks, the one it goes to.
 export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
   if (card?.kind === 'add') {
@@ -330,6 +341,7 @@ export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
       const rank = arrivalRank(c.spells[i].rank);
       c.spells[i] = { key: card.spell, rank };
       if (c.well === replace) c.well = card.spell;
+      loseRune(c, replace!);
       c.charges[card.spell] = Math.min(c.charges[replace!], holdsUpTo(c, card.spell));
       c.charges[replace!] = 0;
     }
@@ -352,6 +364,8 @@ export function loadRun(deep = false): Run | null {
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
     const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
+    const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
+    const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
@@ -359,7 +373,7 @@ export function loadRun(deep = false): Run | null {
       gold: r.gold ?? 0,
       bag: Array.isArray(r.bag) ? r.bag.slice(0, bagSize(perks)) : [],
       shield: r.shield ?? false,
-      spells: spells.length ? spells : START_SPELLS.map((k) => ({ ...k })),
+      spells: held,
       xp: r.xp ?? 0,
       playerLevel: r.playerLevel ?? 1,
       picks: r.picks ?? 0,
@@ -368,7 +382,7 @@ export function loadRun(deep = false): Run | null {
       cleared: r.cleared ?? level - 1,
       beaten: r.beaten ?? Math.floor((level - 1) / ZONE_FLOORS),
       bets: r.bets ?? 0,
-      outcast: r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level),
+      outcast,
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       perks,
       wind: r.wind ?? false,
@@ -377,6 +391,9 @@ export function loadRun(deep = false): Run | null {
       boons: cleanBoons(r.boons),
       well: spells.some((k) => k.key === r.well) ? r.well! : null,
       potion: r.potion ?? false,
+      runes: cleanRunes(r.runes, held),
+      casts: { ...r.casts },
+      smith: smithFor(level, r.smith, outcast.floor),
       start: r.start ?? 1,
       deep,
     };

@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { battleText } from './battle';
 import { BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
+import { runeInfo, Runes } from './runes';
 import { play } from './sound';
 import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, rankText, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
@@ -13,6 +14,7 @@ type Options = {
   picks: number; // including this one
   depth: number;
   onPick: (card: Card | null, replace?: Spell) => void; // null: skipped. replace: for a boon, the spell it goes to
+  runes?: Runes; // lost with the spell that has one
   rerolls: number; // left this run
   onReroll: () => void;
   title?: string; // instead of 'New spell slot!'
@@ -149,6 +151,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     const parts: Phaser.GameObjects.GameObject[] = heading(`Learn ${sp.name}`, 'Which spell does it replace?');
     opts.held.forEach((k, i) => {
       const old = spellInfo(k.key);
+      const rune = opts.runes?.[k.key];
       const y = 390 + i * (opts.held.length > 4 ? 120 : 160);
       // What this choice does to your trios and pairs: the ones it makes, or else the ones it breaks.
       const after = combosIn(opts.held.map((h) => (h === k ? { key: card.spell, rank: arrivalRank(h.rank) } : h)));
@@ -159,7 +162,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         box(y, opts.held.length > 4 ? 106 : 136, old.color, () => pick(card, k.key)),
         scene.add.image(100, y, iconKey(k.key)).setScale(4),
         text(150, y - 22, old.name, 32, old.text).setFontStyle('bold'),
-        text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
+        rune ? text(640, y - 22, `Loses its ${runeInfo(rune).name} rune`, 25, '#ff8a80').setFontStyle('bold').setOrigin(1, 0.5) : text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
         text(150, y + 24, `Arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
         ...(ends.length ? [text(640, y + 24, `Ends ${ends[0].name}`, 24, '#ff8a80').setOrigin(1, 0.5)] : makes.length ? [text(640, y + 24, `Makes ${makes[0].name}`, 24, '#ffd166').setOrigin(1, 0.5)] : []),
       );

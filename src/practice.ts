@@ -1,15 +1,16 @@
-// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, and &boons to start with every spell at rank 5 and boons to pick. Nothing you do there is kept (see src/store.ts).
+// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &boons to start with every spell at rank 5 and boons to pick, and &runesmith to meet the Runesmith on every floor from 10. Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
 import { applyCard, newRun, nextCards, Run, SPECIALS_FROM } from './run';
 import { Known, MAX_RANK, NO_CHARGES, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedBoons, askedFloor, askedGoblin, askedSpells, practising } from './store';
+import { askedBoons, askedFloor, askedGoblin, askedSmith, askedSpells, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
 const BOON_PICKS = 4; // for &boons
 const GOLD = 15; // enough to try the shop on any floor
 const GOLD_DEEP = 35; // and once the trader has his specials
+const GOLD_SMITH = 99; // for &runesmith
 
 const MOST = slotsBy(LAST_FLOOR); // spells you can ever hold
 
@@ -42,7 +43,7 @@ export function practiceRun(at = floor): Run {
     run.picks = BOON_PICKS;
   }
   for (const { key } of run.spells) run.charges[key] = Math.max(run.charges[key], CHARGES);
-  run.gold = Math.max(run.gold, level >= SPECIALS_FROM ? GOLD_DEEP : GOLD);
+  run.gold = Math.max(run.gold, askedSmith ? GOLD_SMITH : level >= SPECIALS_FROM ? GOLD_DEEP : GOLD);
   run.perks.bell = 1; // to try it before paying for it
   return run;
 }
@@ -51,7 +52,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}`);
+  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */
