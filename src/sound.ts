@@ -60,6 +60,17 @@ export const SOUNDS = {
     noise(o, { f: 260, to: 520, type: 'bandpass', q: 2, at: 0.1, len: 0.4, vol: 0.7 });
     run(o, [784, 988, 1175, 1568], 0.08, { type: 'triangle', at: 0.4, len: 0.3, vol: 0.18 });
   },
+  // A crowd, far off behind a wall: the one thing you can hear of the colosseum.
+  cheer: (o) => {
+    noise(o, { f: 700, to: 1000, type: 'bandpass', q: 1.4, len: 1.5, vol: 0.2, attack: 0.5 });
+    noise(o, { f: 1500, to: 1200, type: 'bandpass', q: 3, at: 0.3, len: 1.1, vol: 0.12, attack: 0.4 });
+  },
+  // The same crowd, all around you.
+  roar: (o) => {
+    noise(o, { f: 600, to: 1300, type: 'bandpass', q: 0.8, len: 1.3, vol: 0.75, attack: 0.25 });
+    noise(o, { f: 2400, to: 1700, type: 'bandpass', q: 2, at: 0.1, len: 1.1, vol: 0.3, attack: 0.3 });
+    for (const f of [196, 247, 294]) tone(o, { f: f * 0.9, to: f * 1.1, type: 'sawtooth', at: 0.1, len: 0.8, vol: 0.05 });
+  },
   // He carves a rune: three blows, then it lights up.
   carve: (o) => {
     for (const at of [0, 0.17, 0.34]) {

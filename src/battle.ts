@@ -5,6 +5,8 @@ import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
 
 export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper' | 'satan';
 export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper' | 'sleeper' | 'satan'>; // the shapes the Evil Wizard can take
+export type ArenaKey = 'goblin' | 'spider' | 'skeleton' | 'ghost' | 'ogre'; // the maze monsters you meet in the colosseum (src/arena.ts)
+export type Fighter = BossKey | ArenaKey;
 export type Action = Spell | 'staff';
 
 type Move = {
@@ -53,7 +55,7 @@ const BRACED_BLOW = 0.5;
 
 const coin = () => Math.random() < 0.5;
 
-export const BOSSES: Record<BossKey, Boss> = {
+export const BOSSES: Record<Fighter, Boss> = {
   goblinKing: {
     name: 'Goblin King',
     hp: 150,
@@ -234,7 +236,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   sleeper: {
     name: 'Sleeper',
-    hp: 940,
+    hp: 1000,
     sprite: 'sleeper',
     intro: 'It is asleep. Big hits will wake it...',
     first: 'dream',
@@ -256,7 +258,7 @@ export const BOSSES: Record<BossKey, Boss> = {
   },
   satan: {
     name: 'Satan',
-    hp: 1060,
+    hp: 1140,
     sprite: 'satan',
     intro: '"You opened my gate. Let me thank you."',
     first: 'claw',
@@ -274,6 +276,72 @@ export const BOSSES: Record<BossKey, Boss> = {
       if (move === 'offer' || move === 'gather') return 'wrath';
       return move === 'wrath' ? 'claw' : move === 'claw' ? 'lash' : move === 'lash' && coin() ? 'wings' : 'offer';
     },
+  },
+  // The colosseum's fighters: maze monsters, each with a version of its trick. Their health and blows grow with the depth (src/arena.ts).
+  goblin: {
+    name: 'Goblin',
+    hp: 52,
+    sprite: 'goblin',
+    intro: '',
+    first: 'jab',
+    moves: {
+      jab: { name: 'Jab', damage: 19 },
+      windup: { name: 'Lining you up', damage: 0, windup: true, say: 'lines you up. Get ready!', info: 'A charge is coming' },
+      charge: { name: 'Charge', damage: 48 },
+    },
+    next: (move) => (move === 'jab' ? 'windup' : move === 'windup' ? 'charge' : 'jab'),
+  },
+  spider: {
+    name: 'Spider',
+    hp: 46,
+    sprite: 'spider',
+    intro: '',
+    first: 'bite',
+    moves: {
+      bite: { name: 'Venom bite', damage: 12, venom: 4 },
+      bite2: { name: 'Venom bite', damage: 12, venom: 4 },
+      web: { name: 'Spinning a web', damage: 0, say: 'spins a web and rests', info: 'It rests this turn' },
+    },
+    next: (move) => (move === 'bite' ? 'bite2' : move === 'bite2' ? 'web' : 'bite'),
+  },
+  skeleton: {
+    name: 'Skeleton',
+    hp: 48,
+    sprite: 'skeleton',
+    intro: '',
+    first: 'slash',
+    rises: true,
+    moves: {
+      slash: { name: 'Rusty slash', damage: 21 },
+      rattle: { name: 'Bone rattle', damage: 15 },
+    },
+    next: (move) => (move === 'slash' ? 'rattle' : 'slash'),
+  },
+  ghost: {
+    name: 'Ghost',
+    hp: 42,
+    sprite: 'ghost',
+    intro: '',
+    first: 'touch',
+    moves: {
+      touch: { name: 'Cold touch', damage: 17 },
+      chill: { name: 'Stealing chill', damage: 19, locks: true },
+    },
+    next: (move) => (move === 'touch' ? 'chill' : 'touch'),
+  },
+  ogre: {
+    name: 'Ogre',
+    hp: 78,
+    sprite: 'ogre',
+    intro: '',
+    first: 'swat',
+    moves: {
+      swat: { name: 'Swat', damage: 21 },
+      windup: { name: 'Raising its fists', damage: 0, windup: true, say: 'raises both fists. Get ready!', info: 'A slam is coming' },
+      slam: { name: 'Slam', damage: 60 },
+      tired: { name: 'Catching its breath', damage: 0, say: 'catches its breath', info: 'It does nothing this turn' },
+    },
+    next: (move) => (move === 'swat' ? 'windup' : move === 'windup' ? 'slam' : move === 'slam' ? 'tired' : 'swat'),
   },
 };
 // What's on his clock when the fight starts, and again after it strikes: a turn to breathe, then this.
@@ -352,7 +420,7 @@ function shuffledForms(last?: FormKey): FormKey[] {
 }
 
 /** Who you're facing right now: the boss, or the form the Evil Wizard has taken. */
-export const shape = (b: Battle): BossKey => b.form?.key ?? b.boss;
+export const shape = (b: Battle): Fighter => b.form?.key ?? b.boss;
 
 // ---- Spells in battle ----
 
@@ -472,7 +540,7 @@ export const staffDamage = (playerLevel: number, weapon = 0) => Math.min(11, 5 +
 // ---- The fight ----
 
 export type Battle = {
-  boss: BossKey;
+  boss: Fighter;
   floor: number;
   bossHp: number;
   move: string; // what the boss does after your next action
@@ -517,6 +585,7 @@ export type Battle = {
   deal: Deal | null; // Satan's offer, waiting for your answer: call answerDeal() before the next takeTurn()
   deals: number; // how many you took
   sealed: Spell[]; // spells they cost you, for the rest of the fight
+  arena?: { left: ArenaKey[]; size: number; tough: number; might: number }; // in the colosseum: who's still to come, how many there were, and what multiplies their health and their blows
   wroth: boolean; // his last third: no more deals, and his blows grow with those you took
 };
 
@@ -547,6 +616,7 @@ export type BattleEvent =
   | { type: 'woke' } // the Sleeper opens its eyes
   | { type: 'slept' } // and shuts them again
   | { type: 'wroth'; deals: number } // Satan is done bargaining, and collects
+  | { type: 'next'; key: ArenaKey } // the one you fought is down, and the next comes out
   | { type: 'wind'; hp: number } // Second wind got you back up
   | { type: 'won'; by: Action } // by: what landed the final blow
   | { type: 'lost' };
@@ -576,7 +646,17 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   return b;
 }
 
-export const bossMaxHp = (b: Battle) => BOSSES[b.boss].hp;
+/** A fight in the colosseum: `foes` one after another, on one bar of health. */
+export function startArena(foes: ArenaKey[], tough: number, might: number, hearts: number, playerLevel: number, perks: Parameters<typeof startBattle>[3]): Battle {
+  const b = startBattle(0, hearts, playerLevel, perks);
+  b.arena = { left: foes.slice(1), size: foes.length, tough, might };
+  b.boss = foes[0];
+  b.move = BOSSES[b.boss].first;
+  b.bossHp = bossMaxHp(b);
+  return b;
+}
+
+export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? 1));
 
 /** Whether this boss's attacks go on a clock. */
 export const clocked = (b: Battle) => !!BOSSES[shape(b)].clocked;
@@ -607,6 +687,7 @@ export function incoming(b: Battle) {
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
   if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
   if (b.wroth) n *= 1 + GRUDGE * b.deals;
+  if (b.arena) n *= b.arena.might;
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
@@ -765,6 +846,19 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       b.move = boss.first;
       down = true;
       events.push({ type: 'rose', hp: b.bossHp });
+      return false;
+    } else if (b.arena?.left.length) {
+      // The next one needs the turn to come out, and starts afresh. What you've put on yourself stays.
+      b.boss = b.arena.left.shift()!;
+      boss = BOSSES[b.boss];
+      b.bossHp = bossMaxHp(b);
+      b.move = boss.first;
+      b.risen = false;
+      b.boost = b.braced = b.chilled = 0;
+      b.burn = { turns: 0, power: 0 };
+      b.hex = { turns: 0, power: 0 };
+      down = true;
+      events.push({ type: 'next', key: b.boss as ArenaKey });
       return false;
     } else events.push({ type: 'won', by: lastHit });
     return true;

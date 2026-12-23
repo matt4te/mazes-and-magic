@@ -1,0 +1,52 @@
+// The colosseum behind a fake vault: who you fight there, and which spells you get to use. No Phaser here.
+// The fighters themselves are in BOSSES (src/battle.ts), and the fight follows the rules of any boss fight.
+import { ArenaKey, Battle, startArena } from './battle';
+import { Known, PAIRS, Spell, TRIOS } from './spells';
+
+export const ARENA_SPELLS = 3; // that the crowd lets you keep
+export const ARENA_HEARTS = 2; // what losing costs, though never your last one
+export const ARENA_PRIZES = 2; // how many of the vault's prizes a win lets you take
+
+// From which floor on: how many you face, and what multiplies their health and their blows. `npm run sim -- arena` measures it.
+// Over players with no upgrades and with 195 shards of them, careful play wins about 3 in 4.
+const ZONES = [
+  { from: 1, foes: 3, tough: 1, might: 1 },
+  { from: 13, foes: 3, tough: 1, might: 1.1 },
+  { from: 16, foes: 4, tough: 1, might: 1 },
+  { from: 19, foes: 4, tough: 1, might: 1.1 },
+  { from: 22, foes: 5, tough: 1, might: 1.05 },
+  { from: 25, foes: 5, tough: 1.2, might: 1.05 },
+  { from: 28, foes: 5, tough: 1.2, might: 1.1 },
+  { from: 31, foes: 5, tough: 1.2, might: 1.15 },
+];
+const zoneOf = (floor: number) => ZONES.filter((z) => floor >= z.from).at(-1)!;
+
+const shuffle = <T,>(from: T[]) => from.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+
+/** Who comes out, in order: never the same one twice, and never the ogre first. */
+export function arenaFoes(floor: number): ArenaKey[] {
+  const foes = shuffle<ArenaKey>(['goblin', 'spider', 'skeleton', 'ghost', 'ogre']).slice(0, zoneOf(floor).foes);
+  return foes[0] === 'ogre' ? foes.reverse() : foes;
+}
+
+const ATTACK: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
+const DEFEND: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy'];
+
+/** The spells you may use: at random, but always one that attacks and one that defends if you hold them, and as few pairs and trios as that allows. */
+export function arenaSpells(held: Known[]): Known[] {
+  if (held.length <= ARENA_SPELLS) return held.map((k) => ({ ...k }));
+  const sets: Known[][] = [];
+  for (let i = 0; i < held.length; i++) for (let j = i + 1; j < held.length; j++) for (let k = j + 1; k < held.length; k++) sets.push([held[i], held[j], held[k]]);
+  const cost = (set: Known[]) => {
+    const has = (keys: Spell[]) => keys.some((key) => set.some((s) => s.key === key));
+    const whole = (keys: Spell[]) => keys.every((key) => set.some((s) => s.key === key));
+    return (has(ATTACK) ? 0 : 100) + (has(DEFEND) ? 0 : 100) + [...PAIRS, ...TRIOS].filter((c) => whole(c.spells)).length;
+  };
+  const best = Math.min(...sets.map(cost));
+  return shuffle(sets.filter((s) => cost(s) === best))[0].map((k) => ({ ...k }));
+}
+
+/** The battle potion and Second wind stay out of it: they're for bosses. */
+export const arenaFight = (floor: number, hearts: number, playerLevel: number, perks: Parameters<typeof startArena>[5], { tough, might } = zoneOf(floor)): Battle => {
+  return startArena(arenaFoes(floor), tough, might, hearts, playerLevel, { ...perks, wind: false, potion: false });
+};

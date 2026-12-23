@@ -7,7 +7,9 @@ import { blend } from './ui';
 
 type Hall = { dark: number; brick: number; brickDark: number; mortar: number; cap: number; tiles: number[]; grout: number; trim: number; banner: number; light: number; deep: number };
 
-const HALLS: Record<BossKey, Hall> = {
+export type HallKey = BossKey | 'arena';
+const HALLS: Record<HallKey, Hall> = {
+  arena: { dark: 0x140c0a, brick: 0x8a6440, brickDark: 0x745234, mortar: 0x3a2618, cap: 0xd8b586, tiles: [0x8a6d48, 0x92754e, 0x806442], grout: 0x6a5236, trim: 0xffd166, banner: 0xa8302c, light: 0xffb050, deep: 0x1a0f0c },
   goblinKing: { dark: 0x150a18, brick: 0x6b2f4a, brickDark: 0x57253f, mortar: 0x33152a, cap: 0xa67a9a, tiles: [0x4a3350, 0x523958, 0x432d49], grout: 0x2b1b32, trim: 0xffd166, banner: 0xa3243f, light: 0xffa040, deep: 0x2a0d1c },
   spiderQueen: { dark: 0x100b14, brick: 0x5a4450, brickDark: 0x4a3742, mortar: 0x271b24, cap: 0x9a94a2, tiles: [0x3a3038, 0x42363f, 0x332a31], grout: 0x211a20, trim: 0xcfcbd6, banner: 0x5a2f66, light: 0xff86a4, deep: 0x120a14 },
   lurker: { dark: 0x070f12, brick: 0x2c5353, brickDark: 0x234444, mortar: 0x12282b, cap: 0x6f9a8a, tiles: [0x28423f, 0x2d4a45, 0x233a39], grout: 0x142624, trim: 0x8fbf5c, banner: 0x2f5a3f, light: 0x9cff7a, deep: 0x050b0d },
@@ -21,7 +23,7 @@ const HALLS: Record<BossKey, Hall> = {
   satan: { dark: 0x120406, brick: 0x5e2024, brickDark: 0x4a181d, mortar: 0x22090c, cap: 0xb0685a, tiles: [0x2e171b, 0x361b1f, 0x271317], grout: 0x170a0c, trim: 0xffc25a, banner: 0x8a1420, light: 0xff5a2a, deep: 0x200606 },
 };
 /** The colour of a boss's torchlight. */
-export const hallLight = (boss: BossKey) => HALLS[boss].light;
+export const hallLight = (boss: HallKey) => HALLS[boss].light;
 
 // In art pixels. The boss stands in front of the alcove; panels cover the wall's top corners.
 const W = 180;
@@ -37,7 +39,28 @@ const gap = (x: number, y: number, r: number) => (y < NOOK.y ? Math.hypot(x - NO
 
 // What stands in the alcove behind each boss; undefined shows the dark at the back.
 type Nook = (x: number, y: number, h: Hall) => number | undefined;
-const NOOKS: Record<BossKey, Nook> = {
+const NOOKS: Record<HallKey, Nook> = {
+  // The crowd, packed in rows above the gate the fighters come out of.
+  arena: (x, y) => {
+    const d = Math.abs(x + 0.5 - NOOK.x);
+    if (y > 78) {
+      if (y < 81) return 0xd8b586;
+      if (d > 21) return (Math.floor(y / 6) + (d > 27 ? 1 : 0)) % 2 ? 0x745234 : 0x8a6440;
+      if (d > 19) return 0x3a2618;
+      return Math.floor(d + 1) % 6 < 2 && y < 96 ? 0x9aa0ac : y === 88 ? 0x6d7480 : undefined; // half raised
+    }
+    const row = Math.floor((y - 42) / 9);
+    const j = (((y - 42) % 9) + 9) % 9;
+    const across = x - NOOK.x + 120 + (row % 2) * 4;
+    const i = across % 8;
+    const who = noise(Math.floor(across / 8), row + 70);
+    const skin = [0x6f9a4a, 0xb8b0a0, 0x8a6fb0, 0xc08a5a][Math.floor(who * 4)];
+    const up = who > 0.55 ? 1 : 0; // some of them are on their feet
+    if (j >= 2 - up && j < 6 - up && i > 0 && i < 6) return j === 3 - up && (i === 2 || i === 4) ? 0xffe27a : skin;
+    if (who > 0.8 && (i === 0 || i === 6) && j < 5) return skin; // arms in the air
+    if (j >= 6 - up && i < 7) return blend(skin, 0x1a0f0c, 0.6);
+    return undefined;
+  },
   // A gilded throne among heaps of coins.
   goblinKing: (x, y, h) => {
     const d = Math.abs(x + 0.5 - NOOK.x);
@@ -205,7 +228,7 @@ const NOOKS: Record<BossKey, Nook> = {
 };
 
 /** Paints the hall once for each boss and returns its texture key. */
-export function makeBossHall(scene: Phaser.Scene, boss: BossKey) {
+export function makeBossHall(scene: Phaser.Scene, boss: HallKey) {
   const key = `hall-${boss}`;
   if (scene.textures.exists(key)) return key;
   const h = HALLS[boss];

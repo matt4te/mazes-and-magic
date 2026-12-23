@@ -4,6 +4,7 @@
 import { POTION_HIT, POTION_TURNS } from './battle';
 import { RUNES } from './runes';
 import { PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
+import { ARENA_SPELLS } from './arena';
 import { PRIZES } from './vault';
 
 export type HelpIcon =
@@ -12,7 +13,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Fifteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the locked vault, boss fights, bosses' tricks), because each must fit the screen.
+// Fifteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the locked vault and the colosseum, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -96,6 +97,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'key' }, label: 'The golden key', color: '#ffd166', text: 'A monster on that floor carries it, and glows gold. However it dies, the key drops where it fell and shines through the fog. Glide over it, then glide into the vault. The key only works on that floor.' },
   { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one.' },
   ...PRIZES.map((p): HelpLine => ({ icon: { sprite: p.icon }, label: p.name, color: p.text, text: `${p.about}.`, indent: true })),
+  { icon: { sprite: 'bones' }, label: 'The colosseum', color: '#ff8a80', text: `About one vault in three is a trap. Look for bones by the door, and listen for a faint cheer. Inside you fight 3 to 5 monsters in a row, as in a boss fight, with only ${ARENA_SPELLS} of your spells. Win and you take two treasures. Lose and it costs 2 hearts, but never your last one. Battle potions and Second wind don't work there.` },
 ], [
   { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick.' },
   { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },

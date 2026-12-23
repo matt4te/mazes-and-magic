@@ -27,6 +27,7 @@ export class OutcastScene extends Phaser.Scene {
   }
 
   create() {
+    this.scene.bringToTop(); // a practice link adds MazeScene last
     this.offer();
   }
 

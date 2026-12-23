@@ -9,7 +9,7 @@ const AHEAD = 0.6; // seconds of music queued up, so a slow frame can't make it 
 const FADE = 1.2;
 const CUT = 0.05; // for cutMusic(): as good as instant, without a click
 
-export type Theme = 'title' | 'waking' | 'climb' | 'dawn' | 'maze' | BossKey;
+export type Theme = 'title' | 'waking' | 'climb' | 'dawn' | 'maze' | 'arena' | BossKey;
 type Score = { step: number; echo: number; play: (o: Out, i: number) => void }; // step and echo in seconds
 
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12); // MIDI note numbers: 69 is A4, 12 to an octave
@@ -232,7 +232,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey, number> = { goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6, satan: -5 };
+const BOSS_SHIFT: Record<BossKey | 'arena', number> = { arena: 4, goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6, satan: -5 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
@@ -253,7 +253,7 @@ const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 47, tune: [75, _, 71, _, 75, _, 78, _] },
 ];
 
-function bossScore(boss: BossKey): Score {
+function bossScore(boss: BossKey | 'arena'): Score {
   const shift = BOSS_SHIFT[boss];
   return {
     step: boss === 'wizard' ? 0.185 : boss === 'satan' ? 0.178 : boss === 'sleeper' ? 0.25 : 0.21, // the wizard's is faster, Satan's faster still, the Sleeper's heavier
@@ -262,6 +262,7 @@ function bossScore(boss: BossKey): Score {
       const bar = MARCH[Math.floor(i / 8) % MARCH.length];
       const at = i % 8;
       tone(o, { f: hz(bar.root + BASS[at] + shift), type: 'sawtooth', len: 0.19, vol: at % 4 ? 0.1 : 0.14 });
+      if (boss === 'arena' && (at === 4 || at === 6 || at === 7)) noise(o, { f: 1500, type: 'bandpass', q: 1.2, len: 0.07, vol: 0.5 }); // the crowd claps along
       if (boss === 'timekeeper' && at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3600, type: 'bandpass', q: 9, len: 0.03, vol: 0.45 }); // tick, tock
       if (boss === 'sleeper' && i % 16 === 0) noise(o, { f: 180, to: 520, type: 'bandpass', q: 1.5, len: 3.4, vol: 0.4, attack: 1.7 }); // one long breath
       if (boss === 'satan' && at % 4 === 2) for (const f of [233, 349, 622]) tone(o, { f, type: 'triangle', len: 0.3, vol: 0.05 }); // a hammer on iron

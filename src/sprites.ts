@@ -1057,6 +1057,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  // What's left of the last ones to try the colosseum, by its door.
+  bones: {
+    palette: { w: '#d9d3c4', W: '#a39c8d', k: '#2a2233' },
+    rows: [
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '..........www...',
+      '.........wwwww..',
+      '.w.....w.wkwkw..',
+      '..ww.ww..wwwww..',
+      '....w.....WwW...',
+      '..WW.WW.........',
+      '.W.....W.wwwww..',
+      '................',
+      '................',
+    ],
+  },
   'rune-echo': {
     palette: { s: '#8b86a0', S: '#4b4660', d: '#2e2a40', g: '#7bdff2' },
     rows: [

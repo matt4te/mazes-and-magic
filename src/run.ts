@@ -271,7 +271,9 @@ export function newDeepRun(spells: Known[]): Run {
 }
 
 /** The fight at the end of this floor. */
-export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes });
+/** What you bring to any fight, a boss's or the colosseum's. */
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes });
+export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, fightPerks(run));
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
 export function openSlots(c: Carry, floor: number) {

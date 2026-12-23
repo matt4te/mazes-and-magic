@@ -2,23 +2,28 @@
 // The player tries out every action in its head a few times and takes the best, so it plays better than most people.
 // Compare its numbers with each other rather than trusting any one of them. Set SET=Avalanche to run one row, and SLIP=0.25 to make a quarter of its turns careless, which is closer to a person.
 // `npm run sim -- run [runs]` plays whole deep runs instead, from the draft to the last boss (see the end of this file). OWN=well and LOST=1 run one set of upgrades, or one kind of maze, so several can run side by side.
+// VAULTS=0 leaves the locked vaults and the colosseum out of those runs.
 // NEW=0 leaves boons and the Runesmith out of those runs, XP=1600 is what the win that opened them was worth, and TRADE=1 buys the trader's level-up card on every floor that has him.
+// `npm run sim -- arena [fights] [floor]` plays the colosseum instead, with random spells at 2 or 3 hearts, careful and careless side by side. TRY=1.2,1.5 tries other health and blows.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
+import { vaultFor } from '../src/vault';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
-const FIGHTS = RUNS ? 0 : Number(process.argv[2] ?? 100);
+const ARENA = process.argv[2] === 'arena';
+const FIGHTS = RUNS || ARENA ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
-const SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
+let SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
 const GUARDS: Action[] = ['ward', 'freeze', 'blink', 'decoy'];
 const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
 
@@ -70,7 +75,9 @@ function loadout(set: Spell[], floor: number): Known[] {
 
 const randomSet = () => SPELLS.map((s) => [Math.random(), s.key] as const).sort((a, b) => a[0] - b[0]).map(([, key]) => key);
 
-const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, casts: { ...b.casts }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms], clock: [...b.clock], sealed: [...b.sealed] });
+const copy = (b: Battle): Battle => ({ ...b, cooldowns: { ...b.cooldowns }, casts: { ...b.casts }, burn: { ...b.burn }, thorns: { ...b.thorns }, hex: { ...b.hex }, lock: { ...b.lock }, venom: { ...b.venom }, cursed: { ...b.cursed }, form: b.form && { ...b.form, plan: [...b.form.plan] }, forms: [...b.forms], clock: [...b.clock], sealed: [...b.sealed], arena: b.arena && { ...b.arena, left: [...b.arena.left] } });
+// What's left of the enemy, from 1 to 0: all of them, in the colosseum.
+const foeLeft = (b: Battle) => (b.bossHp / bossMaxHp(b) + (b.arena?.left.length ?? 0)) / (b.arena?.size ?? 1);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const choices = (b: Battle, held: Known[]): Action[] => ['staff', ...held.map((k) => k.key).filter((k) => ready(b, k))];
 
@@ -87,7 +94,7 @@ function score(start: Battle, first: Action, held: Known[], level: number) {
       events = takeTurn(b, guards.length ? pick(guards) : c.length > 1 ? pick(c.slice(1)) : 'staff', held, level);
     }
     const won = events[events.length - 1]?.type === 'won';
-    sum += b.hp <= 0 ? -1 - b.bossHp / bossMaxHp(b) : won ? 2 + b.hp / b.maxHp : (b.hp / b.maxHp) * 1 - b.bossHp / bossMaxHp(b);
+    sum += b.hp <= 0 ? -1 - foeLeft(b) : won ? 2 + b.hp / b.maxHp : (b.hp / b.maxHp) * 1 - foeLeft(b);
   }
   return sum;
 }
@@ -118,7 +125,7 @@ function play(b: Battle, held: Known[], level: number) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = RUNS ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
+for (let floor = RUNS || ARENA ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
@@ -142,6 +149,7 @@ const LOST = process.env.LOST ? [Number(process.env.LOST)] : [0.5, 1, 1.5, 2];
 const DRAFT = 6;
 const WIN_XP = Number(process.env.XP ?? 940); // what the win that opens the mode is worth
 const NEW = process.env.NEW !== '0';
+const VAULTS = process.env.VAULTS !== '0';
 const TRADE = !!process.env.TRADE;
 const TRADER_TO = 30; // he isn't on the last floors
 const FLOOR_XP = 40; // from a maze's monsters and its exit
@@ -207,6 +215,7 @@ function deepRun(own: Owned, lost: number) {
   const boons: Boons = {};
   const magic = { runes: {} as Runes, casts: {} as Casts };
   let smith: ReturnType<typeof smithFor> | undefined;
+  let vault: ReturnType<typeof vaultFor> | undefined;
   // Ranks first, then a boon for each level left over.
   const levelUp = (n: number, bosses = true) => {
     for (let left = spend(held, n); NEW && left > 0; left--) {
@@ -236,6 +245,23 @@ function deepRun(own: Owned, lost: number) {
     if (TRADE && floor <= TRADER_TO) levelUp(1);
     smith = smithFor(floor, smith, 0);
     if (NEW && smith.floor === floor) buyRune(magic, smithOffers(smith, held, magic.runes), held);
+    vault = vaultFor(floor, vault, [smith.floor]);
+    if (VAULTS && vault.floor === floor) {
+      let prizes = 1;
+      if (vault.fake) {
+        const won = play(arenaFight(floor, hearts, level, { hp: own.hp + boonHp(boons), sharp: boonSharp(boons), quick: own.quick, weapon: own.weapon, runes: magic.runes }), arenaSpells(held), level).won;
+        prizes = won ? ARENA_PRIZES : 0;
+        if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
+      }
+      // Hearts if you're short of them, then a rune, then a level-up, as long as it shows them.
+      const shown = vault.deal.filter((key) => key !== 'heal' || hearts < max).slice(0, 3);
+      const wants = [...(hearts <= max - 2 ? ['heal'] : []), 'rune', 'level', 'heal'].filter((key) => (shown as string[]).includes(key));
+      for (const key of [...new Set(wants)].slice(0, prizes)) {
+        if (key === 'heal') hearts = max;
+        else if (key === 'level') levelUp(1);
+        else buyRune(magic, ['shelter', 'haste', 'echo'], held);
+      }
+    }
     if (!bossOn(floor)) continue;
     const b = startBattle(floor, hearts, level, { hp: own.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: own.quick, weapon: own.weapon, runes: magic.runes });
     if (!play(b, held, level).won) return { floor, by: 'boss' };
@@ -262,5 +288,22 @@ if (RUNS) {
       });
       console.log(`  ${lost.toFixed(1)} hearts a floor: wins ${share(all.filter((r) => r.by === 'won').length, n)}   ${zones.join('   ')}`);
     }
+  }
+}
+
+// ---- The colosseum ----
+
+if (ARENA) {
+  const n = Number(process.argv[3] ?? 200);
+  const only = Number(process.argv[4] ?? 0);
+  const TRY = process.env.TRY ? { tough: Number(process.env.TRY.split(',')[0]), might: Number(process.env.TRY.split(',')[1]) } : undefined; // TRY=1.2,1.5: other health and blows than src/arena.ts has
+  for (const floor of only ? [only] : [10, 13, 16, 19, 22, 25, 28, 31]) {
+    const level = 1 + levelUps(floor);
+    const rate = (perks: object, slip: number) => {
+      SLIP = slip;
+      const all = Array.from({ length: n }, () => play(arenaFight(floor, pick([2, 3]), level, perks, TRY), arenaSpells(loadout(randomSet(), floor)), level));
+      return `${String(Math.round((100 * all.filter((f) => f.won).length) / n)).padStart(3)}% in ${Math.round(all.reduce((sum, f) => sum + f.turn, 0) / n)} turns`;
+    };
+    console.log(`Floor ${floor}, ${ARENA_SPELLS} spells: careful ${rate({}, 0)}, careless ${rate({}, 0.25)}   upgraded: careful ${rate(UPGRADED, 0)}, careless ${rate(UPGRADED, 0.25)}`);
   }
 }

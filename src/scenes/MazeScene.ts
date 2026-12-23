@@ -14,6 +14,8 @@ import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, R
 import { openSmith } from '../smith';
 import { PrizeKey, prizeInfo, VAULT_GOLD, VAULT_SHARDS, vaultFor, vaultLeft, vaultOffers, VaultSpot } from '../vault';
 import { openVault } from '../vaultMenu';
+import { ARENA_HEARTS, arenaSpells } from '../arena';
+import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
@@ -1035,6 +1037,7 @@ export class MazeScene extends Phaser.Scene {
       const near = dist.has(`${this.vaultX},${this.vaultY}`);
       if (near && !this.vaultSeen) {
         this.vaultSeen = true;
+        if (this.vaultSpot.fake && !this.vaultSpot.beaten) play('cheer');
         if (this.spellUi.size) this.flashHint(this.hasKey ? 'The vault! Glide into it' : 'A locked vault! A glowing monster has the key', KEY_COLOR, 2600);
       }
       this.vault.setVisible(this.vaultSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
@@ -4991,7 +4994,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.vaultX < 0) return;
     const c = this.cellCenter(this.vaultX, this.vaultY);
     const light = this.halo(c.x, c.y, 0xffd166);
-    const img = this.add.image(c.x, c.y, 'vaultShut').setScale(this.spriteScale() * 1.1).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
+    const img = this.add.image(c.x, c.y, this.vaultSpot.beaten ? 'vaultOpen' : 'vaultShut').setScale(this.spriteScale() * 1.1).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
     this.halos.push({ of: img, light, alpha: 0.6 });
     img.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (!this.isTap(p) || this.paused || this.moving || this.done) return;
@@ -4999,11 +5002,20 @@ export class MazeScene extends Phaser.Scene {
       else this.flashHint(this.hasKey ? 'Glide into the vault to open it' : 'Find the glowing monster. It has the key', KEY_COLOR);
     });
     this.vault = img;
+    if (!this.vaultSpot.fake) return;
+    // The one thing that gives a fake away before you open it, apart from the cheer: bones by its door.
+    const [d] = this.open[this.vaultY][this.vaultX];
+    const by = this.cellCenter(this.vaultX + DELTA[d][0], this.vaultY + DELTA[d][1]);
+    this.add.image(by.x + this.cell * 0.14, by.y + this.cell * 0.14, 'bones').setScale(this.spriteScale() * 0.62).setAlpha(0.85).setDepth(DEPTH_GROUND);
   }
 
   // One of the floor's ordinary monsters gets the key, and glows with it.
   private giveKey() {
     if (!this.vault) return;
+    if (this.vaultSpot.beaten) {
+      this.hasKey = true; // it already stands open
+      return;
+    }
     const able = this.enemies.filter((e) => KEY_KINDS.includes(e.kind));
     if (!able.length) {
       this.hasKey = true; // nobody to carry it: never leave a vault that can't be opened
@@ -5067,7 +5079,7 @@ export class MazeScene extends Phaser.Scene {
   private tryVault() {
     if (this.paused || this.done || !this.vault) return;
     if (!vaultLeft(this.vaultSpot)) {
-      this.flashHint('The vault is empty', '#8f7cb3');
+      this.flashHint(this.vaultSpot.shut ? 'The colosseum is closed to you' : 'The vault is empty', '#8f7cb3');
       return;
     }
     if (!this.hasKey) {
@@ -5075,6 +5087,10 @@ export class MazeScene extends Phaser.Scene {
       const { x } = this.cellCenter(this.vaultX, this.vaultY);
       this.tweens.add({ targets: this.vault, x: x + this.cell * 0.05, duration: 45, yoyo: true, repeat: 3, onComplete: () => this.vault?.setX(x) });
       this.flashHint('Locked. A glowing monster on this floor has the key', KEY_COLOR, 2600);
+      return;
+    }
+    if (this.vaultSpot.fake && !this.vaultSpot.beaten) {
+      this.enterArena();
       return;
     }
     play('unlock');
@@ -5085,12 +5101,51 @@ export class MazeScene extends Phaser.Scene {
     this.choosePrize();
   }
 
+  // A fake: the door slams behind you. The save counts it as lost until you win, as with the Outcast's bets.
+  private enterArena() {
+    const spot = this.vaultSpot;
+    const before = this.saved.hearts;
+    this.keyUi?.destroy();
+    this.keyUi = undefined;
+    spot.shut = true;
+    this.saved.hearts = Math.max(1, before - ARENA_HEARTS);
+    this.saveVault();
+    play('bossDoor');
+    shake(this, 260, 0.012);
+    const fight: ArenaRun = {
+      ...this.carry(),
+      level: this.level,
+      spells: arenaSpells(this.spells),
+      onDone: (won) => {
+        playMusic('maze', this.level);
+        this.vault?.setTexture('vaultOpen');
+        if (won) {
+          spot.shut = false;
+          spot.beaten = true;
+          this.saved.hearts = before;
+          this.saveVault();
+          this.choosePrize();
+          return;
+        }
+        const lost = Math.min(ARENA_HEARTS, this.hearts - 1);
+        if (!lost) return;
+        play('hurt');
+        this.hearts -= lost;
+        this.updateHearts();
+        this.cameras.main.flash(200, 200, 30, 50);
+        this.floatText(this.player.x, this.player.y, `-${lost} heart${lost === 1 ? '' : 's'}`, '#ff8a9a');
+      },
+    };
+    this.scene.launch('ArenaScene', fight);
+    this.scene.pause();
+  }
+
   private choosePrize() {
     this.setFrozen(true);
     this.choosing = true;
     openVault(this, {
       offers: vaultOffers(this.vaultSpot, { hearts: this.hearts, maxHearts: this.maxHearts, shield: this.shield, spells: this.spells, runes: this.carved }),
-      say: 'Take one of its treasures',
+      say: !this.vaultSpot.beaten ? 'Take one of its treasures' : this.vaultSpot.taken.length ? 'And one more' : 'You earned it. Take two!',
       depth: DEPTH_MENU,
       onTake: (key) => {
         this.choosing = false;
@@ -5122,7 +5177,7 @@ export class MazeScene extends Phaser.Scene {
       },
       onClose: () => {
         this.closeSmith = undefined;
-        if (got) this.setFrozen(false);
+        if (got && !vaultLeft(this.vaultSpot)) this.setFrozen(false);
         else this.choosePrize();
       },
     });
@@ -5131,6 +5186,10 @@ export class MazeScene extends Phaser.Scene {
   // It goes into the save too, along with the empty vault, so a reload can neither take it back nor give it twice.
   private countPrize(key: PrizeKey) {
     this.vaultSpot.taken.push(key);
+    this.saveVault();
+  }
+
+  private saveVault() {
     this.saved.vault = { ...this.vaultSpot, taken: [...this.vaultSpot.taken] };
     this.save();
   }
@@ -5163,6 +5222,7 @@ export class MazeScene extends Phaser.Scene {
     play('loot');
     this.floatText(this.player.x, this.player.y, key === 'shards' ? `+${VAULT_SHARDS} shards` : key === 'gold' ? `+${VAULT_GOLD} gold` : key === 'level' ? 'Level-up!' : 'Healed!', text);
     this.flashHint(key === 'level' ? 'Choose your level-up card when you leave this floor' : `From the vault: ${name.toLowerCase()}`, text, 2600);
+    if (vaultLeft(this.vaultSpot)) this.choosePrize();
   }
 
   // The Shelter rune's ring, which flickers just before it ends.

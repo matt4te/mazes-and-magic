@@ -353,11 +353,13 @@ Step 4: more to find on late floors, one at a time, best first
   - One floor in every three from floor 10, so five a run. It fills a dead end behind golden bars, and no spell opens it
   - An ordinary monster glows gold and drops the key where it dies, whatever killed it
   - Take one of three: a free rune, a level-up, 25 gold, full hearts and a shield, or 5 shards. Only ones you can use are shown
-- [ ] The colosseum: a fake vault. The door slams behind you, a crowd roars, and you fight 3 to 5 ordinary maze monsters one after another, in the boss fight format. Needs the vault first
+- [x] The colosseum: a fake vault. The door slams behind you, a crowd roars, and you fight 3 to 5 ordinary maze monsters one after another, in the boss fight format. Needs the vault first
   - The arena allows only 3 of your spells, picked to break up your pairs and trios, plus your weapon. Always at least one that attacks and one that defends, if you hold them
   - Your battle health carries over from one monster to the next. Each has one simple trick from the maze: the goblin charges, the spider's bite is venomous, the skeleton rises once, the ghost locks a spell, the ogre slams
   - A small tell sets it apart from a real vault, such as bones by the door and a faint cheer as you come near
-  - Winning pays better than a real vault. To decide: what losing costs. Suggestion: 2 hearts and no prize, but it never ends the run
+  - Winning pays better than a real vault: two of its three prizes. Losing costs 2 hearts and pays nothing, but never takes your last heart
+  - About one vault in three is one. 3 monsters on floors 10 to 15, 4 to floor 21 and 5 after. The battle potion and Second wind stay out of it
+  - Simulated wins with random spells at 2 or 3 hearts, careful and careless: about 61% and 52% with no upgrades, 89% and 82% with 195 shards of them
 - [ ] Champions: now and then a monster is bigger, glows and has one extra trick (fast, splits in two, shielded once). Killing it drops a prize like the treasure goblin's
 - [ ] Strange floors: about one in six late floors has a twist, named on arrival ("Goblin market", "Lights out", "Rat king's nest"), with better pay to match
 - [ ] The goblin's hoard: now and then, catching the treasure goblin opens a portal to a small room full of gold. Only worth it once gold has a use
