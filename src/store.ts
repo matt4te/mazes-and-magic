@@ -9,7 +9,8 @@ const asked = params.get('floor');
 export const practising = /^\d{1,3}$/.test(asked ?? '');
 export const askedFloor = practising ? Number(asked) : 1;
 export const askedSpells = practising ? (params.get('spells') ?? '') : ''; // &spells=ward,thorns: hold these
-export const askedGoblin = practising && params.has('goblin'); // &goblin: the treasure goblin is on every floor from 2
+export const askedHoard = practising && params.has('hoard'); // &hoard: the treasure goblin is on every floor from 2, and catching him always opens his hoard
+export const askedGoblin = askedHoard || (practising && params.has('goblin')); // &goblin: the treasure goblin is on every floor from 2
 export const askedSmith = practising && params.has('runesmith'); // &runesmith: the Runesmith is on every floor from 10
 export const askedVault = practising && params.has('vault'); // &vault: a locked vault is on every floor from 10
 export const askedArena = practising && params.has('arena'); // &arena: the same, but every one is the colosseum

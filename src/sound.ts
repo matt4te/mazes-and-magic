@@ -9,7 +9,7 @@ const HEADROOM = 0.6; // after the limiter: leaves room for the music, so the tw
 // A little random pitch, so sounds you hear constantly don't grate.
 const vary = () => 0.94 + Math.random() * 0.12;
 
-// `n` is only used by glide (how many cells it covers) and step.
+// `n` is only used by glide (how many cells it covers), coin and step.
 export const SOUNDS = {
   tap: (o) => tone(o, { f: 660, to: 880, type: 'triangle', len: 0.06, vol: 0.15 }),
   glide: (o, n) => {
@@ -243,6 +243,18 @@ export const SOUNDS = {
   loot: (o) => {
     run(o, [587, 784, 988, 1175], 0.07, { type: 'triangle', len: 0.28, vol: 0.19 });
     run(o, [2349, 2794, 2637, 3136, 2960], 0.05, { type: 'sine', at: 0.28, len: 0.12, vol: 0.09 });
+  },
+  // A portal opens or shuts: a rising swirl, with gold ringing inside.
+  portal: (o) => {
+    noise(o, { f: 400, to: 2600, type: 'bandpass', q: 3, len: 0.7, vol: 0.5, attack: 0.3 });
+    for (const f of [294, 440]) tone(o, { f, to: f * 2, type: 'triangle', len: 0.65, vol: 0.14 });
+    run(o, [1568, 1976, 2349, 3136], 0.09, { type: 'sine', at: 0.35, len: 0.25, vol: 0.08 });
+  },
+  // One coin in the hoard. `n` is how many you've had on this glide: each rings higher.
+  coin: (o, n) => {
+    const f = 988 * 2 ** (Math.min(n, 9) / 6);
+    tone(o, { f, len: 0.05, vol: 0.1 });
+    tone(o, { f: f * 1.335, at: 0.05, len: 0.14, vol: 0.1 });
   },
   // A necromancer calls something back: a low, wrong chord swelling up.
   raise: (o) => {

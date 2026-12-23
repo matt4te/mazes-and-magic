@@ -1231,6 +1231,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  // A fat sack in the goblin's hoard, spilling over.
+  goldSack: {
+    palette: { s: '#a8743f', S: '#7a4f28', l: '#c9975c', t: '#f4e3b0', y: '#ffd166', Y: '#fff3a0', o: '#d99a2b' },
+    rows: [
+      '................',
+      '......yY........',
+      '....yYyyoy......',
+      '...yyoyYyyyo....',
+      '...tttttttttt...',
+      '....lsssssss....',
+      '...lssssssssS...',
+      '..lssssyysssSS..',
+      '..lsssyYyosssS..',
+      '.lssssyyyosssSS.',
+      '.lssssyyoosssSS.',
+      '.lsssssoosssSSS.',
+      '.lsssssssssSSSS.',
+      '..ssssssssSSSSy.',
+      '...sSSSSSSSS.yYy',
+      '..............o.',
+    ],
+  },
   // Upgrade board icons.
   feather: {
     palette: { w: '#fff3c4', y: '#ffd166', o: '#d98f2b', b: '#8a5a2b' },

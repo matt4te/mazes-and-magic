@@ -282,20 +282,20 @@ function freshCanvas(scene: Phaser.Scene, key: string, w: number, h: number) {
 
 const MAZE_KEY = 'dungeon';
 
-/** The floor and walls, as one image. Call `draw()` again whenever a wall opens. */
+/** The floor and walls, as one image. A cell with no way in or out is solid stone (only the goblin's hoard has those). Call `draw()` again whenever a wall opens. */
 export class DungeonArt {
   private tex: Phaser.Textures.CanvasTexture;
   private data: ImageData;
 
-  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number) {
+  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY) {
     const w = open[0].length * ART + PAD * 2;
     const h = open.length * ART + PAD * 2;
-    this.tex = freshCanvas(scene, MAZE_KEY, w, h);
+    this.tex = freshCanvas(scene, key, w, h);
     this.tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
     this.data = this.tex.getContext().createImageData(w, h);
     this.draw();
     const s = cell / ART;
-    scene.add.image(ox - PAD * s, oy - PAD * s, MAZE_KEY).setOrigin(0).setScale(s);
+    scene.add.image(ox - PAD * s, oy - PAD * s, key).setOrigin(0).setScale(s);
   }
 
   draw() {
@@ -453,6 +453,7 @@ export class DungeonArt {
       line.forEach((o, x) => {
         const l = PAD + x * ART - WALL_REACH;
         const u = PAD + y * ART - WALL_REACH;
+        if (!o.size) block(l, u, ART + 4, ART + 3);
         if (!o.has('N')) block(l, u, ART + 4, 3);
         if (!o.has('W')) block(l, u, 4, ART + 3);
         if (x === line.length - 1 && !o.has('E')) block(l + ART, u, 4, ART + 3);

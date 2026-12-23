@@ -19,6 +19,7 @@ import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
+import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
@@ -26,6 +27,7 @@ import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { openStall } from '../stall';
 import { Bargain, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
+import { hoardOpens } from '../hoard';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -461,6 +463,7 @@ export class MazeScene extends Phaser.Scene {
   private kingMet = false;
   private hoard = 0; // gold the rats took to their king, and how much of it the save lost
   private hoardSaved = 0;
+  private portalDue = false; // his hoard opens as soon as the hit-stop is over
   private treasureLost = -1; // ms he's been out of your sight; -1 until you first see him
   private shopOpen = false;
   private shopMenu!: Phaser.GameObjects.Container;
@@ -623,6 +626,7 @@ export class MazeScene extends Phaser.Scene {
     this.shelterUntil = 0;
     this.treasure = this.deep ? noTreasure(this.level) : data.treasure?.floor === this.level ? { ...data.treasure } : rollTreasure(this.level);
     this.treasureLost = -1;
+    this.portalDue = false;
     this.champion = championFor(this.level, data.champion);
     this.championMet = false;
     this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor]);
@@ -905,6 +909,10 @@ export class MazeScene extends Phaser.Scene {
     this.showShelter();
     this.drawShadows(time);
     if (this.paused || this.done || stopped(this)) return;
+    if (this.portalDue) {
+      this.enterHoard();
+      return;
+    }
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
     this.tickKey(time);
@@ -1619,6 +1627,30 @@ export class MazeScene extends Phaser.Scene {
     play('loot');
     hitStop(this, 60);
     this.payLoot(img, 'Caught him!');
+    this.portalDue = hoardOpens(this.level);
+  }
+
+  // A room full of gold, in its own scene, with this one paused underneath. The gold is saved as you take it,
+  // so a reload keeps it but ends the visit: he's already caught.
+  private enterHoard() {
+    this.portalDue = false;
+    const visit: HoardVisit = {
+      floor: this.level,
+      x: this.player.x,
+      y: this.player.y,
+      onGold: (n) => {
+        this.gold += n;
+        this.saved.gold += n;
+        this.updateGold();
+        this.save();
+      },
+      onDone: (now) => {
+        this.invulnUntil = now + this.safeMs(); // this scene's own clock is still behind
+        irisIn(this, this.player.x, this.player.y, 420, DEPTH_IRIS);
+      },
+    };
+    this.scene.launch('HoardScene', visit);
+    this.scene.pause();
   }
 
   // A treasure goblin's prize, or a champion's. It works at once and is saved at once. `at`: where it comes from.

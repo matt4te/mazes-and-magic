@@ -369,7 +369,9 @@ Step 4: more to find on late floors, one at a time, best first
   - [x] Pitch dark (not "Lights out", which is one of the Outcast's games): you see 2 steps and forget the way behind you, with twice the torches. Kills pay double gold and XP
   - [x] Rat king's nest: only rats, and a king who takes 3 hits, runs and calls 2 more rats at each. He holds the gold they steal. Two prizes for killing him, but you can just leave
   - [x] Goblin market: three stalls with one thing each at half price. Only goblins and looters, more of them, and each hit from one also costs 3 gold
-- [ ] The goblin's hoard: now and then, catching the treasure goblin opens a portal to a small room full of gold. Only worth it once gold has a use
+- [x] The goblin's hoard: from floor 10, 3 catches in 10 also open a portal to a room of gold, about one a run
+  - 12 seconds, no monsters, and the maze waits. Glides only stop at walls and pillars. You keep his usual prize as well
+  - 35 gold in each room: 20 coins and 5 sacks of 3. Simulated, a slow player leaves with about 18 and a practised one with 25. To tune after playing
 - Lower priority: a lost hero to lead to the exit. Charming, but hard to make fair when one swipe crosses half a corridor
 
 Step 5: the story (needs nothing from the steps above, so it can be built any time)

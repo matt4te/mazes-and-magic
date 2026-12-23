@@ -5,12 +5,15 @@
 // VAULTS=0 leaves the locked vaults and the colosseum out of those runs.
 // NEW=0 leaves boons and the Runesmith out of those runs, XP=1600 is what the win that opened them was worth, and TRADE=1 buys the trader's level-up card on every floor that has him.
 // `npm run sim -- arena [fights] [floor]` plays the colosseum instead, with random spells at 2 or 3 hearts, careful and careless side by side. TRY=1.2,1.5 tries other health and blows.
+// `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
+import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, makeHoard } from '../src/hoard';
+import type { Dir } from '../src/maze';
 import { vaultFor } from '../src/vault';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
@@ -18,7 +21,8 @@ import { Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsWith, rollSlotCards, Spe
 
 const RUNS = process.argv[2] === 'run';
 const ARENA = process.argv[2] === 'arena';
-const FIGHTS = RUNS || ARENA ? 0 : Number(process.argv[2] ?? 100);
+const HOARD = process.argv[2] === 'hoard';
+const FIGHTS = RUNS || ARENA || HOARD ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
@@ -125,7 +129,7 @@ function play(b: Battle, held: Known[], level: number) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = RUNS || ARENA ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
+for (let floor = RUNS || ARENA || HOARD ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
@@ -305,5 +309,59 @@ if (ARENA) {
       return `${String(Math.round((100 * all.filter((f) => f.won).length) / n)).padStart(3)}% in ${Math.round(all.reduce((sum, f) => sum + f.turn, 0) / n)} turns`;
     };
     console.log(`Floor ${floor}, ${ARENA_SPELLS} spells: careful ${rate({}, 0)}, careless ${rate({}, 0.25)}   upgraded: careful ${rate(UPGRADED, 0)}, careless ${rate(UPGRADED, 0.25)}`);
+  }
+}
+
+// ---- The goblin's hoard ----
+
+if (HOARD) {
+  const n = Number(process.argv[3] ?? 1000);
+  const rooms = Array.from({ length: n }, makeHoard);
+  const total = (room: (typeof rooms)[number]) => [...room.gold.values()].reduce((a, b) => a + b, 0);
+  console.log(`${n} rooms, ${HOARD_COLS}x${HOARD_ROWS}, ${total(rooms[0])} gold in each`);
+  for (const { pillars, gold, start } of rooms.slice(0, 2)) {
+    for (let y = 0; y < HOARD_ROWS; y++) console.log(Array.from({ length: HOARD_COLS }, (_, x) => (pillars.has(`${x},${y}`) ? '#' : x === start.x && y === start.y ? '@' : ({ 1: 'o', 3: '$' } as Record<number, string>)[gold.get(`${x},${y}`) ?? 0] ?? '.')).join(' '));
+    console.log('');
+  }
+  // They take the glide worth most, or at random when careless. With nothing in reach, they look for the shortest way to some.
+  for (const [who, think, slip] of [['Perfect', 0, 0], ['Quick', 250, 0.1], ['Usual', 450, 0.25], ['Slow', 700, 0.35], ['Aimless', 450, 1]] as const) {
+    const hauls = rooms.map((room) => {
+      const left = new Map(room.gold);
+      let at = room.start;
+      let got = 0;
+      for (let ms = 0; left.size; ) {
+        const worth = (from: typeof at, d: Dir) => hoardGlide(room.pillars, from, d).reduce((sum, c) => sum + (left.get(`${c.x},${c.y}`) ?? 0), 0);
+        const ways = DIRS.filter((d) => hoardGlide(room.pillars, at, d).length);
+        let d = pick(ways);
+        if (Math.random() >= slip) {
+          const seen = new Set([`${at.x},${at.y}`]);
+          for (let edge = ways.map((first) => ({ from: at, d: first, first })); edge.length; ) {
+            const best = [...edge].sort((a, b) => worth(b.from, b.d) - worth(a.from, a.d))[0];
+            if (worth(best.from, best.d) > 0) {
+              d = best.first;
+              break;
+            }
+            edge = edge.flatMap(({ from, d: by, first }) => {
+              const end = hoardGlide(room.pillars, from, by).at(-1);
+              if (!end || seen.has(`${end.x},${end.y}`)) return [];
+              seen.add(`${end.x},${end.y}`);
+              return DIRS.map((next) => ({ from: end, d: next, first }));
+            });
+          }
+        }
+        ms += think;
+        for (const c of hoardGlide(room.pillars, at, d)) {
+          if ((ms += HOARD_STEP_MS) > HOARD_MS) break;
+          got += left.get(`${c.x},${c.y}`) ?? 0;
+          left.delete(`${c.x},${c.y}`);
+          at = c;
+        }
+        if (ms > HOARD_MS) break;
+      }
+      return { got, all: !left.size };
+    });
+    const sorted = hauls.map((h) => h.got).sort((a, b) => a - b);
+    const at = (share: number) => sorted[Math.floor(share * (n - 1))];
+    console.log(`${who.padEnd(8)} ${at(0.5)} gold (one in ten under ${at(0.1)}, one in ten over ${at(0.9)}), all of it ${((100 * hauls.filter((h) => h.all).length) / n).toFixed(1)}%`);
   }
 }

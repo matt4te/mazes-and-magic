@@ -1,6 +1,7 @@
 // "How to play" text shown from the title screen.
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
+import { HOARD_MS, SACK_GOLD } from './hoard';
 import { POTION_HIT, POTION_TURNS } from './battle';
 import { RUNES } from './runes';
 import { PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
@@ -70,6 +71,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'mirror' }, label: 'Linked mirrors', color: '#c9d2ff', text: 'From floor 19. They stand in dead ends, two to a floor. Glide into one and you step out of the other, wherever it is. To go back, step away and glide in again. Monsters won\'t touch them.' },
 ], [
   { icon: { sprite: 'treasure' }, label: 'Treasure goblin', color: '#ffd166', text: 'May be on any floor from 2. He never hurts you, but runs once you see him, and is gone for good after 5 seconds out of your sight. Glide into him to get a prize you can use: a spell filled up, a heart, a shield, gold or a spell rank. Dead ends trap him, Freeze holds him still, and Lightning or Banish only stuns him.' },
+  { icon: { sprite: 'goldSack' }, label: 'The goblin\'s hoard', color: '#ffd166', text: `From floor 10, about one catch in three also opens a portal to his gold. Glides only stop at walls and pillars there. Grab all you can in ${HOARD_MS / 1000} seconds: sacks hold ${SACK_GOLD}. Nothing can hurt you, and the maze waits.`, indent: true },
   { icon: { sprite: 'goblin' }, label: 'Champions', color: '#ffb066', text: 'On about one floor in three from 10. A bigger, glowing monster with a trick. Red is fast. Green splits into two small ones, unless you Banish it. Blue has a shield that takes the first hit, then reels, so hit it again. Finish one off for a prize like the treasure goblin\'s.' },
   { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every six. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
   { icon: { sprite: 'door' }, label: 'Lights Out', color: '#d9a6ff', text: 'One of his games. Study a small maze for 3 seconds, then swipe to the exit in the dark. Touch a wall and you lose.', indent: true },
