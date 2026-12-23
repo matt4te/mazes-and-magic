@@ -24,7 +24,8 @@ import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } fro
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
-import { Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
+import { openStall } from '../stall';
+import { Bargain, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -42,6 +43,9 @@ const DARK_VISION = 2; // on a pitch dark floor, whatever your upgrades
 const DARK_MEMORY = 5; // walking steps from you at which you forget its cells
 const DARK_PAY = 2; // times the usual gold and XP for a kill there
 const DARK_TORCHES = 2; // times as many
+const MARKET_GOBLINS = 6; // at the goblin market, and looters make up the rest
+const MARKET_MORE = 2; // monsters more than the floor would have
+const MARKET_THEFT = 3; // gold a hit costs there, on top of the heart
 const NEST_RATS = 0.6; // rats in the rat king's nest, as a share of the monsters the floor would have
 const KING_LIVES = 3; // hits he takes
 const KING_SPARED_MS = 1200; // nothing can hit him again for this long
@@ -453,6 +457,7 @@ export class MazeScene extends Phaser.Scene {
   private champion!: ChampionSpot; // whether a champion is on this floor
   private championMet = false;
   private strange!: StrangeSpot; // whether this floor has a twist
+  private stalls: { key: Bargain; x: number; y: number; seen: boolean; sold: boolean; img?: Phaser.GameObjects.Image; icon?: Phaser.GameObjects.Image }[] = []; // the goblin market's
   private kingMet = false;
   private hoard = 0; // gold the rats took to their king, and how much of it the save lost
   private hoardSaved = 0;
@@ -622,6 +627,7 @@ export class MazeScene extends Phaser.Scene {
     this.championMet = false;
     this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor]);
     if (this.strange.kind) this.champion.trick = null; // one big thing at a time
+    this.stalls = [];
     this.kingMet = false;
     this.hoard = this.hoardSaved = 0;
     this.outcast = null;
@@ -681,7 +687,7 @@ export class MazeScene extends Phaser.Scene {
     this.smoke = new Set();
     this.necroMet = false;
     this.necroGlow = null;
-    this.mageWait = this.level >= MAGE_FROM && !this.is('rats') ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
+    this.mageWait = this.level >= MAGE_FROM && (!this.strange.kind || this.is('dark')) ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
     this.mageGold = 2 * this.killPay();
     this.doubleMet = false;
     this.fakes = new Map();
@@ -749,7 +755,7 @@ export class MazeScene extends Phaser.Scene {
     do {
       this.generate();
       this.placeExit();
-    } while (!this.placeTrader() || !this.placeOutcast() || !this.placeRunesmith() || !this.placeVault());
+    } while (!this.placeTrader() || !this.placeOutcast() || !this.placeRunesmith() || !this.placeVault() || !this.placeStalls());
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -801,6 +807,7 @@ export class MazeScene extends Phaser.Scene {
     this.addOutcast();
     this.addSmith();
     this.addVault();
+    this.addStalls();
     this.addMirrors();
     this.addFalseDoors();
     this.spawnEnemies();
@@ -1106,6 +1113,14 @@ export class MazeScene extends Phaser.Scene {
       }
       this.vault.setVisible(this.vaultSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
+    for (const s of this.stalls) {
+      const near = dist.has(`${s.x},${s.y}`);
+      if (near && !s.seen) {
+        s.seen = true;
+        if (this.spellUi.size) this.flashHint('A goblin stall! Glide into it', strangeInfo('market').text);
+      }
+      for (const o of [s.img, s.icon]) o?.setVisible(s.seen && !(s.sold && o === s.icon)).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
+    }
     if (!this.outcast) return;
     const outcastNear = dist.has(`${this.outcastX},${this.outcastY}`);
     if (outcastNear && !this.outcastSeen) {
@@ -1159,9 +1174,9 @@ export class MazeScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
     const twist = this.strange.kind && strangeInfo(this.strange.kind);
     const strange = this.add
-      .text(360, 195, twist ? `${twist.name}\n${twist.about}` : '', { fontFamily: READ_FONT, fontSize: '26px', color: twist ? twist.text : '#ffffff', align: 'center', wordWrap: { width: 620 } })
+      .text(360, 185, twist ? `${twist.name}\n${twist.about}` : '', { fontFamily: READ_FONT, fontSize: '24px', color: twist ? twist.text : '#ffffff', align: 'center', wordWrap: { width: 620 } })
       .setOrigin(0.5);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, ...(twist ? [frame(this, 360, 195, 672, 176, DULL, PANEL)] : []), strange, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, ...(twist ? [frame(this, 360, 185, 672, strange.height + 30, DULL, PANEL)] : []), strange, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -1206,6 +1221,7 @@ export class MazeScene extends Phaser.Scene {
     const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
     const usual = Object.values(who).reduce((sum, n) => sum + n, 0);
     if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: this.strange.done ? 0 : 1 };
+    if (this.is('market')) return { goblin: MARKET_GOBLINS, looter: usual + MARKET_MORE - MARKET_GOBLINS };
     return who;
   }
 
@@ -2456,7 +2472,10 @@ export class MazeScene extends Phaser.Scene {
     const costs = e.kind !== 'moth' && e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
-    if (costs) this.hurt();
+    if (!costs) return;
+    const had = this.hearts;
+    this.hurt();
+    if (this.is('market') && this.hearts < had && !this.done) this.robbed();
   }
 
   // An ogre, a gargoyle, the rat king, a champion with its shield up, or a hellhound the first time: you bounce off rather than kill it.
@@ -4271,7 +4290,10 @@ export class MazeScene extends Phaser.Scene {
     if (this.exitMarked) return;
     this.exitMarked = true;
     this.door.setDepth(DEPTH_FX);
-    if (this.power('reveal') >= 1) this.traderSeen = true;
+    if (this.power('reveal') >= 1) {
+      this.traderSeen = true;
+      for (const s of this.stalls) s.seen = true;
+    }
     if (this.power('reveal') >= 2) this.orbsMarked = true;
     this.updateFog(this.px, this.py);
     const c = this.cellCenter(this.goalX, this.goalY);
@@ -4893,13 +4915,15 @@ export class MazeScene extends Phaser.Scene {
     return pick.xy;
   }
 
-  // The trader, the Outcast, the Runesmith or a vault stands here. Their cells are solid, to you and to enemies.
+  // The trader, the Outcast, the Runesmith, a vault or a goblin's stall stands here. Their cells are solid, to you and to enemies.
   private isNpc(x: number, y: number) {
-    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY) || (x === this.smithX && y === this.smithY) || (x === this.vaultX && y === this.vaultY);
+    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY) || (x === this.smithX && y === this.smithY) || (x === this.vaultX && y === this.vaultY) || this.stalls.some((s) => s.x === x && s.y === y);
   }
 
   private meet(at: { x: number; y: number } | null) {
-    if (at && at.x === this.outcastX && at.y === this.outcastY) this.openBet();
+    const stall = at && this.stalls.find((s) => s.x === at.x && s.y === at.y);
+    if (stall) this.visitStall(stall);
+    else if (at && at.x === this.outcastX && at.y === this.outcastY) this.openBet();
     else if (at && at.x === this.smithX && at.y === this.smithY) this.talkToSmith();
     else if (at && at.x === this.vaultX && at.y === this.vaultY) this.tryVault();
     else this.openShop();
@@ -5010,10 +5034,14 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
-  private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
+  // Everyday items, at this depth's prices.
+  private goods() {
     const zone = Math.floor((this.level - 1) / ZONE_FLOORS);
-    const items = ITEMS.map((i) => ({ ...i, price: i.price + Math.round(i.rise * zone) }));
-    return [...items, ...(this.perks.trade ? [SCROLL] : []), ...(this.level >= SPECIALS_FROM ? SPECIALS : [])];
+    return ITEMS.map((i) => ({ ...i, price: i.price + Math.round(i.rise * zone) }));
+  }
+
+  private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
+    return [...this.goods(), ...(this.perks.trade ? [SCROLL] : []), ...(this.level >= SPECIALS_FROM ? SPECIALS : [])];
   }
 
   private hasSpecial(key: Special) {
@@ -5029,6 +5057,11 @@ export class MazeScene extends Phaser.Scene {
     }
     if (!this.afford(it.price)) return;
     this.pay(it.price);
+    this.takeSpecial(key);
+    this.refreshShop(it.bought, it.text);
+  }
+
+  private takeSpecial(key: Special) {
     if (key === 'brew') this.potion = true;
     else if (key === 'watch') {
       this.watching = true;
@@ -5038,7 +5071,103 @@ export class MazeScene extends Phaser.Scene {
       this.kitSold = true;
       this.layoutTimers();
     }
-    this.refreshShop(it.bought, it.text);
+  }
+
+  // ---- The goblin market ----
+
+  // Like placeOutcast(): true once every stall has a dead end, or if this floor has none.
+  private placeStalls() {
+    this.stalls = [];
+    for (const key of this.is('market') ? (this.strange.deal ?? []) : []) {
+      const spot = this.npcSpot();
+      if (!spot) return false;
+      this.stalls.push({ key, x: spot[0], y: spot[1], seen: !!this.perks.map, sold: false });
+    }
+    return true;
+  }
+
+  private addStalls() {
+    const scale = this.spriteScale();
+    for (const s of this.stalls) {
+      const c = this.cellCenter(s.x, s.y);
+      const light = this.halo(c.x, c.y, 0x8fe06a);
+      s.img = this.add.image(c.x, c.y, 'hawker').setScale(scale * 1.1).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
+      this.halos.push({ of: s.img, light, alpha: 0.5 });
+      // What he sells hangs above him.
+      s.icon = this.add.image(c.x, c.y - this.cell * 0.42, s.key).setScale(scale * 0.6).setDepth(DEPTH_TRADER);
+      this.tweens.add({ targets: s.icon, y: c.y - this.cell * 0.5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      s.img.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (!this.isTap(p) || this.paused || this.moving || this.done) return;
+        if (this.beside(s.x, s.y)) this.visitStall(s);
+        else this.flashHint('Glide into the stall to see what it sells', strangeInfo('market').text);
+      });
+    }
+  }
+
+  private visitStall(s: (typeof this.stalls)[number]) {
+    if (this.paused || this.done) return;
+    if (s.sold) {
+      this.flashHint('"All gone! Come back never."', strangeInfo('market').text);
+      return;
+    }
+    const ware = [...this.goods(), SCROLL, ...SPECIALS].find((w) => w.key === s.key)!;
+    const price = Math.ceil(ware.price / 2);
+    this.setFrozen(true);
+    this.closeSmith = openStall(this, {
+      ware,
+      price,
+      usual: ware.price,
+      gold: () => this.gold,
+      depth: DEPTH_MENU,
+      onBuy: () => this.buyBargain(s, price),
+      onClose: () => {
+        this.closeSmith = undefined;
+        this.setFrozen(false);
+      },
+    });
+  }
+
+  // Like the trader's goods it isn't saved until you leave the floor: a reload brings back the gold instead.
+  private buyBargain(s: (typeof this.stalls)[number], price: number) {
+    const no = (say: string) => ({ sold: false, say });
+    const { key } = s;
+    const special = SPECIALS.find((w) => w.key === key);
+    const heals = key === 'heart' && this.hearts < this.maxHearts;
+    if (special && this.hasSpecial(special.key)) return no(key === 'kit' ? 'You already had a trap kit on this floor' : special.sold);
+    if ((key === 'shield' || (key === 'heart' && !heals)) && this.bag.length >= this.bagSize) return no('Your bag is full. Use something first');
+    if (this.gold < price) return no(`You need ${price - this.gold} more gold`);
+    this.pay(price);
+    s.sold = true;
+    s.icon?.setVisible(false);
+    let say = 'Added to your bag';
+    if (special) {
+      this.takeSpecial(special.key);
+      say = special.bought;
+    } else if (key === 'scroll') {
+      this.picks++;
+      say = 'Your card is waiting on the next floor';
+    } else if (heals) {
+      this.hearts++;
+      play('heal');
+      this.updateHearts();
+      say = `+1 heart. You have ${this.hearts} of ${this.maxHearts}`;
+    } else {
+      this.bag.push(key as Item);
+      this.refreshBag();
+    }
+    return { sold: true, say };
+  }
+
+  // A hit at the market costs gold too. That goes into the save at once, so a reload can't undo it.
+  private robbed() {
+    const taken = Math.min(this.gold, MARKET_THEFT);
+    if (!taken) return;
+    this.gold -= taken;
+    this.saved.gold = Math.max(0, this.saved.gold - taken);
+    this.save();
+    play('snatch');
+    this.updateGold();
+    this.floatText(this.player.x, this.player.y, `-${taken} gold`, '#ff8a80');
   }
 
   private buy(key: Ware) {

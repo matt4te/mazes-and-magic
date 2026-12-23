@@ -170,6 +170,29 @@ export const SPRITES: Record<string, SpriteDef> = {
       '......ppp.ppp...',
     ],
   },
+  // A goblin who sells things, behind the counter of his stall.
+  hawker: {
+    blink: { y: 'G' },
+    palette: { r: '#c23a4b', w: '#f0ece0', d: '#6b421c', D: '#c9975c', b: '#a8743f', B: '#7a4f28', g: '#6abf4b', G: '#4c9a35', p: '#d98a90', y: '#ffd166', v: '#5a3f8a' },
+    rows: [
+      '................',
+      'rrwwrrwwrrwwrrww',
+      'rrwwrrwwrrwwrrww',
+      '.r.w.r.w.r.w.r.w',
+      '.d....gggg....d.',
+      '.d.G.gggggg.G.d.',
+      '.d.GpgygyggpG.d.',
+      '.d..ggggGggg..d.',
+      '.d...gwwwwg...d.',
+      '.d...vgGGgv...d.',
+      '.d..vvvyyvvv..d.',
+      '.dggvvvyyvvvggd.',
+      'dDDDDDDDDDDDDDDd',
+      'dbbbbbbbbbbbbbbd',
+      'dbBbbbBbbbBbbbBd',
+      'ddd..........ddd',
+    ],
+  },
   // Bosses are 32x32.
   goblinKing: {
     palette: { c: '#ffd166', C: '#c9a227', r: '#e8384f', g: '#5fae42', G: '#3f852d', l: '#86cf5c', y: '#ffe14d', e: '#2b1a10', m: '#3a1418', w: '#f4f0d8', p: '#a3243f', P: '#6b1530', f: '#f0e6d2', F: '#b9a68c', a: '#7a552f', A: '#553819', B: '#8a5a2b', D: '#63401d', k: '#3b2a1a' },
