@@ -24,6 +24,7 @@ import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } fro
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, NO_CHARGES, paired, pairInfo, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
+import { Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -37,6 +38,10 @@ const BOTTOM = 190; // space for the spell bar
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
 const VISION = 3; // walking steps you can see
+const DARK_VISION = 2; // on a pitch dark floor, whatever your upgrades
+const DARK_MEMORY = 5; // walking steps from you at which you forget its cells
+const DARK_PAY = 2; // times the usual gold and XP for a kill there
+const DARK_TORCHES = 2; // times as many
 const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 15; // swipes a torch lasts
@@ -434,6 +439,7 @@ export class MazeScene extends Phaser.Scene {
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
   private champion!: ChampionSpot; // whether a champion is on this floor
   private championMet = false;
+  private strange!: StrangeSpot; // whether this floor has a twist
   private treasureLost = -1; // ms he's been out of your sight; -1 until you first see him
   private shopOpen = false;
   private shopMenu!: Phaser.GameObjects.Container;
@@ -598,6 +604,8 @@ export class MazeScene extends Phaser.Scene {
     this.treasureLost = -1;
     this.champion = championFor(this.level, data.champion);
     this.championMet = false;
+    this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor]);
+    if (this.strange.kind) this.champion.trick = null; // one big thing at a time
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;
@@ -656,7 +664,7 @@ export class MazeScene extends Phaser.Scene {
     this.necroMet = false;
     this.necroGlow = null;
     this.mageWait = this.level >= MAGE_FROM ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
-    this.mageGold = 2;
+    this.mageGold = 2 * this.killPay();
     this.doubleMet = false;
     this.fakes = new Map();
     this.seenKinds = new Set();
@@ -691,6 +699,7 @@ export class MazeScene extends Phaser.Scene {
       outcast: { ...this.spot },
       treasure: { ...this.treasure },
       champion: { ...this.champion },
+      strange: { ...this.strange },
       perks: { ...this.perks },
       wind: this.wind,
       rerolls: this.rerolls,
@@ -803,6 +812,10 @@ export class MazeScene extends Phaser.Scene {
       play('hammer');
       this.flashHint('You hear a hammer ringing on this floor...', runeInfo('greed').text, 3200);
     }
+    if (this.strange.kind) {
+      const { hint, text } = strangeInfo(this.strange.kind);
+      this.flashHint(hint, text, 4000);
+    }
     if (this.picks + this.slotPicks > 0) this.openCards();
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -837,9 +850,20 @@ export class MazeScene extends Phaser.Scene {
     // A new part of the dungeon gives its name, and stays up long enough to read.
     const arriving = themeStarts(this.level);
     if (arriving) lines.push(line(84, this.theme.name, 50, '#e9d8ff'));
+    const twist = this.strange.kind && strangeInfo(this.strange.kind);
+    if (twist) lines.push(line(arriving ? 158 : 90, twist.name, 60, twist.text));
     const t = this.add.container(360, 600, lines).setDepth(DEPTH_IRIS + 1).setScale(0.7).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, y: 560, delay: arriving ? 1500 : 750, duration: 300, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, y: 560, delay: arriving || twist ? 1700 : 750, duration: 300, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+  }
+
+  private is(kind: Strange) {
+    return this.strange.kind === kind;
+  }
+
+  // Times the usual gold and XP.
+  private killPay() {
+    return this.is('dark') ? DARK_PAY : 1;
   }
 
   private generate() {
@@ -891,12 +915,12 @@ export class MazeScene extends Phaser.Scene {
   private vision() {
     if (this.lampThief) return 1;
     const torch = (this.perks.torch ?? 0) >= 3 ? TORCH_BONUS_BEST : TORCH_BONUS;
-    return VISION + (this.perks.sight ?? 0) + (this.torchLeft > 0 ? torch : 0);
+    return (this.is('dark') ? DARK_VISION : VISION + (this.perks.sight ?? 0)) + (this.torchLeft > 0 ? torch : 0);
   }
 
   // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
   private spawnTorches() {
-    const count = Math.max(Math.min(1 + Math.floor(this.level / 3), 3), Math.round((this.cols * this.rows) / TORCH_CELLS));
+    const count = Math.max(Math.min(1 + Math.floor(this.level / 3), 3), Math.round((this.cols * this.rows) / TORCH_CELLS)) * (this.is('dark') ? DARK_TORCHES : 1);
     const fromStart = this.walkDistances(0, 0, Infinity);
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
@@ -947,7 +971,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const lit = this.torchLeft > 0;
-    this.glowScale = lightScale(this.cell * (lit ? 4.2 : 2.8));
+    this.glowScale = lightScale(this.cell * (lit ? 4.2 : this.is('dark') ? 2 : 2.8));
     this.glow.setScale(this.glowScale).setTint(lit ? 0xff9a3c : 0xffc27a).setAlpha(lit ? 0.42 : 0.24);
   }
 
@@ -1002,12 +1026,14 @@ export class MazeScene extends Phaser.Scene {
   private updateFog(cx: number, cy: number) {
     const vision = this.vision();
     const dist = this.look(cx, cy);
+    const near = this.is('dark') ? this.walkDistances(cx, cy, Math.max(DARK_MEMORY, vision)) : null; // all you remember in the dark
     const c = this.cell;
     const g = this.puffs.clear();
     for (let y = 0; y < this.rows; y++) {
       for (let x = 0; x < this.cols; x++) {
         const d = dist.get(`${x},${y}`);
         if (d !== undefined) this.explored[y][x] = true;
+        else if (near && !near.has(`${x},${y}`)) this.explored[y][x] = false;
         const smoky = this.smoke.has(`${x},${y}`);
         // Smoke hides even the cells you've mapped; where you can see into it, it's a haze (thinner by torchlight).
         const alpha = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
@@ -1113,7 +1139,11 @@ export class MazeScene extends Phaser.Scene {
     const note = this.add
       .text(360, 1070, practising ? '' : 'Your run is saved. When you come back,\nyou start this floor over.', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8', align: 'center' })
       .setOrigin(0.5, 0);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
+    const twist = this.strange.kind && strangeInfo(this.strange.kind);
+    const strange = this.add
+      .text(360, 195, twist ? `${twist.name}\n${twist.about}` : '', { fontFamily: READ_FONT, fontSize: '26px', color: twist ? twist.text : '#ffffff', align: 'center', wordWrap: { width: 620 } })
+      .setOrigin(0.5);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, ...(twist ? [frame(this, 360, 195, 672, 176, DULL, PANEL)] : []), strange, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -1190,7 +1220,8 @@ export class MazeScene extends Phaser.Scene {
     const color = champ ? trickInfo(champ).color : 0;
     const aura = champ ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
     const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
-    const e: Enemy = { champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
+    const gold = (kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1) * this.killPay();
+    const e: Enemy = { champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     this.dressChampion(e, 0);
@@ -2529,6 +2560,7 @@ export class MazeScene extends Phaser.Scene {
       this.burst(img.x, img.y, [0x8ab4ff, 0xe3f0ff], 8);
     }
     if (e.gold > 0) {
+      const xp = KILL_XP[e.kind] * this.killPay();
       const pay = e.thief ? 0 : e.gold * (by && this.carved[by] === 'greed' ? GREED_TIMES : 1);
       this.gold += pay;
       if (pay) play('gold');
@@ -2537,8 +2569,8 @@ export class MazeScene extends Phaser.Scene {
         const coin = this.add.image(img.x, img.y, 'coin').setScale(2.2).setDepth(DEPTH_FLY);
         flyTo(this, coin, this.goldIcon.x, this.goldIcon.y, 120 + i * 90, () => pop(this, this.goldIcon, 1.4));
       }
-      this.floatText(img.x, img.y + this.cell * 0.5, `${pay ? `+${pay} gold  ` : ''}+${KILL_XP[e.kind]} XP`, '#ffd166');
-      this.gainXp(KILL_XP[e.kind]);
+      this.floatText(img.x, img.y + this.cell * 0.5, `${pay ? `+${pay} gold  ` : ''}+${xp} XP`, '#ffd166');
+      this.gainXp(xp);
     }
     this.drainHeal(e);
     if (this.bearer?.e === e) this.dropKey(e);

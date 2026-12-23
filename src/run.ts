@@ -7,6 +7,7 @@ import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
 import { practising, store } from './store';
+import { strangeFor, StrangeSpot } from './strange';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
@@ -34,6 +35,7 @@ export type Carry = {
   outcast: OutcastSpot;
   treasure: TreasureSpot; // whether the treasure goblin is on this floor
   champion: ChampionSpot; // whether a champion is on this floor, and its trick
+  strange: StrangeSpot; // whether this floor has a twist, and which
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
@@ -160,6 +162,7 @@ export function newRun(from?: Shortcut): Run {
   const perks = ownedPerks();
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
   const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
+  const vault = vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]);
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
@@ -182,6 +185,7 @@ export function newRun(from?: Shortcut): Run {
     outcast,
     treasure: rollTreasure(from?.floor ?? 1),
     champion: rollChampion(from?.floor ?? 1),
+    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor]),
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
@@ -192,7 +196,7 @@ export function newRun(from?: Shortcut): Run {
     runes: {},
     casts: {},
     smith,
-    vault: vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]),
+    vault,
     hoards: 0,
     start: from?.floor ?? 1,
     deep: false,
@@ -382,6 +386,7 @@ export function loadRun(deep = false): Run | null {
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
     const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
     const smith = smithFor(level, r.smith, outcast.floor);
+    const vault = vaultFor(level, r.vault, [smith.floor, outcast.floor]);
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
@@ -401,6 +406,7 @@ export function loadRun(deep = false): Run | null {
       outcast,
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       champion: championFor(level, r.champion),
+      strange: strangeFor(level, r.strange, [smith.floor, vault.floor]),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
@@ -411,7 +417,7 @@ export function loadRun(deep = false): Run | null {
       runes: cleanRunes(r.runes, held),
       casts: { ...r.casts },
       smith,
-      vault: vaultFor(level, r.vault, [smith.floor, outcast.floor]),
+      vault,
       hoards: r.hoards ?? 0,
       start: r.start ?? 1,
       deep,
