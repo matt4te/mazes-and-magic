@@ -7,6 +7,7 @@ import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, M
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
 import { practising, store } from './store';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
+import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
@@ -41,6 +42,8 @@ export type Carry = {
   runes: Runes; // the Runesmith's, carved on your spells (src/runes.ts)
   casts: Casts; // towards the next free one, for spells with Echo
   smith: SmithSpot; // the floor he's on next, and what he deals there
+  vault: VaultSpot; // the floor the next locked vault is on, and what's in it
+  hoards: number; // times you took a vault's shards this run
   start: number; // the floor this run began on: 1, or later by a shortcut
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
 };
@@ -99,12 +102,12 @@ export const SHARDS_FLOOR = 1;
 export const SHARDS_BOSS = 3;
 export const SHARDS_BET = 5;
 
-export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'deep'>;
+export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'hoards' | 'deep'>;
 
 /** What a floor and a boss pay in this kind of run. */
 export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 5 } : { floor: SHARDS_FLOOR, boss: SHARDS_BOSS });
 
-export const shardsEarned = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET;
+export const shardsEarned = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET + (c.hoards ?? 0) * VAULT_SHARDS;
 
 /** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
 export function endRun(c: Earnings) {
@@ -154,6 +157,7 @@ export function takeShortcut(): Run | null {
 export function newRun(from?: Shortcut): Run {
   const perks = ownedPerks();
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
+  const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
@@ -173,7 +177,7 @@ export function newRun(from?: Shortcut): Run {
     cleared: 0,
     beaten: 0,
     bets: 0,
-    outcast: placeOutcast(from?.floor ?? 1, smith.floor),
+    outcast,
     treasure: rollTreasure(from?.floor ?? 1),
     perks,
     wind: !!perks.wind,
@@ -185,6 +189,8 @@ export function newRun(from?: Shortcut): Run {
     runes: {},
     casts: {},
     smith,
+    vault: vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]),
+    hoards: 0,
     start: from?.floor ?? 1,
     deep: false,
   };
@@ -370,6 +376,7 @@ export function loadRun(deep = false): Run | null {
     const perks = cleanPerks(r.perks);
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
     const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
+    const smith = smithFor(level, r.smith, outcast.floor);
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
@@ -397,7 +404,9 @@ export function loadRun(deep = false): Run | null {
       potion: r.potion ?? false,
       runes: cleanRunes(r.runes, held),
       casts: { ...r.casts },
-      smith: smithFor(level, r.smith, outcast.floor),
+      smith,
+      vault: vaultFor(level, r.vault, [smith.floor, outcast.floor]),
+      hoards: r.hoards ?? 0,
       start: r.start ?? 1,
       deep,
     };

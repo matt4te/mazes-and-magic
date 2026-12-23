@@ -5,6 +5,7 @@ import { practiceRun, quitToTitle } from './practice';
 import { practising } from './store';
 import { play } from './sound';
 import { chooseStart } from './startRun';
+import { VAULT_SHARDS } from './vault';
 import { bankedShards, canBuyAny } from './upgrades';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
@@ -48,7 +49,11 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
     ...button(1060, 'Quit to title', leave(() => scene.scene.start('TitleScene'), true)),
   ];
 
-  const rowY = (i: number) => (run.bets ? 480 + i * 45 : 495 + i * 55);
+  const extra = [
+    ...(run.bets ? [[`Bets won: ${run.bets}`, run.bets * SHARDS_BET] as const] : []),
+    ...(run.hoards ? [[`Shards from vaults`, run.hoards * VAULT_SHARDS] as const] : []),
+  ];
+  const rowY = (i: number) => [495 + i * 55, 480 + i * 45, 469 + i * 36][extra.length];
   const total = text(375, 676, String(bank - earned), 48, SHARD_TEXT, 0).setFontStyle('bold');
   const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
   const menu = scene.add
@@ -59,7 +64,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       frame(scene, 360, 590, 580, 290, GOLD, PANEL),
       ...row(rowY(0), `Floors cleared: ${run.cleared}`, run.cleared * rates.floor),
       ...row(rowY(1), `Bosses beaten: ${run.beaten}`, run.beaten * rates.boss),
-      ...(run.bets ? row(rowY(2), `Bets won: ${run.bets}`, run.bets * SHARDS_BET) : []),
+      ...extra.flatMap(([label, n], i) => row(rowY(2 + i), label, n)),
       scene.add.rectangle(360, 600, 500, 4, GOLD, 0.6),
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
       gem,

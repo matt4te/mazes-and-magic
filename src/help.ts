@@ -4,6 +4,7 @@
 import { POTION_HIT, POTION_TURNS } from './battle';
 import { RUNES } from './runes';
 import { PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
+import { PRIZES } from './vault';
 
 export type HelpIcon =
   | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero, 'glass' its reflection)
@@ -11,7 +12,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Fourteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, his specials with ladders and shards, the Runesmith, boss fights, bosses' tricks), because each must fit the screen.
+// Fifteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the locked vault, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -84,12 +85,17 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'watch' }, label: 'Watcher\'s scroll', color: '#7bdff2', text: 'Shows every monster through the fog until you leave the floor, even rogues in hiding, and the treasure goblin if he\'s there.', indent: true },
   { icon: { sprite: 'kit' }, label: 'Trap kit', color: '#b9d977', text: 'Takes apart the next 3 wall arrows, flame vents or smoke bombs that would get you on this floor. Until it\'s used up, floor spikes stay down for free. It doesn\'t help with webs.', indent: true },
   { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape down to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
-  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good. "Backup" on that screen gives you a code to keep them safe.' },
+  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Vaults can add more. Spend them on upgrades, which you keep for good. "Backup" on that screen gives you a code to keep them safe.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
 ], [
   { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 25 gold or more. It lasts for the rest of the run.' },
   { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A new rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
   ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
+], [
+  { icon: { sprite: 'vaultShut' }, label: 'The locked vault', color: '#ffd166', text: 'On one floor in every three from floor 10. It stands in a dead end behind golden bars, and no spell opens it. You need its key.' },
+  { icon: { sprite: 'key' }, label: 'The golden key', color: '#ffd166', text: 'A monster on that floor carries it, and glows gold. However it dies, the key drops where it fell and shines through the fog. Glide over it, then glide into the vault. The key only works on that floor.' },
+  { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one.' },
+  ...PRIZES.map((p): HelpLine => ({ icon: { sprite: p.icon }, label: p.name, color: p.text, text: `${p.about}.`, indent: true })),
 ], [
   { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick.' },
   { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },

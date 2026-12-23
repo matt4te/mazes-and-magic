@@ -11,6 +11,7 @@ export const askedFloor = practising ? Number(asked) : 1;
 export const askedSpells = practising ? (params.get('spells') ?? '') : ''; // &spells=ward,thorns: hold these
 export const askedGoblin = practising && params.has('goblin'); // &goblin: the treasure goblin is on every floor from 2
 export const askedSmith = practising && params.has('runesmith'); // &runesmith: the Runesmith is on every floor from 10
+export const askedVault = practising && params.has('vault'); // &vault: a locked vault is on every floor from 10
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 
 const memory = new Map<string, string | null>(); // null: deleted

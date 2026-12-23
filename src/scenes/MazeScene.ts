@@ -10,8 +10,10 @@ import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, sto
 import { bossOn, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
 import { addXp, applyCard, arrive, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
-import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, Runes, SHELTER_MS, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
+import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, RUNES, Runes, runeTargets, SHELTER_MS, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
 import { openSmith } from '../smith';
+import { PrizeKey, prizeInfo, VAULT_GOLD, VAULT_SHARDS, vaultFor, vaultLeft, vaultOffers, VaultSpot } from '../vault';
+import { openVault } from '../vaultMenu';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
@@ -232,6 +234,8 @@ const TREASURE_RUN_MS = 250; // a player who takes 0.6 s over each swipe catches
 const TREASURE_START_MS = 450; // from seeing him to his first step
 const TREASURE_CLEAR = 8; // walking steps from you at which he stops running
 const TREASURE_LOST_MS = 5000; // out of your sight this long, he's gone
+const KEY_KINDS: Kind[] = ['goblin', 'looter', 'skeleton', 'spider', 'rat', 'ogre']; // who can carry a vault's key: ordinary monsters that walk about
+const KEY_COLOR = '#ffd166';
 const TREASURE_COLORS = [0xffd166, 0xfff3a0, 0xf2c53d];
 const NO_TRADER_FROM = 31; // he won't go down there
 const HOUND_SAFE = 10; // it starts at least this many walking steps from the start
@@ -401,6 +405,16 @@ export class MazeScene extends Phaser.Scene {
   private smithSeen = false;
   private smithDone = false; // he has carved you one on this floor
   private closeSmith?: () => void; // set while his menu is open
+  private vaultSpot!: VaultSpot; // the floor with the locked vault, in this part of the dungeon
+  private vault: Phaser.GameObjects.Image | null = null; // null on floors without one
+  private vaultX = -1;
+  private vaultY = -1;
+  private vaultSeen = false;
+  private bearer: { e: Enemy; glow: Phaser.GameObjects.Image; icon: Phaser.GameObjects.Image; met: boolean } | null = null; // the monster with its key
+  private keyDrop: { x: number; y: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image } | null = null; // the key on the floor
+  private hasKey = false;
+  private keyUi?: Phaser.GameObjects.Image;
+  private hoards = 0;
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
   private treasureLost = -1; // ms he's been out of your sight; -1 until you first see him
   private shopOpen = false;
@@ -548,6 +562,12 @@ export class MazeScene extends Phaser.Scene {
     const kept = data.outcast && outcastZone(data.outcast.floor) === outcastZone(this.level) ? { ...data.outcast } : undefined;
     this.smithSpot = smithFor(this.level, data.smith, kept?.floor ?? 0);
     this.spot = this.deep ? noOutcast() : (kept ?? placeOutcast(this.level, this.smithSpot.floor));
+    this.vaultSpot = vaultFor(this.level, data.vault, [this.smithSpot.floor, this.spot.floor]);
+    this.hoards = data.hoards ?? 0;
+    this.vault = this.bearer = this.keyDrop = null;
+    this.vaultX = this.vaultY = -1;
+    this.vaultSeen = this.hasKey = false;
+    this.keyUi = undefined;
     this.smith = null;
     this.smithX = this.smithY = -1;
     this.smithSeen = this.smithDone = false;
@@ -660,6 +680,8 @@ export class MazeScene extends Phaser.Scene {
       runes: { ...this.carved },
       casts: { ...this.casts },
       smith: { ...this.smithSpot },
+      vault: { ...this.vaultSpot, taken: [...this.vaultSpot.taken] },
+      hoards: this.hoards,
       start: this.startFloor,
       deep: this.deep,
     };
@@ -679,7 +701,7 @@ export class MazeScene extends Phaser.Scene {
     do {
       this.generate();
       this.placeExit();
-    } while (!this.placeTrader() || !this.placeOutcast() || !this.placeRunesmith());
+    } while (!this.placeTrader() || !this.placeOutcast() || !this.placeRunesmith() || !this.placeVault());
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -730,9 +752,11 @@ export class MazeScene extends Phaser.Scene {
     this.addTrader();
     this.addOutcast();
     this.addSmith();
+    this.addVault();
     this.addMirrors();
     this.addFalseDoors();
     this.spawnEnemies();
+    this.giveKey();
     this.addTreasure();
     this.spawnTorches();
     this.spawnOrbs();
@@ -813,6 +837,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done || stopped(this)) return;
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
+    this.tickKey(time);
     this.tickEmbers(delta);
     if (this.necroGlow) this.tickNecroGlow(delta);
     if (this.decoy) this.tickDecoy(delta);
@@ -1005,6 +1030,14 @@ export class MazeScene extends Phaser.Scene {
         if (this.spellUi.size) this.flashHint('The Runesmith! Glide into him', '#ffb066');
       }
       this.smith.setVisible(this.smithSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
+    }
+    if (this.vault) {
+      const near = dist.has(`${this.vaultX},${this.vaultY}`);
+      if (near && !this.vaultSeen) {
+        this.vaultSeen = true;
+        if (this.spellUi.size) this.flashHint(this.hasKey ? 'The vault! Glide into it' : 'A locked vault! A glowing monster has the key', KEY_COLOR, 2600);
+      }
+      this.vault.setVisible(this.vaultSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     if (!this.outcast) return;
     const outcastNear = dist.has(`${this.outcastX},${this.outcastY}`);
@@ -2367,6 +2400,7 @@ export class MazeScene extends Phaser.Scene {
       this.gainXp(KILL_XP[e.kind]);
     }
     this.drainHeal(e);
+    if (this.bearer?.e === e) this.dropKey(e);
     if (e.lamp) {
       this.relight();
       this.flashHint('You have your light back!', '#ffd98a');
@@ -2562,7 +2596,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.stepSure(() => {})) return false;
     // Nothing moves that anyone or anything is standing on, or hangs from.
     const held = new Set([...this.glasses, ...this.webs, ...this.torches, ...this.orbs, ...this.spikes, ...this.vents, ...this.runes, ...this.fakes, ...this.brimstone].map(([k]) => k));
-    for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, { x: this.smithX, y: this.smithY }, ...this.slits]) held.add(`${c.x},${c.y}`);
+    for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, { x: this.smithX, y: this.smithY }, { x: this.vaultX, y: this.vaultY }, ...(this.keyDrop ? [this.keyDrop] : []), ...this.slits]) held.add(`${c.x},${c.y}`);
     for (const e of this.enemies) for (const c of [e, { x: e.fx, y: e.fy }, e.home, ...e.slam]) held.add(`${c.x},${c.y}`);
     const moved = shiftWalls(this.open, x, y, RUNE_REACH, RUNE_SHIFTS, held, () => this.canReachExit());
     play('runeShift');
@@ -3298,6 +3332,7 @@ export class MazeScene extends Phaser.Scene {
           }
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
           this.takeOrb(`${p.cx},${p.cy}`);
+          this.takeKey();
           this.tripBomb(p.cx, p.cy);
           const shifted = this.tripRune(p.cx, p.cy);
           this.updateFog(p.cx, p.cy);
@@ -3341,6 +3376,7 @@ export class MazeScene extends Phaser.Scene {
     for (const t of this.torches.values()) if (t.visible) under(t.x, t.y, 0.3, 0.4);
     if (this.trader.visible) under(this.trader.x, this.trader.y, 0.7, 0.45 * this.trader.alpha);
     if (this.smith?.visible) under(this.smith.x, this.smith.y, 0.7, 0.45 * this.smith.alpha);
+    if (this.vault?.visible) under(this.vault.x, this.vault.y - this.cell * 0.08, 0.8, 0.45 * this.vault.alpha);
     if (this.outcast?.visible) under(this.outcast.x, this.outcast.y, 0.6, 0.45 * this.outcast.alpha);
     const size = this.player.scaleX / this.spriteScale(); // shrinks away as the hero goes through the door
     if (!this.done || this.hearts > 0) under(this.player.x, this.player.y, 0.6 * size, 0.45);
@@ -4481,6 +4517,7 @@ export class MazeScene extends Phaser.Scene {
     this.tread(x, y);
     this.takeTorch(`${x},${y}`);
     this.takeOrb(`${x},${y}`);
+    this.takeKey();
     this.tripBomb(x, y);
     this.tripRune(x, y);
     this.updateFog(x, y);
@@ -4543,14 +4580,15 @@ export class MazeScene extends Phaser.Scene {
     return pick.xy;
   }
 
-  // The trader, the Outcast or the Runesmith stands here. Their cells are solid, to you and to enemies.
+  // The trader, the Outcast, the Runesmith or a vault stands here. Their cells are solid, to you and to enemies.
   private isNpc(x: number, y: number) {
-    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY) || (x === this.smithX && y === this.smithY);
+    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY) || (x === this.smithX && y === this.smithY) || (x === this.vaultX && y === this.vaultY);
   }
 
   private meet(at: { x: number; y: number } | null) {
     if (at && at.x === this.outcastX && at.y === this.outcastY) this.openBet();
     else if (at && at.x === this.smithX && at.y === this.smithY) this.talkToSmith();
+    else if (at && at.x === this.vaultX && at.y === this.vaultY) this.tryVault();
     else this.openShop();
   }
 
@@ -4936,6 +4974,195 @@ export class MazeScene extends Phaser.Scene {
         this.setFrozen(false);
       },
     });
+  }
+
+  // ---- The locked vault ----
+
+  // Like placeOutcast(): true if there's none on this floor, or a dead end to put it in.
+  private placeVault() {
+    this.vaultX = this.vaultY = -1;
+    if (this.vaultSpot.floor !== this.level || !vaultLeft(this.vaultSpot)) return true;
+    const spot = this.npcSpot();
+    if (spot) [this.vaultX, this.vaultY] = spot;
+    return !!spot;
+  }
+
+  private addVault() {
+    if (this.vaultX < 0) return;
+    const c = this.cellCenter(this.vaultX, this.vaultY);
+    const light = this.halo(c.x, c.y, 0xffd166);
+    const img = this.add.image(c.x, c.y, 'vaultShut').setScale(this.spriteScale() * 1.1).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
+    this.halos.push({ of: img, light, alpha: 0.6 });
+    img.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!this.isTap(p) || this.paused || this.moving || this.done) return;
+      if (this.beside(this.vaultX, this.vaultY)) this.tryVault();
+      else this.flashHint(this.hasKey ? 'Glide into the vault to open it' : 'Find the glowing monster. It has the key', KEY_COLOR);
+    });
+    this.vault = img;
+  }
+
+  // One of the floor's ordinary monsters gets the key, and glows with it.
+  private giveKey() {
+    if (!this.vault) return;
+    const able = this.enemies.filter((e) => KEY_KINDS.includes(e.kind));
+    if (!able.length) {
+      this.hasKey = true; // nobody to carry it: never leave a vault that can't be opened
+      return;
+    }
+    const e = Phaser.Utils.Array.GetRandom(able) as Enemy;
+    const glow = this.add.image(e.img.x, e.img.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc83d).setScale(lightScale(this.cell * 1.7)).setDepth(DEPTH_ENEMY - 0.05);
+    const icon = this.add.image(e.img.x, e.img.y, 'key').setScale(this.spriteScale() * 0.75).setDepth(DEPTH_ENEMY + 0.2);
+    this.bearer = { e, glow, icon, met: false };
+    this.tickKey(0);
+  }
+
+  // Keeps the glow and the little key on whoever carries it, for as long as you can see them.
+  private tickKey(time: number) {
+    if (!this.bearer) return;
+    const { e, glow, icon, met } = this.bearer;
+    const { x, y, visible, depth, alpha } = e.img;
+    glow.setVisible(visible).setPosition(x, y).setDepth(depth - 0.05).setAlpha((0.75 + Math.sin(time / 180) * 0.2) * alpha);
+    icon.setVisible(visible).setPosition(x, y - this.cell * (0.5 + Math.sin(time / 260) * 0.05)).setDepth(depth + 0.2).setAlpha(alpha);
+    if (met || !this.enemyInSight(e) || !this.spellUi.size) return;
+    this.bearer.met = true;
+    this.flashHint(this.vaultSeen ? 'There! It has the key to the vault' : 'That one carries a golden key! Take it', KEY_COLOR, 2600);
+  }
+
+  // Its bearer died, whatever killed it. The key stays where that was, and shines through the fog so it can't get lost.
+  private dropKey({ x, y }: Enemy) {
+    this.bearer?.glow.destroy();
+    this.bearer?.icon.destroy();
+    this.bearer = null;
+    const c = this.cellCenter(x, y);
+    const glow = this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc83d).setScale(lightScale(this.cell)).setDepth(DEPTH_FX - 0.05).setAlpha(0.7);
+    const img = this.add.image(c.x, c.y, 'key').setScale(this.spriteScale() * 0.9).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: img, y: c.y - this.cell * 0.08, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.keyDrop = { x, y, img, glow };
+    play('key');
+    this.takeKey();
+    if (this.keyDrop) this.flashHint('It dropped the golden key! Glide over it', KEY_COLOR, 2600);
+  }
+
+  private takeKey() {
+    const k = this.keyDrop;
+    if (!k || k.x !== this.px || k.y !== this.py || this.done) return;
+    this.keyDrop = null;
+    this.hasKey = true;
+    k.glow.destroy();
+    this.tweens.killTweensOf(k.img);
+    play('key');
+    this.burst(k.img.x, k.img.y, TREASURE_COLORS, 12);
+    this.keyUi = this.add.image(690, 170, 'key').setScale(2.6).setDepth(DEPTH_HUD);
+    const { keyUi } = this;
+    keyUi.setVisible(false);
+    flyTo(this, k.img.setDepth(DEPTH_FLY), keyUi.x, keyUi.y, 0, () => {
+      if (!keyUi.active) return;
+      keyUi.setVisible(true);
+      pop(this, keyUi, 1.4);
+    });
+    this.flashHint(this.vaultSeen ? 'You have the key! Take it to the vault' : 'You have the key! Now find its vault', KEY_COLOR, 2600);
+  }
+
+  // You're at the bars.
+  private tryVault() {
+    if (this.paused || this.done || !this.vault) return;
+    if (!vaultLeft(this.vaultSpot)) {
+      this.flashHint('The vault is empty', '#8f7cb3');
+      return;
+    }
+    if (!this.hasKey) {
+      play('rattle');
+      const { x } = this.cellCenter(this.vaultX, this.vaultY);
+      this.tweens.add({ targets: this.vault, x: x + this.cell * 0.05, duration: 45, yoyo: true, repeat: 3, onComplete: () => this.vault?.setX(x) });
+      this.flashHint('Locked. A glowing monster on this floor has the key', KEY_COLOR, 2600);
+      return;
+    }
+    play('unlock');
+    this.keyUi?.destroy();
+    this.keyUi = undefined;
+    this.vault.setTexture('vaultOpen');
+    this.burst(this.vault.x, this.vault.y, TREASURE_COLORS, 18);
+    this.choosePrize();
+  }
+
+  private choosePrize() {
+    this.setFrozen(true);
+    this.choosing = true;
+    openVault(this, {
+      offers: vaultOffers(this.vaultSpot, { hearts: this.hearts, maxHearts: this.maxHearts, shield: this.shield, spells: this.spells, runes: this.carved }),
+      say: 'Take one of its treasures',
+      depth: DEPTH_MENU,
+      onTake: (key) => {
+        this.choosing = false;
+        if (key === 'rune') this.freeRune();
+        else this.takePrize(key);
+      },
+    });
+  }
+
+  // The Runesmith's menu, for nothing. Leaving it without a rune goes back to the other prizes.
+  private freeRune() {
+    let got = false;
+    this.closeSmith = openSmith(this, {
+      offers: RUNES.map((r) => r.key).filter((r) => runeTargets(r, this.spells, this.carved).length > 0),
+      price: 0,
+      gold: this.gold,
+      held: this.spells,
+      runes: this.carved,
+      depth: DEPTH_MENU,
+      onBuy: (rune, on) => {
+        got = true;
+        for (const c of [this.saved, this.carry()]) {
+          carve(c, rune, on);
+          if (c !== this.saved) ({ runes: this.carved, casts: this.casts } = c);
+        }
+        this.countPrize('rune');
+        play('carve');
+        this.buildSpellButtons();
+      },
+      onClose: () => {
+        this.closeSmith = undefined;
+        if (got) this.setFrozen(false);
+        else this.choosePrize();
+      },
+    });
+  }
+
+  // It goes into the save too, along with the empty vault, so a reload can neither take it back nor give it twice.
+  private countPrize(key: PrizeKey) {
+    this.vaultSpot.taken.push(key);
+    this.saved.vault = { ...this.vaultSpot, taken: [...this.vaultSpot.taken] };
+    this.save();
+  }
+
+  private takePrize(key: PrizeKey) {
+    this.setFrozen(false);
+    const { name, text } = prizeInfo(key);
+    if (key === 'level') {
+      this.picks++;
+      this.saved.picks++;
+    } else if (key === 'gold') {
+      this.gold += VAULT_GOLD;
+      this.saved.gold += VAULT_GOLD;
+      this.updateGold();
+      for (let i = 0; i < 10; i++) {
+        const coin = this.add.image(this.vault!.x, this.vault!.y, 'coin').setScale(2.2).setDepth(DEPTH_FLY);
+        flyTo(this, coin, this.goldIcon.x, this.goldIcon.y, i * 50, () => pop(this, this.goldIcon, 1.4));
+      }
+    } else if (key === 'heal') {
+      this.hearts = this.saved.hearts = this.maxHearts;
+      this.shield = this.saved.shield = true;
+      this.updateHearts();
+      this.shieldBubble.setVisible(true).setScale(0.2);
+      this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    } else if (key === 'shards') {
+      this.hoards++;
+      this.saved.hoards = this.hoards;
+    }
+    this.countPrize(key);
+    play('loot');
+    this.floatText(this.player.x, this.player.y, key === 'shards' ? `+${VAULT_SHARDS} shards` : key === 'gold' ? `+${VAULT_GOLD} gold` : key === 'level' ? 'Level-up!' : 'Healed!', text);
+    this.flashHint(key === 'level' ? 'Choose your level-up card when you leave this floor' : `From the vault: ${name.toLowerCase()}`, text, 2600);
   }
 
   // The Shelter rune's ring, which flickers just before it ends.

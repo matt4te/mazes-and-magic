@@ -7,7 +7,7 @@ import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET
 
 type Options = {
   offers: RuneKey[];
-  price: number;
+  price: number; // 0: a gift from a vault, not from him
   gold: number;
   held: Known[];
   runes: Runes;
@@ -23,6 +23,7 @@ const NO = '#ff8a80';
 export function openSmith(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   let gold = opts.gold;
+  const gift = opts.price === 0;
 
   const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
@@ -53,23 +54,22 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
     const base = [
       scene.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(), // swallows taps
       frame(scene, 360, 655, 660, 1040, 0xff8a3c, PANEL).setInteractive(),
-      scene.add.image(140, 244, 'smith').setScale(8),
-      scene.add.text(230, 206, 'The Runesmith', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '46px', color: '#ffb066', fontStyle: 'bold' }).setOrigin(0, 0.5),
-      scene.add.image(250, 270, 'coin').setScale(3),
-      text(284, 270, `${gold}`, 34, '#ffd166', true),
-      text(360, 346, say, 27, color).setOrigin(0.5).setAlign('center').setWordWrapWidth(610),
+      scene.add.image(140, 244, gift ? 'vaultOpen' : 'smith').setScale(8),
+      scene.add.text(230, 206, gift ? 'A free rune' : 'The Runesmith', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '46px', color: '#ffb066', fontStyle: 'bold' }).setOrigin(0, 0.5),
+      ...(gift ? [] : [scene.add.image(250, 270, 'coin').setScale(3), text(284, 270, `${gold}`, 34, '#ffd166', true)]),
+      gift ? text(230, 278, say, 25, color).setWordWrapWidth(440) : text(360, 346, say, 27, color).setOrigin(0.5).setAlign('center').setWordWrapWidth(610),
     ];
     view = scene.add.container(0, 0, [...base, ...parts]).setDepth(opts.depth);
     old?.destroy();
   };
 
-  const showRunes = (say = opts.offers.length ? `"One rune a visit. ${opts.price} gold, whichever you like."` : '"Nothing I carve would suit your spells."', color = SAY) => {
+  const showRunes = (say = gift ? 'Which rune do you want?' : opts.offers.length ? `"One rune a visit. ${opts.price} gold, whichever you like."` : '"Nothing I carve would suit your spells."', color = SAY) => {
     const rich = gold >= opts.price;
     const rows = opts.offers.flatMap((key, i) => {
       const r = runeInfo(key);
-      const y = 484 + i * 192;
+      const y = gift ? 420 + i * 174 : 484 + i * 192; // a gift offers all four
       const row = [
-        box(360, y, 600, 178, rich ? r.color : DULL, () => {
+        box(360, y, 600, gift ? 166 : 178, rich ? r.color : DULL, () => {
           if (!rich) {
             play('deny');
             showRunes(`You need ${opts.price - gold} more gold`, NO);
@@ -80,15 +80,14 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
         }),
         scene.add.image(114, y, r.icon).setScale(4.6),
         text(172, y - 58, r.name, 32, r.text, true),
-        scene.add.image(560, y - 58, 'coin').setScale(2.2),
-        text(582, y - 58, `${opts.price}`, 30, rich ? '#ffd166' : NO, true),
+        ...(gift ? [] : [scene.add.image(560, y - 58, 'coin').setScale(2.2), text(582, y - 58, `${opts.price}`, 30, rich ? '#ffd166' : NO, true)]),
         text(172, y - 6, `Maze: ${r.maze}`, 23, SAY).setWordWrapWidth(470),
         text(172, y + 50, `Battle: ${r.battle}`, 23, '#ffb3a8').setWordWrapWidth(470),
       ];
       if (!rich) row.forEach((p, j) => j && p.setAlpha(0.6));
       return row;
     });
-    show(say, color, [...rows, ...button(1105, 'Leave', close)]);
+    show(say, color, [...rows, ...button(1105, gift ? 'Back' : 'Leave', close)]);
   };
 
   // Nothing is paid until you tap Carve it.
@@ -123,15 +122,15 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
       ? [...button(1010, 'Carve it', () => {
           gold -= opts.price;
           opts.onBuy(rune, on);
-          show(`"There. It'll hold as long as you do."`, r.text, [
+          show(gift ? 'The rune burns itself into your spell' : `"There. It'll hold as long as you do."`, r.text, [
             scene.add.image(360, 590, iconKey(on)).setScale(9),
             scene.add.image(440, 660, r.icon).setScale(5),
             text(360, 780, `${spellInfo(on).name} has the ${r.name} rune`, 32, r.text, true).setOrigin(0.5),
             text(360, 850, `Maze: ${r.maze}`, 24, SAY).setOrigin(0.5).setAlign('center').setWordWrapWidth(560),
             text(360, 920, `Battle: ${r.battle}`, 24, '#ffb3a8').setOrigin(0.5).setAlign('center').setWordWrapWidth(560),
-            ...button(1105, 'Leave', close),
+            ...button(1105, gift ? 'Continue' : 'Leave', close),
           ]);
-        }, GOLD, '#ffd166', 316), scene.add.image(474, 1010, 'coin').setScale(2.4), text(498, 1010, `${opts.price}`, 34, '#ffd166', true)]
+        }, GOLD, '#ffd166', gift ? 360 : 316), ...(gift ? [] : [scene.add.image(474, 1010, 'coin').setScale(2.4), text(498, 1010, `${opts.price}`, 34, '#ffd166', true)])]
       : [];
     show(say, old && !note ? NO : note ? NO : on ? r.text : SAY, [...cells, ...info, ...buy, ...button(1112, 'Back', () => showRunes())]);
   };

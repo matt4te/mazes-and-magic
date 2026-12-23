@@ -349,7 +349,10 @@ Step 3: a use for XP and gold once you're maxed
 - Not suggested: ranks 6 and up. They only move the wall, need new numbers for every spell, and make bosses easier
 
 Step 4: more to find on late floors, one at a time, best first
-- [ ] The locked vault: a sealed room you can see but not enter. One marked monster on the floor carries the key, and the vault holds a big prize. Gives a floor a goal besides the exit
+- [x] The locked vault: a sealed room you can see but not enter. One marked monster on the floor carries the key, and the vault holds a big prize. Gives a floor a goal besides the exit
+  - One floor in every three from floor 10, so five a run. It fills a dead end behind golden bars, and no spell opens it
+  - An ordinary monster glows gold and drops the key where it dies, whatever killed it
+  - Take one of three: a free rune, a level-up, 25 gold, full hearts and a shield, or 5 shards. Only ones you can use are shown
 - [ ] The colosseum: a fake vault. The door slams behind you, a crowd roars, and you fight 3 to 5 ordinary maze monsters one after another, in the boss fight format. Needs the vault first
   - The arena allows only 3 of your spells, picked to break up your pairs and trios, plus your weapon. Always at least one that attacks and one that defends, if you hold them
   - Your battle health carries over from one monster to the next. Each has one simple trick from the maze: the goblin charges, the spider's bite is venomous, the skeleton rises once, the ghost locks a spell, the ogre slams

@@ -42,6 +42,24 @@ export const SOUNDS = {
       tone(o, { f: 3310, at, len: 0.09, vol: 0.05 });
     }
   },
+  // The golden key: a bright clink as it drops, or as you pick it up.
+  key: (o) => {
+    run(o, [2093, 2637, 3136], 0.07, { type: 'triangle', len: 0.25, vol: 0.16 });
+    noise(o, { f: 5200, type: 'bandpass', q: 4, len: 0.05, vol: 0.4 });
+  },
+  // The bars hold: a rattle.
+  rattle: (o) => {
+    for (const at of [0, 0.07, 0.16]) {
+      tone(o, { f: 620 * vary(), at, type: 'triangle', len: 0.08, vol: 0.16 });
+      noise(o, { f: 3000, type: 'bandpass', q: 3, at, len: 0.04, vol: 0.4 });
+    }
+  },
+  // The lock turns, the bars grind up, and the gold shines.
+  unlock: (o) => {
+    noise(o, { f: 2200, type: 'bandpass', q: 5, len: 0.06, vol: 0.9 });
+    noise(o, { f: 260, to: 520, type: 'bandpass', q: 2, at: 0.1, len: 0.4, vol: 0.7 });
+    run(o, [784, 988, 1175, 1568], 0.08, { type: 'triangle', at: 0.4, len: 0.3, vol: 0.18 });
+  },
   // He carves a rune: three blows, then it lights up.
   carve: (o) => {
     for (const at of [0, 0.17, 0.34]) {
