@@ -124,6 +124,29 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....kkk..kkk....',
     ],
   },
+  // Golden rather than green, in a red cap, bent under a bulging sack: not to be mistaken for the goblins that charge.
+  treasure: {
+    blink: { e: 'G' },
+    palette: { g: '#f2c53d', G: '#c08a1e', e: '#2b1a10', w: '#fff6d8', c: '#c23a4b', C: '#8a2436', s: '#a8743f', S: '#7a4f28', l: '#c9975c', t: '#f4e3b0', y: '#fff3a0', k: '#3b2a1a' },
+    rows: [
+      '................',
+      '..y.y...........',
+      '.yyyyy...cc.....',
+      '..ttt...cccc....',
+      '.lsssl.cccccc...',
+      'lssssslCCCCCCg..',
+      'lsssssgggggggGg.',
+      'ssssssgggeggeg..',
+      'ssssssggggggggg.',
+      'SsssssSgGwwwwg..',
+      'SSssssGggGGGg...',
+      '.SSSSGccccccgg..',
+      '..SSS.CccccC.g..',
+      '......kkyykk....',
+      '......gg..gg....',
+      '.....kkk..kkk...',
+    ],
+  },
   // Bosses are 32x32.
   goblinKing: {
     palette: { c: '#ffd166', C: '#c9a227', r: '#e8384f', g: '#5fae42', G: '#3f852d', l: '#86cf5c', y: '#ffe14d', e: '#2b1a10', m: '#3a1418', w: '#f4f0d8', p: '#a3243f', P: '#6b1530', f: '#f0e6d2', F: '#b9a68c', a: '#7a552f', A: '#553819', B: '#8a5a2b', D: '#63401d', k: '#3b2a1a' },

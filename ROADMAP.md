@@ -322,6 +322,11 @@ From Matt's playing: the maze, not the bosses, was the problem on later floors.
 - [x] Necromancers raise each monster only once, and glow through the fog for 3s when they do
 - [x] A ghost's touch steals 1 charge from your fullest spell (was every charge of a random one) and freezes you for 2s (was 3)
 
+## Phase 9.8: The treasure goblin
+- [x] On about one floor in three from floor 2 (7 or 8 a run), wandering unseen. He runs once you see him and vanishes after 5 seconds out of your sight. The roll is saved, and seeing him uses it up
+- [x] Catch him for a prize you can use: one spell filled (30%), a heart (25%), a shield (20%), gold, 5 to 12 by zone (15%), or a random spell up a rank (10%)
+- [ ] Tune his speed by playing. Aim: you catch about half of those you meet
+
 ## Phase 10: The Waking Dark (secret endgame)
 A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.
 

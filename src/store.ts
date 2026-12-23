@@ -9,6 +9,7 @@ const asked = params.get('floor');
 export const practising = /^\d{1,3}$/.test(asked ?? '');
 export const askedFloor = practising ? Number(asked) : 1;
 export const askedSpells = practising ? (params.get('spells') ?? '') : ''; // &spells=ward,thorns: hold these
+export const askedGoblin = practising && params.has('goblin'); // &goblin: the treasure goblin is on every floor from 2
 
 const memory = new Map<string, string | null>(); // null: deleted
 

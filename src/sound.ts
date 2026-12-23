@@ -165,6 +165,16 @@ export const SOUNDS = {
     noise(o, { f: 700, to: 2400, type: 'bandpass', q: 0.8, len: 0.4, vol: 0.6, attack: 0.03 });
     tone(o, { f: 240, to: 90, type: 'sawtooth', len: 0.3, vol: 0.16 });
   },
+  // The treasure goblin spots you: a cackle, and the gold jingling in his sack.
+  cackle: (o) => {
+    run(o, [880, 1175, 932, 1245, 988], 0.055, { type: 'triangle', len: 0.07, vol: 0.2 });
+    run(o, [2637, 3136, 2794, 3520], 0.07, { type: 'sine', at: 0.26, len: 0.14, vol: 0.09 });
+  },
+  // You caught him: a small fanfare over spilling coins.
+  loot: (o) => {
+    run(o, [587, 784, 988, 1175], 0.07, { type: 'triangle', len: 0.28, vol: 0.19 });
+    run(o, [2349, 2794, 2637, 3136, 2960], 0.05, { type: 'sine', at: 0.28, len: 0.12, vol: 0.09 });
+  },
   // A necromancer calls something back: a low, wrong chord swelling up.
   raise: (o) => {
     for (const f of [147, 208, 311]) tone(o, { f: f * 0.8, to: f, type: 'triangle', at: 0.12, len: 0.6, vol: 0.18 });

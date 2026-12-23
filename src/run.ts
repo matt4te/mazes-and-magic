@@ -4,6 +4,7 @@ import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, 
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, chargeCap, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { practising, store } from './store';
+import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
@@ -24,6 +25,7 @@ export type Carry = {
   beaten: number;
   bets: number; // won against the Outcast this run
   outcast: OutcastSpot;
+  treasure: TreasureSpot; // whether the treasure goblin is on this floor
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
@@ -157,6 +159,7 @@ export function newRun(from?: Shortcut): Run {
     beaten: 0,
     bets: 0,
     outcast: placeOutcast(from?.floor ?? 1),
+    treasure: rollTreasure(from?.floor ?? 1),
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
@@ -233,7 +236,7 @@ export function newDeepRun(spells: Known[]): Run {
   const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, and gold for the prices down there
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
-  return { ...run, ...levelFromXp(deepXp()), picks: 0, spells, charges, outcast: noOutcast(), deep: true };
+  return { ...run, ...levelFromXp(deepXp()), picks: 0, spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), deep: true };
 }
 
 /** The fight at the end of this floor. */
@@ -328,6 +331,7 @@ export function loadRun(deep = false): Run | null {
       beaten: r.beaten ?? Math.floor((level - 1) / ZONE_FLOORS),
       bets: r.bets ?? 0,
       outcast: r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level),
+      treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
