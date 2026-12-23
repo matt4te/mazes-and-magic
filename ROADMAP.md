@@ -327,6 +327,43 @@ From Matt's playing: the maze, not the bosses, was the problem on later floors.
 - [x] Catch him for a prize you can use: one spell filled (30%), a heart (25%), a shield (20%), gold, 5 to 12 by zone (15%), or a random spell up a rank (10%)
 - [ ] Tune his speed by playing. Aim: you catch about half of those you meet
 
+## Phase 9.9: Late floors worth playing
+From Matt's playing: his build was maxed well before the Mirror Witch (floor 21), after which gold and XP had no use, there were too many orbs, and late floors needed more to find. Matt likes the ideas below; the details and build order are suggestions.
+
+Why builds max out: Rare goods. Its level-up card stays at 10 gold while floors come to pay about 20, so it's bought on nearly every floor and doubles your level-ups. Maxing six spells takes about 22 to 24, which comes around floors 11 to 14 (without the card: floor 24 or never). Decided: the price stays at 10. Boons, consumables, fusion and the Runesmith give gold and XP a use instead.
+
+Step 1: quick tuning
+- [ ] Fewer orbs in big mazes: 8 from floor 17 (now 10), 7 on floor 15, 6 on floor 13. Floors 1 to 12 stay about the same
+- [ ] If late floors are still too easy after that, 2 or 3 more monsters from floor 17, where mazes are a little emptier than before (17 cells to a monster, against 14 or 15). Not both at once: 9.7 added the orbs because these floors were too hard, and more monsters also pay more gold and XP
+
+Step 2: call the trader (shard board)
+- [ ] New upgrade, "Trader's bell" (Gear, about 40 shards): once you've had the trader in sight, open his shop from anywhere on that floor. Being marked by Trader's map doesn't count as finding him. Like the bag, it doesn't work while a ghost has you frozen
+- To decide: the shop stops the game, so this also means healing in the middle of a chase. Suggestion: allow it, since it gives late gold a use, and raise the shard price if it's too good
+
+Step 3: a use for XP and gold once you're maxed
+- [ ] Boons: when no spell can rank up, a level-up (or a card from the trader) offers three small lasting bonuses for the run instead (battle health, a bigger charge cap for one spell, longer torches, a shield). At today's prices that can be about 20 boons a run, so each must be small or limited in number
+- [ ] More in the shop from about floor 10, all for one floor or one fight, so they never run out of use: a potion for the next boss, a scroll that marks every monster, a trap kit that disarms what you step on
+- [ ] The Runesmith: a rare trader from about floor 10 who sells one rune for one spell, for a lot of gold ("one cast in four is free", "kills with it pay double"). A new face and a use for gold in one
+- [ ] Fusion, the big one: with both spells of a pair at rank 5, fuse them into one button that does both. That frees a slot for a new spell at rank 1, so the build opens up again. Start with two or three pairs. Needs a balance pass with `npm run sim`, for bosses above all
+- Not suggested: ranks 6 and up. They only move the wall, need new numbers for every spell, and make bosses easier
+
+Step 4: more to find on late floors, one at a time, best first
+- [ ] The locked vault: a sealed room you can see but not enter. One marked monster on the floor carries the key, and the vault holds a big prize. Gives a floor a goal besides the exit
+- [ ] The colosseum: a fake vault. The door slams behind you, a crowd roars, and you fight 3 to 5 ordinary maze monsters one after another, in the boss fight format. Needs the vault first
+  - The arena allows only 3 of your spells, picked to break up your pairs and trios, plus your weapon. Always at least one that attacks and one that defends, if you hold them
+  - Your battle health carries over from one monster to the next. Each has one simple trick from the maze: the goblin charges, the spider's bite is venomous, the skeleton rises once, the ghost locks a spell, the ogre slams
+  - A small tell sets it apart from a real vault, such as bones by the door and a faint cheer as you come near
+  - Winning pays better than a real vault. To decide: what losing costs. Suggestion: 2 hearts and no prize, but it never ends the run
+- [ ] Champions: now and then a monster is bigger, glows and has one extra trick (fast, splits in two, shielded once). Killing it drops a prize like the treasure goblin's
+- [ ] Strange floors: about one in six late floors has a twist, named on arrival ("Goblin market", "Lights out", "Rat king's nest"), with better pay to match
+- [ ] The goblin's hoard: now and then, catching the treasure goblin opens a portal to a small room full of gold. Only worth it once gold has a use
+- Lower priority: a lost hero to lead to the exit. Charming, but hard to make fair when one swipe crosses half a corridor
+
+Step 5: the story (needs nothing from the steps above, so it can be built any time)
+- [x] Matt reviews the texts in `docs/LORE.md`
+- [ ] An opening before each new run that says why you're hunting the wizard: four pictures, in full every time, with a Skip button
+- [ ] Longer, better text after you beat the Evil Wizard
+
 ## Phase 10: The Waking Dark (secret endgame)
 A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.
 

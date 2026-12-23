@@ -9,6 +9,8 @@ Claude: this is the full design behind Phase 10 in `ROADMAP.md`. Don't quote the
 - **Secret: the false ending.** Beating the Sleeper on floor 30 starts what looks like the end: the victory music, "Victory!", the shard count. Then it burns away, the floor gives out and you fall to floor 31. Save the run at floor 31 *before* playing it, so closing the app can't lose it. Until then nothing in the game may say how many floors there are ("Floor 28", never "of 33"). Matt knows there are 33 floors, but not that this happens.
   - Built in step 5 as `InterludeScene`, reached from BattleScene's `falseEnd()` when a deep run beats `FALSE_END`. It turns by itself after 6.5s, or on any button, and takes about 4s to burn. Nothing is paid or recorded in it: `openRunEnd()` gets `unpaid`. The level-ups and healing from the boss are already in the saved run.
 
+- The new opening (`docs/LORE.md`, Phase 9.9 step 5) says the wizard stole the dawn. Once the mode is beaten (`healed()`) the sun is back for good, so its lines for later runs need a version for that. Write it here, not in `LORE.md`, until Matt gets there.
+
 ## Unlock animation
 The dawn and "Victory!" play as now, and the shards are paid and shown. When the player leaves that screen: the music cuts out, the ground shakes, the sun goes dark, and the dungeon door cracks open with stars below it. Fade to the new title screen. Keep it under 10 seconds, and let a tap skip it after the first viewing.
 
