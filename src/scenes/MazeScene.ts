@@ -75,7 +75,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Spiders (from level 4) wander, spinning webs. A web stops your glide, and every spider near enough rushes to where you're caught.
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
-// Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals a spell's charges.
+// Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals one spell charge.
 type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound';
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
@@ -128,6 +128,8 @@ type Enemy = {
   glide: Dir | null; // your double: the way it's gliding, null while it stands
   glided: number; // your double: cells covered so far on this glide
   rising: number; // ms until one a necromancer raised can act
+  raised: boolean; // a necromancer brought it back, which only works once
+  shown: number; // necromancer: ms it still glows through the fog after raising something
   hidden: boolean; // rogue: not spotted you yet, so you can't see it
   windup: number; // ogre: ms until its slam lands; rogue: until the dagger leaves its raised hand
   stunned: number; // ogre: ms it stays helpless after a miss
@@ -260,6 +262,7 @@ const NECRO_RUN_MS = 600; // slow enough that a chase ends, even at an unhurried
 const RAISE_MS = 2600; // from a death to rising again
 const RAISE_GAP = 3; // they rise at least this many walking steps from you
 const RISING_MS = 900; // they stand still this long first
+const NECRO_SHOWN_MS = 3000; // raising something shows the necromancer through the fog this long
 const ROGUE_SIGHT = 4; // cells, straight down a corridor
 const ROGUE_ALERT_MS = 800; // from spotting you to raising its arm
 const ROGUE_WINDUP_MS = 400; // arm up: the only time touching it hurts
@@ -279,7 +282,7 @@ const GHOST_SIGHT = 5; // cells, walls ignored: closer than this it comes for yo
 const GHOST_GLIMPSE = 3; // you see it this many cells away, even inside the walls
 const GHOST_DRIFT_MS = 950;
 const GHOST_HUNT_MS = 650;
-const CHILL_MS = 3000; // how long its touch freezes you
+const CHILL_MS = 2000; // how long its touch freezes you
 const RAT_TURN_CHANCE = 0.1; // per step, that it stops and turns around
 const RAT_TURN_MS = 350; // it faces the new way this long before running
 const SKELETON_RESPAWN_MS = 3000;
@@ -381,6 +384,7 @@ export class MazeScene extends Phaser.Scene {
   private brimMet = false; // it explains itself once a floor
   private lampThief: Enemy | null = null; // the moth that has your light
   private lampText!: Phaser.GameObjects.Text;
+  private necroGlow: Phaser.GameObjects.Image | null = null; // on the necromancer, while its magic shows it
   private lampGlow: Phaser.GameObjects.Image | null = null; // your light, in its keeping
   private mageWait = Infinity; // ms until the wizard's next visit; Infinity while it's here, dead, or not on this floor
   private mageGold = 2; // what it's worth, kept while it's away
@@ -536,6 +540,7 @@ export class MazeScene extends Phaser.Scene {
     this.bombs = new Set();
     this.smoke = new Set();
     this.necroMet = false;
+    this.necroGlow = null;
     this.mageWait = this.level >= MAGE_FROM ? Phaser.Math.Between(...(MAGE_AWAY_MS as [number, number])) : Infinity;
     this.mageGold = 2;
     this.doubleMet = false;
@@ -718,6 +723,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
     this.tickEmbers(delta);
+    if (this.necroGlow) this.tickNecroGlow(delta);
     if (this.decoy) this.tickDecoy(delta);
     if (this.mark) this.tickMark(time);
     this.tickDaggers(delta);
@@ -1012,7 +1018,7 @@ export class MazeScene extends Phaser.Scene {
     const img = this.add.image(c.x, c.y, kind === 'double' ? glassKey(savedHero()) : kind).setScale(s).setDepth(DEPTH_ENEMY);
     // Breathing squash (scaleY only, so it doesn't fight the walk tweens on x/y).
     if (kind !== 'gargoyle') this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 500 });
-    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
+    const e: Enemy = { kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold: kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1, thief: false, banished: false, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     return e;
@@ -1050,10 +1056,10 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Something died. If a necromancer is near enough, through walls or not, it rises again soon, unless the necromancer is
-  // dead, frozen or hexed by then.
+  // dead, frozen or hexed by then. That works once for each monster, and gives the necromancer away for a moment.
   private raiseDead(e: Enemy) {
     const n = this.necromancer();
-    if (!n || Math.abs(n.x - e.x) + Math.abs(n.y - e.y) > NECRO_REACH) return;
+    if (e.raised || !n || Math.abs(n.x - e.x) + Math.abs(n.y - e.y) > NECRO_REACH) return;
     const { x, y } = e.img;
     play('raise');
     const ring = this.add.circle(x, y, this.cell * 0.55, 0x9b4dff, 0.35).setStrokeStyle(4, 0xd9a6ff).setDepth(DEPTH_FX);
@@ -1064,7 +1070,8 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('A necromancer is near! It raises the dead', '#d9a6ff');
     }
     this.time.delayedCall(RAISE_MS, () => {
-      if (this.done || !this.necromancer()) return;
+      const master = this.necromancer();
+      if (this.done || !master) return;
       // Where it fell, or the nearest free cell that isn't on top of you.
       const you = this.walkDistances(this.px, this.py, RAISE_GAP - 1);
       const spot = [...this.walkDistances(e.x, e.y, Infinity).keys()].find((key) => {
@@ -1075,8 +1082,30 @@ export class MazeScene extends Phaser.Scene {
       const [cx, cy] = spot.split(',').map(Number);
       const again = this.addEnemy(e.kind, cx, cy, 0);
       again.rising = RISING_MS;
+      again.raised = true;
       this.rise(again, [0x9b4dff, 0xd9a6ff, 0x4a2a7a]);
+      this.unmask(master);
     });
+  }
+
+  // The necromancer's own magic lights it up, right through the fog.
+  private unmask(e: Enemy) {
+    e.shown = NECRO_SHOWN_MS;
+    this.necroGlow ??= this.add.image(e.img.x, e.img.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0x9b4dff).setScale(lightScale(this.cell * 1.7)).setDepth(DEPTH_FX - 0.05);
+    this.showEnemy(e);
+  }
+
+  // Runs down that light, which also goes out if the necromancer dies.
+  private tickNecroGlow(delta: number) {
+    const e = this.enemies.find((o) => o.shown > 0);
+    if (e) e.shown -= delta;
+    if (e && e.shown > 0) {
+      this.necroGlow?.setPosition(e.img.x, e.img.y).setAlpha(0.7 * Math.min(1, e.shown / 500));
+      return;
+    }
+    this.necroGlow?.destroy();
+    this.necroGlow = null;
+    if (e) this.showEnemy(e);
   }
 
   private enemyAt(x: number, y: number) {
@@ -1091,9 +1120,10 @@ export class MazeScene extends Phaser.Scene {
       meet(e.kind);
       if (e.kind === 'gargoyle') this.flashHint('A gargoyle! It moves when you look away', '#ff9a7a', 2600);
     }
-    e.img.setVisible(near || this.trueSight > 0);
-    if (!near && this.trueSight > 0) {
-      e.img.setDepth(DEPTH_FX).setAlpha(0.6); // True Sight: through the fog, even a rogue in hiding
+    const seen = this.trueSight > 0 || e.shown > 0;
+    e.img.setVisible(near || seen);
+    if (!near && seen) {
+      e.img.setDepth(DEPTH_FX).setAlpha(e.shown > 0 ? 0.9 : 0.6); // through the fog: True Sight (even a rogue in hiding), or a necromancer at work
       return;
     }
     e.img.setDepth(e.lamp && !this.sight.has(`${e.x},${e.y}`) ? DEPTH_FX : DEPTH_ENEMY).setAlpha(1);
@@ -1964,7 +1994,7 @@ export class MazeScene extends Phaser.Scene {
     this.floatText(this.player.x, this.player.y, '-1 gold', '#ff8a80');
   }
 
-  // A ghost's touch: no heart lost, but you're frozen and one random spell loses all its charges. Then it's gone.
+  // A ghost's touch: no heart lost, but you're frozen and the spell with the most charges loses one. Then it's gone.
   // A ward or shield takes it like any hit. The theft goes into the save at once, so a reload can't undo it.
   private haunt(e: Enemy) {
     if (this.wardLeft > 0 && paired(this.spells, 'bristle')) {
@@ -1985,13 +2015,14 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('Frozen! The ghost found no charges to steal', '#bfefff');
       return;
     }
-    const sp = spellInfo((Phaser.Utils.Array.GetRandom(held) as Known).key);
-    this.charges[sp.key] = 0;
-    this.saved.charges[sp.key] = 0;
+    const most = Math.max(...held.map((k) => this.charges[k.key]));
+    const sp = spellInfo((Phaser.Utils.Array.GetRandom(held.filter((k) => this.charges[k.key] === most)) as Known).key);
+    this.charges[sp.key]--;
+    this.saved.charges[sp.key] = Math.max(0, this.saved.charges[sp.key] - 1);
     this.save();
-    if (this.armed === sp.key) this.armed = null;
-    this.flashHint(`Frozen! The ghost stole your ${sp.name} charges`, '#bfefff');
-    this.floatText(this.player.x, this.player.y, `-${sp.name}`, sp.text);
+    if (this.armed === sp.key && !this.charges[sp.key]) this.armed = null;
+    this.flashHint(`Frozen! The ghost stole a ${sp.name} charge`, '#bfefff');
+    this.floatText(this.player.x, this.player.y, `-1 ${sp.name}`, sp.text);
     this.refreshSpellBar();
   }
 
