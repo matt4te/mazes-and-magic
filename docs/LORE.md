@@ -1,6 +1,6 @@
 # Lore
 
-Approved by Matt. The opening is in the game (`src/scenes/OpeningScene.ts`); the ending isn't yet. It gives away what beating the Evil Wizard leads to, and nothing past that.
+Approved by Matt. The opening is in the game (`src/scenes/OpeningScene.ts`), and so is the ending (`src/scenes/UnlockScene.ts`). It gives away what beating the Evil Wizard leads to, and nothing past that.
 
 The idea behind both: the wizard stole the dawn. That's why you hunt him, why the sun rises when you win, and why it goes dark again: he was using its light to keep something asleep.
 

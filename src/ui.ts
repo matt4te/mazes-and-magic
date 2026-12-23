@@ -121,3 +121,18 @@ export class Frame extends Phaser.GameObjects.Image {
 }
 
 export const frame = (scene: Phaser.Scene, x: number, y: number, w: number, h: number, trim: number, fill: number) => new Frame(scene, x, y, w, h, trim, fill);
+
+/** The box the story's words go in, low on the screen, with a hint under it. Returns the pieces, for whoever tells the story. */
+export function storyBox(scene: Phaser.Scene, depth: number) {
+  const box = frame(scene, 360, 1010, 688, 336, GOLD, PANEL).setDepth(depth);
+  const words = scene.add.text(360, 1010, '', { fontFamily: READ_FONT, fontSize: '36px', color: '#f4ecff', align: 'center', lineSpacing: 10, wordWrap: { width: 620 } }).setOrigin(0.5).setDepth(depth);
+  const hint = scene.add.text(360, 1238, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8' }).setOrigin(0.5).setStroke('#0b0813', 8).setDepth(depth + 2);
+  return { box, words, hint };
+}
+
+/** Skip, in the top right corner. */
+export function skipButton(scene: Phaser.Scene, depth: number, onTap: () => void) {
+  const skip = frame(scene, 626, 60, 156, 80, VIOLET, STONE).press().setDepth(depth);
+  scene.add.text(626, 60, 'Skip', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '40px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(depth);
+  skip.on('pointerup', onTap);
+}

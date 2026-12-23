@@ -12,7 +12,7 @@ Claude: this is the full design behind Phase 10 in `ROADMAP.md`. Don't quote the
 - The new opening (`docs/LORE.md`, Phase 9.9 step 5) says the wizard stole the dawn. Once the mode is beaten (`healed()`) the sun is back for good, so picture 4 has a third version, which makes the opening a tale being told again: "So it began, and you know how it ends. But the lantern is still lit, and they always ask you to tell it once more." (`LAST_WORDS` in OpeningScene). Keep it out of `LORE.md` until Matt gets there.
 
 ## Unlock animation
-The dawn and "Victory!" play as now, and the shards are paid and shown. When the player leaves that screen: the music cuts out, the ground shakes, the sun goes dark, and the dungeon door cracks open with stars below it. Fade to the new title screen. Keep it under 10 seconds, and let a tap skip it after the first viewing.
+The dawn and "Victory!" play as now, and the shards are paid and shown. When the player leaves that screen: the music cuts out, the ground shakes, the sun goes dark, and the dungeon door cracks open with stars below it. Fade to the new title screen. It waits for a tap at each of its four lines (Phase 9.9 step 5), and has a Skip button after the first viewing.
 
 - Unlocked means `wins() > 0`, so backup codes already carry it. A separate flag says the animation has been seen.
 - Built in step 2 as `UnlockScene`: after the first win every button on the victory screen leads to it, later only "Quit to title" does. If the title screen opens it, it shows the dawn again and waits for a tap, because phones allow no sound before one.

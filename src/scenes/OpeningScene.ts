@@ -7,7 +7,7 @@ import { play } from '../sound';
 import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
 import { CHIMNEYS, DOORSTEP, LANTERN, LIT_WINDOWS, NEAR_DOOR, paintDoorstep, paintLantern, paintVale, PICTURE_H, VALE_DAY, VALE_DOOR, VALE_NIGHT, VALE_SUN } from '../storyArt';
 import { TITLE_PX } from '../titleArt';
-import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
+import { skipButton, storyBox } from '../ui';
 import { healed, heroLook, unlocked } from '../unlock';
 
 // The story, before every new run: four pictures, a tap to go on, and Skip. The words are in docs/LORE.md.
@@ -70,15 +70,13 @@ export class OpeningScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(0x14101f);
     playMusic('title');
 
-    frame(this, 360, 1010, 688, 336, GOLD, PANEL).setDepth(DEPTH_WORDS);
-    this.words = this.add.text(360, 1010, '', { fontFamily: READ_FONT, fontSize: '36px', color: '#f4ecff', align: 'center', lineSpacing: 10, wordWrap: { width: 620 } }).setOrigin(0.5).setDepth(DEPTH_WORDS);
+    const { words, hint } = storyBox(this, DEPTH_WORDS);
+    this.words = words;
+    this.hint = hint;
     this.cover = this.add.rectangle(360, 640, 720, 1280, 0x14101f).setDepth(DEPTH_COVER).setAlpha(0);
-    this.hint = this.add.text(360, 1238, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8' }).setOrigin(0.5).setDepth(DEPTH_UI);
     this.dots = [0, 1, 2, 3].map((i) => this.add.rectangle(360 + (i - 1.5) * 32, 1200, 12, 12).setDepth(DEPTH_UI));
 
-    const skip = frame(this, 626, 60, 156, 80, VIOLET, STONE).press().setDepth(DEPTH_UI);
-    this.add.text(626, 60, 'Skip', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '40px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_UI);
-    skip.on('pointerup', () => {
+    skipButton(this, DEPTH_UI, () => {
       play('tap');
       this.leave(SKIP_MS);
     });
