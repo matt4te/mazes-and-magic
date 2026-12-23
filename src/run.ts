@@ -10,6 +10,9 @@ import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, clean
 
 export type Item = 'orb' | 'heart' | 'shield';
 
+/** From this floor on the trader also sells specials: a battle potion, a watcher's scroll and a trap kit. */
+export const SPECIALS_FROM = 10;
+
 export type Carry = {
   charges: Charges;
   hearts: number;
@@ -33,6 +36,7 @@ export type Carry = {
   ladders: number; // left this run
   boons: Boons; // taken this run (src/boons.ts)
   well: Spell | null; // the spell that has the Deep well boon
+  potion: boolean; // the trader's battle potion, bought and waiting for the next boss
   start: number; // the floor this run began on: 1, or later by a shortcut
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
 };
@@ -169,6 +173,7 @@ export function newRun(from?: Shortcut): Run {
     ladders: perks.ladder ?? 0,
     boons: {},
     well: null,
+    potion: false,
     start: from?.floor ?? 1,
     deep: false,
   };
@@ -245,7 +250,7 @@ export function newDeepRun(spells: Known[]): Run {
 }
 
 /** The fight at the end of this floor. */
-export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon });
+export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, { hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion });
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
 export function openSlots(c: Carry, floor: number) {
@@ -371,6 +376,7 @@ export function loadRun(deep = false): Run | null {
       ladders: r.ladders ?? 0,
       boons: cleanBoons(r.boons),
       well: spells.some((k) => k.key === r.well) ? r.well! : null,
+      potion: r.potion ?? false,
       start: r.start ?? 1,
       deep,
     };

@@ -88,6 +88,7 @@ function runRows(run: Run, wind: boolean): Row[] {
   const { perks } = run;
   const shards = shardsEarned(run);
   const left = [
+    run.potion && 'Battle potion: ready for the next boss',
     perks.wind && `Second wind: ${wind ? 'ready' : 'used'}`,
     perks.ladder && `Ladders: ${run.ladders} of ${perks.ladder}`,
     perks.reroll && `Card swaps: ${run.rerolls} of ${rerollsOf(perks)}`,

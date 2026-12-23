@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, staffDamage, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, spellBonus } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, comboIn, comboTimes, copying, CRACK_HIT, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
@@ -130,6 +130,7 @@ export class BattleScene extends Phaser.Scene {
   private begin() {
     const fresh = !this.run.battle;
     this.run.battle ??= battleFor(this.run);
+    this.run.potion = false; // it's in the fight now
     const b = (this.b = this.run.battle);
     saveRun(this.run);
     const info = BOSSES[this.b!.boss];
@@ -175,9 +176,19 @@ export class BattleScene extends Phaser.Scene {
         if (b.deal) this.offer();
         else if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
         else this.yourTurn(false);
+        if (fresh && b.potion > 0) this.drink();
       },
     });
     this.busy = true;
+  }
+
+  // The trader's battle potion goes down as the fight starts. It isn't a turn, so it doesn't hold you up.
+  private drink() {
+    play('drink');
+    const flask = this.add.image(HERO_X + 60, HERO_Y - 40, 'brew').setScale(5).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: flask, angle: -110, y: HERO_Y - 70, duration: 420, ease: 'Sine.easeInOut', onComplete: () => flask.destroy() });
+    this.burst(HERO_X, HERO_Y, 0xff9a3c, 18);
+    this.float(HERO_X, HERO_Y - 90, `Hits +${Math.round(POTION_HIT * 100)}%`, '#ffb066', 48);
   }
 
   // ---- Drawing ----
@@ -398,7 +409,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
-    this.heroBar.status.setText(list([b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
     if (sleeps(b)) this.setWaking(b.waking);
@@ -425,9 +436,9 @@ export class BattleScene extends Phaser.Scene {
       const halved = action === 'freeze' ? Math.round(n / 2) : n;
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
-    if (action === 'staff') return `${staffDamage(playerLevel, b.weapon)} damage, always ready`;
-    if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, spellBonus(b.weapon, b.sharp)).replace('cancels its move', 'stops the clock');
-    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, spellBonus(b.weapon, b.sharp));
+    if (action === 'staff') return `${weaponHit(b, playerLevel)} damage, always ready`;
+    if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, hitBonus(b, action)).replace('cancels its move', 'stops the clock');
+    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, hitBonus(b, action));
   }
 
   // A blow worth saving a defence for.

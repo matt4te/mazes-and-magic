@@ -35,6 +35,16 @@ export const SOUNDS = {
       tone(o, { f: 4327, at, len: 0.18, vol: 0.05 });
     }
   },
+  // The battle potion: three gulps, then a warm glow.
+  drink: (o) => {
+    for (const at of [0, 0.13, 0.26]) tone(o, { f: 190, to: 340, at, type: 'triangle', len: 0.09, vol: 0.26 });
+    run(o, [440, 659, 880], 0.07, { at: 0.42, type: 'triangle', len: 0.25, vol: 0.16 });
+  },
+  // The trap kit takes a trap apart: two clicks and a snip.
+  disarm: (o) => {
+    for (const at of [0, 0.08]) noise(o, { f: 3200, type: 'bandpass', q: 3, at, len: 0.04, vol: 0.5 });
+    tone(o, { f: 1480, to: 1100, at: 0.16, type: 'triangle', len: 0.16, vol: 0.2 });
+  },
   // A rat takes a gold: a squeak, and the coin's chime falling instead of rising.
   snatch: (o) => {
     tone(o, { f: 1900, to: 2600, type: 'triangle', len: 0.07, vol: 0.2 });

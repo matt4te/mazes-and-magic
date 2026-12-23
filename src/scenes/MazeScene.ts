@@ -7,9 +7,9 @@ import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
-import { bossOn, named, LAST_FLOOR, ZONE_FLOORS } from '../battle';
+import { bossOn, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
-import { addXp, applyCard, arrive, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone } from '../run';
+import { addXp, applyCard, arrive, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
 import { practising } from '../store';
 import { markPlayed } from '../games';
@@ -69,7 +69,17 @@ const ITEMS: { key: Item; name: string; price: number; rise: number; text: strin
 ];
 // Sold once per floor, if you have the Rare goods upgrade. Not a bag item: the card waits for you on the next floor.
 const SCROLL = { key: 'scroll' as const, name: 'Level-up card', price: 10, text: '#7bdff2', desc: 'Pick it next floor' };
-type Ware = Item | 'scroll';
+// Sold from floor SPECIALS_FROM on, on their own tab, one of each per floor. They work as soon as they're bought, so they take no bag space:
+// the potion waits for the next boss, the other two last for this floor.
+type Special = 'brew' | 'watch' | 'kit';
+const KIT_USES = 3;
+const SPECIALS: { key: Special; name: string; price: number; text: string; desc: string; bought: string; sold: string }[] = [
+  { key: 'brew', name: 'Battle potion', price: 8, text: '#ffb066', desc: `Next boss: +${Math.round(POTION_HIT * 100)}% hits, ${POTION_TURNS} turns`, bought: 'You\'ll drink it as the next boss fight starts', sold: 'You already have one for the next boss' },
+  { key: 'watch', name: 'Watcher\'s scroll', price: 5, text: '#7bdff2', desc: 'See all monsters here', bought: 'Every monster on this floor shows itself', sold: 'You can already see every monster here' },
+  { key: 'kit', name: 'Trap kit', price: 6, text: '#b9d977', desc: `Disarms ${KIT_USES} traps here`, bought: `Your next ${KIT_USES} traps won't go off, and spikes stay down`, sold: '"One kit a floor, young one."' },
+];
+type Ware = Item | 'scroll' | Special;
+const isSpecial = (key: Ware): key is Special => SPECIALS.some((s) => s.key === key);
 const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows it
 
 // Monsters. Looters wander nonstop; goblins wait until they spot you down a straight corridor, then charge.
@@ -179,6 +189,7 @@ const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 28, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1, doors: 1, runes: 2 } },
   { from: 31, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1, brimstone: 5 } },
 ];
+type Slit = { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }; // dir: the way it shoots; aim: ms until the shot, 0 while idle
 const TRAP_SAFE = 4; // traps sit at least this many walking steps from the start
 const SPIKES_MS = 8000; // how long they stay up, so nothing is cut off for good
 const SPIKES_WARN_MS = 1200; // they shake this long before sinking
@@ -328,6 +339,10 @@ export class MazeScene extends Phaser.Scene {
   private climbing = false; // the ladder button is waiting for its second tap
   private climbTimer?: Phaser.Time.TimerEvent;
   private scrollSold = false;
+  private potion = false; // bought, for the next boss
+  private watching = false; // a watcher's scroll shows every monster on this floor
+  private kit = 0; // traps the trap kit can still disarm on this floor
+  private kitSold = false;
   private startFloor = 1; // where this run began
   private deep = false; // see Carry
   private bagSize = 3;
@@ -377,6 +392,8 @@ export class MazeScene extends Phaser.Scene {
   private shopMenu!: Phaser.GameObjects.Container;
   private shopGold!: Phaser.GameObjects.Text;
   private shopMsg!: Phaser.GameObjects.Text;
+  private shopTab: 'goods' | 'specials' = 'goods';
+  private shopTabs?: Phaser.GameObjects.Container; // none until he has specials
   private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
   private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
   private shopSpells: Phaser.GameObjects.Container | null = null; // choosing the spell for an orb used in the shop
@@ -386,8 +403,8 @@ export class MazeScene extends Phaser.Scene {
   private pose?: Phaser.Tweens.Tween; // the hero's lean or squash
   private emberWait = 0; // ms until the next ember
   private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
-  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean; by?: Enemy }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs); by: who threw it
-  private slits: { img: Phaser.GameObjects.Image; x: number; y: number; dir: Dir; wait: number; aim: number }[] = []; // dir: the way it shoots; aim: ms until the shot, 0 while idle
+  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean; by?: Enemy; slit?: Slit }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs); by: who threw it
+  private slits: Slit[] = [];
   private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number }>(); // t: ms into its beat
   private glasses = new Map<string, { img: Phaser.GameObjects.Image; to: [number, number] }>(); // linked mirrors, and where each leads
   private glassUsed = false; // the first trip on this floor explains itself
@@ -402,6 +419,7 @@ export class MazeScene extends Phaser.Scene {
   private brimMet = false; // it explains itself once a floor
   private lampThief: Enemy | null = null; // the moth that has your light
   private lampText!: Phaser.GameObjects.Text;
+  private kitText!: Phaser.GameObjects.Text;
   private necroGlow: Phaser.GameObjects.Image | null = null; // on the necromancer, while its magic shows it
   private lampGlow: Phaser.GameObjects.Image | null = null; // your light, in its keeping
   private mageWait = Infinity; // ms until the wizard's next visit; Infinity while it's here, dead, or not on this floor
@@ -474,6 +492,12 @@ export class MazeScene extends Phaser.Scene {
     this.climbing = false;
     this.climbTimer = undefined;
     this.scrollSold = false;
+    this.potion = data.potion ?? false;
+    this.watching = false;
+    this.kit = 0;
+    this.kitSold = false;
+    this.shopTab = 'goods';
+    this.shopTabs = undefined;
     this.startFloor = data.start ?? 1;
     this.deep = data.deep ?? false;
     this.bagSize = bagSize(this.perks);
@@ -607,6 +631,7 @@ export class MazeScene extends Phaser.Scene {
       ladders: this.ladders,
       boons: { ...this.boons },
       well: this.well,
+      potion: this.potion,
       start: this.startFloor,
       deep: this.deep,
     };
@@ -659,6 +684,7 @@ export class MazeScene extends Phaser.Scene {
     this.drainText = timer(spellInfo('drain').text);
     this.sightText = timer(pairInfo('trueSight').text);
     this.lampText = timer('#ffd98a');
+    this.kitText = timer('#b9d977');
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(Math.random() * 1e6));
     makeLightTexture(this);
@@ -856,13 +882,14 @@ export class MazeScene extends Phaser.Scene {
       [this.emberText, 'Ember', this.emberGlides],
       [this.sightText, 'Sight', this.trueSight],
       [this.lampText, 'Light stolen', this.lampThief ? 1 : 0],
+      [this.kitText, 'Trap kit', this.kit],
     ];
     const on = all.filter(([, , n]) => n > 0);
     for (const [t] of all) t.setText('');
     const gap = on.length > 4 ? 135 : on.length > 2 ? 165 : 250;
     on.forEach(([t, name, n], i) => {
       const unit = t === this.emberText ? 'glide' : 'swipe';
-      t.setText(t === this.lampText ? name : on.length > 2 ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
+      t.setText(t === this.lampText ? name : on.length > 2 || t === this.kitText ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
     });
   }
 
@@ -1159,10 +1186,10 @@ export class MazeScene extends Phaser.Scene {
       meet(e.kind);
       if (e.kind === 'gargoyle') this.flashHint('A gargoyle! It moves when you look away', '#ff9a7a', 2600);
     }
-    const seen = this.trueSight > 0 || e.shown > 0;
+    const seen = this.trueSight > 0 || this.watching || e.shown > 0;
     e.img.setVisible(near || seen);
     if (!near && seen) {
-      e.img.setDepth(DEPTH_FX).setAlpha(e.shown > 0 ? 0.9 : 0.6); // through the fog: True Sight (even a rogue in hiding), or a necromancer at work
+      e.img.setDepth(DEPTH_FX).setAlpha(e.shown > 0 ? 0.9 : 0.6); // through the fog: True Sight or a watcher's scroll (even a rogue in hiding), or a necromancer at work
       return;
     }
     e.img.setDepth(e.lamp && !this.sight.has(`${e.x},${e.y}`) ? DEPTH_FX : DEPTH_ENEMY).setAlpha(1);
@@ -1206,7 +1233,8 @@ export class MazeScene extends Phaser.Scene {
 
   // A monster's sound, only while you can see it: otherwise it would give away what's in the fog.
   private cue(e: Enemy, sound: Sound) {
-    if (e.img.visible) play(sound);
+    // One that only a watcher's scroll shows stays silent, or the whole floor would be heard at once.
+    if (e.img.visible && (this.enemyInSight(e) || this.trueSight > 0 || e.shown > 0)) play(sound);
   }
 
   // Called every frame for each enemy that isn't mid-step.
@@ -1809,13 +1837,13 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // `back`: how far behind the cell's centre it starts, in cells.
-  private launch(key: 'dagger' | 'arrow' | 'fireball', x: number, y: number, d: Dir, ms: number, back: number, by?: Enemy) {
+  private launch(key: 'dagger' | 'arrow' | 'fireball', x: number, y: number, d: Dir, ms: number, back: number, by?: Enemy, slit?: Slit) {
     const cells = this.lineFrom(x, y, d).length - 1;
     const c = this.cellCenter(x, y);
     const img = this.add.image(c.x - DELTA[d][0] * back * this.cell, c.y - DELTA[d][1] * back * this.cell, key).setScale(this.spriteScale() * 0.8).setDepth(DEPTH_FX);
     img.setAngle(DIR_ANGLE[d]);
     play(key); // it's drawn over the fog, so you can always see it
-    this.daggers.push({ img, dir: d, left: (cells + 0.4 + back) * this.cell, ms, arrow: key !== 'dagger', by });
+    this.daggers.push({ img, dir: d, left: (cells + 0.4 + back) * this.cell, ms, arrow: key !== 'dagger', by, slit });
   }
 
   // Moved here rather than by tweens, so contact is checked against where you really are, even mid-glide.
@@ -1831,13 +1859,13 @@ export class MazeScene extends Phaser.Scene {
       const struck = !hit && k.arrow ? this.enemies.find((e) => !e.dead && !e.banished && !e.hidden && e.kind !== 'ghost' && e.kind !== 'mage' && near(e.img)) : undefined;
       if (!hit && !struck && k.left > 0) continue;
       this.daggers = this.daggers.filter((o) => o !== k);
-      const slit = k.img.texture.key === 'arrow';
       this.burst(k.img.x, k.img.y, k.img.texture.key === 'fireball' ? [0xff7b29, 0xffcf4a, 0xd9381e] : [0xcfd6dd, 0x8d96a6], 5);
       k.img.destroy();
       if (struck && struck.kind === 'gargoyle' && this.repels(struck)) play('clang'); // off the stone
       else if (struck) this.killEnemy(struck);
       if (!hit || this.chill > 0) continue; // a ghost's ice stops it
-      if (slit && this.time.now >= this.invulnUntil && this.stepSure()) continue;
+      const { slit } = k;
+      if (slit && this.time.now >= this.invulnUntil && this.stepSure(() => this.dropSlit(slit))) continue;
       this.hurt(1, k.by);
     }
   }
@@ -2426,7 +2454,7 @@ export class MazeScene extends Phaser.Scene {
       this.burst(img.x, img.y, [0x8a8496, 0x3d3850, 0xffb347], 14);
       this.tweens.add({ targets: img, alpha: 0, y: img.y + this.cell * 0.4, scaleY: s * 0.2, duration: 260, ease: 'Cubic.easeIn', onComplete: () => img.destroy() });
     });
-    if (this.stepSure()) return;
+    if (this.stepSure(() => {})) return;
     this.flashHint('A false door! Its flames hung upside down', '#ffb347', 2600);
     this.hurt();
   }
@@ -2481,7 +2509,7 @@ export class MazeScene extends Phaser.Scene {
     this.runes.delete(key);
     this.tweens.killTweensOf(img);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 2.4, angle: 120, duration: 450, onComplete: () => img.destroy() });
-    if (this.stepSure()) return false;
+    if (this.stepSure(() => {})) return false;
     // Nothing moves that anyone or anything is standing on, or hangs from.
     const held = new Set([...this.glasses, ...this.webs, ...this.torches, ...this.orbs, ...this.spikes, ...this.vents, ...this.runes, ...this.fakes, ...this.brimstone].map(([k]) => k));
     for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, ...this.slits]) held.add(`${c.x},${c.y}`);
@@ -2540,10 +2568,19 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // It goes cold for good.
+  private dropVent(key: string) {
+    const v = this.vents.get(key);
+    if (!v) return;
+    this.vents.delete(key);
+    v.img.setTexture('vent').setDepth(DEPTH_GROUND).setAlpha(0.5);
+    v.flame.destroy();
+  }
+
   // Fire from a vent, if you're on one as it erupts. Not while a ghost has you frozen: you couldn't have dodged it.
   private scorch(x: number, y: number) {
     if (!this.erupting(x, y) || this.chill > 0 || this.done || this.time.now < this.invulnUntil) return;
-    if (this.stepSure()) {
+    if (this.stepSure(() => this.dropVent(`${x},${y}`))) {
       this.invulnUntil = this.time.now + this.safeMs(); // until the fire dies down
       return;
     }
@@ -2601,7 +2638,11 @@ export class MazeScene extends Phaser.Scene {
         this.burst(b.hot.x, b.hot.y, [0xff7b29, 0xffcf4a, 0xd9381e], 9);
       }
       if (e) this.killEnemy(e);
-      if (!you || this.stepSure()) continue;
+      const cool = () => {
+        this.brimstone.delete(key);
+        b.hot.setAlpha(0);
+      };
+      if (!you || this.stepSure(cool)) continue;
       this.flashHint('Burned! Brimstone heats up while you stand on it', '#ff9a5c', 2200);
       this.hurt();
       if (this.done) return;
@@ -2644,9 +2685,20 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
-  // The Sure-footed upgrade shrugs off the first trap or web on each floor. True if it just did.
-  private stepSure() {
-    if (!this.footing || this.done) return false;
+  // The Sure-footed upgrade shrugs off the first trap or web on each floor, and then a trap kit takes the next few. True if one just did.
+  // `disarm` removes the trap for good, if the kit deals with it. Leave it out for what isn't a trap (webs), which the kit ignores.
+  private stepSure(disarm?: () => void) {
+    if (this.done) return false;
+    if (!this.footing) {
+      if (!disarm || this.kit <= 0) return false;
+      this.kit--;
+      disarm();
+      play('disarm');
+      this.floatText(this.player.x, this.player.y, 'Disarmed!', '#b9d977');
+      if (this.kit === 0) this.flashHint('Your trap kit is used up', '#b9d977');
+      this.layoutTimers();
+      return true;
+    }
     this.footing = false;
     play('block');
     this.floatText(this.player.x, this.player.y, 'Sure-footed!', '#ffd166');
@@ -2729,7 +2781,7 @@ export class MazeScene extends Phaser.Scene {
         s.aim = 0;
         s.wait = ARROW_GAP_MS - ARROW_AIM_MS;
         s.img.setTexture('slit');
-        this.launch('arrow', s.x, s.y, s.dir, ARROW_MS, 0.35);
+        this.launch('arrow', s.x, s.y, s.dir, ARROW_MS, 0.35, undefined, s);
         continue;
       }
       if (s.wait > 0 || !this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === this.px && c.y === this.py)) continue;
@@ -2739,18 +2791,22 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  private dropSlit(s: Slit) {
+    this.slits = this.slits.filter((o) => o !== s);
+    s.img.destroy();
+  }
+
   // Blast broke the wall on side `d` of (x, y): a slit in it goes too.
   private breakSlit(x: number, y: number, d: Dir) {
     for (const s of this.slits.filter((o) => o.x === x && o.y === y && OPPOSITE[o.dir] === d)) {
-      this.slits = this.slits.filter((o) => o !== s);
-      s.img.destroy();
+      this.dropSlit(s);
       this.floatText(this.cellCenter(x, y).x, this.cellCenter(x, y).y, 'Trap destroyed!', '#ff8a5c');
     }
   }
 
   // Stepping on a bomb, or blinking onto one. Call updateFog() after it.
   private tripBomb(x: number, y: number) {
-    if (!this.bombs.delete(`${x},${y}`) || this.stepSure()) return;
+    if (!this.bombs.delete(`${x},${y}`) || this.stepSure(() => {})) return;
     play('smoke');
     for (const key of this.walkDistances(x, y, SMOKE_REACH).keys()) {
       this.smoke.add(key);
@@ -2778,7 +2834,7 @@ export class MazeScene extends Phaser.Scene {
   // You just left (x, y): spikes there shoot up, unless that would cut you off from the exit.
   private springSpikes(x: number, y: number) {
     const s = this.spikes.get(`${x},${y}`);
-    if (!s || s.up > 0) return;
+    if (!s || s.up > 0 || this.kit > 0) return; // a trap kit holds them down, at no cost
     s.up = SPIKES_MS;
     if (!this.canReachExit()) {
       s.up = 0;
@@ -4440,10 +4496,15 @@ export class MazeScene extends Phaser.Scene {
     const title = this.add.text(230, 225, 'The Trader', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '48px', color: '#ffd166' }).setOrigin(0, 0.5);
     const coin = this.add.image(250, 290, 'coin').setScale(3);
     this.shopGold = this.add.text(284, 290, '', { fontFamily: READ_FONT, fontSize: '34px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
-    this.shopMsg = this.add.text(360, 380, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
+    const tabbed = this.level >= SPECIALS_FROM;
+    this.shopMsg = this.add.text(360, tabbed ? 351 : 380, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
     const wares = this.wares();
-    const gap = wares.length > 3 ? 136 : 164;
-    const rows = wares.map((it, i) => {
+    const goods = wares.filter((it) => !isSpecial(it.key));
+    const gap = tabbed || goods.length > 3 ? 136 : 164;
+    const top = tabbed ? 508 : goods.length > 3 ? 482 : 500;
+    const rows = wares.map((it) => {
+      const special = isSpecial(it.key);
+      const i = special ? wares.indexOf(it) - goods.length : goods.indexOf(it);
       const h = gap - 20;
       const bg = frame(this, 0, 0, 588, h, DULL, PANEL);
       const icon = this.add.image(-244, 0, it.key).setScale(4.5);
@@ -4453,18 +4514,38 @@ export class MazeScene extends Phaser.Scene {
       const price = this.add.text(-162, 35, `${it.price}`, { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5);
       // Orbs and hearts can also be used on the spot, so a full bag doesn't stop you.
       const usable = it.key === 'orb' || it.key === 'heart';
-      const buy = this.makeButton(usable ? 66 : 153, 0, usable ? 96 : 266, h - 28, 'Buy', 25, () => this.buy(it.key));
+      const buy = this.makeButton(usable ? 66 : special ? 216 : 153, 0, usable ? 96 : special ? 140 : 266, h - 28, 'Buy', 25, () => this.buy(it.key));
       const use = usable ? this.makeButton(204, 0, 164, h - 28, 'Use now', 25, () => (it.key === 'orb' ? this.pickShopSpell() : this.healNow())) : undefined;
-      const row = this.add.container(360, (wares.length > 3 ? 482 : 500) + i * gap, [bg, icon, name, desc, price, c, buy, ...(use ? [use] : [])]);
+      const row = this.add.container(360, top + i * gap, [bg, icon, name, desc, price, c, buy, ...(use ? [use] : [])]);
       this.shopRows.set(it.key, { row, buy, use });
       return row;
     });
-    const leave = this.makeButton(360, 1020, 420, 100, 'Leave', 38, () => (this.shopSpells ? this.leaveShopSpells('"Changed your mind?"', '#e9d8ff') : this.closeShop()));
+    if (tabbed) this.shopTabs = this.add.container(0, 0, [this.makeButton(211, 410, 286, 64, 'Goods', 27, () => this.showTab('goods')), this.makeButton(509, 410, 286, 64, 'Specials', 27, () => this.showTab('specials'))]);
+    const leave = this.makeButton(360, tabbed ? 1040 : 1020, 420, 100, 'Leave', 38, () => (this.shopSpells ? this.leaveShopSpells('"Changed your mind?"', '#e9d8ff') : this.closeShop()));
     this.shopLeave = leave.getAt(1) as Phaser.GameObjects.Text;
-    this.shopMenu = this.add.container(0, 0, [shade, panel, face, title, coin, this.shopGold, this.shopMsg, ...rows, leave]).setDepth(DEPTH_MENU).setVisible(false);
+    this.shopMenu = this.add.container(0, 0, [shade, panel, face, title, coin, this.shopGold, this.shopMsg, ...(this.shopTabs ? [this.shopTabs] : []), ...rows, leave]).setDepth(DEPTH_MENU).setVisible(false);
+    this.showRows();
   }
 
-  private openShop(greeting = '"Gold for goods, young one."') {
+  private showTab(tab: 'goods' | 'specials') {
+    this.shopTab = tab;
+    this.showRows();
+    this.refreshShop(tab === 'specials' ? '"One of each per floor. No bag needed."' : '"Gold for goods, young one."', '#e9d8ff');
+  }
+
+  // The wares of the open tab.
+  private showRows() {
+    for (const [key, { row }] of this.shopRows) row.setVisible(isSpecial(key) === (this.shopTab === 'specials'));
+    this.shopTabs?.setVisible(true);
+    this.shopTabs?.list.forEach((c, i) => {
+      const [bg, text] = (c as Phaser.GameObjects.Container).list as [Frame, Phaser.GameObjects.Text];
+      const on = (i === 1) === (this.shopTab === 'specials');
+      bg.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL });
+      text.setColor(on ? '#ffd166' : '#8f7cb3');
+    });
+  }
+
+  private openShop(greeting = this.level >= SPECIALS_FROM ? '"You\'ve come far. See my specials!"' : '"Gold for goods, young one."') {
     if (this.paused || this.done) return;
     this.shopOpen = true;
     this.setFrozen(true);
@@ -4485,7 +4566,7 @@ export class MazeScene extends Phaser.Scene {
     this.shopGold.setText(`${this.gold}   ·   Bag ${this.bag.length}/${this.bagSize}`);
     this.shopMsg.setText(msg).setColor(color);
     for (const it of this.wares()) {
-      const room = it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
+      const room = isSpecial(it.key) ? !this.hasSpecial(it.key) : it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
       const { buy, use } = this.shopRows.get(it.key)!;
       const rich = this.gold >= it.price;
       buy.setAlpha(rich && room ? 1 : 0.45);
@@ -4496,11 +4577,37 @@ export class MazeScene extends Phaser.Scene {
   private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
     const zone = Math.floor((this.level - 1) / ZONE_FLOORS);
     const items = ITEMS.map((i) => ({ ...i, price: i.price + Math.round(i.rise * zone) }));
-    return this.perks.trade ? [...items, SCROLL] : items;
+    return [...items, ...(this.perks.trade ? [SCROLL] : []), ...(this.level >= SPECIALS_FROM ? SPECIALS : [])];
+  }
+
+  private hasSpecial(key: Special) {
+    return key === 'brew' ? this.potion : key === 'watch' ? this.watching : this.kitSold;
+  }
+
+  // Like everything bought here, it isn't saved until you leave the floor: a reload brings back the gold instead.
+  private buySpecial(key: Special) {
+    const it = SPECIALS.find((s) => s.key === key)!;
+    if (this.hasSpecial(key)) {
+      this.refreshShop(it.sold, '#ff8a80');
+      return;
+    }
+    if (!this.afford(it.price)) return;
+    this.pay(it.price);
+    if (key === 'brew') this.potion = true;
+    else if (key === 'watch') {
+      this.watching = true;
+      for (const e of this.enemies) this.showEnemy(e);
+    } else {
+      this.kit = KIT_USES;
+      this.kitSold = true;
+      this.layoutTimers();
+    }
+    this.refreshShop(it.bought, it.text);
   }
 
   private buy(key: Ware) {
     if (!this.shopOpen) return;
+    if (isSpecial(key)) return this.buySpecial(key);
     const it = this.wares().find((i) => i.key === key)!;
     if (key === 'scroll' && this.scrollSold) {
       this.refreshShop('"Only the one, I\'m afraid."', '#ff8a80');
@@ -4559,6 +4666,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (!this.afford(this.wares().find((i) => i.key === 'orb')!.price)) return;
     for (const { row } of this.shopRows.values()) row.setVisible(false);
+    this.shopTabs?.setVisible(false);
     this.shopLeave.setText('Back');
     this.refreshShop('Which spell gets the charge?', '#d9a6ff');
     const spells = this.spells.map(({ key }, i) => {
@@ -4600,7 +4708,7 @@ export class MazeScene extends Phaser.Scene {
     this.shopSpells?.destroy();
     this.shopSpells = null;
     this.shopLeave.setText('Leave');
-    for (const { row } of this.shopRows.values()) row.setVisible(true);
+    this.showRows();
   }
 
   private spellsFull() {

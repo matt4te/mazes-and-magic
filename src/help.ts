@@ -1,6 +1,7 @@
 // "How to play" text shown from the title screen.
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
+import { POTION_HIT, POTION_TURNS } from './battle';
 import { PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 
 export type HelpIcon =
@@ -9,7 +10,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Twelve pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, boss fights, bosses' tricks), because each must fit the screen.
+// Thirteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin and the Outcast, the trader, his specials with ladders and shards, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -76,6 +77,11 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
   { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
   { icon: { sprite: 'bell' }, label: 'Trader\'s bell', color: '#ffd166', text: 'An upgrade. Opens the shop from anywhere, once per floor, after you\'ve seen the trader yourself.', indent: true },
+], [
+  { icon: { sprite: 'trader' }, label: 'Trader\'s specials', color: '#ffd166', text: 'From floor 10 the trader has a second tab, with one of each per floor. They work as soon as you buy them and take no bag space.' },
+  { icon: { sprite: 'brew' }, label: 'Battle potion', color: '#ffb066', text: `You drink it as the next boss fight starts. All your hits do ${Math.round(POTION_HIT * 100)}% more for ${POTION_TURNS} turns. You can hold one at a time.`, indent: true },
+  { icon: { sprite: 'watch' }, label: 'Watcher\'s scroll', color: '#7bdff2', text: 'Shows every monster through the fog until you leave the floor, even rogues in hiding, and the treasure goblin if he\'s there.', indent: true },
+  { icon: { sprite: 'kit' }, label: 'Trap kit', color: '#b9d977', text: 'Takes apart the next 3 wall arrows, flame vents or smoke bombs that would get you on this floor. Until it\'s used up, floor spikes stay down for free. It doesn\'t help with webs.', indent: true },
   { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape down to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
   { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 3 for each boss you beat and 5 for each bet you won. Spend them on upgrades, which you keep for good. "Backup" on that screen gives you a code to keep them safe.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
