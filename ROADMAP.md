@@ -688,6 +688,7 @@ Variety
 - [x] Redesign Moon Girl, who looked too much like Sailor Moon: a white rabbit hood, a crescent moon for a bow and a quiver on her back
 - [x] New looks for the first two, close to the old ones. Broom Rider: highlights, windswept hair and a red scarf. Wizard: highlights, a crooked hat, a red scarf and a blue crystal on his staff
 - [x] A new look for Moose, close to the old one: highlights, a crooked hat, a fluffier chest and a red cape
+- [x] A new look for Gibbz, close to the old one: highlights, a glowing spiral and a gold rim on his shell, a red scarf and a longer beard. The shell he hides in matches
 - [x] A perk for each hero, with no drawbacks. A run keeps the hero it began with. The chosen hero's perk shows under the portraits, on the Run tab and in the help
 
 | Hero | Perk |
