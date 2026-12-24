@@ -3,14 +3,14 @@
 import { DEEP_FIRST, DEEP_LAST, LAST_FLOOR } from './battle';
 import { askedFriend, store } from './store';
 
-export type Friend = 'petra' | 'moose' | 'wick'; // also the key of their sprite, and of the hero they become
-export const FRIENDS: Friend[] = ['petra', 'moose', 'wick']; // the order they're found in, and stand in on the title screen
+export type Friend = 'petra' | 'moose' | 'gibbz' | 'wick'; // also the key of their sprite, and of the hero they become
+export const FRIENDS: Friend[] = ['petra', 'moose', 'gibbz', 'wick']; // the order they're found in, and stand in on the title screen
 
 /** The floor they wait on this run. 0: nobody, because they're rescued already, or were scared off. */
 export type FriendSpot = { floor: number; who: Friend };
 
 // The floors each may be on. One hero a run, and the next only turns up once the one before is safe.
-const FLOORS: Record<Friend, [number, number]> = { petra: [7, 12], moose: [13, 18], wick: [DEEP_FIRST, DEEP_LAST] };
+const FLOORS: Record<Friend, [number, number]> = { petra: [7, 12], moose: [13, 18], gibbz: [19, LAST_FLOOR], wick: [DEEP_FIRST, DEEP_LAST] };
 
 type FriendInfo = {
   name: string;
@@ -28,8 +28,9 @@ type FriendInfo = {
   bye: string; // said at the entrance
   gone: string;
   leads?: { lag: string }; // she takes you to the exit, instead of following you to the stairs, and says this when you fall behind
+  shell?: { sprite: string; hides: string; sound: 'tuck' }; // the first touch only sends him into hiding, and shows this
   note: string; // how they play: shown the first time you pick them, and in the help once they're rescued
-  sounds: { near: 'smash' | 'meow' | 'hum'; scared: 'farSmash' | 'hiss' | 'shriek'; bye: 'cheer' | 'purr' | 'giggle' };
+  sounds: { near: 'smash' | 'meow' | 'plod' | 'hum'; scared: 'farSmash' | 'hiss' | 'huff' | 'shriek'; bye: 'cheer' | 'purr' | 'yawn' | 'giggle' };
 };
 
 const INFO: Record<Friend, FriendInfo> = {
@@ -70,6 +71,25 @@ const INFO: Record<Friend, FriendInfo> = {
     note: 'He plays like the first four heroes. He just complains more.',
     sounds: { near: 'meow', scared: 'hiss', bye: 'purr' },
   },
+  gibbz: {
+    name: 'Gibbz',
+    color: 0x6fa050,
+    text: '#b6e08c',
+    arrive: 'Something on this floor is moving very, very slowly...',
+    sight: 'A turtle in a wizard hat? Glide into him',
+    talk: '"I came in with the first heroes.\nI\'m nearly at the stairs."',
+    again: '"Back already? You\'re very fast."',
+    rule: 'Lead Gibbz back to where you came in. One touch sends him into his shell. A second, and he\'s gone.',
+    later: '"Take your time. I do."',
+    follow: 'Gibbz follows. He calls this running',
+    scared: 'Gibbz has had enough, and slips away! Maybe next run',
+    leave: 'Gibbz won\'t go any deeper. Maybe next run',
+    bye: '"Out already? What a rush.\nI may need a nap."',
+    gone: 'Gibbz sets off up the hall. He\'ll be a while',
+    shell: { sprite: 'gibbzShell', hides: 'Gibbz hides in his shell! One more touch and he\'s gone', sound: 'tuck' },
+    note: 'He plays like the first four heroes. He just thinks he\'s slower.',
+    sounds: { near: 'plod', scared: 'huff', bye: 'yawn' },
+  },
   wick: {
     name: 'Wick',
     color: 0xff5ad0,
@@ -91,7 +111,7 @@ const INFO: Record<Friend, FriendInfo> = {
 };
 export const friendInfo = (who: Friend) => INFO[who];
 /** Whose stretch of the dungeon this floor is in, for one opened from its seed alone. */
-export const friendOn = (floor: number, deep: boolean): Friend => (deep ? 'wick' : floor < FLOORS.moose[0] ? 'petra' : 'moose');
+export const friendOn = (floor: number, deep: boolean): Friend => (deep ? 'wick' : floor < FLOORS.moose[0] ? 'petra' : floor < FLOORS.gibbz[0] ? 'moose' : 'gibbz');
 
 export const RESCUED_KEY = 'mm.rescued'; // who you've led out, for good
 export const rescued = () => FRIENDS.filter((f) => (store.get(RESCUED_KEY) ?? '').split(',').includes(f));

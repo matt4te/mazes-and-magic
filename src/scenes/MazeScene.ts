@@ -91,6 +91,7 @@ const FRIEND_GAP = 3; // steps a lost hero stays behind you, so your fights don'
 const FRIEND_STEP_MS = 130; // per cell
 const FRIEND_HURRY_MS = 75; // and when you're far ahead
 const FRIEND_TOUCH = 0.5; // cells between a monster and them that counts as a touch
+const SHELL_MS = 4000; // how long Gibbz stays in his shell
 const LEAD_AWAY: [number, number] = [0.5, 0.8]; // Petra waits this far from the exit instead, so there's a run to it
 const LEAD_STEP_MS = 320; // her pace, per cell
 const LEAD_SMASH_MS = 600; // and how long each monster holds her up
@@ -193,7 +194,7 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 31, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1, gargoyle: 1, hellhound: 2 } },
 ];
 // A lost hero: waiting in a dead end, or on the way out behind you.
-type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; away: number; there: boolean }; // the last three only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
+type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; shell: number; hid: boolean; away: number; there: boolean }; // `shell` and `hid` only for one with a shell: ms left in it, and whether he's used it. `wait`, `away` and `there` only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
 type Enemy = {
   kind: Kind;
@@ -6396,7 +6397,7 @@ export class MazeScene extends Phaser.Scene {
       if (this.beside(x, y)) this.talkToFriend();
       else this.flashHint(`Glide into ${this.friend?.asked ? name : 'them'} to talk`, text);
     });
-    this.friend = { who, img, x, y, path: [], following: false, stepping: false, seen: false, asked: false, wait: 0, away: 0, there: false };
+    this.friend = { who, img, x, y, path: [], following: false, stepping: false, seen: false, asked: false, wait: 0, shell: 0, hid: false, away: 0, there: false };
   }
 
   private talkToFriend() {
@@ -6539,8 +6540,16 @@ export class MazeScene extends Phaser.Scene {
     }
     // Only a monster that could hurt you scares them: not one that's frozen, reeling, hiding or still rising, nor the ones that aren't after anybody.
     const near = this.enemies.find((e) => !e.dead && !e.banished && !e.hidden && e.frozen <= 0 && e.stunned <= 0 && e.rising <= 0 && e.kind !== 'treasure' && e.kind !== 'mage' && Phaser.Math.Distance.Between(e.img.x, e.img.y, f.img.x, f.img.y) < this.cell * FRIEND_TOUCH);
+    if (f.shell > 0) {
+      f.shell -= delta;
+      if (f.shell > 0) return;
+      if (near) f.shell = 1; // he stays in until it has moved off, or the second touch would come at once
+      else f.img.setTexture(f.who);
+      return;
+    }
     if (near) {
-      this.scareFriend(f, near);
+      if (friendInfo(f.who).shell && !f.hid) this.hideInShell(f);
+      else this.scareFriend(f, near);
       return;
     }
     if (f.stepping) return;
@@ -6678,6 +6687,16 @@ export class MazeScene extends Phaser.Scene {
     this.showFriend();
     const c = this.cellCenter(x, y);
     this.tweens.add({ targets: f.img, x: c.x, y: c.y, duration: ms, onComplete: then });
+  }
+
+  private hideInShell(f: Follower) {
+    const { shell, text } = friendInfo(f.who);
+    f.hid = true;
+    f.shell = SHELL_MS;
+    f.img.setTexture(shell!.sprite);
+    play(shell!.sound);
+    this.floatText(f.img.x, f.img.y, '!', '#ffd166');
+    this.flashHint(shell!.hides, text, 3000);
   }
 
   // One touch and they're gone for the rest of the run. Saved at once, so a reload can't bring them back.

@@ -85,6 +85,27 @@ export const SOUNDS = {
   purr: (o) => {
     for (let i = 0; i < 16; i++) noise(o, { f: 260, type: 'bandpass', q: 1.5, at: i * 0.05, len: 0.04, vol: 0.55 });
   },
+  // Gibbz: four slow, heavy steps.
+  plod: (o) => {
+    for (const [i, at] of [0, 0.3, 0.6, 0.9].entries()) {
+      tone(o, { f: i % 2 ? 150 : 180, to: 90, at, type: 'triangle', len: 0.12, vol: 0.26 });
+      noise(o, { f: 700, to: 300, at, len: 0.06, vol: 0.14 });
+    }
+  },
+  // Into his shell: a quick scrape, and a hollow knock.
+  tuck: (o) => {
+    noise(o, { f: 900, to: 2400, type: 'bandpass', q: 1.5, len: 0.09, vol: 0.3 });
+    tone(o, { f: 420, to: 300, at: 0.08, type: 'triangle', len: 0.14, vol: 0.3 });
+    tone(o, { f: 840, to: 640, at: 0.08, len: 0.05, vol: 0.12 });
+  },
+  huff: (o) => {
+    noise(o, { f: 1400, to: 500, type: 'bandpass', q: 0.8, len: 0.32, vol: 0.55, attack: 0.05 });
+    tone(o, { f: 260, to: 150, at: 0.05, type: 'triangle', len: 0.3, vol: 0.18 });
+  },
+  yawn: (o) => {
+    tone(o, { f: 220, to: 400, type: 'triangle', len: 0.4, vol: 0.2 });
+    tone(o, { f: 400, to: 150, at: 0.38, type: 'triangle', len: 0.7, vol: 0.2 });
+  },
   // Wick hums, and misses the last note.
   hum: (o) => {
     [392, 440, 494, 440, 392, 466].forEach((f, i) => tone(o, { f, to: i === 5 ? f * 0.93 : f, at: i * 0.17, type: 'triangle', len: 0.2, vol: 0.17 }));

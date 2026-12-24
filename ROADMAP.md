@@ -616,7 +616,7 @@ Steps
 - [x] Wick, a friendly demon, somewhere in Phase 10
 - [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 10% weaker spells
 - [x] A note on how each found hero plays: the first time you pick them, and in the help once rescued
-- [ ] Gibbz the turtle. A touch from a monster sends him into his shell for 4 seconds, and a second touch sends him away. Matt approves every line he says
+- [x] Gibbz, a painted turtle with a beard and a hat too big for him, with a practice link. A touch from a monster sends him into his shell for 4 seconds, and a second touch sends him away. Matt approves every line he says
 
 ## After the review
 Picked by Matt from the review on 2026-12-24. Each one gets scoped with him before it's built. No rebalancing after each feature: one pass at the end, from his run logs.
@@ -698,7 +698,7 @@ Variety
 | Wick | A bonus heart in the Waking Dark |
 | Gibbz | His shell takes the first hit in every boss fight |
 
-- [ ] Gibbz the turtle: see "Heroes to find"
+- [x] Gibbz the turtle: see "Heroes to find"
 - [x] Reminder for Matt: ask his daughter if she wants to design another hero (Petra)
 
 Last

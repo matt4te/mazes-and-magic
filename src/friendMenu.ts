@@ -19,14 +19,15 @@ const READ_MS = 350; // a swipe still on its way can't press anything
 export function openFriend(scene: Phaser.Scene, { who, say, rule, small, choices, depth }: Options) {
   const { name, color, text } = friendInfo(who);
   const opened = performance.now(); // the scene's own clock is stopped
-  const tall = 430 + (rule ? 110 : 0) + (small ? 110 : 0) + choices.length * 114;
+  const long = small && say.length > 120; // needs a taller box
+  const tall = 430 + (rule ? 110 : 0) + (long ? 110 : 0) + choices.length * 114;
   const top = 640 - tall / 2;
   const parts: Phaser.GameObjects.GameObject[] = [
     scene.add.rectangle(360, 640, 720, 1280, 0x07050d, 0.75).setInteractive(), // swallows taps
     frame(scene, 360, 640, 660, tall, color, PANEL).setInteractive(),
     scene.add.image(150, top + 120, who).setScale(9),
     scene.add.text(270, top + 120, name, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '64px', color: text, fontStyle: 'bold' }).setOrigin(0, 0.5),
-    scene.add.text(360, top + (small ? 350 : 300), say, { fontFamily: READ_FONT, fontSize: small ? '29px' : '34px', color: '#f4ecff', align: 'center', lineSpacing: 8, wordWrap: { width: 600 } }).setOrigin(0.5),
+    scene.add.text(360, top + (long ? 350 : 300), say, { fontFamily: READ_FONT, fontSize: small ? '29px' : '34px', color: '#f4ecff', align: 'center', lineSpacing: 8, wordWrap: { width: 600 } }).setOrigin(0.5),
   ];
   if (rule) parts.push(scene.add.text(360, top + 440, rule, { fontFamily: READ_FONT, fontSize: '27px', color: '#cbbbe8', align: 'center', wordWrap: { width: 580 } }).setOrigin(0.5));
   const view = scene.add.container(0, 0, parts).setDepth(depth);

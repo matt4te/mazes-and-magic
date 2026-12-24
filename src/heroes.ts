@@ -10,7 +10,7 @@ export const HERO_KEY = 'mm.hero';
 export const heroes = (): Hero[] => [...HEROES, ...rescued()];
 
 // &hero=petra on a practice link. Wick is left out: the link mustn't give him away.
-const ASKED = ([...HEROES, 'petra', 'moose'] as Hero[]).find((h) => h.toLowerCase() === askedHero?.toLowerCase());
+const ASKED = ([...HEROES, 'petra', 'moose', 'gibbz'] as Hero[]).find((h) => h.toLowerCase() === askedHero?.toLowerCase());
 
 /** The hero picked on the title screen (saved between visits). */
 export function savedHero(): Hero {
