@@ -31,6 +31,9 @@ initMusic();
 
 await loadFonts();
 
+// Before the game, since it also keeps frames coming in a preview pane that stalls.
+const dev = import.meta.env.DEV ? await import('./devTools') : null;
+
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -54,4 +57,4 @@ if (practising) {
 }
 
 // Dev-only handle for debugging from the console; stripped from production builds.
-if (import.meta.env.DEV) Object.assign(window, { game, deep: (floor?: number, spells?: Spell[], seed?: number) => startDeepTest(game, floor, spells, seed) });
+if (import.meta.env.DEV) Object.assign(window, { game, deep: (floor?: number, spells?: Spell[], seed?: number) => startDeepTest(game, floor, spells, seed), t: dev?.testTools(game) });

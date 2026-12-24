@@ -4,10 +4,17 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "deps": "node scripts/deps.mjs",
+    "predev": "node scripts/deps.mjs",
     "dev": "vite --host",
+    "prebuild": "node scripts/deps.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
+    "pretypecheck": "node scripts/deps.mjs",
     "typecheck": "tsc --noEmit",
+    "ship": "node scripts/ship.mjs",
+    "tidy": "node scripts/tidy.mjs",
+    "presim": "node scripts/deps.mjs",
     "sim": "rolldown scripts/sim.ts -o node_modules/.cache/sim.mjs --platform node --log-level silent && node node_modules/.cache/sim.mjs"
   },
   "dependencies": {
