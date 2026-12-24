@@ -422,7 +422,7 @@ export class BattleScene extends Phaser.Scene {
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
     const title = this.add.text(360, 330, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
     const { name, text } = modeInfo(this.run.mode);
-    const mode = this.label(360, 390, this.run.deep ? '' : name, 28, text); // the difficulty level
+    const mode = this.label(360, 390, name, 28, text); // the difficulty level
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.menuButton(x, 860, 202, 100, label(), 32, () => {
         flip();

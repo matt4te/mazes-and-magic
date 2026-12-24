@@ -699,9 +699,11 @@ export function startArena(foes: ArenaKey[], tough: number, might: number, heart
   return b;
 }
 
-// What multiplies a boss's health and blows, on floors 3, 6, 9 and so on: `boss` in src/difficulty.ts. The numbers in BOSSES are from before it, and deeper bosses keep them.
+// What multiplies a boss's health and blows, on floors 3, 6, 9 and so on: `boss` in src/difficulty.ts, on top of the numbers in BOSSES.
 // Venom, the Mirror Witch's copies and what it takes to break a form don't grow. `npm run sim -- normal` measures it: see "Difficulty levels" in ROADMAP.md.
 const bossStrength = (b: Battle) => bossTimes(b.mode, b.floor, ZONE_FLOORS); // the colosseum has its own, in src/arena.ts
+
+const blowTimes = (b: Battle) => b.arena?.might ?? bossStrength(b) * (1 - (1 - b.match) / 3);
 
 export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? bossStrength(b) * b.match));
 
@@ -714,11 +716,12 @@ export const sleeps = (b: Battle) => !!BOSSES[shape(b)].sleeps;
 /** What will land on you this turn, the next and the one after, as things stand. All of it is certain, except that a coming strike can still add to the last. */
 export function clockFace(b: Battle): { n: number; name: string; tolls: boolean }[] {
   const { moves, next } = BOSSES[b.boss];
+  const times = blowTimes(b);
   const slot = (keys: string[], turn: number) => {
     const set = keys.filter(Boolean).map((key) => moves[key]);
     const tolls = set.some((m) => m.tolls);
     const weaker = b.hex.turns > turn ? 1 - b.hex.power / 100 : 1; // a hex counts when the attack lands
-    return { n: Math.round(set.reduce((sum, m) => sum + m.damage, 0) * weaker), name: tolls ? 'Midnight' : (set[0]?.name ?? ''), tolls };
+    return { n: Math.round(set.reduce((sum, m) => sum + m.damage, 0) * times * weaker), name: tolls ? 'Midnight' : (set[0]?.name ?? ''), tolls };
   };
   const [now, soon] = b.clock;
   if (moves[b.move].tolls) return [slot([now, soon, b.move], 0), slot([FRESH_CLOCK[0]], 1), slot([FRESH_CLOCK[1]], 2)];
@@ -734,7 +737,7 @@ export function incoming(b: Battle) {
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
   if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
   if (b.wroth) n *= 1 + GRUDGE * b.deals;
-  n *= b.arena?.might ?? bossStrength(b) * (1 - (1 - b.match) / 3);
+  n *= blowTimes(b);
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 

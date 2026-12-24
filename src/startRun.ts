@@ -1,7 +1,8 @@
 // Starting a new run. If you hold a shortcut, this asks whether to use it; otherwise the run just begins.
 // It's saved before `go` is called, so closing the app during the opening story can't lose it.
 import Phaser from 'phaser';
-import { bossName, bossOn } from './battle';
+import { named, bossOn } from './battle';
+import { modeInfo } from './difficulty';
 import { openModes } from './modeMenu';
 import { heldShortcut, modeAsked, newRun, Run, saveRun, shardsEarned, takeShortcut } from './run';
 import { play } from './sound';
@@ -110,8 +111,8 @@ export function chooseDeep(scene: Phaser.Scene, { run, depth, onContinue, onNew,
     frame(scene, 360, 640, 660, 700, VIOLET, PANEL).setInteractive(),
     text(362, 'The Waking Dark', 54, '#cfdcff', true),
     box(540, 150, GOLD, () => leave(onContinue)),
-    text(514, run.atBoss && bossOn(run.level) ? `Face the ${bossName(run.level)}` : `Continue: floor ${run.level}`, 38, '#ffd166').setFontStyle('bold'),
-    text(564, `Level ${run.playerLevel}`, 25, '#cbbbe8'),
+    text(514, run.atBoss && bossOn(run.level) ? `Face ${named(run.level).replace(/^The/, 'the')}` : `Continue: floor ${run.level}`, 38, '#ffd166').setFontStyle('bold'),
+    text(564, `Level ${run.playerLevel}  ·  ${modeInfo(run.mode).name}`, 25, '#cbbbe8'),
     box(750, 150, VIOLET, () => {
       if (sure) return leave(onNew);
       sure = true;

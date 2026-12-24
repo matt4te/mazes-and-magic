@@ -161,10 +161,10 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 16, who: { goblin: 3, looter: 1, skeleton: 3, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
   { from: 17, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2, necromancer: 1 } },
   { from: 20, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1 } },
-  // Deep runs only, with room left for a new kind in each zone.
-  { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 3, rogue: 2, necromancer: 1, double: 1, moth: 2 } },
-  { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1, moth: 1, gargoyle: 2 } },
-  { from: 31, who: { goblin: 1, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1, gargoyle: 1, hellhound: 2 } },
+  // Deep runs only. They start gently, and the crowd grows with each zone: 17, 20, 23.
+  { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 1, rat: 2, ogre: 2, ghost: 2, rogue: 2, necromancer: 1, moth: 2 } },
+  { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 2, ghost: 2, rogue: 2, necromancer: 1, double: 1, moth: 1, gargoyle: 2 } },
+  { from: 31, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1, gargoyle: 1, hellhound: 2 } },
 ];
 type Enemy = {
   kind: Kind;
@@ -233,8 +233,8 @@ const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 16, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1 } },
   { from: 19, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1 } },
   { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 1, mirrors: 1 } },
-  // Deep runs only, again with room for new kinds.
-  { from: 25, what: { spikes: 2, arrows: 2, smoke: 2, vents: 1, mirrors: 1, doors: 2 } },
+  // Deep runs only, on the same climb.
+  { from: 25, what: { spikes: 1, arrows: 2, smoke: 1, vents: 1, mirrors: 1, doors: 2 } },
   { from: 28, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1, doors: 1, runes: 2 } },
   { from: 31, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1, brimstone: 5 } },
 ];
@@ -1200,7 +1200,7 @@ export class MazeScene extends Phaser.Scene {
 
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
     const title = this.add.text(360, 330, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
-    const mode = this.add.text(360, 390, this.deep ? '' : this.rules.name, { fontFamily: READ_FONT, fontSize: '28px', color: this.rules.text }).setOrigin(0.5); // the difficulty level
+    const mode = this.add.text(360, 390, this.rules.name, { fontFamily: READ_FONT, fontSize: '28px', color: this.rules.text }).setOrigin(0.5); // the difficulty level
     const resume = this.makeButton(360, 470, 420, 100, 'Resume', 38, () => this.resume());
     const build = this.makeButton(360, 600, 420, 100, 'Your build', 38, () => this.showBuild());
     const quit = this.makeButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this));
@@ -1475,7 +1475,7 @@ export class MazeScene extends Phaser.Scene {
 
   private stepMs(e: Enemy) {
     // Not whatever runs from you, or it could never be caught, nor your double, which has to keep step with you.
-    const hastens = !['treasure', 'necromancer', 'ratKing', 'double'].includes(e.kind);
+    const hastens = !e.lamp && !['treasure', 'necromancer', 'ratKing', 'double'].includes(e.kind);
     return (this.paceMs(e) * (e.champ === 'fast' ? CHAMPION_PACE : 1)) / (hastens ? this.rules.haste : 1);
   }
 

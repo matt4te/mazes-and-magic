@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { battleText } from '../battle';
+import { modeInfo } from '../difficulty';
 import { openLevelUp } from '../levelUp';
 import { playMusic } from '../music';
-import { DRAFT_SPELLS, Draft, drafted, draftRanks, draftSpell, finishDraft, openDraft, rerollDraft } from '../run';
+import { chosenMode, DRAFT_SPELLS, Draft, drafted, draftRanks, draftSpell, finishDraft, openDraft, rerollDraft } from '../run';
 import { play } from '../sound';
 import { combosIn, Known, MAX_RANK, rankText, spellInfo, triosWaiting } from '../spells';
 import { makeSpriteTextures } from '../sprites';
@@ -76,7 +77,7 @@ export class DraftScene extends Phaser.Scene {
       picks: 1,
       depth: DEPTH_CARDS,
       title: 'Choose a spell',
-      sub: `${held.length + 1} of ${DRAFT_SPELLS}`,
+      sub: `${held.length + 1} of ${DRAFT_SPELLS}  ·  ${modeInfo(chosenMode()).name}`,
       rerolls: draft.rerolls,
       onPick: (card) => {
         if (card && card.kind !== 'boon') draftSpell(draft, card.spell);
@@ -102,6 +103,7 @@ export class DraftScene extends Phaser.Scene {
     const parts: Phaser.GameObjects.GameObject[] = [
       this.add.rectangle(360, 640, 720, 1280, 0x0b0814, 0.5),
       this.text(360, 82, 'Your power returns', 56, '#ffd166', true),
+      this.text(360, 34, modeInfo(chosenMode()).name, 24, modeInfo(chosenMode()).text), // the level this run will be on
       this.text(360, 142, left ? `${left} rank${left === 1 ? '' : 's'} left to spend` : 'All spent', 32, left ? '#9be8ff' : '#cbbbe8').setFontStyle('bold'),
     ];
     const change = (i: number, by: number) => this.spendRanks(spells.map((k, j) => (j === i ? { ...k, rank: k.rank + by } : k)), left - by);

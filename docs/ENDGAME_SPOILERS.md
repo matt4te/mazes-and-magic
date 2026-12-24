@@ -69,6 +69,10 @@ Built in step 6:
 - `healed()` in `src/unlock.ts` means the mode has been beaten: the dawn hall, the `dawn` music, and no more UnlockScene, even after another normal win.
 
 ## Balance
+**Current numbers: "The Waking Dark" under "Difficulty levels" in `ROADMAP.md`.** The level multiplies the boss numbers above (`boss` in `src/difficulty.ts`), the Timekeeper's clock included. Not scaled: how fast the Sleeper wakes, and the share of health a deal costs. A moth running off with your light isn't hastened on LOCKING IN, so it can always be caught. The first zone has no double, and fewer monsters and traps.
+
+The rest of this section is history, from before fusion, gold and the levels counted. Its `OWN` and `TRADE=1` settings are gone from the sim.
+
 Set in step 6 with `SLIP=0.25 npm run sim -- run 1000`. The draft and fights follow the real rules, but the mazes are a guess: each floor costs a random number of hearts (`LOST` is the average).
 - Well upgraded (about 430 shards: 5 hearts, health, Second wind, Quick cast, second weapon, Pair finder): wins 45% at 1 heart a floor, 30% at 1.25 and 23% at 1.5. The Timekeeper falls to about 9 in 10 who meet him, the Sleeper to 3 in 4 and Satan to 2 in 3.
 - 195 shards: 7% at 1 heart a floor, 2% at 1.5. With nothing, about 0 to 1%.

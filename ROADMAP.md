@@ -461,7 +461,7 @@ Step 6: rebalance the bosses (next). Boons, runes, the battle potion and fused s
 
 - The same pairs left unfused win 51 to 72%, so fusing is always worth it
 - [x] Then the bosses, from floor 12 on, without making them unfair to a build that never met the Twins (see "Difficulty levels")
-- [ ] Check Phase 10 the same way, since fusion works there too
+- [x] Check Phase 10 the same way, since fusion works there too (see "The Waking Dark" under "Difficulty levels")
 
 ## Difficulty levels
 Three levels, picked on the title screen: **Chilling**, **Gaming** and **LOCKING IN**.
@@ -555,6 +555,33 @@ No matching here, only the level. The maze is what ends real runs today, so this
 - Gaming: as now
 - LOCKING IN: a heart back only every second floor, a quarter more monsters, 15% faster ones, and torches a third shorter (10 swipes). The extra monsters pay nothing: with pay, 500 shards beat all 8 bosses 41% of the time instead of about 10%. Warnings keep their length on every level, so what you've learned stays true
 
+### The Waking Dark
+Decided with Matt: the same aims as floors 1 to 24 on Gaming (50% at 200 shards, 75% at 500, about 100% with everything), and a run there uses the level picked on the title screen, then keeps it. Beating it on any level opens LOCKING IN.
+
+What multiplies its bosses, whose own numbers are bigger:
+
+| Floor | 27 | 30 | 33 |
+|---|---|---|---|
+| Chilling | x0.65 | x0.72 | x0.7 |
+| Gaming | x0.85 | x1.15 | x1.2 |
+| LOCKING IN | x1 | x1.35 | x1.35 |
+
+How often each beats all three bosses if the maze never kills it (`npm run sim -- run`, 150 to 300 runs each):
+
+| Shards | Chilling, careless | Gaming | LOCKING IN |
+|---|---|---|---|
+| None | 92% | 2% | 0% |
+| 90 | 99% | 24% | 1% |
+| 200 | 100% | 52% | 14% |
+| 500 | not run | 87% | 38% |
+| All 1230 | not run | 95% | 69% |
+
+- On Gaming at 200 shards the three bosses fall 100%, 88% and 56% of the time, so it climbs. Before, it was 94%, 97% and 89%
+- Spreading ranks evenly instead of making a pair ready for the Twins wins 45% at 200 shards and 79% at 500
+- The mazes climb too: 17, 20 and 23 monsters on Gaming, and fewer traps in the first zone. With a guess at what they cost in hearts, whole runs win about 34% at 200 shards, 71% at 500 and 89% with everything
+- The older endgame figures left out gold, the trader's level-up card and fusion, so it was easier than they said
+- The colosseum there follows: 75 to 84% at 200 shards on Gaming
+
 ### Rules around it
 - A run keeps the level it began on. Changing it on the title screen only affects the next new run. Saves from before this count as Gaming
 - Title screen: one button showing the level, which opens a panel with the three and a line on each
@@ -572,7 +599,7 @@ No matching here, only the level. The maze is what ends real runs today, so this
 - [x] Boss and colosseum strength for Chilling and LOCKING IN: the rows above. The colosseum changes as much as the boss of its zone
 - [x] Maze changes for each level
 - [x] Build-matching: the power score, then its limits. Gaming only
-- [ ] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock
+- [x] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock
 - [ ] Tune by playing
 
 ## Packaging

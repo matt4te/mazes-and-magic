@@ -332,7 +332,7 @@ export function finishDraft(d: Draft, spells: Known[]): Run {
 
 /** A `deep` run with these spells, at the level your best win's XP makes. Its ranks are already spent on them, and levels past the last rank wait as level-ups, which deal boons. */
 export function newDeepRun(spells: Known[]): Run {
-  const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }, 'gaming'); // with your upgrades, and gold for the prices down there. The levels don't change these runs yet
+  const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, gold for the prices down there, and the difficulty level you've picked
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
   return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), deep: true };
@@ -451,7 +451,7 @@ export function loadRun(deep = false): Run | null {
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map(cleanKnown);
     const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
-    const mode = !deep && isMode(r.mode) ? r.mode : 'gaming';
+    const mode = isMode(r.mode) ? r.mode : 'gaming';
     const most = maxHearts(perks, mode);
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
     const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
