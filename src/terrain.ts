@@ -5,20 +5,21 @@ import { DELTA, Dir, OPPOSITE } from './maze';
 import { shuffle } from './seed';
 import { newMaze, stepsFrom } from './shapes';
 
-export type Terrain = 'violetTorch' | 'ice' | 'belt' | 'fadeWall';
+export type Terrain = 'violetTorch' | 'ice' | 'belt' | 'fadeWall' | 'gate';
 type Open = Set<Dir>[][];
 type Random = () => number;
 type Cell = [number, number];
 
-const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', 'belt', 'fadeWall', null, null];
+const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', 'belt', 'fadeWall', 'gate', null];
 
 /** What this floor has, if any. */
 export const terrainOn = (level: number): Terrain | null => (newMaze.on && level < DEEP_FIRST ? (ZONES[Math.floor((level - 1) / ZONE_FLOORS)] ?? null) : null);
 
-/** How many violet torches, patches of ice, conveyor belts, or fading walls. */
+/** How many violet torches, patches of ice, conveyor belts, fading walls, or pairs of gates. */
 export const torchesOn = (level: number) => (level >= 9 ? 4 : 3);
 export const patchesOn = (level: number) => (level >= 11 ? 3 : 2);
 export const beltsOn = (level: number) => (level >= 14 ? 4 : 3);
+export const GATE_PAIRS = 2;
 export const fadingOn = (level: number) => (level >= 18 ? 6 : level >= 17 ? 5 : 4);
 
 // ---- Violet torches ----
@@ -279,4 +280,57 @@ export function placeFading(open: Open, count: number, [startX, startY]: Cell, b
     }
   }
   return made.map(({ x, y, d }) => ({ x, y, d }));
+}
+
+// ---- One-way gates ----
+
+export const GATE_TRIES = 30; // mazes to draw until one has room for all its gates; then make do with less
+const GATES_APART = 5; // cells between two, at least
+
+/** You can go `d` from this cell, but not come back that way. */
+export type Gate = { x: number; y: number; d: Dir };
+
+/** The steps a gate doesn't let you take, as `x,y,d`. */
+export const shutBy = (gates: Gate[]) => new Set(gates.map(({ x, y, d }) => `${x + DELTA[d][0]},${y + DELTA[d][1]},${OPPOSITE[d]}`));
+
+/** Whether you can get from every cell to every other with these gates. */
+export function allConnected(open: Open, gates: Gate[]) {
+  const shut = shutBy(gates);
+  const cols = open[0].length;
+  // From one corner to everywhere, and from everywhere to it.
+  return [false, true].every((back) => {
+    const seen = new Set([0]);
+    for (const at of seen) {
+      const [x, y] = [at % cols, Math.floor(at / cols)];
+      for (const d of open[y][x]) {
+        const [nx, ny] = [x + DELTA[d][0], y + DELTA[d][1]];
+        if (!shut.has(back ? `${nx},${ny},${OPPOSITE[d]}` : `${x},${y},${d}`)) seen.add(ny * cols + nx);
+      }
+    }
+    return seen.size === cols * open.length;
+  });
+}
+
+/** Pairs of gates, always on loops, so there's a way round each. In a mirrored maze a gate's twin is its reflection, but lets you through the other way.
+ * `bare`: cells that never have any (the exit, people, other terrain). */
+export function placeGates(open: Open, pairs: number, mirrored: boolean, [startX, startY]: Cell, bare: Cell[], random: Random): Gate[] {
+  const [cols, rows] = [open[0].length, open.length];
+  const barred = new Set([...bare, [startX, startY]].map(([x, y]) => y * cols + x));
+  const free = ({ x, y, d }: Gate) => !barred.has(y * cols + x) && !barred.has((y + DELTA[d][1]) * cols + x + DELTA[d][0]);
+  const spots: Gate[] = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) for (const d of Object.keys(DELTA) as Dir[]) {
+    // One side of the middle is enough, and not right beside it.
+    if (open[y][x].has(d) && (!mirrored || Math.max(x, x + DELTA[d][0]) < Math.floor(cols / 2) - 1)) spots.push({ x, y, d });
+  }
+  const gates: Gate[] = [];
+  const far = (g: Gate) => gates.every((o) => Math.abs(o.x - g.x) + Math.abs(o.y - g.y) >= GATES_APART);
+  for (const gate of shuffle(spots, random)) {
+    if (gates.length >= pairs * 2) break;
+    const { x, y, d } = gate;
+    // Its reflection, turned round: from the far side back to this one.
+    const twin: Gate = { x: cols - 1 - (x + DELTA[d][0]), y: y + DELTA[d][1], d: d === 'E' || d === 'W' ? d : OPPOSITE[d] };
+    const both = mirrored ? [gate, twin] : [gate];
+    if (both.every((g) => free(g) && far(g)) && allConnected(open, [...gates, ...both])) gates.push(...both);
+  }
+  return gates;
 }

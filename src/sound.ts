@@ -428,6 +428,12 @@ export const SOUNDS = {
     run(o, [1760, 2217, 2637], 0.06, { type: 'sine', len: 0.35, vol: 0.12 });
     noise(o, { f: 7000, type: 'highpass', len: 0.12, vol: 0.2 });
   },
+  // A gate swings open and falls shut behind you.
+  gate: (o) => {
+    tone(o, { f: 520 * vary(), to: 700, type: 'triangle', len: 0.05, vol: 0.1 });
+    tone(o, { f: 300, to: 210, type: 'triangle', at: 0.1, len: 0.09, vol: 0.14 });
+    noise(o, { f: 2600, to: 1200, at: 0.1, len: 0.05, vol: 0.08 });
+  },
   // A blow that armor turned aside.
   clang: (o) => {
     for (const f of [890, 1330, 2110]) tone(o, { f, type: 'triangle', len: 0.2, vol: 0.13 });

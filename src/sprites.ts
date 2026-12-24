@@ -1868,6 +1868,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  gate: {
+    finish: 'outline',
+    palette: { a: '#7df0bd', A: '#3f9c78', m: '#b9bfd0', M: '#7d8296', p: '#d9deec' },
+    rows: [
+      '................',
+      '................',
+      '.......aa.......',
+      '......aaaa......',
+      '.....aaaaaa.....',
+      '.p..aaaaaaaa..p.',
+      '.pm..m.aa..m.mp.',
+      '.pmmmmmaammmmmp.',
+      '.pMMMMMaaMMMMMp.',
+      '.pM..M.aa..M.Mp.',
+      '.p.....aa.....p.',
+      '.......aa.......',
+      '.......AA.......',
+      '................',
+      '................',
+      '................',
+    ],
+  },
   violetTorch: {
     palette: { v: '#5a2bb8', p: '#9145f0', P: '#c98bff', w: '#fbf0ff', m: '#8a86a0', M: '#5a566e' },
     rows: [

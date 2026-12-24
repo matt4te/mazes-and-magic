@@ -6,7 +6,7 @@ import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf } from '../shapes';
-import { Belt, BELT_TRIES, BELT_VENTS, beltsOn, fadingOn, ICE_TRIES, litBy, patchesOn, placeBelts, placeFading, placeIce, placeTorches, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
+import { Belt, BELT_TRIES, BELT_VENTS, beltsOn, fadingOn, Gate, GATE_PAIRS, GATE_TRIES, ICE_TRIES, litBy, patchesOn, placeBelts, placeFading, placeGates, placeIce, shutBy, placeTorches, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
 import { BeltArt, cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
@@ -591,6 +591,8 @@ export class MazeScene extends Phaser.Scene {
   private beltRun = 0; // cells they've moved
   private riding: { x: number; y: number; tween: Phaser.Tweens.Tween; off: boolean } | null = null; // a belt is carrying you to this cell. `off`: you've swiped, so you're nearly off it
   private fading: Fade[] = [];
+  private gates: (Gate & { img?: Phaser.GameObjects.Image })[] = [];
+  private shut = new Set<string>(); // the steps those don't let anyone take, as x,y,d
   private wallTorches = new Map<string, Phaser.GameObjects.Image>(); // violet torches, by the cell under each: they hang on its north wall
   private torchlit = new Map<string, number>(); // the cells they light, and steps from the nearest. You can see what's there, but it isn't in your sight
   private here = 0; // ms played since you arrived
@@ -845,6 +847,8 @@ export class MazeScene extends Phaser.Scene {
     this.beltRun = 0;
     this.riding = null;
     this.fading = [];
+    this.gates = [];
+    this.shut = new Set();
     this.wallTorches = new Map();
     this.torchlit = new Map();
     this.here = 0;
@@ -949,14 +953,14 @@ export class MazeScene extends Phaser.Scene {
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
-    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that has no room for its ice or belts.
+    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that has no room for its ice, belts or gates.
     // Everyone gets a spot who was here at first, gone or not, so a reload ends on the same maze and nothing moves.
     let tries = 0;
     do {
       tries++;
       this.generate(tries);
       this.placeExit(tries);
-    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.layIce(tries) || !this.layBelts(tries));
+    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.layIce(tries) || !this.layBelts(tries) || !this.layGates(tries));
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -1004,6 +1008,7 @@ export class MazeScene extends Phaser.Scene {
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice);
     this.layFading();
+    this.addGates();
     const { cols } = this;
     this.beltArt = new BeltArt(this, this.ox, this.oy, this.cell, this.laid.map((b) => b.cells.map(({ at, d }) => ({ x: at % cols, y: Math.floor(at / cols), d }))));
     makeLightTexture(this);
@@ -1295,6 +1300,60 @@ export class MazeScene extends Phaser.Scene {
     this.paintMaze();
   }
 
+  // Before anything is put on the floor, like ice.
+  private layGates(tries: number) {
+    this.gates = [];
+    if (terrainOn(this.level) !== 'gate') return true;
+    const mirrored = shapeOf(this.level, this.seed.n) === 'mirrored';
+    const gates = placeGates(this.open, GATE_PAIRS, mirrored, [this.startX, this.startY], this.spokenFor(), this.dice(`gates ${tries}`));
+    if (gates.length < GATE_PAIRS * 2 && tries < GATE_TRIES) return false;
+    this.gates = gates;
+    this.shut = shutBy(gates);
+    for (const { x, y, d } of gates) for (const key of [`${x},${y}`, `${x + DELTA[d][0]},${y + DELTA[d][1]}`]) this.terrain.set(key, 'gate');
+    return true;
+  }
+
+  private addGates() {
+    for (const g of this.gates) {
+      const c = this.cellCenter(g.x, g.y);
+      // It hangs between two cells, its arrow pointing the way through.
+      g.img = this.add.image(c.x + (DELTA[g.d][0] * this.cell) / 2, c.y + (DELTA[g.d][1] * this.cell) / 2, 'gate').setScale(this.cell / SPRITE_SIZE).setAngle({ N: 0, E: 90, S: 180, W: 270 }[g.d]);
+    }
+  }
+
+  // The gate on side `d` of this cell, whichever way it opens.
+  private gateAt(x: number, y: number, d: Dir) {
+    const [nx, ny] = [x + DELTA[d][0], y + DELTA[d][1]];
+    return this.gates.find((g) => (g.x === x && g.y === y && g.d === d) || (g.x === nx && g.y === ny && g.d === OPPOSITE[d]));
+  }
+
+  // Where you can walk from here. `open` says where there's no wall, which is also what you see, shoot and cast through: a gate stops nothing but feet.
+  private ways(x: number, y: number) {
+    const open = this.open[y][x];
+    return this.shut.size ? new Set([...open].filter((d) => !this.shut.has(`${x},${y},${d}`))) : open;
+  }
+
+  // Someone goes through: it swings for a moment.
+  private swing(x: number, y: number, d: Dir, sound: () => void) {
+    const img = this.gates.length ? this.gateAt(x, y, d)?.img : undefined;
+    if (!img) return;
+    sound();
+    this.tweens.killTweensOf(img);
+    const s = this.cell / SPRITE_SIZE;
+    img.setScale(s * 0.25, s);
+    this.tweens.add({ targets: img, scaleX: s, delay: 160, duration: 220, ease: 'Back.easeOut' });
+  }
+
+  private breakGate(x: number, y: number, d: Dir) {
+    const g = this.gateAt(x, y, d);
+    if (!g) return;
+    this.gates = this.gates.filter((o) => o !== g);
+    this.shut = shutBy(this.gates);
+    if (g.img) this.tweens.killTweensOf(g.img);
+    g.img?.destroy();
+    for (const key of [`${g.x},${g.y}`, `${g.x + DELTA[g.d][0]},${g.y + DELTA[g.d][1]}`]) this.terrain.delete(key);
+  }
+
   // The walls that fade are drawn apart, so the stone is painted as if they were open.
   private paintMaze() {
     const up = this.fading.filter((f) => !this.open[f.y][f.x].has(f.d));
@@ -1397,7 +1456,7 @@ export class MazeScene extends Phaser.Scene {
     r.off = true;
     const here = { x: this.px, y: this.py };
     const [near, other] = r.tween.progress < 0.5 ? [here, r] : [r, here];
-    const to = !this.armed && !this.open[near.y][near.x].has(d) && this.open[other.y][other.x].has(d) ? other : near;
+    const to = !this.armed && !this.ways(near.x, near.y).has(d) && this.ways(other.x, other.y).has(d) ? other : near;
     r.tween.stop();
     const c = this.cellCenter(to.x, to.y);
     const landed = () => {
@@ -1511,7 +1570,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Walking distance (through openings, never through walls) from (sx, sy), up to `max` steps.
-  // `asEnemy` treats the trader, the Outcast and brambles as solid, as enemies do. `bySight` stops at smoke, showing it only right next to you.
+  // `asEnemy` is how far an enemy there has to walk to (sx, sy): the trader, the Outcast and brambles are solid, and gates only open one way. `bySight` stops at smoke, showing it only right next to you.
   private walkDistances(sx: number, sy: number, max: number, asEnemy = false, bySight = false) {
     const dist = new Map<string, number>([[`${sx},${sy}`, 0]]);
     const queue: [number, number][] = [[sx, sy]];
@@ -1523,7 +1582,7 @@ export class MazeScene extends Phaser.Scene {
         const nx = x + DELTA[dir][0];
         const ny = y + DELTA[dir][1];
         const key = `${nx},${ny}`;
-        if (dist.has(key) || (asEnemy && this.solid(nx, ny)) || (bySight && d > 0 && this.smoke.has(key))) continue;
+        if (dist.has(key) || (asEnemy && (this.solid(nx, ny) || this.shut.has(`${key},${OPPOSITE[dir]}`))) || (bySight && d > 0 && this.smoke.has(key))) continue;
         dist.set(key, d + 1);
         queue.push([nx, ny]);
       }
@@ -2176,7 +2235,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.wait > 0) return;
     if (e.kind === 'rat' && !called && e.hexed <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
       const back = OPPOSITE[e.dir];
-      if (this.open[e.y][e.x].has(back)) {
+      if (this.ways(e.x, e.y).has(back)) {
         e.dir = back;
         e.wait = RAT_TURN_MS;
         this.face(e, back);
@@ -2774,8 +2833,8 @@ export class MazeScene extends Phaser.Scene {
     const d = e.glide;
     const x = e.x + DELTA[d][0];
     const y = e.y + DELTA[d][1];
-    const sideExit = [...this.open[e.y][e.x]].some((o) => o !== d && o !== OPPOSITE[d]);
-    if ((e.glided > 0 && sideExit) || !this.open[e.y][e.x].has(d) || this.solid(x, y) || this.enemyAt(x, y)) {
+    const sideExit = [...this.ways(e.x, e.y)].some((o) => o !== d && o !== OPPOSITE[d]);
+    if ((e.glided > 0 && sideExit) || !this.ways(e.x, e.y).has(d) || this.solid(x, y) || this.enemyAt(x, y)) {
       e.glide = null;
       return;
     }
@@ -2940,7 +2999,7 @@ export class MazeScene extends Phaser.Scene {
     e.windup = OGRE_WINDUP_MS;
     e.slam = [];
     let { x, y } = e;
-    while (e.slam.length < OGRE_REACH && this.open[y][x].has(d) && !this.isNpc(x + DELTA[d][0], y + DELTA[d][1])) {
+    while (e.slam.length < OGRE_REACH && this.ways(x, y).has(d) && !this.isNpc(x + DELTA[d][0], y + DELTA[d][1])) {
       x += DELTA[d][0];
       y += DELTA[d][1];
       e.slam.push({ x, y });
@@ -3016,7 +3075,9 @@ export class MazeScene extends Phaser.Scene {
     for (const d of Object.keys(DELTA) as Dir[]) {
       let x = e.x;
       let y = e.y;
-      for (let i = 0; i < range && this.open[y][x].has(d); i++) {
+      // One that charges or slams doesn't bother if a gate would stop it. The rest see through the bars, and come round.
+      const barred = e.kind === 'goblin' || e.kind === 'ogre';
+      for (let i = 0; i < range && (barred ? this.ways(x, y) : this.open[y][x]).has(d); i++) {
         x += DELTA[d][0];
         y += DELTA[d][1];
         if (this.isNpc(x, y)) break; // he blocks the view
@@ -3029,17 +3090,17 @@ export class MazeScene extends Phaser.Scene {
   // Goblins charge straight: stop at a wall, wait behind another enemy.
   private goblinStep(e: Enemy): Dir | 'wait' | null {
     const d = e.dir!;
-    if (!this.open[e.y][e.x].has(d) || this.solid(e.x + DELTA[d][0], e.y + DELTA[d][1])) return null;
+    if (!this.ways(e.x, e.y).has(d) || this.solid(e.x + DELTA[d][0], e.y + DELTA[d][1])) return null;
     return this.enemyAt(e.x + DELTA[d][0], e.y + DELTA[d][1]) ? 'wait' : d;
   }
 
   // Looters keep walking: random pick at junctions, never turning back unless it's a dead end or the way is blocked.
   // Anything wandering keeps off flame vents; only a chase makes a monster careless.
   private looterStep(e: Enemy): Dir | 'wait' {
-    const free = [...this.open[e.y][e.x]].filter((d) => {
+    const free = [...this.ways(e.x, e.y)].filter((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      return !this.enemyAt(x, y) && !this.solid(x, y) && !this.vents.has(`${x},${y}`) && !(e.kind === 'treasure' && (this.deadly(x, y) || !!this.fadeAt(e.x, e.y, d)));
+      return !this.enemyAt(x, y) && !this.solid(x, y) && !this.vents.has(`${x},${y}`) && !(e.kind === 'treasure' && (this.deadly(x, y) || this.givesSlip(e, d)));
     });
     const forward = free.filter((d) => !e.dir || d !== OPPOSITE[e.dir]);
     const pick = forward.length ? forward : free;
@@ -3065,6 +3126,11 @@ export class MazeScene extends Phaser.Scene {
     return want.find((d) => free.includes(d)) ?? 'wait';
   }
 
+  // Through a fading wall or a gate the treasure goblin would be harder to catch, so he never takes either.
+  private givesSlip(e: Enemy, d: Dir) {
+    return !!this.fadeAt(e.x, e.y, d) || !!this.gateAt(e.x, e.y, d);
+  }
+
   // A necromancer runs whichever way takes it farthest from you, without thinking ahead, so a dead end traps it.
   // So does the treasure goblin, but he keeps out of fire.
   private fleeStep(e: Enemy): Dir | 'wait' {
@@ -3073,10 +3139,10 @@ export class MazeScene extends Phaser.Scene {
     const far = (x: number, y: number) => dist.get(`${x},${y}`) ?? 0;
     let best: Dir | 'wait' = 'wait';
     let most = far(e.x, e.y);
-    for (const d of this.open[e.y][e.x]) {
+    for (const d of this.ways(e.x, e.y)) {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      if (far(x, y) <= most || this.solid(x, y) || this.enemyAt(x, y) || (e.kind === 'treasure' && (this.deadly(x, y) || this.fadeAt(e.x, e.y, d)))) continue; // nor through a fading wall, or he'd be harder to catch
+      if (far(x, y) <= most || this.solid(x, y) || this.enemyAt(x, y) || (e.kind === 'treasure' && (this.deadly(x, y) || this.givesSlip(e, d)))) continue;
       best = d;
       most = far(x, y);
     }
@@ -3087,7 +3153,7 @@ export class MazeScene extends Phaser.Scene {
   private huntStep(e: Enemy): Dir | 'wait' {
     const dist = this.walkDistances(e.hunt!.x, e.hunt!.y, Infinity, true);
     const here = dist.get(`${e.x},${e.y}`) ?? Infinity;
-    const d = [...this.open[e.y][e.x]].find((d) => {
+    const d = [...this.ways(e.x, e.y)].find((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
       return !this.solid(x, y) && (dist.get(`${x},${y}`) ?? Infinity) < here;
@@ -3115,6 +3181,7 @@ export class MazeScene extends Phaser.Scene {
     e.x += DELTA[d][0];
     e.y += DELTA[d][1];
     e.stepping = true;
+    this.swing(e.fx, e.fy, d, () => this.cue(e, 'gate'));
     if (!carried) {
       e.dir = d;
       this.face(e, d);
@@ -4016,7 +4083,7 @@ export class MazeScene extends Phaser.Scene {
     while (queue.length) {
       const [x, y] = queue.shift()!;
       if (this.isGoal(x, y)) return true;
-      for (const d of this.open[y][x]) {
+      for (const d of this.ways(x, y)) {
         const nx = x + DELTA[d][0];
         const ny = y + DELTA[d][1];
         if (seen.has(`${nx},${ny}`) || this.isNpc(nx, ny) || this.spiked(nx, ny) || this.fadeAt(x, y, d)) continue; // it may be back any moment
@@ -4382,7 +4449,7 @@ export class MazeScene extends Phaser.Scene {
   // (the trader or the Outcast). Everything that decides it is here, except for what you run into on the way. The path begins where you stand.
   private glideFrom(x: number, y: number, d: Dir): Glide {
     const path = [{ x, y }];
-    while (this.open[y][x].has(d)) {
+    while (this.ways(x, y).has(d)) {
       const next = { x: x + DELTA[d][0], y: y + DELTA[d][1] };
       if (this.isNpc(next.x, next.y)) return { path, met: next, spikes: null };
       if (this.spiked(next.x, next.y)) return { path, met: null, spikes: next };
@@ -4395,7 +4462,7 @@ export class MazeScene extends Phaser.Scene {
 
   // A door, a mirror or an opening at the side ends a glide here, wall or not.
   private stopsAt(x: number, y: number, d: Dir) {
-    return this.isDoor(x, y) || this.glasses.has(`${x},${y}`) || (!this.ice.has(`${x},${y}`) && [...this.open[y][x]].some((e) => e !== d && e !== OPPOSITE[d]));
+    return this.isDoor(x, y) || this.glasses.has(`${x},${y}`) || (!this.ice.has(`${x},${y}`) && [...this.ways(x, y)].some((e) => e !== d && e !== OPPOSITE[d]));
   }
 
   // Where a run goes from here, or null if it stops: this is the only place that decides. It only goes by what you can see too, so where
@@ -4404,11 +4471,13 @@ export class MazeScene extends Phaser.Scene {
     const { px, py } = this;
     const here = `${px},${py}`;
     if (this.spotted || this.smoke.has(here) || this.ice.has(here) || this.belts.has(here) || turned.has(here)) return null;
-    const ways = [...this.open[py][px]].filter((w) => w !== OPPOSITE[d]);
+    const ways = [...this.ways(px, py)].filter((w) => w !== OPPOSITE[d]);
     if (ways.length !== 1) return null;
     const { path, spikes } = this.glideFrom(px, py, ways[0]);
     if (path.length === 1 || (spikes && this.known(spikes.x, spikes.y))) return null;
     const crust = this.brimstone.has(here); // already on it: better to go on than to stand there
+    // Nor through a gate, which you couldn't come back by.
+    if (this.gates.length && path.slice(1).some((p, i) => this.gateAt(path[i].x, path[i].y, ways[0]) && (this.known(p.x, p.y) || this.known(path[i].x, path[i].y)))) return null;
     for (const { x, y } of path.slice(1)) if (this.trapSeen(x, y, crust) || (this.endsRun(x, y) && this.known(x, y)) || (this.isGoal(x, y) && this.exitMarked)) return null;
     return ways[0];
   }
@@ -4471,16 +4540,17 @@ export class MazeScene extends Phaser.Scene {
   // You swiped as you slid over ice, and here's an opening that way. A swipe back waits until you've stopped, and so does an armed spell.
   private turnsHere(x: number, y: number, d: Dir) {
     const { kept } = this;
-    return !!kept && !this.armed && kept !== d && kept !== OPPOSITE[d] && this.ice.has(`${x},${y}`) && this.open[y][x].has(kept);
+    return !!kept && !this.armed && kept !== d && kept !== OPPOSITE[d] && this.ice.has(`${x},${y}`) && this.ways(x, y).has(kept);
   }
 
   // Glide that way to where glideFrom() says. `turned`: this is part of a run, which opens no menus and stops short of doors and mirrors.
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir, turned?: Set<string>) {
     if (this.paused || this.moving || this.done) return;
-    if (!this.open[this.py][this.px].has(d)) {
+    if (!this.ways(this.px, this.py).has(d)) {
       play('bump');
       this.bumpWall(d);
+      if (this.open[this.py][this.px].has(d)) this.flashHint('This gate only opens from the other side', '#8ff0c8');
       return;
     }
     const planned = this.glideFrom(this.px, this.py, d);
@@ -4524,7 +4594,7 @@ export class MazeScene extends Phaser.Scene {
       // Cut short, you're not where you meant to be.
       if (fought) this.forget();
       else this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
-      const hitWall = !fought && !turning && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d);
+      const hitWall = !fought && !turning && !this.isGoal(this.px, this.py) && !this.ways(this.px, this.py).has(d);
       this.land(d, hitWall);
       if (this.done) return;
       if (hitWall) play('bump');
@@ -4569,6 +4639,7 @@ export class MazeScene extends Phaser.Scene {
     // path[0] is where you start; step through the rest one cell at a time. Vision follows you as you glide.
     const step = (i: number) => {
       const p = path[i];
+      this.swing(path[i - 1].cx, path[i - 1].cy, d, () => play('gate'));
       if (turned) this.afterimage(this.player.x, this.player.y, 0.4, 420);
       else this.afterimage(this.player.x, this.player.y);
       this.tweens.add({
@@ -5198,7 +5269,7 @@ export class MazeScene extends Phaser.Scene {
     let y = this.py;
     while (stops.length < this.power('blast')) {
       const before = iced.length;
-      while (this.open[y][x].has(d)) {
+      while (this.open[y][x].has(d) && !(this.gates.length && this.gateAt(x, y, d))) {
         x += DELTA[d][0];
         y += DELTA[d][1];
         pass(x, y);
@@ -5284,6 +5355,7 @@ export class MazeScene extends Phaser.Scene {
       this.open[y][x].add(d);
       this.open[ny][nx].add(OPPOSITE[d]);
       this.breakFading(x, y, d);
+      this.breakGate(x, y, d);
       this.breakSlit(x, y, d);
       this.breakSlit(nx, ny, OPPOSITE[d]);
       this.breakWallTorch(x, y, d);
@@ -6090,7 +6162,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Opens every wall of a cell, but never the outer one.
   private breakAround(x: number, y: number) {
-    this.breakWalls((Object.keys(DELTA) as Dir[]).filter((d) => !this.open[y][x].has(d) && this.inBounds(x + DELTA[d][0], y + DELTA[d][1])).map((d) => ({ x, y, d })));
+    this.breakWalls((Object.keys(DELTA) as Dir[]).filter((d) => (!this.open[y][x].has(d) || this.gateAt(x, y, d)) && this.inBounds(x + DELTA[d][0], y + DELTA[d][1])).map((d) => ({ x, y, d })));
   }
 
   // Aftershock at your mark, or a fused decoy: kills what's near, but only stuns ogres. Walls stop it.
@@ -6875,7 +6947,7 @@ export class MazeScene extends Phaser.Scene {
           for (let k = `${cx},${cy}`; from.get(k); k = from.get(k)!) path.unshift(k.split(',').map(Number) as [number, number]);
           return path;
         }
-        for (const d of this.open[cy][cx]) {
+        for (const d of this.ways(cx, cy)) {
           const [nx, ny] = [cx + DELTA[d][0], cy + DELTA[d][1]];
           if (from.has(`${nx},${ny}`) || (solid && this.solid(nx, ny) && !(nx === this.px && ny === this.py))) continue;
           from.set(`${nx},${ny}`, `${cx},${cy}`);
@@ -6904,7 +6976,7 @@ export class MazeScene extends Phaser.Scene {
   private pathHolds(f: Follower) {
     let [x, y] = [f.x, f.y];
     for (const [nx, ny] of f.path) {
-      if (![...this.open[y][x]].some((d) => x + DELTA[d][0] === nx && y + DELTA[d][1] === ny)) return false;
+      if (![...this.ways(x, y)].some((d) => x + DELTA[d][0] === nx && y + DELTA[d][1] === ny)) return false;
       [x, y] = [nx, ny];
     }
     return x === this.px && y === this.py;
@@ -6945,7 +7017,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (f.path.length <= (home ? 1 : FRIEND_GAP)) return;
     const [x, y] = f.path[0];
-    if (![...this.open[f.y][f.x]].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y)) return; // you're mid-jump
+    if (![...this.ways(f.x, f.y)].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y)) return; // you're mid-jump
     const hurry = f.path.length > FRIEND_GAP + 4;
     f.path.shift();
     this.stepFriend(f, x, y, hurry ? FRIEND_HURRY_MS : FRIEND_STEP_MS, () => (f.stepping = false));
@@ -6964,7 +7036,7 @@ export class MazeScene extends Phaser.Scene {
         for (let k = from.get(`${cx},${cy}`)!; k && from.get(k); k = from.get(k)!) path.unshift(k.split(',').map(Number) as [number, number]);
         return path;
       }
-      for (const d of this.open[cy][cx]) {
+      for (const d of this.ways(cx, cy)) {
         const [nx, ny] = [cx + DELTA[d][0], cy + DELTA[d][1]];
         if (from.has(`${nx},${ny}`) || this.isNpc(nx, ny) || this.spiked(nx, ny) || this.glasses.has(`${nx},${ny}`)) continue;
         from.set(`${nx},${ny}`, `${cx},${cy}`);
@@ -6993,7 +7065,7 @@ export class MazeScene extends Phaser.Scene {
       this.showFriend();
       return;
     }
-    const held = ([x, y]: [number, number]) => this.spiked(x, y) || ![...this.open[f.y][f.x]].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y);
+    const held = ([x, y]: [number, number]) => this.spiked(x, y) || ![...this.ways(f.x, f.y)].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y);
     if (!f.path.length || held(f.path[0])) f.path = this.wayOut(f.x, f.y); // spikes, or a wall that moved
     if (!f.path.length) return;
     const [x, y] = f.path[0];
@@ -7094,7 +7166,7 @@ export class MazeScene extends Phaser.Scene {
     // Off they go, away from whatever it was, and into the dark.
     const danger = this.walkDistances(e.x, e.y, Infinity);
     const run = (left: number) => {
-      const next = [...this.open[f.y][f.x]].map((d): [number, number] => [f.x + DELTA[d][0], f.y + DELTA[d][1]]).sort((a, b) => danger.get(b.join())! - danger.get(a.join())!)[0];
+      const next = [...this.ways(f.x, f.y)].map((d): [number, number] => [f.x + DELTA[d][0], f.y + DELTA[d][1]]).sort((a, b) => danger.get(b.join())! - danger.get(a.join())!)[0];
       const flees = left > 0 && next && danger.get(next.join())! > danger.get(`${f.x},${f.y}`)!;
       if (!flees) {
         this.tweens.add({ targets: f.img, alpha: 0, duration: 250, onComplete: () => f.img.destroy() });

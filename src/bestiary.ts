@@ -6,7 +6,7 @@ import { askedCards, practising, store } from './store';
 import type { Kind, Tally } from './tally';
 
 type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'falseDoor' | 'shiftRune' | 'brimstone';
-type Ground = 'violetTorch' | 'ice' | 'belt' | 'fadeWall'; // src/terrain.ts
+type Ground = 'violetTorch' | 'ice' | 'belt' | 'fadeWall' | 'gate'; // src/terrain.ts
 type Person = 'trader' | 'outcast' | 'smith' | 'twins' | 'hawker';
 export type MeetKey = Kind | BossKey | Trap | Ground | Person | 'champion' | 'vault' | 'arena';
 
@@ -55,6 +55,7 @@ export const MEETINGS: Meeting[] = [
   { key: 'ice', name: 'Ice', sprite: 'iceFloor', text: '#a9ecf7', line: 'You slide past openings. Swipe before one to turn into it.' },
   { key: 'belt', name: 'Conveyor belt', sprite: 'beltFloor', text: '#ffc46b', line: 'Stop on one and it carries you along. Swipe to get off.' },
   { key: 'fadeWall', name: 'Fading wall', sprite: 'fadeWall', text: '#d5c8ff', line: 'It fades away, then comes back. It shimmers just before it changes.' },
+  { key: 'gate', name: 'One-way gate', sprite: 'gate', text: '#8ff0c8', line: 'It only opens the way its arrow points. Monsters can\'t come back through either.' },
   { key: 'vault', name: 'Locked vault', sprite: 'vaultShut', text: '#ffd166', line: 'A glowing monster on this floor has the key.' }, // a fake one shows this too, and gives nothing away
   { key: 'arena', name: 'The colosseum', sprite: 'bones', text: '#ff8a80', own: true },
   { key: 'falseDoor', name: 'False door', sprite: 'falseDoorBite', text: DEEP, deep: true },

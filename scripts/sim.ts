@@ -24,7 +24,7 @@ import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, make
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
-import { BELT_SIZE, BELT_TRIES, BELT_VENTS, beltsOn, FADE_SAVES, fadingOn, ICE_TRIES, litBy, openingsIn, patchesOn, placeBelts, placeFading, placeIce, placeTorches, RUN_UP, terrainOn, torchesOn } from '../src/terrain';
+import { allConnected, BELT_SIZE, BELT_TRIES, BELT_VENTS, beltsOn, FADE_SAVES, fadingOn, GATE_PAIRS, GATE_TRIES, ICE_TRIES, litBy, openingsIn, patchesOn, placeBelts, placeFading, placeGates, placeIce, placeTorches, RUN_UP, shutBy, terrainOn, torchesOn } from '../src/terrain';
 import { VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
@@ -668,7 +668,8 @@ if (MAZES) {
   // The fewest swipes to the exit. A glide stops at walls and openings, as in glideFrom() in MazeScene, but slides past openings on ice.
   // `turns`: whether you may turn into those. It takes RUN_UP cells of ice since your last swipe, so you'd have had time for the next one.
   // Also every cell you'd cross on the way to anywhere.
-  const swipesTo = (open: Open, start: [number, number], goal: number, ice = new Set<number>(), turns = true) => {
+  const swipesTo = (open: Open, start: [number, number], goal: number, ice = new Set<number>(), turns = true, shut = new Set<string>()) => {
+    const can = (x: number, y: number, d: Dir) => open[y][x].has(d) && !shut.has(`${x},${y},${d}`);
     const cols = open[0].length;
     // Where you are, and the way you were sliding if you're turning on ice: then you can only go to the side.
     const swipes = new Map([[`${start[1] * cols + start[0]}`, 0]]);
@@ -685,13 +686,14 @@ if (MAZES) {
         if (was && (d === was || d === OPPOSITE[was])) continue;
         let [x, y] = [Number(cell) % cols, Math.floor(Number(cell) / cols)];
         let slid = 0;
-        while (open[y][x].has(d)) {
+        if (!can(x, y, d)) continue;
+        while (can(x, y, d)) {
           x += DELTA[d][0];
           y += DELTA[d][1];
           const at = y * cols + x;
           crossed.add(at);
           if (at === goal) break;
-          const side = [...open[y][x]].some((e) => e !== d && e !== OPPOSITE[d]);
+          const side = [...open[y][x]].some((e) => e !== d && e !== OPPOSITE[d] && can(x, y, e));
           if (!ice.has(at)) {
             slid = 0;
             if (side) break;
@@ -843,7 +845,29 @@ if (MAZES) {
       if (gone[Math.floor(goal.at / cols)][goal.at % cols].size !== open[Math.floor(goal.at / cols)][goal.at % cols].size) problems.push('the exit gained a way in');
       saved = goal.d - stepsFrom(gone, ...start).steps[goal.at];
     }
-    return { shape, problems, belts: belted, saved, swipes: swipesTo(open, start, goal.at, ice).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
+    let shut = new Set<string>();
+    if (kind === 'gate') {
+      const place = () => placeGates(open, GATE_PAIRS, shape === 'mirrored', start, busy.map(at), dice(`gates ${tries}`));
+      const began = performance.now();
+      const gates = place();
+      took = performance.now() - began;
+      if (gates.length < GATE_PAIRS * 2 && tries < GATE_TRIES) return look(floor, i, fresh, tries + 1);
+      shut = shutBy(gates);
+      land = `${gates.length} gates`;
+      if (JSON.stringify(place()) !== JSON.stringify(gates)) problems.push('not the same gates twice');
+      if (gates.length < GATE_PAIRS * 2) problems.push('too few gates');
+      const sides = gates.map(({ x, y, d }) => [y * cols + x, (y + DELTA[d][1]) * cols + x + DELTA[d][0]]);
+      if (sides.flat().some((c) => busy.includes(c) || c === start[1] * cols + start[0])) problems.push('a gate at the start, the exit or someone');
+      if (new Set(sides.map((s) => [...s].sort((a, b) => a - b).join())).size < gates.length) problems.push('two gates in one place');
+      if (gates.some(({ x, y, d }) => !open[y][x].has(d))) problems.push('a gate in a wall');
+      // Each has a reflection that lets you through the other way.
+      const flip = (c: number) => Math.floor(c / cols) * cols + cols - 1 - (c % cols);
+      if (shape === 'mirrored' && sides.some(([a, b]) => !sides.some(([c, d]) => c === flip(b) && d === flip(a)))) problems.push('a gate without its twin');
+      if (!allConnected(open, gates)) problems.push('gates that cut something off');
+      if (cells.some((c) => swipesTo(open, at(c.at), goal.at, ice, true, shut).swipes === Infinity)) problems.push('gates trap you');
+      if (swipesTo(open, start, -1, ice, true, shut).crossed.size < cols * rows) problems.push('cells that gates keep you from');
+    }
+    return { shape, problems, belts: belted, saved, swipes: swipesTo(open, start, goal.at, ice, true, shut).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
   };
   const pickFor = <T>(list: T[], random: () => number) => list[Math.floor(random() * list.length)];
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
