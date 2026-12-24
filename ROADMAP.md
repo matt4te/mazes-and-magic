@@ -128,7 +128,7 @@ Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played 
   - [ ] Step 4: tune the difficulty by playing (made harder in Phase 9, step 1)
 - [x] Full balance pass (Phase 9, step 7)
 
-Shards: 1 per floor cleared, 3 per boss, 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 48, plus up to 20 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
+Shards: 1 per floor cleared, 6 per boss (was 3), 5 per bet won against the Outcast, paid when a run ends (dying, winning, or giving up a saved run). A full win pays 72, plus up to 20 from bets. Upgrades are shared by every hero and apply from the next new run. All 10 spells are available from the start.
 
 | Group | Upgrade | Cost |
 |---|---|---|
@@ -216,7 +216,7 @@ Step 4: more bosses and zones
 | 19-21 | Mirror Halls | Mirror Witch |
 | 22-24 | Wizard's Sanctum | Evil Wizard |
 
-Bosses pay 3 shards and 25 XP each (were 5 and 40). The Outcast waits on one floor in every six. The tables in Phases 6 and 8 describe the old 25 floors.
+Bosses pay 6 shards (3 until the difficulty levels came) and 25 XP each (were 5 and 40). The Outcast waits on one floor in every six. The tables in Phases 6 and 8 describe the old 25 floors.
 
 Step 5: more to fight and avoid
 Built and shipped one at a time, in this order. New monsters mostly replace old ones, so floors don't get more crowded. Rats now start on floor 5 and spikes on floor 6, so floors 4 to 10 each bring one new thing.
@@ -332,7 +332,7 @@ Matt wants to be surprised too, so the full design is in `docs/ENDGAME_SPOILERS.
 How a run works:
 - You draft six spells, each from three cards. The XP from your winning run then becomes level-ups to spend on those spells, all on one screen. Your best win counts, so a later one can't lower it.
 - Your upgrades apply as usual. It has its own save, so a normal run is never touched.
-- It pays 2 shards a floor and 5 a boss (33 in all). Beating Satan gives a true ending and a starlit version of every hero.
+- It pays 2 shards a floor and 10 a boss (48 in all). Beating Satan gives a true ending and a starlit version of every hero.
 
 Step 1: groundwork (ship this before Matt beats the wizard, or that win's XP is lost)
 - [x] Record the total XP of each win, keep the best, and add it to the backup code

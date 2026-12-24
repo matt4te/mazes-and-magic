@@ -1,10 +1,10 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, ZONE_FLOORS } from './battle';
+import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
-import { isMode, Mode, modeInfo } from './difficulty';
+import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
@@ -133,16 +133,28 @@ export function recordWin(run: Run) {
   store.set(WIN_XP_KEY, String(Math.max(bestWinXp(), totalXp(run.playerLevel, run.xp) + XP_BOSS)));
 }
 
+/** Goes back to before you ever won, on every level. Your shards, upgrades and shortcuts stay, and a `deep` run in progress is paid out. */
+export function forgetWinRecords() {
+  const deep = loadRun(true);
+  if (deep) endRun(deep);
+  for (const key of [WIN_XP_KEY, DEEP_WINS_KEY, DRAFT_KEY]) store.remove(key);
+  for (const { key: mode } of MODES) {
+    store.remove(modeKey(WINS_KEY, mode));
+    // Only a win records the last floor.
+    if (bestFloor(mode) >= LAST_FLOOR) store.set(modeKey(BEST_KEY, mode), String(LAST_FLOOR - 1));
+  }
+}
+
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
 export const SHARDS_FLOOR = 1;
-export const SHARDS_BOSS = 3;
+export const SHARDS_BOSS = 6;
 export const SHARDS_BET = 5;
 
 export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'hoards' | 'deep' | 'mode'>;
 
 /** What a floor and a boss pay in this kind of run. */
-export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 5 } : { floor: SHARDS_FLOOR, boss: SHARDS_BOSS });
+export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 10 } : { floor: SHARDS_FLOOR, boss: SHARDS_BOSS });
 
 /** Before the difficulty level counts. */
 export const shardsBase = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET + (c.hoards ?? 0) * VAULT_SHARDS;

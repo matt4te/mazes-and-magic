@@ -5,6 +5,7 @@ import { LAST_FLOOR } from './battle';
 import { Mode } from './difficulty';
 import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { store } from './store';
+import { forgetWins } from './unlock';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
@@ -14,6 +15,7 @@ type Marks = { shortcut: number; best: number; wins: number };
 const OTHERS: Mode[] = ['chilling', 'locking'];
 
 const HEAD = 'MAGIC1';
+const FORGET = 'forgetwins'; // typed in place of a code, spaces and capitals aside: goes back to before you ever won
 
 const whole = (n: unknown) => Math.max(0, Math.floor(Number(n)) || 0);
 const parse = (text: string | null): unknown => {
@@ -169,6 +171,18 @@ export function openBackup(onClose: (restored: boolean) => void) {
   };
   theirs.oninput = calm;
   use.onclick = () => {
+    if (theirs.value.replace(/\s/g, '').toLowerCase() === FORGET) {
+      if (sure) {
+        forgetWins();
+        close(true);
+        return;
+      }
+      sure = true;
+      use.textContent = 'Yes, forget';
+      use.style.borderColor = '#ff8a80';
+      note.textContent = 'This forgets every win and all that winning opened. You keep your shards, upgrades and shortcuts. Copy your code first if you may want it back.';
+      return;
+    }
     const found = readCode(theirs.value);
     if (!found) {
       calm();

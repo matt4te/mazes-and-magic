@@ -1,6 +1,6 @@
 // Whether the Phase 10 mode is open to the player, and whether they've seen it open (docs/ENDGAME_SPOILERS.md).
 import type { Theme } from './music';
-import { deepWins, wins } from './run';
+import { deepWins, forgetWinRecords, wins } from './run';
 import { Hero, savedHero, starKey } from './sprites';
 import { practising, store } from './store';
 import type { HallState } from './titleArt';
@@ -35,3 +35,11 @@ export const starlit = () => deepWins() > 0 && localStorage.getItem(STARLIT_KEY)
 export const wearStarlight = (on: boolean) => localStorage.setItem(STARLIT_KEY, on ? 'on' : 'off');
 /** The texture of the hero you play, in the look you chose. */
 export const heroLook = (hero: Hero = savedHero()) => (starlit() ? starKey(hero) : hero);
+
+/** Forgets every win and all that winning opened, so it can all be earned and seen again. A backup code from before brings it back. */
+export function forgetWins() {
+  forgetWinRecords();
+  store.remove(SEEN_KEY);
+  store.remove(MET_KEY);
+  localStorage.removeItem(STARLIT_KEY);
+}
