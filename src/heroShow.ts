@@ -16,11 +16,11 @@ const SHOWS: Record<Hero, (s: Stage) => number> = {
   // Lifts his staff, and brings it down in a ring of magic.
   wizard({ act, hero, x, y, scale }) {
     const foot = y + (SPRITE_SIZE / 2) * scale;
-    const [tipX, tipY] = [x + 6.5 * scale, y - 7.5 * scale]; // the light on his staff
+    const [tipX, tipY] = [x + 6.5 * scale, y - 6.5 * scale]; // the crystal on his staff
     const lift = 44;
     const magic = [0xc77dff, 0x7bdff2, 0xfff3a0];
     act.tween({ targets: hero, y: y - lift, delay: 120, duration: 380, ease: 'Cubic.easeOut' });
-    const glow = act.light(tipX, tipY - lift, 150, 0xfff3a0, 0, 3);
+    const glow = act.light(tipX, tipY - lift, 150, 0x7bdff2, 0, 3);
     act.tween({ targets: glow, alpha: 0.95, delay: 250, duration: 550, ease: 'Sine.easeIn' });
     act.at(250, () => play('charge'));
     // Sparks gather at the tip.
