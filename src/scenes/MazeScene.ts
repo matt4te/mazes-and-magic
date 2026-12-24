@@ -27,6 +27,7 @@ import { markPlayed } from '../games';
 import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
+import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -417,6 +418,10 @@ export class MazeScene extends Phaser.Scene {
   private log = newTally(); // what this run counts, for the run log
   private floorLog!: FloorTally; // this floor's part of it
   private deep = false; // see Carry
+  private seed!: SeedSpot; // this floor's number
+  private guests!: Guests; // who the number says was here at first, and who may have left since
+  private held = new Set<string>(); // while the floor is made: cells of monsters that are gone for good, kept free so nothing else moves
+  private star: Enemy | null = null; // the monster the champion is, or was
   private bagSize = 3;
   private heartImgs: Phaser.GameObjects.Image[] = [];
   private invulnUntil = 0;
@@ -683,10 +688,15 @@ export class MazeScene extends Phaser.Scene {
     this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor, this.friendSpot.floor]);
     if (this.strange.kind) this.champion.trick = null; // one big thing at a time
     this.stalls = [];
+    this.seed = cleanSeed(data.seed);
+    if (this.seed.floor !== this.level) this.seed = { floor: this.level, n: makeSeed(this.whosHere()) };
+    this.guests = guestsIn(this.seed.n);
+    this.held = new Set();
+    this.star = null;
     this.kingMet = false;
     this.hoard = this.hoardSaved = 0;
     this.log = data.log ?? newTally();
-    this.floorLog = startFloor(this.log, this.level, this.hearts, this.strange.kind ?? undefined);
+    this.floorLog = startFloor(this.log, this.level, this.hearts, this.strange.kind ?? undefined, this.seed.n);
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;
@@ -781,6 +791,7 @@ export class MazeScene extends Phaser.Scene {
       treasure: { ...this.treasure },
       champion: { ...this.champion },
       strange: { ...this.strange },
+      seed: { ...this.seed },
       perks: { ...this.perks },
       wind: this.wind,
       rerolls: this.rerolls,
@@ -802,6 +813,26 @@ export class MazeScene extends Phaser.Scene {
     };
   }
 
+  private whosHere(): Guests {
+    return {
+      mode: this.mode,
+      outcast: this.spot.floor === this.level && !this.spot.played,
+      smith: this.smithSpot.floor === this.level,
+      twins: this.twinsSpot.floor === this.level,
+      vault: this.vaultSpot.floor === this.level && vaultLeft(this.vaultSpot) > 0,
+      fake: !!this.vaultSpot.fake,
+      friend: this.friendSpot.floor === this.level,
+      treasure: this.treasure.here,
+      trick: this.champion.trick,
+      strange: this.strange.kind,
+    };
+  }
+
+  // The random numbers for one part of this floor. Use them for anything that decides how the floor starts, and Math.random for the rest.
+  private dice(part: string) {
+    return stream(`${this.seed.n} ${this.level} ${part}`);
+  }
+
   private save() {
     saveRun({ level: this.level, ...this.saved });
   }
@@ -813,10 +844,13 @@ export class MazeScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
     // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't.
+    // Everyone gets a spot who was here at first, gone or not, so a reload ends on the same maze and nothing moves.
+    let tries = 0;
     do {
-      this.generate();
-      this.placeExit();
-    } while (!this.placeTrader() || !this.placeOutcast() || !this.placeRunesmith() || !this.placeTwins() || !this.placeVault() || !this.placeStalls() || !this.placeFriend());
+      tries++;
+      this.generate(tries);
+      this.placeExit(tries);
+    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries));
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -861,7 +895,7 @@ export class MazeScene extends Phaser.Scene {
     this.lampText = timer('#ffd98a');
     this.kitText = timer('#b9d977');
 
-    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(Math.random() * 1e6));
+    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6));
     makeLightTexture(this);
     const start = this.cellCenter(0, 0);
     // The hero's own light; a torch makes it wider and warmer. It and the shadows are made before everything that
@@ -889,6 +923,7 @@ export class MazeScene extends Phaser.Scene {
     this.spawnTorches();
     this.spawnOrbs();
     this.spawnTraps();
+    this.clearSpots();
     this.player = this.add.image(start.x, start.y, heroLook()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
@@ -974,8 +1009,8 @@ export class MazeScene extends Phaser.Scene {
     return this.is('dark') ? DARK_PAY : 1;
   }
 
-  private generate() {
-    this.open = generateMaze(this.cols, this.rows);
+  private generate(tries: number) {
+    this.open = generateMaze(this.cols, this.rows, this.dice(`maze ${tries}`));
   }
 
   update(time: number, delta: number) {
@@ -1043,10 +1078,10 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 5 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y)) continue;
+      if (d < 5 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.taken(x, y)) continue;
       cells.push([x, y]);
     }
-    Phaser.Utils.Array.Shuffle(cells);
+    shuffle(cells, this.dice('torches'));
     const s = this.spriteScale();
     for (const [x, y] of cells.slice(0, count)) {
       const c = this.cellCenter(x, y);
@@ -1324,7 +1359,7 @@ export class MazeScene extends Phaser.Scene {
   private whoLives(): Partial<Record<Kind, number>> {
     const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
     const usual = Object.values(who).reduce((sum, n) => sum + n, 0);
-    if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: this.strange.done ? 0 : 1 };
+    if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: 1 };
     if (this.is('market')) return { goblin: MARKET_GOBLINS, looter: usual + MARKET_MORE - MARKET_GOBLINS };
     return who;
   }
@@ -1356,11 +1391,13 @@ export class MazeScene extends Phaser.Scene {
       if (d < ENEMY_SAFE || this.isDoor(x, y) || this.solid(x, y)) continue;
       cells.push([x, y]);
     }
-    Phaser.Utils.Array.Shuffle(cells);
-    const { who, gone, more } = crowd(this.whoLives(), this.mode);
+    shuffle(cells, this.dice('monsters'));
+    const { who, gone, more } = crowd(this.whoLives(), this.mode, this.dice('crowd'));
+    const waits = this.dice('waits');
+    const { trick } = this.guests;
     const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
-    const able = kinds.flatMap((k, i) => (CHAMPION_KINDS.includes(k) && !(k === 'rat' && this.champion.trick === 'fast') && i < cells.length ? [i] : [])); // rats are fast already
-    const champ = this.champion.trick && able.length ? (Phaser.Utils.Array.GetRandom(able) as number) : -1;
+    const able = kinds.flatMap((k, i) => (CHAMPION_KINDS.includes(k) && !(k === 'rat' && trick === 'fast') && i < cells.length ? [i] : [])); // rats are fast already
+    const champ = trick && able.length ? pickFrom(able, this.dice('champion')) : -1;
     cells.slice(0, kinds.length).forEach(([x, y], i) => {
       const kind = kinds[i];
       // Walls don't stop a ghost, so it also has to start out of reach as the crow flies.
@@ -1370,12 +1407,17 @@ export class MazeScene extends Phaser.Scene {
       if (kind === 'gargoyle') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => this.open[gy][gx].size === 1 && fromStart.get(`${gx},${gy}`)! >= GARGOYLE_SAFE && !this.enemyAt(gx, gy)) ?? [x, y];
       if (kind === 'hellhound') [x, y] = cells.slice(kinds.length).find(([hx, hy]) => fromStart.get(`${hx},${hy}`)! >= HOUND_SAFE && !this.enemyAt(hx, hy)) ?? [x, y];
       if (kind === 'ratKing') [x, y] = cells.find(([kx, ky]) => fromStart.get(`${kx},${ky}`)! >= KING_SAFE && !this.enemyAt(kx, ky)) ?? [x, y];
-      this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900, i === champ ? this.champion.trick : null);
+      if (kind === 'ratKing' && this.strange.done) {
+        this.held.add(`${x},${y}`);
+        return;
+      }
+      const e = this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + waits() * 900, i === champ ? this.champion.trick : null);
+      if (i === champ) this.star = e;
     });
     this.sharePay(gone);
     // And the extra ones on a harder level pay nothing, like a skeleton that has risen again.
     for (const kind of more) {
-      const extra = this.enemies.find((e) => e.kind === kind && !e.champ && e.gold > 0);
+      const extra = this.enemies.find((e) => e.kind === kind && e !== this.star && e.gold > 0);
       if (extra) extra.gold = 0;
     }
   }
@@ -1480,6 +1522,22 @@ export class MazeScene extends Phaser.Scene {
     this.necroGlow?.destroy();
     this.necroGlow = null;
     if (e) this.showEnemy(e);
+  }
+
+  // For making the floor: a monster stands here, or stood here until it was gone for good.
+  private taken(x: number, y: number) {
+    return !!this.enemyAt(x, y) || this.held.has(`${x},${y}`);
+  }
+
+  // Once everything has its place, the cells of whoever has left are plain floor again.
+  private clearSpots() {
+    this.held.clear();
+    const here = this.whosHere();
+    if (!here.outcast) this.outcastX = this.outcastY = -1;
+    if (!here.smith) this.smithX = this.smithY = -1;
+    if (!here.twins) this.twinsX = this.twinsY = -1;
+    if (!here.vault) this.vaultX = this.vaultY = -1;
+    if (!here.friend) this.friendX = this.friendY = -1;
   }
 
   private enemyAt(x: number, y: number) {
@@ -1676,13 +1734,14 @@ export class MazeScene extends Phaser.Scene {
   // ---- The treasure goblin ----
 
   private addTreasure() {
-    if (!this.treasure.here) return;
+    if (!this.guests.treasure) return;
     const free = [...this.walkDistances(0, 0, Infinity)]
       .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
-      .filter(({ xy: [x, y] }) => !this.isDoor(x, y) && !this.solid(x, y) && !this.enemyAt(x, y));
+      .filter(({ xy: [x, y] }) => !this.isDoor(x, y) && !this.solid(x, y) && !this.taken(x, y));
     const far = free.filter(({ d }) => d >= TREASURE_SAFE);
-    const spot = far.length ? (Phaser.Utils.Array.GetRandom(far) as (typeof free)[number]) : free[free.length - 1];
-    if (spot) this.addEnemy('treasure', ...spot.xy, 600);
+    const spot = far.length ? pickFrom(far, this.dice('treasure')) : free[free.length - 1];
+    if (spot && this.treasure.here) this.addEnemy('treasure', ...spot.xy, 600);
+    else if (spot) this.held.add(`${spot.xy}`);
   }
 
   // Watches whether you can see him: that sets him running, and losing him for long enough loses him for good.
@@ -2930,7 +2989,7 @@ export class MazeScene extends Phaser.Scene {
       if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key)) continue;
       cells.push([x, y]);
     }
-    Phaser.Utils.Array.Shuffle(cells);
+    shuffle(cells, this.dice('traps'));
     // The first spikes go on the way to the exit, so you're sure to meet them.
     const fromStart = this.walkDistances(0, 0, Infinity);
     const toGoal = this.walkDistances(this.goalX, this.goalY, Infinity);
@@ -2949,10 +3008,11 @@ export class MazeScene extends Phaser.Scene {
     }
     for (const [x, y] of cells.splice(0, what.smoke ?? 0)) this.bombs.add(`${x},${y}`);
     // So does the first vent. None under a monster, since a goblin or a rogue would stand there until it burned.
-    const grates = cells.filter(([x, y]) => !this.enemyAt(x, y));
+    const grates = cells.filter(([x, y]) => !this.taken(x, y));
     const lead = grates.findIndex(onRoute);
     if (lead > 0) grates.unshift(...grates.splice(lead, 1));
-    for (const [x, y] of grates.slice(0, what.vents ?? 0)) this.addVent(x, y);
+    const beats = this.dice('beats');
+    for (const [x, y] of grates.slice(0, what.vents ?? 0)) this.addVent(x, y, beats());
     this.layBrimstone(what.brimstone ?? 0, cells);
     // The first web goes on the way to the exit too.
     const spots = cells.filter(([x, y]) => this.canHoldWeb(x, y));
@@ -2965,17 +3025,18 @@ export class MazeScene extends Phaser.Scene {
   // Dead ends only, so a mirror never stands in the way of anything. None on the rare maze without two to spare.
   private addMirrors() {
     const pairs = TRAPS.filter((t) => t.from <= this.level).pop()!.what.mirrors ?? 0;
+    const random = this.dice('mirrors');
     for (let i = 0; i < pairs; i++) {
       const ends = [...this.walkDistances(0, 0, Infinity)]
         .map(([key, d]) => ({ key, xy: key.split(',').map(Number) as [number, number], d }))
         .filter(({ xy: [x, y], d }) => d >= TRAP_SAFE && this.open[y][x].size === 1 && !this.isGoal(x, y) && !this.solid(x, y))
         .sort((a, b) => a.d - b.d);
       if (ends.length < 2) return;
-      const one = Phaser.Utils.Array.GetRandom(ends.slice(0, MIRROR_NEAR)) as (typeof ends)[number];
+      const one = pickFrom(ends.slice(0, MIRROR_NEAR), random);
       const from = this.walkDistances(...one.xy, Infinity);
       const others = ends.filter((e) => e !== one).sort((a, b) => from.get(b.key)! - from.get(a.key)!);
       const apart = others.filter((e) => from.get(e.key)! >= MIRROR_APART);
-      const two = apart.length ? (Phaser.Utils.Array.GetRandom(apart) as (typeof ends)[number]) : others[0];
+      const two = apart.length ? pickFrom(apart, random) : others[0];
       for (const [here, there] of [[one, two], [two, one]]) {
         const c = this.cellCenter(...here.xy);
         const light = this.halo(c.x, c.y, 0x9fc4ff);
@@ -2995,7 +3056,7 @@ export class MazeScene extends Phaser.Scene {
       const [x, y] = key.split(',').map(Number);
       return d >= longest * DOOR_NEAR && this.open[y][x].size === 1 && !this.isGoal(x, y) && !this.solid(x, y);
     });
-    for (const [key] of Phaser.Utils.Array.Shuffle(ends).slice(0, count)) {
+    for (const [key] of shuffle(ends, this.dice('doors')).slice(0, count)) {
       const c = this.cellCenter(...(key.split(',').map(Number) as [number, number]));
       const light = this.halo(c.x, c.y, 0xffc766);
       const img = this.add.image(c.x, c.y, 'falseDoor').setScale(this.spriteScale());
@@ -3099,7 +3160,8 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
-  private addVent(x: number, y: number) {
+  // `beat`: where in its rest it starts, from 0 to 1.
+  private addVent(x: number, y: number, beat: number) {
     const c = this.cellCenter(x, y);
     const s = this.spriteScale();
     const img = this.add.image(c.x, c.y, 'vent').setScale(s).setDepth(DEPTH_GROUND);
@@ -3107,7 +3169,7 @@ export class MazeScene extends Phaser.Scene {
     const flame = this.add.image(c.x, c.y, 'ventFire').setScale(s).setDepth(DEPTH_GROUND).setVisible(false);
     this.halos.push({ of: flame, light, alpha: 0.7 });
     // Each starts somewhere in its rest, so they don't all go off together.
-    this.vents.set(`${x},${y}`, { img, flame, t: Math.random() * VENT_REST_MS });
+    this.vents.set(`${x},${y}`, { img, flame, t: beat * VENT_REST_MS });
   }
 
   private erupting(x: number, y: number) {
@@ -3160,7 +3222,8 @@ export class MazeScene extends Phaser.Scene {
   // Patches of thin crust, each around a cell where a glide would end. None under a monster, for the same reason as vents.
   private layBrimstone(patches: number, cells: [number, number][]) {
     const taken = (key: string) => this.brimstone.has(key) || this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || this.bombs.has(key);
-    const free = new Set(cells.filter(([x, y]) => !this.enemyAt(x, y)).map(([x, y]) => `${x},${y}`).filter((key) => !taken(key)));
+    const free = new Set(cells.filter(([x, y]) => !this.taken(x, y)).map(([x, y]) => `${x},${y}`).filter((key) => !taken(key)));
+    const random = this.dice('brimstone');
     for (let i = 0; i < patches; i++) {
       const seed = [...free].find((key) => {
         const [x, y] = key.split(',').map(Number);
@@ -3169,7 +3232,7 @@ export class MazeScene extends Phaser.Scene {
       });
       if (!seed) return;
       const [sx, sy] = seed.split(',').map(Number);
-      const patch = [seed, ...Phaser.Utils.Array.Shuffle([...this.open[sy][sx]].map((d) => `${sx + DELTA[d][0]},${sy + DELTA[d][1]}`).filter((key) => free.has(key)))].slice(0, Phaser.Math.Between(2, BRIM_CELLS));
+      const patch = [seed, ...shuffle([...this.open[sy][sx]].map((d) => `${sx + DELTA[d][0]},${sy + DELTA[d][1]}`).filter((key) => free.has(key)), random)].slice(0, 2 + Math.floor(random() * (BRIM_CELLS - 1)));
       for (const key of patch) {
         const [x, y] = key.split(',').map(Number);
         const c = this.cellCenter(x, y);
@@ -3311,7 +3374,7 @@ export class MazeScene extends Phaser.Scene {
         }
       }
     }
-    Phaser.Utils.Array.Shuffle(spots);
+    shuffle(spots, this.dice('arrows'));
     const taken = new Set<string>(); // no two slits cover the same cell, so you never face two at once
     for (const { x, y, dir } of spots) {
       if (this.slits.length >= count) break;
@@ -3746,12 +3809,12 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // The exit is a random dead end among the 30% of cells farthest from the start (any far cell if none is a dead end).
-  private placeExit() {
+  private placeExit(tries: number) {
     const cells = [...this.walkDistances(0, 0, Infinity)].map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }));
     cells.sort((a, b) => b.d - a.d);
     const far = cells.slice(0, Math.max(1, Math.ceil(cells.length * 0.3)));
     const deadEnds = far.filter(({ xy: [x, y] }) => this.open[y][x].size === 1);
-    const pick = Phaser.Utils.Array.GetRandom(deadEnds.length ? deadEnds : far) as (typeof cells)[number];
+    const pick = pickFrom(deadEnds.length ? deadEnds : far, this.dice(`exit ${tries}`));
     [this.goalX, this.goalY] = pick.xy;
   }
 
@@ -4133,10 +4196,10 @@ export class MazeScene extends Phaser.Scene {
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < 3 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.enemyAt(x, y) || this.torches.has(key)) continue;
+      if (d < 3 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.taken(x, y) || this.torches.has(key)) continue;
       cells.push([x, y]);
     }
-    Phaser.Utils.Array.Shuffle(cells);
+    shuffle(cells, this.dice('orbs'));
     const s = this.spriteScale();
     for (const [x, y] of cells.slice(0, count)) {
       const c = this.cellCenter(x, y);
@@ -5378,22 +5441,22 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Trader ----
 
-  private placeTrader() {
+  private placeTrader(tries: number) {
     if (this.level >= NO_TRADER_FROM) return true;
-    const spot = this.npcSpot();
+    const spot = this.npcSpot('trader', tries);
     if (spot) [this.traderX, this.traderY] = spot;
     return !!spot;
   }
 
   // A free dead end (so nobody blocks the way), away from the start if possible, or at a `share` (least and most) of the way to the farthest one. Null if there isn't one.
-  private npcSpot(share?: [number, number]) {
+  private npcSpot(who: string, tries: number, share?: [number, number]) {
     const ends = [...this.walkDistances(0, 0, Infinity)]
       .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
       .filter(({ xy: [x, y], d }) => d > 0 && !this.isGoal(x, y) && !this.isNpc(x, y) && this.open[y][x].size === 1);
     if (!ends.length) return null;
     const most = Math.max(...ends.map(({ d }) => d));
     const far = ends.filter(({ d }) => (share ? d >= most * share[0] && d <= most * share[1] : d >= TRADER_MIN_DIST));
-    const pick = Phaser.Utils.Array.GetRandom(far.length ? far : ends) as (typeof ends)[number];
+    const pick = pickFrom(far.length ? far : ends, this.dice(`${who} ${tries}`));
     return pick.xy;
   }
 
@@ -5560,10 +5623,10 @@ export class MazeScene extends Phaser.Scene {
   // ---- The goblin market ----
 
   // Like placeOutcast(): true once every stall has a dead end, or if this floor has none.
-  private placeStalls() {
+  private placeStalls(tries: number) {
     this.stalls = [];
     for (const key of this.is('market') ? (this.strange.deal ?? []) : []) {
-      const spot = this.npcSpot();
+      const spot = this.npcSpot(`stall ${this.stalls.length}`, tries);
       if (!spot) return false;
       this.stalls.push({ key, x: spot[0], y: spot[1], seen: !!this.perks.map, sold: false });
     }
@@ -5767,17 +5830,17 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- The Outcast ----
 
-  // True if he isn't on this floor, or has a dead end to stand in. Forgets his last try first, as the maze may be a new one.
-  private placeOutcast() {
+  // True if he wasn't on this floor when you reached it, or has a dead end to stand in. Forgets his last try first, as the maze may be a new one.
+  private placeOutcast(tries: number) {
     this.outcastX = this.outcastY = -1;
-    if (this.spot.floor !== this.level || this.spot.played) return true;
-    const spot = this.npcSpot();
+    if (!this.guests.outcast) return true;
+    const spot = this.npcSpot('outcast', tries);
     if (spot) [this.outcastX, this.outcastY] = spot;
     return !!spot;
   }
 
   private addOutcast() {
-    if (this.outcastX < 0) return;
+    if (this.outcastX < 0 || !this.whosHere().outcast) return;
     const c = this.cellCenter(this.outcastX, this.outcastY);
     const s = this.spriteScale();
     const light = this.halo(c.x, c.y, 0x9a78dc);
@@ -5849,16 +5912,16 @@ export class MazeScene extends Phaser.Scene {
   // ---- The Runesmith ----
 
   // Like placeOutcast(): true if he isn't on this floor, or has a dead end to stand in.
-  private placeRunesmith() {
+  private placeRunesmith(tries: number) {
     this.smithX = this.smithY = -1;
-    if (this.smithSpot.floor !== this.level) return true;
-    const spot = this.npcSpot();
+    if (!this.guests.smith) return true;
+    const spot = this.npcSpot('smith', tries);
     if (spot) [this.smithX, this.smithY] = spot;
     return !!spot;
   }
 
   private addSmith() {
-    if (this.smithX < 0) return;
+    if (this.smithX < 0 || !this.whosHere().smith) return;
     const c = this.cellCenter(this.smithX, this.smithY);
     const s = this.spriteScale();
     const light = this.halo(c.x + this.cell * 0.2, c.y + this.cell * 0.2, 0xff8a3c);
@@ -5909,16 +5972,16 @@ export class MazeScene extends Phaser.Scene {
   // ---- The Twins ----
 
   // Like placeOutcast(): true if they aren't on this floor, or have a dead end to stand in.
-  private placeTwins() {
+  private placeTwins(tries: number) {
     this.twinsX = this.twinsY = -1;
-    if (this.twinsSpot.floor !== this.level) return true;
-    const spot = this.npcSpot();
+    if (!this.guests.twins) return true;
+    const spot = this.npcSpot('twins', tries);
     if (spot) [this.twinsX, this.twinsY] = spot;
     return !!spot;
   }
 
   private addTwins() {
-    if (this.twinsX < 0) return;
+    if (this.twinsX < 0 || !this.whosHere().twins) return;
     const c = this.cellCenter(this.twinsX, this.twinsY);
     const s = this.spriteScale();
     const light = this.halo(c.x, c.y, 0x5fe0cc);
@@ -6006,16 +6069,16 @@ export class MazeScene extends Phaser.Scene {
   // ---- A lost hero (src/friend.ts) ----
 
   // Like placeOutcast(): true if there's none on this floor, or a dead end to wait in.
-  private placeFriend() {
+  private placeFriend(tries: number) {
     this.friendX = this.friendY = -1;
-    if (this.friendSpot.floor !== this.level) return true;
-    const spot = this.npcSpot(FRIEND_AWAY);
+    if (!this.guests.friend) return true;
+    const spot = this.npcSpot('friend', tries, FRIEND_AWAY);
     if (spot) [this.friendX, this.friendY] = spot;
     return !!spot;
   }
 
   private addFriend() {
-    if (this.friendX < 0) return;
+    if (this.friendX < 0 || !this.whosHere().friend) return;
     const who = friendOf(this.deep);
     const { color, text, name } = friendInfo(who);
     const [x, y] = [this.friendX, this.friendY];
@@ -6256,16 +6319,16 @@ export class MazeScene extends Phaser.Scene {
   // ---- The locked vault ----
 
   // Like placeOutcast(): true if there's none on this floor, or a dead end to put it in.
-  private placeVault() {
+  private placeVault(tries: number) {
     this.vaultX = this.vaultY = -1;
-    if (this.vaultSpot.floor !== this.level || !vaultLeft(this.vaultSpot)) return true;
-    const spot = this.npcSpot();
+    if (!this.guests.vault) return true;
+    const spot = this.npcSpot('vault', tries);
     if (spot) [this.vaultX, this.vaultY] = spot;
     return !!spot;
   }
 
   private addVault() {
-    if (this.vaultX < 0) return;
+    if (this.vaultX < 0 || !this.whosHere().vault) return;
     const c = this.cellCenter(this.vaultX, this.vaultY);
     const light = this.halo(c.x, c.y, 0xffd166);
     const img = this.add.image(c.x, c.y, this.vaultSpot.beaten ? 'vaultOpen' : 'vaultShut').setScale(this.spriteScale() * 1.1).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
@@ -6290,12 +6353,12 @@ export class MazeScene extends Phaser.Scene {
       this.hasKey = true; // it already stands open
       return;
     }
-    const able = this.enemies.filter((e) => KEY_KINDS.includes(e.kind) && !e.champ);
+    const able = this.enemies.filter((e) => KEY_KINDS.includes(e.kind) && e !== this.star);
     if (!able.length) {
       this.hasKey = true; // nobody to carry it: never leave a vault that can't be opened
       return;
     }
-    const e = Phaser.Utils.Array.GetRandom(able) as Enemy;
+    const e = pickFrom(able, this.dice('key'));
     const glow = this.add.image(e.img.x, e.img.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc83d).setScale(lightScale(this.cell * 1.7)).setDepth(DEPTH_ENEMY - 0.05);
     const icon = this.add.image(e.img.x, e.img.y, 'key').setScale(this.spriteScale() * 0.75).setDepth(DEPTH_ENEMY + 0.2);
     this.bearer = { e, glow, icon, met: false };

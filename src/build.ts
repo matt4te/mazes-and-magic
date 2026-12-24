@@ -102,6 +102,7 @@ function runRows(run: Run, wind: boolean): Row[] {
       { msg: `${shards} shard${shards === 1 ? '' : 's'} earned, paid when the run ends`, color: '#9be8ff' },
       { msg: `Difficulty: ${modeInfo(run.mode).name}`, color: modeInfo(run.mode).text },
       ...(left.length ? [{ msg: left.join(' · '), color: GOLD_TEXT }] : []),
+      ...(run.seed.floor === run.level ? [{ msg: `Seed of this floor: ${run.seed.n}`, color: NOTE }] : []),
     ],
   };
   // The ones that keep working. A heart, charges or gold were spent as you took them.

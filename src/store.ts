@@ -20,6 +20,7 @@ export const askedBoons = practising && params.has('boons'); // &boons: every sp
 
 export const askedMoose = practising && params.has('moose'); // &moose: Moose waits on every floor from 13 (src/friend.ts)
 export const askedMode = practising ? params.get('level') : null; // &level=chilling or locking: the difficulty (src/difficulty.ts)
+export const askedSeed = practising && /^\d{1,10}$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) : 0; // &seed=1234567890: that exact floor, with the difficulty and everyone it had (src/seed.ts). Only for the floor in the link
 export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the Twins are on every floor from 11, and you hold a pair they can fuse; &fuse=shatter: you hold that fused spell already
 
 const memory = new Map<string, string | null>(); // null: deleted

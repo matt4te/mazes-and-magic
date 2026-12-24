@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
+import { pickFrom } from './seed';
 
 export type Dir = 'N' | 'S' | 'E' | 'W';
 export const DELTA: Record<Dir, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 export const OPPOSITE: Record<Dir, Dir> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
 /** A perfect maze (one path between any two cells): open[y][x] holds the directions with no wall. */
-export function generateMaze(cols: number, rows: number): Set<Dir>[][] {
+export function generateMaze(cols: number, rows: number, random = Math.random): Set<Dir>[][] {
   const open = Array.from({ length: rows }, () => Array.from({ length: cols }, () => new Set<Dir>()));
   const seen = new Set<string>(['0,0']);
   const stack: [number, number][] = [[0, 0]];
@@ -20,7 +21,7 @@ export function generateMaze(cols: number, rows: number): Set<Dir>[][] {
       stack.pop();
       continue;
     }
-    const d = Phaser.Utils.Array.GetRandom(options) as Dir;
+    const d = pickFrom(options, random);
     const nx = x + DELTA[d][0];
     const ny = y + DELTA[d][1];
     open[y][x].add(d);

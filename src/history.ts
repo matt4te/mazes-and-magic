@@ -188,8 +188,8 @@ export function logText(runs: Entry[]) {
       ...(log.wind ? [`second wind on ${log.wind}`] : []),
       `fights: ${log.fights.map((f) => `${f.floor} ${f.boss} ${f.won ? 'won' : 'not won'} in ${f.turns}, health ${f.hp}/${f.of}`).join('; ') || 'none'}`,
       `kills: ${pairs(log.kills)}`,
-      `floors: ${log.floors.map((f) => `${f.floor}:${s(f.ms)}/${f.swipes}/${f.hearts}${f.twist ? `/${f.twist}` : ''}`).join(' ')}`,
+      `floors: ${log.floors.map((f) => `${f.floor}:${s(f.ms)}/${f.swipes}/${f.hearts}${f.twist ? `/${f.twist}` : ''}${f.seed ? `#${f.seed}` : ''}`).join(' ')}`,
     ].join(' | ');
   };
-  return [`Mazes and Magic run log: ${runs.length} runs, oldest first. "floors" is floor:seconds/swipes/hearts on arrival. Hearts lost are "floor cause".`, ...runs.map(line)].join('\n');
+  return [`Mazes and Magic run log: ${runs.length} runs, oldest first. "floors" is floor:seconds/swipes/hearts on arrival, then # and its seed, which opens that floor in practice (?floor=14&seed=...) as long as the game makes floors the same way. Hearts lost are "floor cause".`, ...runs.map(line)].join('\n');
 }

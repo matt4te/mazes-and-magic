@@ -37,7 +37,8 @@ export function strangeFor(floor: number, was: StrangeSpot | undefined, avoid: n
 const BIG: Bargain[] = ['scroll', 'brew'];
 const SMALL: Bargain[] = ['heart', 'shield', 'watch', 'kit'];
 const shuffled = <T>(list: T[]) => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
-const twist = (kind: Strange | null): Pick<StrangeSpot, 'kind' | 'deal'> => (kind === 'market' ? { kind, deal: [...shuffled(BIG).slice(0, 1), ...shuffled(SMALL).slice(0, 2)] } : { kind });
+/** What a floor of this kind needs. */
+export const twist = (kind: Strange | null): Pick<StrangeSpot, 'kind' | 'deal'> => (kind === 'market' ? { kind, deal: [...shuffled(BIG).slice(0, 1), ...shuffled(SMALL).slice(0, 2)] } : { kind });
 
 function pick(last?: Strange): Strange {
   const others = STRANGE.filter((s) => s.key !== last);

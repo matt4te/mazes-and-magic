@@ -42,7 +42,7 @@ const ALONE = ['necromancer', 'double', 'ratKing'];
 
 /** Adds monsters to a floor's, or takes some away, from the most common kind first.
  * A floor pays the same in every mode: `gone` are the ones taken, whose gold and XP the others should carry, and `more` the ones added, which should pay nothing. */
-export function crowd<K extends string>(usual: Partial<Record<K, number>>, mode: Mode): { who: Partial<Record<K, number>>; gone: K[]; more: K[] } {
+export function crowd<K extends string>(usual: Partial<Record<K, number>>, mode: Mode, random = Math.random): { who: Partial<Record<K, number>>; gone: K[]; more: K[] } {
   const who = { ...usual };
   const gone: K[] = [];
   const more: K[] = [];
@@ -53,7 +53,7 @@ export function crowd<K extends string>(usual: Partial<Record<K, number>>, mode:
   for (; change < 0; change++) {
     const most = Math.max(...kinds.map((k) => who[k]!));
     const from = kinds.filter((k) => who[k] === most);
-    const k = from[Math.floor(Math.random() * from.length)];
+    const k = from[Math.floor(random() * from.length)];
     who[k]!--;
     gone.push(k);
   }
@@ -61,7 +61,7 @@ export function crowd<K extends string>(usual: Partial<Record<K, number>>, mode:
     // One of each at most, until every kind has had one.
     const least = Math.min(...kinds.map((k) => added[k] ?? 0));
     const from = kinds.filter((k) => (added[k] ?? 0) === least);
-    const k = from[Math.floor(Math.random() * from.length)];
+    const k = from[Math.floor(random() * from.length)];
     who[k]!++;
     more.push(k);
     added[k] = (added[k] ?? 0) + 1;

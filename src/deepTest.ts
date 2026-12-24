@@ -1,11 +1,13 @@
 // Claude's way into `deep` runs while Phase 10 is being built: `deep(28)` in the console of a dev build.
-// main.ts only uses it there, so it isn't in the real game. Takes any floor from 25 on, and the spells to hold.
+// main.ts only uses it there, so it isn't in the real game. Takes any floor from 25 on, the spells to hold, and a seed
+// for one exact floor: deep(28, [], 1234567890).
 import Phaser from 'phaser';
 import { DEEP_FIRST, DEEP_LAST, ZONE_FLOORS } from './battle';
-import { DRAFT_SPELLS, draftRanks, loadRun, newDeepRun, Run } from './run';
+import { DRAFT_SPELLS, draftRanks, loadRun, newDeepRun, Run, seatGuests } from './run';
+import { guestsIn } from './seed';
 import { Known, MAX_RANK, Spell, SPELLS } from './spells';
 
-function testRun(floor: number, keys: Spell[]): Run {
+function testRun(floor: number, keys: Spell[], seed: number): Run {
   const others = Phaser.Utils.Array.Shuffle(SPELLS.map((s) => s.key).filter((k) => !keys.includes(k)));
   const spells: Known[] = [...keys, ...others].slice(0, DRAFT_SPELLS).map((key) => ({ key, rank: 1 }));
   const run = newDeepRun(spells);
@@ -17,12 +19,16 @@ function testRun(floor: number, keys: Spell[]): Run {
   run.level = Phaser.Math.Clamp(floor, DEEP_FIRST, DEEP_LAST);
   run.cleared = run.level - DEEP_FIRST;
   run.beaten = Math.floor(run.cleared / ZONE_FLOORS);
+  if (seed) {
+    run.mode = guestsIn(seed).mode;
+    seatGuests(run, seed);
+  }
   return run;
 }
 
 /** Starts a deep run on this floor, or carries on with the saved one if no floor is given. */
-export function startDeepTest(game: Phaser.Game, floor?: number, keys: Spell[] = []) {
-  const run = (floor === undefined && loadRun(true)) || testRun(floor ?? DEEP_FIRST, keys);
+export function startDeepTest(game: Phaser.Game, floor?: number, keys: Spell[] = [], seed = 0) {
+  const run = (floor === undefined && loadRun(true)) || testRun(floor ?? DEEP_FIRST, keys, seed);
   for (const s of game.scene.getScenes(true)) game.scene.stop(s);
   game.scene.start(run.atBoss ? 'BattleScene' : 'MazeScene', run);
   return run;

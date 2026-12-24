@@ -37,6 +37,7 @@ function storyRows(e: Entry): Row[] {
   const { log } = e;
   const { name, text } = modeInfo(e.mode);
   const how = e.end.how === 'died' ? `${killer(e.end.by)} got you` : e.end.how === 'won' ? 'You made it out' : 'You started a new run';
+  const seed = log.floors.find((f) => f.floor === e.floor)?.seed;
   const rows: Row[] = [
     {
       icons: e.hero ? [e.hero] : undefined,
@@ -47,6 +48,7 @@ function storyRows(e: Entry): Row[] {
       lines: [
         { msg: how, color: PLAIN },
         { msg: `${e.deep ? 'The Waking Dark · ' : ''}${name}${!e.deep && e.start > 1 ? ` · from floor ${e.start}` : ''}`, color: text },
+        ...(seed ? [{ msg: `Seed of floor ${e.floor}: ${seed}`, color: NOTE }] : []),
         ...(log.partial ? [{ msg: `This run began before there was a log, so it only counts from floor ${log.partial} on`, color: NOTE }] : []),
       ],
     },

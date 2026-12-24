@@ -10,9 +10,10 @@ import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { dropDeepRuns, entryOf, logRun } from './history';
 import { matching } from './power';
+import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
 import { askedMode, practising, store } from './store';
-import { strangeFor, StrangeSpot } from './strange';
+import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
@@ -42,6 +43,7 @@ export type Carry = {
   treasure: TreasureSpot; // whether the treasure goblin is on this floor
   champion: ChampionSpot; // whether a champion is on this floor, and its trick
   strange: StrangeSpot; // whether this floor has a twist, and which
+  seed: SeedSpot; // the number the floor is made from (src/seed.ts), rolled in MazeScene as you reach it
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
   rerolls: number; // left this run
@@ -258,6 +260,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     treasure: rollTreasure(from?.floor ?? 1),
     champion: rollChampion(from?.floor ?? 1),
     strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor]),
+    seed: noSeed(),
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
@@ -351,6 +354,23 @@ export function newDeepRun(spells: Known[]): Run {
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
   return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), deep: true };
+}
+
+/** Puts a run on the exact floor this number makes: everyone it had is there, and nobody else. Its difficulty is up to newRun(). */
+export function seatGuests(run: Run, n: number) {
+  const { level } = run;
+  const g = guestsIn(n);
+  // Whoever isn't here gets a floor beside it, in the same stretch, or they'd be rolled again and could land here.
+  const spot = (here: boolean, keeps: (floor: number) => boolean) => (here ? level : ([level + 1, level - 1].find(keeps) ?? 0));
+  run.seed = { floor: level, n };
+  if (!run.deep) run.outcast = { ...run.outcast, floor: spot(g.outcast, (f) => outcastZone(f) === outcastZone(level)), played: false };
+  run.smith = { ...run.smith, floor: spot(g.smith, (floor) => smithFor(level, { ...run.smith, floor }, 0).floor === floor) };
+  run.vault = { ...run.vault, floor: spot(g.vault, (floor) => vaultFor(level, { ...run.vault, floor }, []).floor === floor), fake: g.fake, taken: [] };
+  run.twins = { visit: run.twins.visit, floor: g.twins ? level : level + 1, from: 0 };
+  run.friend = { floor: g.friend ? level : 0 };
+  run.treasure = { floor: level, here: g.treasure };
+  run.champion = { floor: level, trick: g.trick };
+  run.strange = { floor: level, ...twist(g.strange) };
 }
 
 /** The fight at the end of this floor. */
@@ -495,6 +515,7 @@ export function loadRun(deep = false): Run | null {
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       champion: championFor(level, r.champion),
       strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor]),
+      seed: cleanSeed(r.seed),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,

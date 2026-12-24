@@ -8,7 +8,7 @@ export type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost'
 export type Cause = Kind | 'arrow' | 'vent' | 'falseDoor' | 'brimstone' | 'outcast' | 'twins' | 'arena';
 
 export type Hit = { by: Cause; floor: number; n: number };
-export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string }; // hearts: as you arrived
+export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string; seed?: number }; // hearts: as you arrived. seed: src/seed.ts
 export type Fight = { boss: BossKey; floor: number; turns: number; hp: number; of: number; won: boolean }; // hp: yours, after the last turn
 export type End = { how: 'won' } | { how: 'left' } | { how: 'died'; by: Cause | BossKey };
 
@@ -36,13 +36,14 @@ export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tall
 }
 
 /** Call as a floor starts. The same one again means it was left halfway. */
-export function startFloor(t: Tally, floor: number, hearts: number, twist?: string): FloorTally {
+export function startFloor(t: Tally, floor: number, hearts: number, twist?: string, seed?: number): FloorTally {
   const last = t.floors[t.floors.length - 1];
   if (last?.floor === floor) {
     if (last.ms > 0) t.replays++;
+    if (seed) last.seed = seed; // for a floor that began before floors had one
     return last;
   }
-  const next: FloorTally = { floor, ms: 0, swipes: 0, hearts, ...(twist ? { twist } : {}) };
+  const next: FloorTally = { floor, ms: 0, swipes: 0, hearts, ...(twist ? { twist } : {}), ...(seed ? { seed } : {}) };
   t.floors.push(next);
   return next;
 }
