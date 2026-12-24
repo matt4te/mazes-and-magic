@@ -137,7 +137,7 @@ export function openBackup(onClose: (restored: boolean) => void) {
   const row = () => add('div', 'display:flex;gap:10px;margin-top:10px');
 
   add('div', 'font:bold 24px sans-serif;color:#ffd166;margin-bottom:6px', 'Backup code');
-  add('div', 'margin-bottom:10px', `Holds what you have now: ${summary(current())}. Keep it somewhere safe, like your notes. It doesn't include a run in progress.`);
+  add('div', 'margin-bottom:10px', `Holds what you have now: ${summary(current())}. Keep it somewhere safe, like your notes. It doesn't include a run in progress, or your run history.`);
   const mine = add('textarea', BOX);
   mine.readOnly = true;
   mine.value = makeCode();

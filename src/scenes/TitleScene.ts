@@ -4,14 +4,14 @@ import { Friend, friendInfo, newcomers, welcome } from '../friend';
 import { HELP } from '../help';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
-import { openModes } from '../modeMenu';
+import { openSettings } from '../settings';
 import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, shardsEarned, winsOn } from '../run';
 import { chooseDeep, chooseStart } from '../startRun';
 import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
 import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
-import { musicLabel, playMusic, toggleMusic } from '../music';
-import { play, soundLabel, toggleSound } from '../sound';
+import { playMusic } from '../music';
+import { play } from '../sound';
 import { glassKey, HERO_KEY, Hero, heroes, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 import { ARCH, HALL, LOGO, makeHall, makeLogo, RIFT, TITLE_PX, TORCH_SPOTS } from '../titleArt';
 import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -79,12 +79,18 @@ export class TitleScene extends Phaser.Scene {
 
     const outline = unlocked() ? 8 : 0; // keeps text clear of the cracks behind it
     // Your records on the difficulty level you've picked.
+    // The difficulty level your next run gets, and how you've done on it.
     const records = () => {
       const [mode, shortcut] = [chosenMode(), heldShortcut()];
       const [won, best] = [winsOn(mode), bestFloor(mode)];
-      return [won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
+      return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
     };
-    const record = this.add.text(360, 1092, records(), { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const record = this.add.text(360, 1092, '', { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const showRecords = () => {
+      record.setText(records()).setScale(1);
+      record.setScale(Math.min(1, 690 / record.width));
+    };
+    showRecords();
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
     this.picks.clear();
@@ -171,31 +177,21 @@ export class TitleScene extends Phaser.Scene {
     const left = -(word.width + 54 + count.width) / 2;
     word.setX(left + word.width / 2);
     board.add([this.add.image(left + word.width + 32, 0, 'shard').setScale(2.4), count.setX(left + word.width + 54)]);
-    // The difficulty level, for the next new run.
-    const level = this.makeButton(525, 1148, 310, 72, '', () => {
+    this.makeButton(525, 1148, 310, 72, 'Settings', () => {
       if (started || choosing) return;
       choosing = true;
       play('tap');
-      openModes(this, { depth: DEPTH_HELP, title: 'Difficulty', saved: run ?? undefined, onPick: () => {
-        choosing = false;
-        showMode();
-      }, onCancel: () => (choosing = false) });
-    });
-    const showMode = () => {
-      const { name, text } = modeInfo(chosenMode());
-      (level.getAt(1) as Phaser.GameObjects.Text).setText(name).setColor(text);
-      record.setText(records());
-      showPrompt();
-    };
-    showMode();
-    const toggle = (x: number, label: () => string, flip: () => void) => {
-      const button = this.makeButton(x, 54, 210, 70, label(), () => {
-        flip();
-        (button.getAt(1) as Phaser.GameObjects.Text).setText(label());
+      openSettings(this, {
+        depth: DEPTH_HELP,
+        saved: run ?? undefined,
+        onMode: () => {
+          showRecords();
+          showPrompt();
+        },
+        onRestored: () => this.scene.restart(),
+        onClose: () => (choosing = false),
       });
-    };
-    toggle(130, musicLabel, toggleMusic);
-    toggle(590, soundLabel, toggleSound);
+    });
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;

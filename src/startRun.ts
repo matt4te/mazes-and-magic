@@ -24,7 +24,7 @@ function savedNew() {
 }
 
 export function chooseStart(scene: Phaser.Scene, options: Options) {
-  // The first time, it asks for the difficulty level too. Someone new could easily miss the button for it.
+  // The first time, it asks for the difficulty level too. Someone new could easily miss it in Settings.
   if (modeAsked()) return chooseFloor(scene, options);
   openModes(scene, { depth: options.depth, title: 'How hard?', onPick: () => chooseFloor(scene, options), onCancel: options.onCancel });
 }
