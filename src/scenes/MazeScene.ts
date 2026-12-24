@@ -8,6 +8,7 @@ import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
+import { killer } from '../history';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossOn, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
@@ -33,6 +34,7 @@ import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { openStall } from '../stall';
 import { Bargain, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { hoardOpens } from '../hoard';
+import { Cause, countCastIn, countHit, FloorTally, Kind, newTally, startFloor } from '../tally';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -131,7 +133,6 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals one spell charge.
-type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure' | 'ratKing';
 // The treasure goblin (on one floor in three from level 2, not in SPAWNS) isn't a monster: he never hurts you, and nothing kills him.
 // He runs once you see him, and vanishes when he's been out of your sight for long enough. Catch him for a prize (src/treasure.ts).
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
@@ -413,6 +414,8 @@ export class MazeScene extends Phaser.Scene {
   private kit = 0; // traps the trap kit can still disarm on this floor
   private kitSold = false;
   private startFloor = 1; // where this run began
+  private log = newTally(); // what this run counts, for the run log
+  private floorLog!: FloorTally; // this floor's part of it
   private deep = false; // see Carry
   private bagSize = 3;
   private heartImgs: Phaser.GameObjects.Image[] = [];
@@ -682,6 +685,8 @@ export class MazeScene extends Phaser.Scene {
     this.stalls = [];
     this.kingMet = false;
     this.hoard = this.hoardSaved = 0;
+    this.log = data.log ?? newTally();
+    this.floorLog = startFloor(this.log, this.level, this.hearts, this.strange.kind ?? undefined);
     this.outcast = null;
     this.outcastX = this.outcastY = -1;
     this.outcastSeen = false;
@@ -793,6 +798,7 @@ export class MazeScene extends Phaser.Scene {
       start: this.startFloor,
       mode: this.mode,
       deep: this.deep,
+      log: this.log,
     };
   }
 
@@ -818,6 +824,10 @@ export class MazeScene extends Phaser.Scene {
     this.time.paused = false;
     this.tweens.resumeAll();
     clearStop(this);
+    // Leaving the app keeps what the run log has counted since the last save.
+    const keep = () => !this.done && this.save();
+    this.game.events.on(Phaser.Core.Events.HIDDEN, keep);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, keep));
 
     // Stone slabs behind the HUD and the spell bar, in the colours of this part of the dungeon.
     const slab = (y: number, h: number) => frame(this, 360, y, 752, h, this.theme.brick, blend(this.theme.dark, 0xffffff, 0.05)).setDepth(DEPTH_HUD);
@@ -973,7 +983,11 @@ export class MazeScene extends Phaser.Scene {
     this.shieldBubble.setPosition(this.player.x, this.player.y);
     this.showShelter();
     this.drawShadows(time);
-    if (this.paused || this.done || stopped(this)) return;
+    if (this.paused || this.done) return;
+    const ms = Math.min(delta, 100); // a frame after a long nap isn't time played
+    this.log.ms += ms;
+    this.floorLog.ms += ms;
+    if (stopped(this)) return;
     if (this.portalDue) {
       this.enterHoard();
       return;
@@ -1267,6 +1281,7 @@ export class MazeScene extends Phaser.Scene {
   private pause() {
     if (this.paused || this.done) return;
     this.setFrozen(true);
+    this.save(); // for the run log: you may be about to quit
     this.pauseMenu.setVisible(true);
   }
 
@@ -1743,6 +1758,7 @@ export class MazeScene extends Phaser.Scene {
       y: this.player.y,
       onGold: (n) => {
         this.gold += n;
+        this.log.gold += n;
         this.saved.gold += n;
         this.updateGold();
         this.save();
@@ -1783,6 +1799,7 @@ export class MazeScene extends Phaser.Scene {
       got('A shield!', '#ffd166');
     } else if (loot.kind === 'gold') {
       this.gold += loot.amount;
+      this.log.gold += loot.amount;
       this.saved.gold += loot.amount;
       this.updateGold();
       for (let i = 0; i < loot.amount; i++) {
@@ -1912,7 +1929,7 @@ export class MazeScene extends Phaser.Scene {
   private hitGuard(e: Enemy, playerMoving: boolean) {
     const costs = e.frozen <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.breakGuard(e);
-    if (costs) this.hurt(1, e);
+    if (costs) this.hurt(e.kind, 1, e);
     if (e.dead || this.done || e.stepping || e.x !== this.px || e.y !== this.py) return;
     if (!this.shove(e)) this.killEnemy(e);
   }
@@ -2349,7 +2366,7 @@ export class MazeScene extends Phaser.Scene {
       if (!hit || this.chill > 0) continue; // a ghost's ice stops it
       const { slit } = k;
       if (slit && this.time.now >= this.invulnUntil && this.stepSure(() => this.dropSlit(slit))) continue;
-      this.hurt(1, k.by);
+      this.hurt(k.by?.kind ?? 'arrow', 1, k.by);
     }
   }
 
@@ -2387,7 +2404,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.enemyInSight(e)) shake(this, 140, 0.007);
     if (hit) {
       e.wait = OGRE_REST_MS;
-      this.hurt(this.rules.ogre, e);
+      this.hurt(e.kind, this.rules.ogre, e);
       return;
     }
     this.stun(e);
@@ -2586,12 +2603,12 @@ export class MazeScene extends Phaser.Scene {
     }
     if (e.kind === 'ratKing' && (!playerMoving || this.repels(e))) {
       if (playerMoving) this.hitKing(e);
-      else if (e.frozen <= 0) this.hurt(1, e);
+      else if (e.frozen <= 0) this.hurt(e.kind, 1, e);
       if (!e.dead && !e.stepping && e.x === this.px && e.y === this.py) this.shove(e);
       return;
     }
     if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
-      if (!playerMoving) this.hurt(this.rules.ogre, e);
+      if (!playerMoving) this.hurt(e.kind, this.rules.ogre, e);
       if (!e.dead) this.backOff(e);
       return;
     }
@@ -2610,7 +2627,7 @@ export class MazeScene extends Phaser.Scene {
     hitStop(this, 45);
     if (!costs) return;
     const had = this.hearts;
-    this.hurt();
+    this.hurt(e.kind);
     if (this.is('market') && this.hearts < had && !this.done) this.robbed();
   }
 
@@ -2648,7 +2665,7 @@ export class MazeScene extends Phaser.Scene {
     if (faceOn) {
       this.calm(e);
       e.wait = OGRE_REST_MS;
-      this.hurt(this.rules.ogre, e);
+      this.hurt(e.kind, this.rules.ogre, e);
       return;
     }
     e.wait = 0;
@@ -2823,6 +2840,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     e.dead = true;
+    this.log.kills[e.kind] = (this.log.kills[e.kind] ?? 0) + 1;
     e.aura?.destroy();
     e.ring?.destroy();
     this.enemies = this.enemies.filter((o) => o !== e);
@@ -2840,6 +2858,7 @@ export class MazeScene extends Phaser.Scene {
       const xp = KILL_XP[e.kind] * this.killPay() + e.moreXp;
       const pay = e.thief ? 0 : e.gold * (by && this.halves(by).some((s) => this.carved[s] === 'greed') ? GREED_TIMES : 1);
       this.gold += pay;
+      this.log.gold += pay;
       if (pay) play('gold');
       this.updateGold();
       for (let i = 0; i < pay; i++) {
@@ -3002,7 +3021,7 @@ export class MazeScene extends Phaser.Scene {
     });
     if (this.stepSure(() => {})) return;
     this.flashHint('A false door! Its flames hung upside down', '#ffb347', 2600);
-    this.hurt();
+    this.hurt('falseDoor');
   }
 
   // You're on a linked mirror: you narrow into the glass and come out of its twin. To go back, step off and glide in again.
@@ -3131,7 +3150,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.flashHint('Burned! Cross a vent after its fire dies down', '#ff9a5c');
-    this.hurt();
+    this.hurt('vent');
   }
 
   // Patches of thin crust, each around a cell where a glide would end. None under a monster, for the same reason as vents.
@@ -3190,7 +3209,7 @@ export class MazeScene extends Phaser.Scene {
       };
       if (!you || this.stepSure(cool)) continue;
       this.flashHint('Burned! Brimstone heats up while you stand on it', '#ff9a5c', 2200);
-      this.hurt();
+      this.hurt('brimstone');
       if (this.done) return;
     }
   }
@@ -3614,14 +3633,15 @@ export class MazeScene extends Phaser.Scene {
 
   // Lose a heart (an ogre takes two), unless you were just hit. A ward (first, since it fades) or a shield takes the whole hit instead. Zero hearts ends the run.
   // Losses go into the save at once, so closing the app can't undo them.
-  // `by`: the enemy that did it, for the Bristle pair.
-  private hurt(n = 1, by?: Enemy) {
+  // `how`: what did it, for the run log. `by`: the enemy, for the Bristle pair.
+  private hurt(how: Cause, n = 1, by?: Enemy) {
     if (this.done || this.time.now < this.invulnUntil) return;
     this.thawPlayer();
     if (this.block(by)) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
+    countHit(this.log, how, this.level, Math.min(n, had));
     if (this.hearts === 0 && this.wind) this.secondWind();
     this.saved.hearts = Math.max(1, this.saved.hearts - n);
     if (this.hearts > 0) this.save();
@@ -3636,7 +3656,7 @@ export class MazeScene extends Phaser.Scene {
     hitStop(this, big ? 110 : 60);
     if (big) this.burst(this.player.x, this.player.y, [0xff3b3b, 0xff8a80, 0xffffff], 18);
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
-    if (this.hearts <= 0) this.gameOver();
+    if (this.hearts <= 0) this.gameOver(how);
   }
 
   // The blow that would end the run leaves you on one heart instead, once. hurt() saves it.
@@ -3644,6 +3664,7 @@ export class MazeScene extends Phaser.Scene {
     this.hearts = 1;
     this.wind = false;
     this.saved.wind = false;
+    this.log.wind = this.level;
     play('levelUp');
     this.floatText(this.player.x, this.player.y, 'Second wind!', '#ffd166');
     this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0, 0xffffff], 20);
@@ -3690,11 +3711,11 @@ export class MazeScene extends Phaser.Scene {
     return false;
   }
 
-  private gameOver() {
+  private gameOver(by: Cause) {
     this.done = true;
     stopMusic();
     play('gameOver');
-    endRun(this.saved);
+    endRun({ level: this.level, ...this.saved }, { how: 'died', by });
     this.armed = null;
     this.stopPicking();
     this.refreshSpellBar();
@@ -3702,7 +3723,7 @@ export class MazeScene extends Phaser.Scene {
       openRunEnd(this, {
         title: 'Your run is over',
         color: '#ff8a80',
-        line: `You made it to floor ${this.level}`,
+        line: `${killer(by)} got you on floor ${this.level}`,
         run: this.saved,
         depth: DEPTH_MENU,
       }),
@@ -3776,6 +3797,8 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.moving = true;
+    this.log.swipes++;
+    this.floorLog.swipes++;
     this.settle();
     this.leanInto(d);
     this.dust(d, 4);
@@ -4325,6 +4348,7 @@ export class MazeScene extends Phaser.Scene {
     const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.has(main), h));
     if (!giver) this.charges[main]--;
     this.spends++;
+    countCastIn(this.log, main, false);
     this.castHere.add(main);
     for (const h of halves) {
       this.casts = countCast(this.carved, this.casts, h);
@@ -5768,6 +5792,7 @@ export class MazeScene extends Phaser.Scene {
   private openBet() {
     if (this.paused || this.done) return;
     const before = this.saved.hearts;
+    let undo = () => {};
     const bet: BetData = {
       game: this.spot.game,
       floor: this.level,
@@ -5776,6 +5801,7 @@ export class MazeScene extends Phaser.Scene {
       onBet: () => {
         markPlayed(this.spot.game);
         this.spot.played = this.saved.outcast.played = true;
+        undo = countHit(this.log, 'outcast', this.level, 1);
         this.saved.hearts = Math.max(1, before - 1);
         this.save();
       },
@@ -5783,6 +5809,7 @@ export class MazeScene extends Phaser.Scene {
         if (won === null) return;
         if (won) {
           this.bets++;
+          undo();
           this.saved.bets = this.bets;
           this.saved.hearts = before;
           this.save();
@@ -5906,6 +5933,7 @@ export class MazeScene extends Phaser.Scene {
   // the Outcast's bets, and a fusion is saved at once: into the floor's starting state, so a reload can't undo it or repeat anything else.
   private meetTwins() {
     if (this.paused || this.done) return;
+    let undo = () => {};
     const visit: TwinsVisit = {
       visit: this.twinsSpot.visit,
       goOn: twinsGoOn(this.level, this.deep),
@@ -5916,6 +5944,7 @@ export class MazeScene extends Phaser.Scene {
         this.save();
       },
       onTry: () => {
+        undo = countHit(this.log, 'twins', this.level, 1);
         this.saved.hearts = Math.max(1, this.saved.hearts - 1);
         this.save();
       },
@@ -5924,6 +5953,7 @@ export class MazeScene extends Phaser.Scene {
         this.updateHearts();
       },
       onFused: (pair, paid) => {
+        undo();
         this.saved.hearts = paid;
         const c = this.carry();
         for (const run of [c, this.saved]) {
@@ -6348,6 +6378,7 @@ export class MazeScene extends Phaser.Scene {
     this.keyUi?.destroy();
     this.keyUi = undefined;
     spot.shut = true;
+    const undo = countHit(this.log, 'arena', this.level, Math.min(ARENA_HEARTS, this.hearts - 1));
     this.saved.hearts = Math.max(1, before - ARENA_HEARTS);
     this.saveVault();
     play('bossDoor');
@@ -6362,6 +6393,7 @@ export class MazeScene extends Phaser.Scene {
         if (won) {
           spot.shut = false;
           spot.beaten = true;
+          undo();
           this.saved.hearts = before;
           this.saveVault();
           this.choosePrize();
@@ -6442,6 +6474,7 @@ export class MazeScene extends Phaser.Scene {
       this.saved.picks++;
     } else if (key === 'gold') {
       this.gold += VAULT_GOLD;
+      this.log.gold += VAULT_GOLD;
       this.saved.gold += VAULT_GOLD;
       this.updateGold();
       for (let i = 0; i < 10; i++) {

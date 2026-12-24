@@ -17,6 +17,7 @@ import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juic
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, SPRITE_SIZE, torchKey } from '../sprites';
+import { countCastIn, fightOn, newTally } from '../tally';
 import { TITLE_PX } from '../titleArt';
 import { heroLook } from '../unlock';
 import { bossCharges, bossGold } from '../upgrades';
@@ -110,7 +111,18 @@ export class BattleScene extends Phaser.Scene {
   }
 
   protected lose() {
-    endRun(this.run);
+    endRun(this.run, { how: 'died', by: this.b!.boss as BossKey });
+  }
+
+  // For the run log. Call it before the turn is saved.
+  protected count(action: Action | null, won: boolean) {
+    const { log, level } = this.run;
+    const b = this.b!;
+    const fight = fightOn(log, b.boss as BossKey, level);
+    fight.turns++;
+    Object.assign(fight, { hp: Math.max(0, Math.round(b.hp)), of: b.maxHp, won });
+    if (action && action !== 'staff') countCastIn(log, action, true);
+    if (this.run.wind && !b.wind) log.wind ||= level;
   }
 
   protected finish(next?: Run) {
@@ -120,7 +132,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(run: Run) {
-    this.run = { ...run, perks: run.perks ?? {}, boons: run.boons ?? {}, well: run.well ?? null, runes: run.runes ?? {}, casts: run.casts ?? {} }; // jumping straight here in testing can leave them out
+    this.run = { ...run, perks: run.perks ?? {}, boons: run.boons ?? {}, well: run.well ?? null, runes: run.runes ?? {}, casts: run.casts ?? {}, log: run.log ?? newTally() }; // jumping straight here in testing can leave them out
     this.busy = true;
     this.ended = false;
     this.playing = false; // quitting can cut a turn's animation short
@@ -551,6 +563,10 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
+  update(_time: number, delta: number) {
+    if (this.b && !this.ended && !this.pauseMenu.visible) this.run.log.ms += Math.min(delta, 100);
+  }
+
   private act(action: Action) {
     if (!this.b || this.ended || this.pauseMenu.visible || this.b.deal) return;
     const releasing = this.b.charging > 0;
@@ -575,6 +591,7 @@ export class BattleScene extends Phaser.Scene {
     const events = takeTurn(this.b, action, this.run.spells, this.run.playerLevel);
     const end = events[events.length - 1];
     const last = end.type;
+    this.count(releasing ? null : action, last === 'won');
     let next: Run | undefined;
     if (last === 'lost') {
       this.ended = true;
@@ -598,12 +615,13 @@ export class BattleScene extends Phaser.Scene {
     if (rest.level >= lastFloor(rest.deep)) {
       if (rest.deep) recordDeepWin();
       else recordWin(this.run);
-      endRun(this.run);
+      endRun(this.run, { how: 'won' });
       return undefined;
     }
     const next: Run = { ...rest, level: rest.level + 1, hearts: heartsAfter(rest, rest.level), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
     next.gold += this.greed;
     bossSpoils(next);
+    next.log.gold += next.gold - rest.gold;
     addXp(next, XP_BOSS);
     arrive(next);
     openSlots(next, rest.level);

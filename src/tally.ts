@@ -1,0 +1,71 @@
+// What a run counts as it goes, for the run log (src/history.ts). It lives in `Carry` as `log`, and everything shares the one object:
+// unlike the rest of the save it's never rolled back, so a floor played twice counts twice.
+import type { BossKey } from './battle';
+import type { Spell } from './spells';
+
+export type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure' | 'ratKing';
+/** Whatever takes a heart in the maze: a monster, a trap, or a price you paid. */
+export type Cause = Kind | 'arrow' | 'vent' | 'falseDoor' | 'brimstone' | 'outcast' | 'twins' | 'arena';
+
+export type Hit = { by: Cause; floor: number; n: number };
+export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string }; // hearts: as you arrived
+export type Fight = { boss: BossKey; floor: number; turns: number; hp: number; of: number; won: boolean }; // hp: yours, after the last turn
+export type End = { how: 'won' } | { how: 'left' } | { how: 'died'; by: Cause | BossKey };
+
+export type Tally = {
+  ms: number; // in mazes and fights, without pauses and menus
+  swipes: number; // glides
+  gold: number; // earned, whatever became of it
+  kills: Partial<Record<Kind, number>>;
+  casts: Partial<Record<Spell, [maze: number, boss: number]>>; // a fused spell counts under the one whose button it's on
+  hits: Hit[];
+  floors: FloorTally[];
+  fights: Fight[];
+  replays: number; // times a floor was started over, by leaving in the middle of it
+  wind: number; // the floor Second wind saved you on; 0: it didn't
+  partial?: number; // the floor counting began on, for a run from before there was a log
+  end?: End; // set as the run ends
+};
+
+export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
+
+/** The tally in a save, or a partial one from this floor on if it has none. */
+export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tally {
+  if (!raw || ![raw.hits, raw.floors, raw.fights].every(Array.isArray)) return newTally(floor);
+  return { ...newTally(), ...raw };
+}
+
+/** Call as a floor starts. The same one again means it was left halfway. */
+export function startFloor(t: Tally, floor: number, hearts: number, twist?: string): FloorTally {
+  const last = t.floors[t.floors.length - 1];
+  if (last?.floor === floor) {
+    if (last.ms > 0) t.replays++;
+    return last;
+  }
+  const next: FloorTally = { floor, ms: 0, swipes: 0, hearts, ...(twist ? { twist } : {}) };
+  t.floors.push(next);
+  return next;
+}
+
+/** Returns what takes it back, for a stake that's saved as lost until it's won. */
+export function countHit(t: Tally, by: Cause, floor: number, n: number) {
+  if (n <= 0) return () => {};
+  const hit = { by, floor, n };
+  t.hits.push(hit);
+  return () => {
+    const i = t.hits.lastIndexOf(hit);
+    if (i >= 0) t.hits.splice(i, 1);
+  };
+}
+
+export function countCastIn(t: Tally, spell: Spell, boss: boolean) {
+  const [maze, fight] = t.casts[spell] ?? [0, 0];
+  t.casts[spell] = boss ? [maze, fight + 1] : [maze + 1, fight];
+}
+
+/** The fight on this floor, begun or carried on. */
+export function fightOn(t: Tally, boss: BossKey, floor: number): Fight {
+  let fight = t.fights.find((f) => f.floor === floor);
+  if (!fight) t.fights.push((fight = { boss, floor, turns: 0, hp: 0, of: 0, won: false }));
+  return fight;
+}

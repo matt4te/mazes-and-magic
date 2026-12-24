@@ -39,6 +39,7 @@ export class ArenaScene extends BattleScene {
 
   protected save() {}
   protected lose() {}
+  protected count() {}
 
   protected reward() {
     return undefined;

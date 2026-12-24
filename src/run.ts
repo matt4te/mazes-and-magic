@@ -8,10 +8,12 @@ import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
+import { dropDeepRuns, entryOf, logRun } from './history';
 import { matching } from './power';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
 import { askedMode, practising, store } from './store';
 import { strangeFor, StrangeSpot } from './strange';
+import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
@@ -57,6 +59,7 @@ export type Carry = {
   start: number; // the floor this run began on: 1, or later by a shortcut
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
+  log: Tally; // what it has counted so far, for the run log: one object that every copy of the run shares
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
@@ -139,7 +142,8 @@ export function recordWin(run: Run) {
 /** Goes back to before you ever won, on every level. Your shards, upgrades and shortcuts stay, and a `deep` run in progress is paid out. */
 export function forgetWinRecords() {
   const deep = loadRun(true);
-  if (deep) endRun(deep);
+  if (deep) endRun(deep, { how: 'left' });
+  dropDeepRuns();
   for (const key of [WIN_XP_KEY, DEEP_WINS_KEY, DRAFT_KEY]) store.remove(key);
   for (const { key: mode } of MODES) {
     store.remove(modeKey(WINS_KEY, mode));
@@ -147,6 +151,9 @@ export function forgetWinRecords() {
     if (bestFloor(mode) >= LAST_FLOOR) store.set(modeKey(BEST_KEY, mode), String(LAST_FLOOR - 1));
   }
 }
+
+/** Who you play. src/sprites.ts has the full story, but the simulator can't load that. */
+const heroPlayed = () => localStorage.getItem('mm.hero') ?? 'wizard';
 
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
@@ -163,10 +170,13 @@ export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 10 } : { 
 export const shardsBase = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET + (c.hoards ?? 0) * VAULT_SHARDS;
 export const shardsEarned = (c: Earnings) => Math.ceil(shardsBase(c) * modeInfo(c.mode).shards);
 
-/** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
-export function endRun(c: Earnings) {
-  addShards(shardsEarned(c));
+/** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. Then it goes into the run log. */
+export function endRun(c: Carry & { level?: number }, end: End) {
+  const shards = shardsEarned(c);
+  addShards(shards);
   store.remove(saveKey(c.deep));
+  c.log.end = end;
+  logRun(entryOf(c, end, shards, heroPlayed()));
 }
 
 // ---- Shortcuts ----
@@ -265,6 +275,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     start: from?.floor ?? 1,
     mode,
     deep: false,
+    log: newTally(),
   };
 }
 
@@ -413,8 +424,10 @@ function takeBoon(c: Carry, key: BoonKey, on = boonTargets(key, c)[0]) {
   c.boons = { ...c.boons, [key]: (c.boons[key] ?? 0) + 1 };
   if (key === 'well') c.well = on;
   else if (key === 'heart') c.hearts = Math.min(maxHearts(c.perks, c.mode), c.hearts + 1);
-  else if (key === 'gold') c.gold += BOON_GOLD;
-  else if (key === 'charge' && on) c.charges[on] = Math.max(c.charges[on], Math.min(holdsUpTo(c, on), c.charges[on] + BOON_CHARGES));
+  else if (key === 'gold') {
+    c.gold += BOON_GOLD;
+    c.log.gold += BOON_GOLD;
+  } else if (key === 'charge' && on) c.charges[on] = Math.max(c.charges[on], Math.min(holdsUpTo(c, on), c.charges[on] + BOON_CHARGES));
 }
 
 // Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place, charges and Deep well, but its rune is lost.
@@ -499,6 +512,7 @@ export function loadRun(deep = false): Run | null {
       start: r.start ?? 1,
       mode,
       deep,
+      log: cleanTally(r.log, level),
     };
     const boss = bossOn(run.level);
     if (r.atBoss && boss) {

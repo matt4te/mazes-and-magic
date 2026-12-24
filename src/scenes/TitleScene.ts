@@ -133,7 +133,7 @@ export class TitleScene extends Phaser.Scene {
       chooseStart(this, {
         depth: DEPTH_HELP,
         incoming: run ? shardsEarned(run) : 0,
-        before: () => run && endRun(run), // it still pays its shards
+        before: () => run && endRun(run, { how: 'left' }), // it still pays its shards
         go: (next) => start({ run: next }, 'OpeningScene'),
         onCancel: () => (choosing = false),
       });
@@ -154,7 +154,7 @@ export class TitleScene extends Phaser.Scene {
         depth: DEPTH_HELP,
         onContinue: () => start(deep, deep.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT),
         onNew: () => {
-          endRun(deep); // it still pays its shards
+          endRun(deep, { how: 'left' }); // it still pays its shards
           start({}, 'DraftScene', RIFT_SPOT);
         },
         onCancel: () => (choosing = false),
