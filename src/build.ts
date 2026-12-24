@@ -2,10 +2,11 @@
 import Phaser from 'phaser';
 import { battleText, LAST_FLOOR, spellBonus } from './battle';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
+import { fusionOf, lookOf } from './fusion';
 import { Run, shardsEarned } from './run';
 import { ECHO_EVERY, runeInfo } from './runes';
 import { play } from './sound';
-import { Known, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
+import { Known, knownOf, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
 
@@ -43,10 +44,31 @@ const GOLD_TEXT = '#ffd166';
 // ---- What each tab says ----
 
 function spellRows(run: Run): Row[] {
-  return run.spells.map(({ key, rank }) => {
-    const sp = spellInfo(key);
+  const runeLine = (key: Spell): Line[] => {
     const rune = run.runes[key] && runeInfo(run.runes[key]);
+    return rune ? [{ msg: `${rune.name} rune: ${rune.maze}${rune.key === 'echo' ? ` (${ECHO_EVERY - (run.casts[key] ?? 0)} to go)` : ''}. Battle: ${rune.battle}`, color: rune.text }] : [];
+  };
+  return run.spells.map((k) => {
+    const { key, rank } = k;
+    const sp = lookOf(k);
     const bonus = spellBonus(run.perks.weapon, boonSharp(run.boons));
+    const fusion = fusionOf(k);
+    if (fusion) {
+      return {
+        icons: [sp.icon],
+        trim: sp.color,
+        name: sp.name,
+        color: sp.text,
+        right: `Fused · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
+        lines: [
+          ...runeLine(key),
+          ...runeLine(fusion.with),
+          { msg: `Maze: ${fusion.maze}`, color: MAZE },
+          { msg: `Battle: ${fusion.battle}`, color: BATTLE },
+          { msg: `Counts as ${spellInfo(key).name} and ${spellInfo(fusion.with).name} for your pairs and trios`, color: GOLD_TEXT },
+        ],
+      };
+    }
     return {
       icons: [iconKey(key)],
       trim: sp.color,
@@ -54,7 +76,7 @@ function spellRows(run: Run): Row[] {
       color: sp.text,
       right: `Rank ${rank} · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
       lines: [
-        ...(rune ? [{ msg: `${rune.name} rune: ${rune.maze}${rune.key === 'echo' ? ` (${ECHO_EVERY - (run.casts[key] ?? 0)} to go)` : ''}. Battle: ${rune.battle}`, color: rune.text }] : []),
+        ...runeLine(key),
         { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
         { msg: `Battle: ${battleText(key, rank, false, bonus)}`, color: BATTLE },
         { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
@@ -72,8 +94,10 @@ function synergyRows(held: Known[]): Row[] {
   const trioRow = (t: Trio, trim: number, needs: Line[] = []): Row => ({ icons: t.spells.map(iconKey), trim, name: t.name, color: t.text, right: names(t.spells).join(' + '), lines: [...needs, ...both(t)] });
   const waiting = triosWaiting(held).map((t) => trioRow(t, DULL, [{ msg: `Needs rank ${TRIO_RANK}: ${names(trioLacks(held, t)).join(', ')}`, color: GOLD_TEXT }]));
   const active = triosIn(held).map((t) => trioRow(t, GOLD));
-  active.push(...pairsIn(held).map((p): Row => ({ icons: p.spells.map(iconKey), trim: GOLD, name: p.name, color: p.text, right: p.spells.map((s) => spellInfo(s).name).join(' + '), lines: both(p) })));
-  const missing = SPELLS.map((s) => s.key).filter((key) => !held.some((k) => k.key === key));
+  // A fused pair is a spell of its own by now, on the Spells tab.
+  const fused = held.flatMap((k) => fusionOf(k)?.pair ?? []);
+  active.push(...pairsIn(held).filter((p) => !fused.includes(p.key)).map((p): Row => ({ icons: p.spells.map(iconKey), trim: GOLD, name: p.name, color: p.text, right: p.spells.map((s) => spellInfo(s).name).join(' + '), lines: both(p) })));
+  const missing = SPELLS.map((s) => s.key).filter((key) => !knownOf(held, key));
   const near = missing.flatMap((key: Spell) =>
     triosWith(held, key).map((t): Row => ({ icons: [iconKey(key)], trim: DULL, name: `Learn ${spellInfo(key).name}`, color: spellInfo(key).text, right: `${t.name} trio`, lines: [{ msg: `With ${names(t.spells.filter((s) => s !== key)).join(' and ')}, all at rank ${TRIO_RANK}`, color: GOLD_TEXT }, ...both(t)] })),
   );

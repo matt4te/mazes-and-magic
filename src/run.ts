@@ -3,6 +3,7 @@
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { championFor, ChampionSpot, rollChampion } from './champion';
+import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
@@ -46,6 +47,7 @@ export type Carry = {
   runes: Runes; // the Runesmith's, carved on your spells (src/runes.ts)
   casts: Casts; // towards the next free one, for spells with Echo
   smith: SmithSpot; // the floor he's on next, and what he deals there
+  twins: TwinsSpot; // the floor the Twins are on next, who fuse two spells into one
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   hoards: number; // times you took a vault's shards this run
   start: number; // the floor this run began on: 1, or later by a shortcut
@@ -196,6 +198,7 @@ export function newRun(from?: Shortcut): Run {
     runes: {},
     casts: {},
     smith,
+    twins: twinsFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor, vault.floor], (from?.floor ?? 1) >= DEEP_FIRST),
     vault,
     hoards: 0,
     start: from?.floor ?? 1,
@@ -380,7 +383,7 @@ export function loadRun(deep = false): Run | null {
   try {
     const r = JSON.parse(store.get(saveKey(deep)) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
-    const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map((k) => ({ key: k.key, rank: Math.min(MAX_RANK, Math.max(1, k.rank)) }));
+    const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map(cleanKnown);
     const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
@@ -417,6 +420,7 @@ export function loadRun(deep = false): Run | null {
       runes: cleanRunes(r.runes, held),
       casts: { ...r.casts },
       smith,
+      twins: twinsFor(level, r.twins, [smith.floor, outcast.floor, vault.floor], deep),
       vault,
       hoards: r.hoards ?? 0,
       start: r.start ?? 1,

@@ -42,6 +42,24 @@ export const SOUNDS = {
       tone(o, { f: 3310, at, len: 0.09, vol: 0.05 });
     }
   },
+  // The Twins speak: the same few notes twice, almost together.
+  twins: (o) => {
+    run(o, [494, 587, 740], 0.11, { type: 'sine', len: 0.3, vol: 0.16 });
+    run(o, [622, 740, 932], 0.11, { at: 0.05, type: 'triangle', len: 0.28, vol: 0.09 });
+  },
+  // Two spells spin into one: two tones that rise until they're the same, then a burst.
+  fuse: (o) => {
+    tone(o, { f: 196, to: 880, type: 'triangle', len: 1.5, vol: 0.15 });
+    tone(o, { f: 311, to: 880, type: 'sine', len: 1.5, vol: 0.15 });
+    noise(o, { f: 400, to: 5200, type: 'bandpass', q: 1.5, len: 1.5, vol: 0.22, attack: 1.3 });
+    noise(o, { f: 3000, to: 200, at: 1.5, len: 0.5, vol: 0.6 });
+    run(o, [880, 1109, 1319, 1760], 0.07, { at: 1.52, type: 'triangle', len: 0.6, vol: 0.17 });
+  },
+  // Their thread snaps.
+  snap: (o) => {
+    noise(o, { f: 5000, type: 'bandpass', q: 3, len: 0.05, vol: 0.7 });
+    tone(o, { f: 880, to: 110, at: 0.03, type: 'triangle', len: 0.4, vol: 0.22 });
+  },
   // The golden key: a bright clink as it drops, or as you pick it up.
   key: (o) => {
     run(o, [2093, 2637, 3136], 0.07, { type: 'triangle', len: 0.25, vol: 0.16 });

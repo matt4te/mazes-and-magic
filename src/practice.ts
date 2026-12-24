@@ -1,9 +1,10 @@
-// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &hoard for the same with his hoard behind every catch, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &vault to find a locked vault on each of those, &arena for a fake one, and &champion (or &champion=fast, split or shield) for a champion on each, and &strange (or &strange=dark) to make every floor from 11 a strange one. Nothing you do there is kept (see src/store.ts).
+// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &hoard for the same with his hoard behind every catch, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &vault to find a locked vault on each of those, &arena for a fake one, and &champion (or &champion=fast, split or shield) for a champion on each, and &strange (or &strange=dark) to make every floor from 11 a strange one, and &fuse to meet the Twins on each of those with pairs they can fuse (&fuse=shatter: with that one already fused). Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
+import { fuse, FUSIONS } from './fusion';
 import { applyCard, newRun, nextCards, Run, SPECIALS_FROM } from './run';
 import { Known, MAX_RANK, NO_CHARGES, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedChampion, askedFloor, askedGoblin, askedHoard, askedSmith, askedSpells, askedStrange, askedVault, practising } from './store';
+import { askedArena, askedBoons, askedChampion, askedFloor, askedFuse, askedGoblin, askedHoard, askedSmith, askedSpells, askedStrange, askedVault, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
@@ -24,11 +25,20 @@ function askedLoadout(): Known[] | null {
   return [...asked, ...fill.slice(0, Math.max(0, START_SPELLS.length - asked.length))].slice(0, MOST).map((key) => ({ key, rank: asked.includes(key) ? TRIO_RANK : 1 }));
 }
 
+// For &fuse: two pairs at random, or the two halves of the one it names.
+const FUSED = FUSIONS.find((f) => f.pair.toLowerCase() === askedFuse?.toLowerCase());
+function fuseLoadout(): Known[] {
+  const [first, ...rest] = FUSED ? [FUSED] : Phaser.Utils.Array.Shuffle([...FUSIONS]);
+  const other = rest.find((f) => ![f.key, f.with].some((s) => s === first.key || s === first.with));
+  const keys = [first.key, first.with, ...(other ? [other.key, other.with] : START_SPELLS.map((k) => k.key).filter((s) => s !== first.key && s !== first.with).slice(0, 2))];
+  return keys.map((key) => ({ key, rank: MAX_RANK }));
+}
+
 /** A run as if you'd played your way to this floor, with its level-ups already picked at random. */
 export function practiceRun(at = floor): Run {
   const level = Phaser.Math.Clamp(at, 1, LAST_FLOOR);
   const run = newRun({ floor: level, cost: 0, cards: Math.round((level - 1) * CARDS_PER_FLOOR), slots: slotsBy(level - 1) - START_SPELLS.length });
-  const loadout = askedLoadout();
+  const loadout = askedLoadout() ?? (askedFuse === null ? null : fuseLoadout());
   if (loadout) {
     run.slotPicks = Math.max(0, run.slotPicks + START_SPELLS.length - loadout.length);
     run.spells = loadout;
@@ -38,11 +48,13 @@ export function practiceRun(at = floor): Run {
     nextCards(run);
     applyCard(run, run.cards.find((c) => c.kind !== 'new') ?? null);
   }
-  if (askedBoons) {
+  if (askedBoons || askedFuse !== null) {
     for (const k of run.spells) k.rank = MAX_RANK;
-    run.picks = BOON_PICKS;
+    if (askedBoons) run.picks = BOON_PICKS;
   }
+  if (FUSED) fuse(run, FUSED.pair);
   for (const { key } of run.spells) run.charges[key] = Math.max(run.charges[key], CHARGES);
+  nextCards(run);
   run.gold = Math.max(run.gold, askedSmith ? GOLD_SMITH : level >= SPECIALS_FROM ? GOLD_DEEP : GOLD);
   run.perks.bell = 1; // to try it before paying for it
   return run;
@@ -52,7 +64,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}`);
+  history.replaceState(null, '', `?floor=${level}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

@@ -33,7 +33,9 @@ const ATTACK: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
 const DEFEND: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy'];
 
 /** The spells you may use: at random, but always one that attacks and one that defends if you hold them, and as few pairs and trios as that allows. */
-export function arenaSpells(held: Known[]): Known[] {
+export function arenaSpells(all: Known[]): Known[] {
+  // It splits what the Twins fused, and then breaks up the pair like any other.
+  const held = all.flatMap(({ key, rank, with: joined }): Known[] => (joined ? [{ key, rank }, { key: joined, rank }] : [{ key, rank }]));
   if (held.length <= ARENA_SPELLS) return held.map((k) => ({ ...k }));
   const sets: Known[][] = [];
   for (let i = 0; i < held.length; i++) for (let j = i + 1; j < held.length; j++) for (let k = j + 1; k < held.length; k++) sets.push([held[i], held[j], held[k]]);

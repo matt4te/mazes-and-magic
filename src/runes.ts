@@ -4,7 +4,7 @@ import { Known, MAX_RANK, paired, Spell } from './spells';
 import { askedSmith } from './store';
 
 export type RuneKey = 'echo' | 'haste' | 'shelter' | 'greed';
-export type Runes = Partial<Record<Spell, RuneKey>>; // one to a spell
+export type Runes = Partial<Record<Spell, RuneKey>>; // one to a spell, so a fused spell can have come with two
 export type Casts = Partial<Record<Spell, number>>; // casts since Echo last gave one for free
 
 export const ECHO_EVERY = 4;
@@ -27,13 +27,14 @@ const isRune = (key: unknown): key is RuneKey => RUNES.some((r) => r.key === key
 
 /** Whether a spell can kill in the maze, by itself or with the pairs you hold. Greed only goes on one that does. */
 export function kills(held: Known[], key: Spell) {
+  if (held.some((k) => k.key === key && k.with)) return !paired(held, 'siphon') || key !== 'drain'; // every fused spell but Siphon
   if (key === 'banish' || key === 'lightning' || key === 'ember') return true;
   if (key === 'thorns') return (held.find((k) => k.key === key)?.rank ?? 1) >= MAX_RANK;
   return (key === 'blast' && paired(held, 'shatter')) || (key === 'ward' && paired(held, 'bristle')) || (key === 'recall' && paired(held, 'aftershock'));
 }
 
 /** The spells you hold that this rune can go on. */
-export const runeTargets = (rune: RuneKey, held: Known[], runes: Runes): Spell[] => held.map((k) => k.key).filter((key) => runes[key] !== rune && (rune !== 'greed' || kills(held, key)));
+export const runeTargets = (rune: RuneKey, held: Known[], runes: Runes): Spell[] => held.filter((k) => runes[k.key] !== rune && !(k.with && runes[k.with] === rune) && (rune !== 'greed' || kills(held, k.key))).map((k) => k.key);
 
 /** Whether the next cast of this spell in the maze costs no charge. `cast`: it has been cast on this floor. */
 export const freeCast = (runes: Runes, casts: Casts, cast: boolean, key: Spell) => (runes[key] === 'haste' && !cast) || (runes[key] === 'echo' && (casts[key] ?? 0) >= ECHO_EVERY - 1);
@@ -57,7 +58,7 @@ export function loseRune(c: { runes: Runes; casts: Casts }, spell: Spell) {
 /** Drops anything in a save that isn't a rune on a spell you hold. */
 export function cleanRunes(raw: unknown, held: Known[]): Runes {
   const runes: Runes = {};
-  for (const { key } of held) {
+  for (const key of held.flatMap((k) => (k.with ? [k.key, k.with] : [k.key]))) {
     const rune = (raw as Runes | null | undefined)?.[key];
     if (isRune(rune)) runes[key] = rune;
   }

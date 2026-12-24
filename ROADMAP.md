@@ -345,7 +345,8 @@ Step 3: a use for XP and gold once you're maxed
 - [x] More in the shop from floor 10, on a "Specials" tab, one of each per floor and no bag space needed: a battle potion (8 gold: +40% hits for the first 5 turns of the next boss fight), a watcher's scroll (5: every monster on the floor shows through the fog) and a trap kit (6: disarms the next 3 traps on the floor, and spikes stay down until it's used up). In the simulator, over all 19 spell sets, the potion takes careless play from 46% to 64% wins on floor 18 and from 33% to 49% on floor 21, and changes little on floor 24
 - [x] The Runesmith: on one floor in each of 10 to 14, 15 to 19 and 20 to 23. He shows three runes and carves one on a spell for 25, 30 or 35 gold, for the rest of the run. Echo (every 4th cast free), Haste (first cast on a floor free, ready a turn sooner in a fight), Shelter (safe for 2s, 15% less damage that turn), Greed (its kills pay double, +5 gold for a final blow). Simulated: none of them moves a boss fight much. Prices are a first guess, to tune after playing
 - [x] Boons and the Runesmith in Phase 10 as well. Matt's call: nothing you like in a normal run should be missing there
-- [ ] Fusion, the big one: with both spells of a pair at rank 5, fuse them into one button that does both. That frees a slot for a new spell at rank 1, so the build opens up again. Start with two or three pairs. Needs a balance pass with `npm run sim`, for bosses above all
+- [x] Fusion, the big one. The Twins (from floor 11, and once more from 16) fuse a pair with both spells at rank 5 into one stronger spell for the rest of the run, which frees a slot for a new spell at rank 1. All seven pairs have a fused spell of their own. With nothing to fuse, they follow you down until there is. In Phase 10 as well
+- [x] The Binding, their mini game: every swipe moves two spirits, one mirrored left and right. Bring them together on three boards (plain, with pits, both on a rune). Failing costs a heart, never your last, and you can try again
 - Not suggested: ranks 6 and up. They only move the wall, need new numbers for every spell, and make bosses easier
 
 Step 4: more to find on late floors, one at a time, best first
@@ -379,6 +380,28 @@ Step 5: the story (needs nothing from the steps above, so it can be built any ti
 - [x] An opening before each new run that says why you're hunting the wizard: four pictures, in full every time, with a Skip button
 - [x] Longer, better text after you beat the Evil Wizard
 - [x] More story in Phase 10, and a longer ending to it (secret: Matt hasn't seen the words)
+
+Step 6: rebalance the bosses (next). Boons, runes, the battle potion and fused spells were all added after the last full pass
+- Matt's call: fused spells were built to be fun in the maze first, and strong fights were left for this step. Keep the maze effects as they are, and tune the fight numbers
+- In a fight a fused spell does what both halves do, at full strength, in one turn. That saves a turn, always sets off the pair's bonus, and frees a slot for a sixth spell
+- Measured on floor 12, where the boss has 310 health, at rank 5 with no upgrades:
+
+| Fused spell | One cast | Ready again on |
+|---|---|---|
+| True Sight | 177 damage | 4th turn |
+| Firestorm | 98 damage, then burns for 12 a turn | 4th turn |
+| Shatter | 82 damage, and stops its move | 6th turn |
+| Aftershock | 58 damage after a 16 damage hit, and heals the 16 | 5th turn |
+| Bristle | absorbs 48, 38 back for each hit | 5th turn |
+| Vanish | dodges, 14 damage, decoy of 36 | 6th turn |
+| Siphon | hex, 19 damage, heals 24 | 5th turn |
+
+- True Sight is the clear outlier: two casts beat that boss
+- [ ] Teach `npm run sim` to play builds with one and two fused spells. It can't yet
+- [ ] Decide the aim with Matt: how often a maxed build should beat each late boss. Before fusion, maxed and upgraded builds with careless play (`BOONS=1 SLIP=0.6`, 100 fights, four builds) won 96 to 100% on floor 21 and 83 to 99% on floor 24, and 93 to 100% with boons
+- [ ] Bring the fused spells closer together, True Sight first. Levers: the fused spell's cooldown, a share of the joined half's strength, or its pair bonus
+- [ ] Then the bosses, from floor 12 on, without making them unfair to a build that never met the Twins
+- [ ] Check Phase 10 the same way, since fusion works there too
 
 ## Phase 10: The Waking Dark (secret endgame)
 A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.

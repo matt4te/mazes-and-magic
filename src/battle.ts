@@ -1,7 +1,8 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { Casts, countCast, ECHO_EVERY, RuneKey, Runes, SHELTER_CUT } from './runes';
-import { ComboKey, Known, paired, Spell, spellInfo, trioed } from './spells';
+import { fusionOf } from './fusion';
+import { ComboKey, Known, knownOf, paired, PairKey, Spell, spellInfo, trioed } from './spells';
 
 export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper' | 'satan';
 export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper' | 'sleeper' | 'satan'>; // the shapes the Evil Wizard can take
@@ -512,6 +513,25 @@ const BURN_TURNS = 4;
 const THORN_TURNS = 3;
 const HEX_TURNS = 3;
 
+/** What a fused spell's button says. */
+export function fusedText(b: Battle, k: Known) {
+  const power = (s: Spell) => BATTLE_SPELLS[s].power[k.rank - 1];
+  const hit = (s: Spell, times = 1) => sharpen(Math.round(power(s) * times), hitBonus(b));
+  switch (fusionOf(k)?.pair) {
+    case 'shatter': return `${b.braced > 0 ? 'Halves' : 'Stops'} its move, ${hit('freeze') + hit('blast', SHATTER_HIT)} damage`;
+    case 'firestorm': return `2 x ${hit('lightning') + hit('ember', FIRESTORM_BURN)}, then burns`;
+    case 'bristle': return `Absorbs ${power('ward')}, ${hit('thorns')} back a hit`;
+    case 'vanish': return `${b.braced > 0 ? 'Halve' : 'Dodge'}, hit ${hit('blink')}, decoy ${power('decoy')}`;
+    case 'aftershock': {
+      const heal = recallHeal(b, power('recall'));
+      return `${hit('blast') + (heal > 0 ? hit('recall', heal / power('recall')) : 0)} damage, heals ${Math.max(0, heal)}`;
+    }
+    case 'trueSight': return `Strikes now for ${hit('reveal') + Math.round(hit('banish') * (1 + (REVEAL_BOOST[k.rank - 1] * TRUE_SIGHT_BOOST) / 100))}`;
+    case 'siphon': return `Hex, ${hit('drain')} damage, heals ${Math.round(hit('drain') * SIPHON_HEAL)}`;
+    default: return '';
+  }
+}
+
 export function battleText(key: Spell, rank: number, braced = false, bonus = 0) {
   const power = BATTLE_SPELLS[key].power[rank - 1];
   const n = HITTERS.includes(key) ? sharpen(power, bonus) : power;
@@ -593,7 +613,7 @@ export type Battle = {
 export type Deal = { kind: 'seal'; spell: Spell } | { kind: 'health'; n: number };
 
 export type BattleEvent =
-  | { type: 'cast'; spell: Action }
+  | { type: 'cast'; spell: Action; fused?: PairKey } // fused: the spell the Twins made of it (src/fusion.ts)
   | { type: 'pair'; key: ComboKey } // a pair or trio you hold goes off
   | { type: 'rune'; key: RuneKey; spell: Spell } // the rune on that spell just helped you
   | { type: 'release' } // a charged Banish goes off
@@ -630,7 +650,8 @@ const recovery = (key: Spell, swift: boolean, rune?: RuneKey) => {
 };
 
 /** Whether Echo makes the next cast of this spell need no time to recover. */
-export const echoing = (b: Battle, key: Spell) => b.runes[key] === 'echo' && (b.casts[key] ?? 0) >= ECHO_EVERY - 1;
+export const echoing = (b: Battle, key: Spell, joined?: Spell) => echoDue(b, key) || (!!joined && echoDue(b, joined));
+const echoDue = (b: Battle, key: Spell) => b.runes[key] === 'echo' && (b.casts[key] ?? 0) >= ECHO_EVERY - 1;
 
 export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * hearts + 5 * (playerLevel - 1);
 
@@ -888,80 +909,88 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
   let sheltered = false; // the Shelter rune: the boss's attack is weaker this turn
   let chilled = false; // Freeze on a braced boss: its attack is only halved
+  // What one spell does. A fused spell does this twice, once for each half.
+  const work = (action: Spell) => {
+    const rank = knownOf(held, action)?.rank ?? 1;
+    const n = BATTLE_SPELLS[action].power[rank - 1];
+    if (action === 'blast') {
+      const slides = b.chilled > 0 && trioed(held, 'avalanche'); // it includes Shatter, so it takes its place
+      const shatters = b.chilled > 0 && paired(held, 'shatter');
+      if (shatters) events.push({ type: 'pair', key: slides ? 'avalanche' : 'shatter' });
+      hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : shatters ? SHATTER_HIT : 1)), action, true, shatters);
+    }
+    else if (action === 'ward') b.ward = n;
+    else if (action === 'freeze') {
+      hitBoss(n, action, true);
+      b.chilled = (trioed(held, 'avalanche') ? AVALANCHE_TURNS : 1) + 1; // this turn's countdown takes one off
+      if (b.braced > 0) chilled = true;
+      else cancelled = true;
+    } else if (action === 'reveal') {
+      hitBoss(n, action, true);
+      b.boost = REVEAL_BOOST[rank - 1];
+      if (boss.hides) b.exposed = EXPOSED_TURNS + 1; // this turn's countdown takes one off
+    } else if (action === 'blink') b.dodge = n;
+    else if (action === 'banish') {
+      if (b.boost > 0 && paired(held, 'trueSight')) {
+        b.boost *= TRUE_SIGHT_BOOST;
+        events.push({ type: 'pair', key: 'trueSight' }, { type: 'release' });
+        banish(n);
+      } else if (b.hex.turns > 0 && trioed(held, 'reaper')) {
+        events.push({ type: 'release' });
+        banish(n);
+      } else b.charging = n;
+    }
+    else if (action === 'lightning') {
+      const burns = b.burn.turns > 0 && paired(held, 'firestorm');
+      const slides = b.chilled > 0 && trioed(held, 'avalanche');
+      if (slides) events.push({ type: 'pair', key: 'avalanche' });
+      for (let i = 0; i < 2 && b.bossHp > 0; i++) {
+        hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : 1)), action, true, slides);
+        if (!burns || b.bossHp <= 0) continue;
+        if (i === 0) events.push({ type: 'pair', key: 'firestorm' });
+        hitBoss(Math.round(b.burn.power * FIRESTORM_BURN), 'ember');
+      }
+    } else if (action === 'ember') b.burn = { turns: BURN_TURNS, power: n };
+    else if (action === 'drain') {
+      const siphons = b.hex.turns > 0 && paired(held, 'siphon');
+      const dealt = hitBoss(n, action, true);
+      if (siphons) events.push({ type: 'pair', key: 'siphon' });
+      healBy(Math.round(dealt * (siphons ? SIPHON_HEAL : 1)));
+    }
+    else if (action === 'recall') {
+      const heal = recallHeal(b, n);
+      b.struck = 0;
+      if (heal > 0) healBy(heal);
+      if (heal > 0 && paired(held, 'aftershock')) {
+        events.push({ type: 'pair', key: 'aftershock' });
+        hitBoss(heal, action);
+      }
+    }
+    else if (action === 'decoy') b.decoy = Math.max(b.decoy, n);
+    else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
+    else b.hex = { turns: HEX_TURNS, power: n };
+  };
+
   if (b.charging > 0) {
     events.push({ type: 'release' });
     const n = b.charging;
     b.charging = 0;
     banish(n);
   } else {
-    events.push({ type: 'cast', spell: action });
+    events.push({ type: 'cast', spell: action, fused: fusionOf(held.find((k) => k.key === action))?.pair });
     if (action === 'staff') swing();
     else {
-      const rank = held.find((k) => k.key === action)?.rank ?? 1;
-      const n = BATTLE_SPELLS[action].power[rank - 1];
-      const rune = b.runes[action];
-      const echoes = echoing(b, action);
-      b.casts = countCast(b.runes, b.casts, action);
+      // A fused spell does what both of its halves do, the joined one first, and takes as long to recover as the slower of them.
+      const joined = held.find((k) => k.key === action)?.with;
+      const halves: Spell[] = joined ? [joined, action] : [action];
+      const runes = halves.map((s) => b.runes[s]);
+      const echoes = echoing(b, action, joined);
+      for (const s of halves) b.casts = countCast(b.runes, b.casts, s);
       if (echoes) events.push({ type: 'rune', key: 'echo', spell: action });
-      sheltered = rune === 'shelter';
-      b.cooldowns[action] = b.quick || echoes ? 0 : recovery(action, b.swift, rune) + 1; // this turn's countdown takes one off
+      sheltered = runes.includes('shelter');
+      b.cooldowns[action] = b.quick || echoes ? 0 : Math.max(...halves.map((s) => recovery(s, b.swift, runes.includes('haste') ? 'haste' : undefined))) + 1; // this turn's countdown takes one off
       b.quick = false;
-      if (action === 'blast') {
-        const slides = b.chilled > 0 && trioed(held, 'avalanche'); // it includes Shatter, so it takes its place
-        const shatters = b.chilled > 0 && paired(held, 'shatter');
-        if (shatters) events.push({ type: 'pair', key: slides ? 'avalanche' : 'shatter' });
-        hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : shatters ? SHATTER_HIT : 1)), action, true, shatters);
-      }
-      else if (action === 'ward') b.ward = n;
-      else if (action === 'freeze') {
-        hitBoss(n, action, true);
-        b.chilled = (trioed(held, 'avalanche') ? AVALANCHE_TURNS : 1) + 1; // this turn's countdown takes one off
-        if (b.braced > 0) chilled = true;
-        else cancelled = true;
-      } else if (action === 'reveal') {
-        hitBoss(n, action, true);
-        b.boost = REVEAL_BOOST[rank - 1];
-        if (boss.hides) b.exposed = EXPOSED_TURNS + 1; // this turn's countdown takes one off
-      } else if (action === 'blink') b.dodge = n;
-      else if (action === 'banish') {
-        if (b.boost > 0 && paired(held, 'trueSight')) {
-          b.boost *= TRUE_SIGHT_BOOST;
-          events.push({ type: 'pair', key: 'trueSight' }, { type: 'release' });
-          banish(n);
-        } else if (b.hex.turns > 0 && trioed(held, 'reaper')) {
-          events.push({ type: 'release' });
-          banish(n);
-        } else b.charging = n;
-      }
-      else if (action === 'lightning') {
-        const burns = b.burn.turns > 0 && paired(held, 'firestorm');
-        const slides = b.chilled > 0 && trioed(held, 'avalanche');
-        if (slides) events.push({ type: 'pair', key: 'avalanche' });
-        for (let i = 0; i < 2 && b.bossHp > 0; i++) {
-          hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : 1)), action, true, slides);
-          if (!burns || b.bossHp <= 0) continue;
-          if (i === 0) events.push({ type: 'pair', key: 'firestorm' });
-          hitBoss(Math.round(b.burn.power * FIRESTORM_BURN), 'ember');
-        }
-      } else if (action === 'ember') b.burn = { turns: BURN_TURNS, power: n };
-      else if (action === 'drain') {
-        const siphons = b.hex.turns > 0 && paired(held, 'siphon');
-        const dealt = hitBoss(n, action, true);
-        if (siphons) events.push({ type: 'pair', key: 'siphon' });
-        healBy(Math.round(dealt * (siphons ? SIPHON_HEAL : 1)));
-      }
-      else if (action === 'recall') {
-        const heal = recallHeal(b, n);
-        b.struck = 0;
-        healBy(heal);
-        if (heal > 0 && paired(held, 'aftershock')) {
-          events.push({ type: 'pair', key: 'aftershock' });
-          hitBoss(heal, action);
-        }
-      }
-      else if (action === 'decoy') b.decoy = Math.max(b.decoy, n);
-      else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
-      else b.hex = { turns: HEX_TURNS, power: n };
+      for (const s of halves) if (b.bossHp > 0) work(s);
     }
   }
   if (over()) return events;
@@ -995,7 +1024,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         b.dodge = 0;
         b.braced = BRACE_TURNS + 1;
         if (paired(held, 'vanish')) {
-          const rank = held.find((k) => k.key === 'decoy')!.rank;
+          const rank = knownOf(held, 'decoy')!.rank;
           b.decoy = Math.max(b.decoy, Math.round(BATTLE_SPELLS.decoy.power[rank - 1] * VANISH_DECOY));
           events.push({ type: 'pair', key: 'vanish' });
         }

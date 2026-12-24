@@ -1,9 +1,10 @@
 // The Runesmith's menu: pick one of his runes, then the spell it's carved on. It only asks: the scene pays and carves.
 import Phaser from 'phaser';
+import { lookOf } from './fusion';
 import { RuneKey, runeInfo, Runes, runeTargets } from './runes';
 import { play } from './sound';
-import { Known, Spell, spellInfo } from './spells';
-import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+import { Known, Spell } from './spells';
+import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
   offers: RuneKey[];
@@ -24,6 +25,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   let gold = opts.gold;
   const gift = opts.price === 0;
+  const look = (key: Spell) => lookOf(opts.held.find((k) => k.key === key)!);
 
   const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
@@ -94,11 +96,12 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
   const showSpells = (rune: RuneKey, on?: Spell, note?: string) => {
     const r = runeInfo(rune);
     const can = runeTargets(rune, opts.held, opts.runes);
-    const why = (key: Spell) => (opts.runes[key] === rune ? `${spellInfo(key).name} already has this rune` : `${spellInfo(key).name} can't kill anything yet, so ${r.name} does nothing on it`);
+    const why = (key: Spell) => (opts.runes[key] === rune || opts.runes[opts.held.find((k) => k.key === key)?.with ?? key] === rune ? `${look(key).name} already has this rune` : `${look(key).name} can't kill anything yet, so ${r.name} does nothing on it`);
     const old = on && opts.runes[on];
-    const say = note ?? (!on ? `Which spell gets ${r.name}?` : old ? `${r.name} on ${spellInfo(on).name}. Its ${runeInfo(old).name} rune will be lost!` : `${r.name} on ${spellInfo(on).name}, until your run ends`);
-    const cells = opts.held.flatMap(({ key, rank }, i) => {
-      const sp = spellInfo(key);
+    const say = note ?? (!on ? `Which spell gets ${r.name}?` : old ? `${r.name} on ${look(on).name}. Its ${runeInfo(old).name} rune will be lost!` : `${r.name} on ${look(on).name}, until your run ends`);
+    const cells = opts.held.flatMap((k, i) => {
+      const { key, rank } = k;
+      const sp = lookOf(k);
       const x = i % 2 ? 511 : 209;
       const y = 484 + Math.floor(i / 2) * 142;
       const open = can.includes(key);
@@ -109,7 +112,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
           if (open) showSpells(rune, key);
           else showSpells(rune, on, why(key));
         }, on === key ? sp.dark : STONE),
-        scene.add.image(x - 96, y, iconKey(key)).setScale(3.8),
+        scene.add.image(x - 96, y, sp.icon).setScale(3.8),
         text(x - 46, y - 20, sp.name, 30, sp.text, true),
         text(x - 46, y + 22, has ? `Has ${runeInfo(has).name}` : `Rank ${rank}`, 24, has ? runeInfo(has).text : '#cbb8e8'),
       ];
@@ -123,9 +126,9 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
           gold -= opts.price;
           opts.onBuy(rune, on);
           show(gift ? 'The rune burns itself into your spell' : `"There. It'll hold as long as you do."`, r.text, [
-            scene.add.image(360, 590, iconKey(on)).setScale(9),
+            scene.add.image(360, 590, look(on).icon).setScale(9),
             scene.add.image(440, 660, r.icon).setScale(5),
-            text(360, 780, `${spellInfo(on).name} has the ${r.name} rune`, 32, r.text, true).setOrigin(0.5),
+            text(360, 780, `${look(on).name} has the ${r.name} rune`, 32, r.text, true).setOrigin(0.5),
             text(360, 850, `Maze: ${r.maze}`, 24, SAY).setOrigin(0.5).setAlign('center').setWordWrapWidth(560),
             text(360, 920, `Battle: ${r.battle}`, 24, '#ffb3a8').setOrigin(0.5).setAlign('center').setWordWrapWidth(560),
             ...button(1105, gift ? 'Continue' : 'Leave', close),

@@ -3,8 +3,9 @@
 
 import { HOARD_MS, SACK_GOLD } from './hoard';
 import { POTION_HIT, POTION_TURNS } from './battle';
+import { FUSIONS } from './fusion';
 import { RUNES } from './runes';
-import { PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
+import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { STRANGE } from './strange';
 import { PRIZES } from './vault';
@@ -15,7 +16,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Sixteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), because each must fit the screen.
+// Eighteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -96,6 +97,13 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 25 gold or more. It lasts for the rest of the run.' },
   { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A new rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
   ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
+], [
+  { icon: { sprite: 'twins' }, label: 'The Twins', color: '#8ff0e0', text: 'Two mages in one robe, from floor 11. Bring them both spells of a pair at rank 5 and they fuse them into one stronger spell for the rest of the run. That frees a slot for a new spell at rank 1. With nothing to fuse, they wait for you further down. Turn them down and they come back later in the run, once.' },
+  { icon: { sprite: 'heart' }, label: 'The Binding', color: '#ff8a9a', text: 'To fuse, bring two spirits together on 3 boards. Each swipe moves both, but one mirrors left and right. Avoid the pits, and don\'t run out of swipes. Failing costs a heart, never your last, and you can try again.' },
+  { icon: { sprite: 'orb' }, label: 'Fused spells', color: '#ffd166', text: 'A fused spell still counts as both of its halves for pairs and trios, and keeps their runes. One charge casts it, and you can\'t swap it away.' },
+], [
+  { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Seven pairs, seven fused spells.' },
+  ...FUSIONS.map((f): HelpLine => ({ icon: { sprite: `icon-${f.pair}` }, label: pairInfo(f.pair).name, color: `#${f.color.toString(16).padStart(6, '0')}`, text: `${spellInfo(f.key).name} + ${spellInfo(f.with).name}. ${f.maze}.`, indent: true })),
 ], [
   { icon: { sprite: 'vaultShut' }, label: 'The locked vault', color: '#ffd166', text: 'On one floor in every three from floor 10. It stands in a dead end behind golden bars, and no spell opens it. You need its key.' },
   { icon: { sprite: 'key' }, label: 'The golden key', color: '#ffd166', text: 'A monster on that floor carries it, and glows gold. However it dies, the key drops where it fell and shines through the fog. Glide over it, then glide into the vault. The key only works on that floor.' },

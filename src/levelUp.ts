@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { battleText } from './battle';
 import { BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
+import { lookOf } from './fusion';
 import { runeInfo, Runes } from './runes';
 import { play } from './sound';
 import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, rankText, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
@@ -103,12 +104,12 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     const can = boonTargets(key, magic);
     const parts: Phaser.GameObjects.GameObject[] = heading(b.name, b.aims!);
     magic.spells.forEach((k, i) => {
-      const sp = spellInfo(k.key);
+      const sp = lookOf(k);
       const y = 390 + i * (magic.spells.length > 4 ? 120 : 160);
       const open = can.includes(k.key);
       const row = [
         box(y, magic.spells.length > 4 ? 106 : 136, sp.color, () => open && pick({ kind: 'boon', boon: key }, k.key)),
-        scene.add.image(100, y, iconKey(k.key)).setScale(4),
+        scene.add.image(100, y, sp.icon).setScale(4),
         text(150, y, sp.name, 34, sp.text).setFontStyle('bold'),
         text(640, y, `${magic.charges[k.key]} of ${holdsUpTo(magic, k.key)} charges`, 27, '#cbbbe8').setOrigin(1, 0.5),
       ];
@@ -149,7 +150,8 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   const showReplace = (card: SpellCard) => {
     const sp = spellInfo(card.spell);
     const parts: Phaser.GameObjects.GameObject[] = heading(`Learn ${sp.name}`, 'Which spell does it replace?');
-    opts.held.forEach((k, i) => {
+    // A fused spell is yours for good.
+    opts.held.filter((k) => !k.with).forEach((k, i) => {
       const old = spellInfo(k.key);
       const rune = opts.runes?.[k.key];
       const y = 390 + i * (opts.held.length > 4 ? 120 : 160);

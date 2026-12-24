@@ -3,7 +3,7 @@ import type { BoonKey } from './boons';
 
 export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex' | 'decoy' | 'recall';
 export type Charges = Record<Spell, number>;
-export type Known = { key: Spell; rank: number }; // a spell you hold
+export type Known = { key: Spell; rank: number; with?: Spell }; // a spell you hold. `with`: another is fused into it, so it counts as both (src/fusion.ts)
 export type SpellCard = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' replaces a spell, 'add' fills a new slot
 export type Card = SpellCard | { kind: 'boon'; boon: BoonKey }; // boons: src/boons.ts
 
@@ -64,7 +64,9 @@ export const PAIRS: Pair[] = [
 ];
 
 export const pairInfo = (key: PairKey) => PAIRS.find((p) => p.key === key)!;
-const holds = (held: Known[], s: Spell) => held.some((k) => k.key === s);
+/** The entry a spell is in, by itself or fused into another. */
+export const knownOf = (held: Known[], s: Spell) => held.find((k) => k.key === s || k.with === s);
+const holds = (held: Known[], s: Spell) => !!knownOf(held, s);
 /** The pairs you hold both spells of. */
 export const pairsIn = (held: Known[]) => PAIRS.filter((p) => p.spells.every((s) => holds(held, s)));
 export const paired = (held: Known[], key: PairKey) => pairInfo(key).spells.every((s) => holds(held, s));
@@ -89,7 +91,7 @@ export const TRIOS: Trio[] = [
 
 export const trioInfo = (key: TrioKey) => TRIOS.find((t) => t.key === key)!;
 /** The spells of this trio that you don't hold at TRIO_RANK yet. */
-export const trioLacks = (held: Known[], trio: Trio) => trio.spells.filter((s) => !held.some((k) => k.key === s && k.rank >= TRIO_RANK));
+export const trioLacks = (held: Known[], trio: Trio) => trio.spells.filter((s) => (knownOf(held, s)?.rank ?? 0) < TRIO_RANK);
 /** The trios that work now. */
 export const triosIn = (held: Known[]) => TRIOS.filter((t) => !trioLacks(held, t).length);
 export const trioed = (held: Known[], key: TrioKey) => !trioLacks(held, trioInfo(key)).length;
@@ -123,8 +125,8 @@ export function rankText(key: Spell, rank: number) {
 // A spell you learn arrives one rank below the one it replaces.
 export const arrivalRank = (replacedRank: number) => Math.max(1, replacedRank - 1);
 
-// One that fills a new slot arrives at the rank of your weakest spell.
-export const addedRank = (held: Known[]) => (held.length ? Math.min(...held.map((k) => k.rank)) : 1);
+// One that fills a new slot arrives at the rank of your weakest spell. The slot a fusion frees starts from nothing.
+export const addedRank = (held: Known[]) => (held.length && !held.some((k) => k.with) ? Math.min(...held.map((k) => k.rank)) : 1);
 
 // ---- XP ----
 

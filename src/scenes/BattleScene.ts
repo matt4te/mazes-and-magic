@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
@@ -10,7 +10,8 @@ import { ECHO_EVERY, GREED_BOSS, runeInfo } from '../runes';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { openRunEnd } from '../runEnd';
-import { comboInfo, Spell, spellInfo, XP_BOSS } from '../spells';
+import { fusionInfo, lookOf } from '../fusion';
+import { comboInfo, knownOf, PairKey, pairInfo, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
@@ -394,14 +395,14 @@ export class BattleScene extends Phaser.Scene {
       const title = this.label(-w / 2 + 70, -20, name, 31, textColor).setFontStyle('bold').setOrigin(0, 0.5);
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
-      const rune = action === 'staff' ? undefined : this.b!.runes[action];
-      const mark = rune ? [this.add.image(-w / 2 + 14, -h / 2 + 12, runeInfo(rune).icon).setScale(1.7)] : [];
+      const mark = action === 'staff' ? [] : [action, this.known(action)?.with].flatMap((s) => (s && this.b!.runes[s]) ?? []).map((rune, i) => this.add.image(-w / 2 + 14 + i * 24, -h / 2 + 12, runeInfo(rune).icon).setScale(1.7));
       this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait, ...mark]), wait, desc });
     };
-    spells.forEach(({ key }, i) => {
-      const sp = spellInfo(key);
+    spells.forEach((k, i) => {
+      const { key } = k;
+      const sp = lookOf(k);
       const alone = i === spells.length - 1 && i % 2 === 0;
-      make(key, alone ? 360 : i % 2 ? 538 : 182, BUTTONS_TOP + gap * (Math.floor(i / 2) + 0.5), alone ? 698 : 342, sp.name, this.describe(key), sp.color, sp.text);
+      make(key, alone ? 360 : i % 2 ? 538 : 182, BUTTONS_TOP + gap * (Math.floor(i / 2) + 0.5), alone ? 698 : 342, sp.name, this.describe(key), sp.color, sp.text, sp.icon);
     });
     make('staff', 360, BUTTONS_TOP + gap * (rows - 0.5), 698, weapon.name, this.describe('staff'), weapon.color, '#e9d8ff', weapon.icon);
   }
@@ -463,7 +464,7 @@ export class BattleScene extends Phaser.Scene {
     const n = incoming(b);
     const shown = moveShown(b);
     const big = shown && this.heavy(n);
-    const hint = this.run.spells.some((k) => k.key === 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
+    const hint = knownOf(this.run.spells, 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
     this.intentName.setText(shown ? `Next: ${move.name}` : 'Next: ???');
     this.intentInfo
       .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : move.venom ? ', then venom' : move.stirs ? ', and it stirs' : ' to you'}` : moveInfo(b))
@@ -487,23 +488,36 @@ export class BattleScene extends Phaser.Scene {
       const sealed = b.sealed.includes(action as Spell);
       const shut = locked(b, action);
       wait.setText(sealed ? 'Sealed' : shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(sealed ? '#ff8a80' : shut ? '#7fd8c4' : '#ffd166');
-      const rune = action === 'staff' ? undefined : b.runes[action];
-      if (action !== 'staff' && rune === 'echo' && !wait.text) wait.setText(echoing(b, action) ? 'Echo next!' : `Echo ${b.casts[action] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo(rune).text);
+      const echo = action === 'staff' ? undefined : [action, this.known(action)?.with].find((s) => s && b.runes[s] === 'echo');
+      if (echo && !wait.text) wait.setText(echoing(b, echo) ? 'Echo next!' : `Echo ${b.casts[echo] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo('echo').text);
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       box.setAlpha(this.busy ? 0.5 : ready(b, action) ? 1 : 0.4);
     }
+  }
+
+  private known(action: Action) {
+    return this.run.spells.find((k) => k.key === action);
+  }
+
+  /** A spell's name here, or that of the fused spell it's part of. */
+  private nameOf(spell: Spell) {
+    const k = this.known(spell);
+    return k ? lookOf(k).name : spellInfo(spell).name;
   }
 
   // What a button says it does, or what comes back at you if the Mirror Witch is about to copy it.
   private describe(action: Action) {
     const b = this.b!;
     const { spells, playerLevel } = this.run;
-    if (copying(b) && (action !== 'freeze' || b.braced > 0)) {
+    const fused = this.known(action)?.with ? this.known(action) : undefined;
+    const stops = action === 'freeze' || fused?.with === 'freeze'; // it cancels the move before it can copy anything
+    if (copying(b) && (!stops || b.braced > 0)) {
       const { kind, n } = mirrored(b, action, spells, playerLevel);
-      const halved = action === 'freeze' ? Math.round(n / 2) : n;
+      const halved = stops ? Math.round(n / 2) : n;
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
     if (action === 'staff') return `${weaponHit(b, playerLevel)} damage, always ready`;
+    if (fused) return fused.with === 'freeze' && clocked(b) ? fusedText(b, fused).replace('Stops its move', 'Stops the clock') : fusedText(b, fused);
     if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, hitBonus(b, action)).replace('cancels its move', 'stops the clock');
     return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, hitBonus(b, action));
   }
@@ -540,7 +554,7 @@ export class BattleScene extends Phaser.Scene {
     if (!releasing && !ready(this.b, action)) {
       play('deny');
       if (this.b.sealed.includes(action as Spell)) {
-        this.message.setText(`You bargained ${spellInfo(action as Spell).name} away for this fight`);
+        this.message.setText(`You bargained ${this.nameOf(action as Spell)} away for this fight`);
         return;
       }
       const shut = locked(this.b, action);
@@ -549,7 +563,7 @@ export class BattleScene extends Phaser.Scene {
         this.message.setText('Recall needs a hit to heal back');
         return;
       }
-      this.message.setText(`${spellInfo(action as Spell).name} is ${shut ? 'locked for' : 'ready in'} ${n} turn${n === 1 ? '' : 's'}`);
+      this.message.setText(`${this.nameOf(action as Spell)} is ${shut ? 'locked for' : 'ready in'} ${n} turn${n === 1 ? '' : 's'}`);
       return;
     }
     if (this.playing) return;
@@ -621,7 +635,7 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
     this.message.setText('"Let me make you an offer..."');
     play('bargain');
-    const cost = deal.kind === 'seal' ? `Your ${spellInfo(deal.spell).name}` : `${deal.n} of your full health`;
+    const cost = deal.kind === 'seal' ? `Your ${this.nameOf(deal.spell)}` : `${deal.n} of your full health`;
     const text = (y: number, msg: string, size: number, color: string) => this.label(360, y, msg, size, color).setWordWrapWidth(630);
     const button = (x: number, title: string, info: string, trim: number, take: boolean) => {
       const bg = frame(this, x, 1150, 338, 190, trim, STONE).press();
@@ -654,8 +668,8 @@ export class BattleScene extends Phaser.Scene {
     this.playing = true; // unpausing mustn't let a waiting Banish go early
     if (take) {
       play('dealt');
-      this.message.setText(deal.kind === 'seal' ? `He takes your ${spellInfo(deal.spell).name}. "A pleasure."` : `He takes ${deal.n} of your health. "A pleasure."`);
-      this.float(HERO_X, HERO_Y - 60, deal.kind === 'seal' ? `${spellInfo(deal.spell).name} sealed` : `-${deal.n} full health`, '#ff8a80', 42);
+      this.message.setText(deal.kind === 'seal' ? `He takes your ${this.nameOf(deal.spell)}. "A pleasure."` : `He takes ${deal.n} of your health. "A pleasure."`);
+      this.float(HERO_X, HERO_Y - 60, deal.kind === 'seal' ? `${this.nameOf(deal.spell)} sealed` : `-${deal.n} full health`, '#ff8a80', 42);
       this.burst(HERO_X, HERO_Y, 0xff5a2a, 18);
       this.heroBar.max = b.maxHp;
       this.setBar(this.heroBar, b.hp);
@@ -683,7 +697,7 @@ export class BattleScene extends Phaser.Scene {
     const boss = this.foe;
     switch (e.type) {
       case 'cast':
-        await this.showCast(e.spell);
+        await this.showCast(e.spell, e.fused);
         break;
       case 'pair': {
         const { name, text } = comboInfo(e.key);
@@ -701,7 +715,7 @@ export class BattleScene extends Phaser.Scene {
       case 'rune': {
         const { name, text } = runeInfo(e.key);
         play('runeGlow');
-        this.message.setText(e.key === 'echo' ? `Echo! ${spellInfo(e.spell).name} needs no time to recover` : 'Shelter softens the blow');
+        this.message.setText(e.key === 'echo' ? `Echo! ${this.nameOf(e.spell)} needs no time to recover` : 'Shelter softens the blow');
         this.float(HERO_X, HERO_Y - 110, `${name}!`, text, 46);
         await this.wait(240);
         break;
@@ -770,8 +784,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'locked':
         play('lock');
-        this.message.setText(`${boss} locks your ${spellInfo(e.spell).name}!`);
-        this.float(HERO_X, HERO_Y - 60, `${spellInfo(e.spell).name} locked`, '#7fd8c4', 40);
+        this.message.setText(`${boss} locks your ${this.nameOf(e.spell)}!`);
+        this.float(HERO_X, HERO_Y - 60, `${this.nameOf(e.spell)} locked`, '#7fd8c4', 40);
         this.burst(HERO_X, HERO_Y, 0x7fd8c4, 14);
         await this.wait(750);
         break;
@@ -979,7 +993,11 @@ export class BattleScene extends Phaser.Scene {
     await this.tween({ targets: this.boss, x: BOSS_X, y: BOSS_Y, duration: 300, ease: 'Cubic.easeOut' });
   }
 
-  private async showCast(action: Action) {
+  private async showCast(action: Action, fused?: PairKey) {
+    if (fused) {
+      await this.showFused(action as Spell, fused);
+      return;
+    }
     const weapon = WEAPONS[this.b!.weapon];
     const color = action === 'staff' ? weapon.color : spellInfo(action).color;
     const name = action === 'staff' ? `You strike with your ${weapon.name}!` : action === 'banish' ? 'You gather power to Banish...' : `You cast ${spellInfo(action).name}!`;
@@ -1002,6 +1020,23 @@ export class BattleScene extends Phaser.Scene {
       this.float(BOSS_X, BOSS_Y - 60, action === 'ember' ? 'On fire!' : 'Hexed!', spellInfo(action).text, 50);
       await this.wait(380);
     }
+  }
+
+  // Both halves at once: two rings that close into one, then a bolt in the new spell's colour.
+  private async showFused(action: Spell, pair: PairKey) {
+    const f = fusionInfo(pair);
+    this.message.setText(`You cast ${pairInfo(pair).name}!`);
+    play(action === 'banish' ? 'charge' : action);
+    play(f.with);
+    await this.tween({ targets: this.hero, y: HERO_Y - 26, duration: 110, yoyo: true, ease: 'Sine.easeOut' });
+    if (action === 'ward') this.wardRing.setVisible(true);
+    if (f.with === 'decoy') this.showDecoy();
+    const rings = [f.key, f.with].map((s, i) => this.add.circle(HERO_X + (i ? 90 : -90), HERO_Y, 90).setStrokeStyle(9, spellInfo(s).color).setDepth(DEPTH_FX));
+    await this.tween({ targets: rings, x: HERO_X, scale: { from: 1.5, to: 0.5 }, duration: 260, ease: 'Cubic.easeIn' });
+    for (const ring of rings) ring.destroy();
+    this.burst(HERO_X, HERO_Y, f.color, 22);
+    if (action !== 'ward' && action !== 'blink') await this.bolt(f.color, 30);
+    if (f.with === 'ember' || f.with === 'hex') this.float(BOSS_X, BOSS_Y - 60, f.with === 'ember' ? 'On fire!' : 'Hexed!', spellInfo(f.with).text, 50);
   }
 
   private showDecoy() {
