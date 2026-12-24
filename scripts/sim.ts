@@ -24,7 +24,7 @@ import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, make
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
-import { ICE_TRIES, litBy, openingsIn, patchesOn, placeIce, placeTorches, RUN_UP, terrainOn, torchesOn } from '../src/terrain';
+import { BELT_SIZE, BELT_TRIES, BELT_VENTS, beltsOn, ICE_TRIES, litBy, openingsIn, patchesOn, placeBelts, placeIce, placeTorches, RUN_UP, terrainOn, torchesOn } from '../src/terrain';
 import { VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
@@ -704,7 +704,7 @@ if (MAZES) {
   };
   // Everyone and everything that could want a dead end of its own on this floor, all at once, which never really happens.
   const wanted = (floor: number) => 1 + Number(floor < 31) + Number(floor <= LAST_FLOOR) + 2 * Number(floor >= 10) + 4 * Number(floor >= 11 && floor <= LAST_FLOOR) + Number(floor >= 13) + 2 * Number(floor >= 19) + (floor >= 25 && floor < 28 ? 2 : floor >= 28 && floor < 31 ? 1 : 0);
-  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; took: number; tries: number; ice: number };
+  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; took: number; tries: number; ice: number; belts: number };
   // `tries`: like the game, it draws another maze if this one has no room for its ice.
   const look = (floor: number, i: number, fresh: boolean, tries = 1): Look => {
     const { cols, rows } = mazeSize(floor);
@@ -740,7 +740,8 @@ if (MAZES) {
     let ice = new Set<number>();
     let land = '';
     let needsTurn = false;
-    let took = 0; // ms to lay the ice
+    let took = 0; // ms to lay the ice or belts
+    let belted = 0;
     if (kind === 'violetTorch') {
       const place = () => placeTorches(open, torchesOn(floor), start, busy.map(at), dice('violet torches'));
       const torches = place();
@@ -769,7 +770,55 @@ if (MAZES) {
       if (cells.some((c) => swipesTo(open, at(c.at), goal.at, ice).swipes === Infinity)) problems.push('ice traps you');
       needsTurn = swipesTo(open, start, goal.at, ice, false).swipes === Infinity;
     }
-    return { shape, problems, swipes: swipesTo(open, start, goal.at, ice).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
+    if (kind === 'belt') {
+      const vents = floor >= 14 ? BELT_VENTS : 0; // as in TRAPS in MazeScene
+      const place = () => placeBelts(open, beltsOn(floor), start, busy.map(at), vents, dice(`belts ${tries}`));
+      const began = performance.now();
+      const belts = place();
+      took = performance.now() - began;
+      if (belts.length < beltsOn(floor) && tries < BELT_TRIES) return look(floor, i, fresh, tries + 1);
+      land = `${belts.length} belts`;
+      if (JSON.stringify(place()) !== JSON.stringify(belts)) problems.push('not the same belts twice');
+      if (belts.length < beltsOn(floor)) problems.push('too few belts');
+      if (belts.filter((b) => b.beyond !== null).length < vents) problems.push('no room for a vent after a belt');
+      const ways = (c: number) => open[Math.floor(c / cols)][c % cols];
+      const pushes = new Map(belts.flatMap((b) => b.cells.map((c) => [c.at, c.d] as const)));
+      const drops = belts.map((b) => b.drop);
+      if (pushes.size !== belts.reduce((sum, b) => sum + b.cells.length, 0) || drops.some((c) => pushes.has(c)) || new Set(drops).size < drops.length) problems.push('belts that meet');
+      if ([...pushes.keys(), ...drops].some((c) => busy.includes(c) || steps[c] < 4)) problems.push('a belt at the start, the exit or someone');
+      if ([...pushes.keys(), ...drops].some((c) => ways(c).size < 2)) problems.push('a belt in a dead end');
+      if (belts.some((b) => b.cells.length < BELT_SIZE[0] || b.cells.length > BELT_SIZE[1])) problems.push('a belt of the wrong length');
+      // Stand still on any of them: you must come off on bare floor, never through a wall or round and round.
+      const ride = (c: number) => {
+        for (let n = 0; pushes.has(c); n++) {
+          const d = pushes.get(c)!;
+          if (!ways(c).has(d) || n > BELT_SIZE[1]) return -1;
+          c += DELTA[d][1] * cols + DELTA[d][0];
+        }
+        return c;
+      };
+      if ([...pushes.keys()].some((c) => !drops.includes(ride(c)))) problems.push('a belt that never lets you off');
+      if (belts.some((b) => !b.cells.some((c, n) => b.cells.length - n >= 2 && ways(c.at).size > 2) && !b.cells.some((c, n) => b.cells.length - n >= 2 && !ways(c.at).has(OPPOSITE[c.d])))) problems.push('a belt you never stop on');
+      // If you never swipe off a belt in time: whether you'd still get out, only ever moving on from where belts leave you.
+      const late = (from: number) => {
+        const seen = new Set([ride(from)]);
+        for (const c of seen) {
+          if (c === goal.at) return true;
+          for (const d of c < 0 ? [] : ways(c)) {
+            let [x, y] = at(c);
+            do {
+              x += DELTA[d][0];
+              y += DELTA[d][1];
+            } while (y * cols + x !== goal.at && open[y][x].size === 2 && open[y][x].has(d));
+            seen.add(ride(y * cols + x));
+          }
+        }
+        return false;
+      };
+      needsTurn = !late(start[1] * cols + start[0]);
+      belted = pushes.size / (cols * rows);
+    }
+    return { shape, problems, belts: belted, swipes: swipesTo(open, start, goal.at, ice).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
   };
   const pickFor = <T>(list: T[], random: () => number) => list[Math.floor(random() * list.length)];
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -786,7 +835,8 @@ if (MAZES) {
       if (!some.some((m) => m.land)) continue;
       const lands = [...new Set(some.map((m) => m.land))].sort().map((l) => `${l} on ${some.filter((m) => m.land === l).length}`).join(', ');
       const icy = some.some((m) => m.ice) ? `. Ice on ${(mean(some.map((m) => m.ice)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% need a turn on ice to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay it, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
-      console.log(`     ${lands}${icy}`);
+      const moving = some.some((m) => m.belts) ? `. Belts on ${(mean(some.map((m) => m.belts)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% need a swipe before a belt moves you to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay them, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
+      console.log(`     ${lands}${icy}${moving}`);
     }
   }
   console.log(Object.keys(problems).length ? `Problems:\n${Object.entries(problems).map(([k, v]) => `  ${k}, ${v} of ${n}`).join('\n')}` : 'No problems');

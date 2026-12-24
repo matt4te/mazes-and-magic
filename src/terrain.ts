@@ -5,19 +5,20 @@ import { DELTA, Dir, OPPOSITE } from './maze';
 import { shuffle } from './seed';
 import { newMaze, stepsFrom } from './shapes';
 
-export type Terrain = 'violetTorch' | 'ice';
+export type Terrain = 'violetTorch' | 'ice' | 'belt';
 type Open = Set<Dir>[][];
 type Random = () => number;
 type Cell = [number, number];
 
-const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', null, null, null, null];
+const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', 'belt', null, null, null];
 
 /** What this floor has, if any. */
 export const terrainOn = (level: number): Terrain | null => (newMaze.on && level < DEEP_FIRST ? (ZONES[Math.floor((level - 1) / ZONE_FLOORS)] ?? null) : null);
 
-/** How many violet torches, or patches of ice. */
+/** How many violet torches, patches of ice, or conveyor belts. */
 export const torchesOn = (level: number) => (level >= 9 ? 4 : 3);
 export const patchesOn = (level: number) => (level >= 11 ? 3 : 2);
+export const beltsOn = (level: number) => (level >= 14 ? 4 : 3);
 
 // ---- Violet torches ----
 
@@ -175,4 +176,77 @@ function hallsOf(open: Open, barred: Set<number>) {
     }
   }
   return halls;
+}
+
+// ---- Conveyor belts ----
+
+export const BELT_TRIES = 30; // mazes to draw until one has room for all its belts; then make do with less
+export const BELT_SIZE = [3, 6]; // cells in one
+export const BELT_VENTS = 2; // belts a floor that end just before a flame vent, if it has any
+const BELT_FROM_START = 4; // steps
+const RIDE = 2; // cells it carries you from somewhere a glide stops, at least: a belt you only ever cross does nothing
+const BENDS = 2; // at most
+const BELTS_DRAWN = 600;
+const BELT_PICKS = 20;
+
+/** `cells`: from first to last, each with the way it pushes you. `drop`: the bare cell where it leaves you. `beyond`: the cell after that, straight on, where a flame vent could be. */
+export type Belt = { cells: { at: number; d: Dir }[]; drop: number; beyond: number | null };
+
+/** Whether a glide could stop here: a corner, or an opening at the side. */
+const stopsGlides = (ways: Set<Dir>) => ways.size > 2 || (ways.size === 2 && !AXES.some(([a, b]) => ways.has(a) && ways.has(b)));
+
+/** Belts through the corridors, bare floor all round each. `bare`: cells that never have any (the exit, people). `vents`: how many should have room for a vent beyond.
+ * There can be fewer than you ask for: then try another maze, BELT_TRIES times at most. */
+export function placeBelts(open: Open, count: number, [startX, startY]: Cell, bare: Cell[], vents: number, random: Random): Belt[] {
+  const cols = open[0].length;
+  const ways = (at: number) => open[Math.floor(at / cols)][at % cols];
+  const next = (at: number, d: Dir) => at + DELTA[d][1] * cols + DELTA[d][0];
+  const barred = new Set(bare.map(([x, y]) => y * cols + x));
+  // Dead ends are for people, mirrors and rogues.
+  stepsFrom(open, startX, startY).steps.forEach((d, at) => (d < BELT_FROM_START || ways(at).size < 2) && barred.add(at));
+  const free = open.flatMap((row, y) => row.map((_, x) => y * cols + x)).filter((at) => !barred.has(at));
+  if (!free.length) return [];
+  const pool = new Map<string, Belt>();
+  for (let i = 0; i < BELTS_DRAWN; i++) {
+    const size = BELT_SIZE[0] + Math.floor(random() * (BELT_SIZE[1] - BELT_SIZE[0] + 1));
+    const cells: Belt['cells'] = [];
+    let at = free[Math.floor(random() * free.length)];
+    let was: Dir | null = null;
+    let bends = 0;
+    while (cells.length < size) {
+      const on = [...ways(at)].filter((d) => (!was || d !== OPPOSITE[was]) && !barred.has(next(at, d)) && !cells.some((c) => c.at === next(at, d)));
+      if (!on.length) break;
+      const d: Dir = on[Math.floor(random() * on.length)];
+      if (was && d !== was) bends++;
+      cells.push({ at, d });
+      was = d;
+      at = next(at, d);
+    }
+    if (cells.length < size || bends > BENDS || !cells.some((c, n) => size - n >= RIDE && stopsGlides(ways(c.at)))) continue;
+    const beyond = ways(at).has(was!) && !barred.has(next(at, was!)) ? next(at, was!) : null;
+    pool.set(cells.map((c) => c.at).join(), { cells, drop: at, beyond });
+  }
+  let best: Belt[] = [];
+  const all = [...pool.values()];
+  for (let i = 0; i < BELT_PICKS && best.length < count; i++) {
+    const belts: Belt[] = [];
+    const near = new Set<number>(); // or one could feed another, and carry you round for ever
+    const order = shuffle(all, random);
+    const pick = (from: Belt[], most: number) => {
+      for (const belt of from) {
+        if (belts.length >= most) return;
+        const mine = [...belt.cells.map((c) => c.at), belt.drop];
+        if (mine.some((at) => near.has(at))) continue;
+        belts.push(belt);
+        for (const at of mine) {
+          near.add(at);
+          for (const d of ways(at)) near.add(next(at, d));
+        }
+      }
+    };
+    pick(order.filter((b) => b.beyond !== null), Math.min(vents, count));
+    pick(order, count);
+    if (belts.length > best.length) best = belts;
+  }
+  return best;
 }

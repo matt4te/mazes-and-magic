@@ -1824,6 +1824,28 @@ export const SPRITES: Record<string, SpriteDef> = {
     ],
   },
   // It hangs on a wall, so it has a bracket instead of a handle.
+  beltFloor: {
+    finish: 'outline',
+    palette: { r: '#8d8794', b: '#3c3a44', c: '#e0a040' },
+    rows: [
+      '................',
+      '..rbbbbccbbbbr..',
+      '..rbbbccccbbbr..',
+      '..rbbccbbccbbr..',
+      '..rbccbbbbccbr..',
+      '..rccbbbbbbccr..',
+      '..rcbbbbbbbbcr..',
+      '..rbbbbccbbbbr..',
+      '..rbbbccccbbbr..',
+      '..rbbccbbccbbr..',
+      '..rbccbbbbccbr..',
+      '..rccbbbbbbccr..',
+      '..rcbbbbbbbbcr..',
+      '..rbbbbccbbbbr..',
+      '..rbbbccccbbbr..',
+      '................',
+    ],
+  },
   violetTorch: {
     palette: { v: '#5a2bb8', p: '#9145f0', P: '#c98bff', w: '#fbf0ff', m: '#8a86a0', M: '#5a566e' },
     rows: [

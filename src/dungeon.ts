@@ -519,6 +519,65 @@ export class DungeonArt {
   }
 }
 
+// ---- Conveyor belts (src/terrain.ts) ----
+
+const BELT = { rail: 0x7d7886, track: 0x34323b, arrow: 0xc98a34 };
+const BELT_FRAMES = 8; // one art pixel further each, until the next arrow is where the last one was
+const BELT_ANGLE: Record<Dir, number> = { N: 0, E: 90, S: 180, W: 270 };
+const beltKey = (turns: boolean, frame: number) => `belt-${turns ? 'turn' : 'on'}-${frame}`;
+
+function makeBeltTextures(scene: Phaser.Scene) {
+  if (scene.textures.exists(beltKey(false, 0))) return;
+  const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+  for (const turns of [false, true]) {
+    for (let f = 0; f < BELT_FRAMES; f++) {
+      const tex = scene.textures.createCanvas(beltKey(turns, f), ART, ART)!;
+      const g = tex.getContext();
+      for (let y = 0; y < ART; y++) {
+        for (let x = 0; x < ART; x++) {
+          // Up the cell, or in from below and out to the right. `side`: across the belt, 0 to 7. `on`: along it, 0 to 16.
+          const [dx, dy] = [ART - 0.5 - x, ART - 0.5 - y];
+          const side = turns ? Math.floor(12 - Math.hypot(dx, dy)) : x - 4;
+          const on = turns ? (Math.atan2(dy, dx) / (Math.PI / 2)) * ART : dy;
+          if (side < 0 || side > 7) continue;
+          const arrow = (((Math.floor(on + Math.abs(side - 3.5) - f) % BELT_FRAMES) + BELT_FRAMES) % BELT_FRAMES) < 2;
+          g.fillStyle = hex(side === 0 || side === 7 ? BELT.rail : arrow ? BELT.arrow : BELT.track);
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+      tex.refresh();
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+  }
+}
+
+/** The moving belts, laid over the floor. `belts`: each one's cells in order, with the way they push you. Call `turn()` every frame. */
+export class BeltArt {
+  private parts: { img: Phaser.GameObjects.Image; turns: boolean }[] = [];
+  private frame = -1;
+
+  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, belts: { x: number; y: number; d: Dir }[][]) {
+    makeBeltTextures(scene);
+    for (const belt of belts) {
+      belt.forEach(({ x, y, d }, i) => {
+        const from = belt[i - 1]?.d ?? d;
+        const left = BELT_ANGLE[d] === (BELT_ANGLE[from] + 270) % 360;
+        // An art pixel low, to keep clear of the wall's front.
+        const img = scene.add.image(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell + cell / ART, beltKey(d !== from, 0)).setScale(cell / ART).setFlipX(left).setAngle(BELT_ANGLE[from]);
+        this.parts.push({ img, turns: d !== from });
+      });
+    }
+  }
+
+  /** `cells`: how far the belts have moved. */
+  turn(cells: number) {
+    const frame = Math.floor(cells * ART) % BELT_FRAMES;
+    if (frame === this.frame) return;
+    this.frame = frame;
+    for (const { img, turns } of this.parts) img.setTexture(beltKey(turns, frame));
+  }
+}
+
 const FOG_KEY = 'fog';
 const FOG_FADE_MS = 80; // how quickly light follows you
 
