@@ -1,6 +1,7 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
-import { Earnings, SHARDS_BET, shardRates, shardsEarned } from './run';
+import { modeInfo } from './difficulty';
+import { Earnings, SHARDS_BET, shardRates, shardsBase, shardsEarned } from './run';
 import { practiceRun, quitToTitle } from './practice';
 import { practising } from './store';
 import { play } from './sound';
@@ -28,7 +29,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   const bank = bankedShards() + (unpaid ? earned : 0); // what it comes to at the end
   const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint, align: 'center', wordWrap: { width: 640 } }).setOrigin(originX, 0.5);
-  const row = (y: number, label: string, n: number) => [text(110, y, label, 30, '#e9d8ff', 0), text(610, y, `+${n}`, 32, SHARD_TEXT, 1).setFontStyle('bold')];
+  const row = (y: number, label: string, n: number) => [text(110, y, label, full ? 26 : 30, '#e9d8ff', 0), text(610, y, n < 0 ? `−${-n}` : `+${n}`, full ? 28 : 32, SHARD_TEXT, 1).setFontStyle('bold')];
   const button = (y: number, label: string, onTap: () => void, trim = VIOLET) => {
     const bg = frame(scene, 360, y, 420, 100, trim, STONE).press();
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -49,11 +50,14 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
     ...button(1060, 'Quit to title', leave(() => scene.scene.start('TitleScene'), true)),
   ];
 
-  const extra = [
+  const { name, shards } = modeInfo(run.mode);
+  const extra: (readonly [string, number])[] = [
     ...(run.bets ? [[`Bets won: ${run.bets}`, run.bets * SHARDS_BET] as const] : []),
     ...(run.hoards ? [[`Shards from vaults`, run.hoards * VAULT_SHARDS] as const] : []),
+    ...(shards !== 1 ? [[`${name}: ${shards} times the shards`, earned - shardsBase(run)] as const] : []),
   ];
-  const rowY = (i: number) => [495 + i * 55, 480 + i * 45, 469 + i * 36][extra.length];
+  const rowY = (i: number) => [495 + i * 55, 480 + i * 45, 469 + i * 36, 470 + i * 31][extra.length];
+  const full = extra.length > 2; // five rows need all the room there is
   const total = text(375, 676, String(bank - earned), 48, SHARD_TEXT, 0).setFontStyle('bold');
   const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
   const menu = scene.add
@@ -65,7 +69,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       ...row(rowY(0), `Floors cleared: ${run.cleared}`, run.cleared * rates.floor),
       ...row(rowY(1), `Bosses beaten: ${run.beaten}`, run.beaten * rates.boss),
       ...extra.flatMap(([label, n], i) => row(rowY(2 + i), label, n)),
-      scene.add.rectangle(360, 600, 500, 4, GOLD, 0.6),
+      scene.add.rectangle(360, full ? 620 : 600, 500, 4, GOLD, 0.6),
       text(110, 676, 'Your shards', 30, '#e9d8ff', 0),
       gem,
       total,

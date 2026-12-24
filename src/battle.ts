@@ -1,5 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
+import { bossTimes, Mode } from './difficulty';
 import { Casts, countCast, ECHO_EVERY, RuneKey, Runes, SHELTER_CUT } from './runes';
 import { fusionOf } from './fusion';
 import { ComboKey, Known, knownOf, paired, PairKey, Spell, spellInfo, trioed } from './spells';
@@ -578,6 +579,7 @@ export const staffDamage = (playerLevel: number, weapon = 0) => Math.min(11, 5 +
 // ---- The fight ----
 
 export type Battle = {
+  mode: Mode; // the difficulty level, for the boss's strength
   boss: Fighter;
   floor: number;
   bossHp: number;
@@ -677,11 +679,11 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { mode: perks.mode ?? 'gaming', boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -696,12 +698,9 @@ export function startArena(foes: ArenaKey[], tough: number, might: number, heart
   return b;
 }
 
-// What multiplies a boss's health and blows, on floors 3, 6, 9 and so on. The numbers in BOSSES are from before it, and deeper bosses keep them.
+// What multiplies a boss's health and blows, on floors 3, 6, 9 and so on: `boss` in src/difficulty.ts. The numbers in BOSSES are from before it, and deeper bosses keep them.
 // Venom, the Mirror Witch's copies and what it takes to break a form don't grow. `npm run sim -- normal` measures it: see "Difficulty levels" in ROADMAP.md.
-const STRENGTH = {
-  gaming: [1, 1.05, 1.15, 1.3, 1.4, 1.45, 1.5, 1.55],
-};
-const bossStrength = (b: Battle) => STRENGTH.gaming[b.floor / ZONE_FLOORS - 1] ?? 1; // the colosseum has its own, in src/arena.ts
+const bossStrength = (b: Battle) => bossTimes(b.mode, b.floor, ZONE_FLOORS); // the colosseum has its own, in src/arena.ts
 
 export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? bossStrength(b)));
 

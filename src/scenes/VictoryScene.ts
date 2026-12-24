@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { WEAPONS } from '../battle';
 import { confetti, DOOR, HERO_X, HERO_Y, hopForJoy, setDawn } from '../dawnArt';
 import { playMusic } from '../music';
-import { Run, wins } from '../run';
+import { modeInfo } from '../difficulty';
+import { Run, wins, winsOn } from '../run';
 import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
 import { makeSpriteTextures } from '../sprites';
@@ -38,12 +39,14 @@ export class VictoryScene extends Phaser.Scene {
     this.tweens.add({ targets: title, scale: 1, duration: 520, delay: 350, ease: 'Back.easeOut' });
 
     confetti(this);
-    const n = wins();
+    const { mode } = this.run;
+    const n = winsOn(mode);
+    const first = wins() === 1 ? 'Your first win!' : `Your first win on ${modeInfo(mode).name}!`;
     this.time.delayedCall(2300, () =>
       openRunEnd(this, {
         title: '',
         color: '#ffd166',
-        line: `${n === 1 ? 'Your first win!' : `Win number ${n}`}  ·  Level ${this.run.playerLevel}  ·  ${WEAPONS[this.run.perks.weapon ?? 0].name}`,
+        line: `${n === 1 ? first : `Win number ${n}`}  ·  Level ${this.run.playerLevel}  ·  ${WEAPONS[this.run.perks.weapon ?? 0].name}`,
         run: this.run,
         depth: 10,
         low: true,

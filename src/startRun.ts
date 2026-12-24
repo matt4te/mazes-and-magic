@@ -2,7 +2,8 @@
 // It's saved before `go` is called, so closing the app during the opening story can't lose it.
 import Phaser from 'phaser';
 import { bossName, bossOn } from './battle';
-import { heldShortcut, newRun, Run, saveRun, shardsEarned, takeShortcut } from './run';
+import { openModes } from './modeMenu';
+import { heldShortcut, modeAsked, newRun, Run, saveRun, shardsEarned, takeShortcut } from './run';
 import { play } from './sound';
 import { bankedShards } from './upgrades';
 import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
@@ -21,7 +22,13 @@ function savedNew() {
   return run;
 }
 
-export function chooseStart(scene: Phaser.Scene, { depth, incoming = 0, before, go, onCancel }: Options) {
+export function chooseStart(scene: Phaser.Scene, options: Options) {
+  // The first time, it asks for the difficulty level too. Someone new could easily miss the button for it.
+  if (modeAsked()) return chooseFloor(scene, options);
+  openModes(scene, { depth: options.depth, title: 'How hard?', onPick: () => chooseFloor(scene, options), onCancel: options.onCancel });
+}
+
+function chooseFloor(scene: Phaser.Scene, { depth, incoming = 0, before, go, onCancel }: Options) {
   const cut = heldShortcut();
   if (!cut) {
     before?.();

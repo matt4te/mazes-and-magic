@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { HELP } from '../help';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
-import { store } from '../store';
-import { BEST_KEY, endRun, heldShortcut, loadRun, shardsEarned, wins } from '../run';
+import { modeInfo } from '../difficulty';
+import { openModes } from '../modeMenu';
+import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, shardsEarned, winsOn } from '../run';
 import { chooseDeep, chooseStart } from '../startRun';
 import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
 import { bankedShards, canBuyAny } from '../upgrades';
@@ -65,11 +66,13 @@ export class TitleScene extends Phaser.Scene {
     this.buildSparkles();
 
     const outline = unlocked() ? 8 : 0; // keeps text clear of the cracks behind it
-    const best = Number(store.get(BEST_KEY) ?? 0);
-    const shortcut = heldShortcut();
-    if (best > 0) {
-      this.add.text(360, 1092, `${wins() ? `Wins: ${wins()}` : `Best: floor ${best}`}${shortcut ? `  ·  Shortcut to floor ${shortcut.floor} ready` : ''}`, { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
-    }
+    // Your records on the difficulty level you've picked.
+    const records = () => {
+      const [mode, shortcut] = [chosenMode(), heldShortcut()];
+      const [won, best] = [winsOn(mode), bestFloor(mode)];
+      return [won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
+    };
+    const record = this.add.text(360, 1092, records(), { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
     this.picks.clear();
@@ -87,8 +90,15 @@ export class TitleScene extends Phaser.Scene {
     }
 
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
-    const prompt = this.add.text(360, 1052, boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const prompt = this.add.text(360, 1052, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
+    // A saved run keeps its own level, so say so when you've picked another since.
+    const showPrompt = () => {
+      const other = run && run.mode !== chosenMode() ? `  ·  ${modeInfo(run.mode).name}` : '';
+      prompt.setText(`${boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start'}${other}`).setScale(1);
+      prompt.setScale(Math.min(1, 690 / prompt.width));
+    };
+    showPrompt();
     let started = false;
     const start = (from: object, scene = 'MazeScene', into = { x: W / 2, y: HERO_Y - 10 }) => {
       if (started) return;
@@ -137,13 +147,31 @@ export class TitleScene extends Phaser.Scene {
     if (unlocked()) this.openRift(enterRift);
     this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp());
     // The upgrade board, with your shards on its button. Gold when you can afford something.
-    const board = this.makeButton(360, 1148, 640, 72, 'Upgrades', () => this.scene.start('BoardScene'));
+    const board = this.makeButton(195, 1148, 310, 72, 'Upgrades', () => this.scene.start('BoardScene'));
     if (canBuyAny()) (board.getAt(0) as Frame).look({ trim: GOLD });
-    const count = this.add.text(0, 0, String(bankedShards()), { fontFamily: READ_FONT, fontSize: '34px', color: '#9be8ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const count = this.add.text(0, 0, String(bankedShards()), { fontFamily: READ_FONT, fontSize: '32px', color: '#9be8ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
     const word = board.getAt(1) as Phaser.GameObjects.Text;
-    const left = -(word.width + 70 + count.width) / 2;
+    word.setFontSize(32);
+    const left = -(word.width + 54 + count.width) / 2;
     word.setX(left + word.width / 2);
-    board.add([this.add.image(left + word.width + 42, 0, 'shard').setScale(2.6), count.setX(left + word.width + 70)]);
+    board.add([this.add.image(left + word.width + 32, 0, 'shard').setScale(2.4), count.setX(left + word.width + 54)]);
+    // The difficulty level, for the next new run.
+    const level = this.makeButton(525, 1148, 310, 72, '', () => {
+      if (started || choosing) return;
+      choosing = true;
+      play('tap');
+      openModes(this, { depth: DEPTH_HELP, title: 'Difficulty', saved: run ?? undefined, onPick: () => {
+        choosing = false;
+        showMode();
+      }, onCancel: () => (choosing = false) });
+    });
+    const showMode = () => {
+      const { name, text } = modeInfo(chosenMode());
+      (level.getAt(1) as Phaser.GameObjects.Text).setText(name).setColor(text);
+      record.setText(records());
+      showPrompt();
+    };
+    showMode();
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.makeButton(x, 54, 210, 70, label(), () => {
         flip();

@@ -7,13 +7,14 @@
 // `npm run sim -- arena [fights] [floor]` plays the colosseum instead, with random spells at 2 or 3 hearts, careful and careless side by side. TRY=1.2,1.5 tries other health and blows.
 // `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
-// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins.
+// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins. MODE=chilling or locking plays another difficulty level.
 // `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
 // random others that pair with nothing. PAIR=trueSight runs one, and NUM=trueSight:4:0.8,siphon:3:1 tries other cooldowns and power than FUSED has.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
+import { Mode, modeInfo } from '../src/difficulty';
 import { Action, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
 import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, makeHoard } from '../src/hoard';
@@ -394,6 +395,9 @@ if (NORMAL) {
   if (process.env.SLIP === undefined) SLIP = 0.25;
   const TRADES = process.env.TRADE !== '0';
   const FUSES = NEW && process.env.FUSE !== '0';
+  const MODE = (process.env.MODE ?? 'gaming') as Mode; // chilling, gaming or locking
+  const RULES = modeInfo(MODE); // how many monsters there are makes no difference here, since a floor pays the same in every mode
+  for (const p of Object.values(PLAYERS)) p.hearts += RULES.hearts;
   const KILLS = Number(process.env.KILLS ?? 0.65); // share of a floor's monsters you kill
   const HURT = Number(process.env.LOST ?? 1.2); // hearts a floor costs on average, from floor 7; less before
   const FIND = 0.7; // share of vaults, champions and the like that you get to
@@ -476,7 +480,7 @@ if (NORMAL) {
       if (NEW && vault.floor === floor && Math.random() < FIND) {
         let prizes = 1;
         if (vault.fake) {
-          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes }), arenaSpells(c.spells), level).won;
+          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE }), arenaSpells(c.spells), level).won;
           arenas.push({ floor, won });
           prizes = won ? ARENA_PRIZES : 0;
           if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -513,7 +517,7 @@ if (NORMAL) {
       if (bossOn(floor)) {
         levelUp(cards, floor < LAST_FLOOR); // before the fight, as in the game
         cards = 0;
-        const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes });
+        const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE });
         const f = play(b, c.spells, level);
         rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });
         if (f.won) wind = b.wind;
@@ -523,7 +527,7 @@ if (NORMAL) {
         c.slotPicks = Math.max(0, slotsBy(floor) - c.spells.length);
         add();
       }
-      hearts = Math.min(p.hearts, hearts + 1);
+      hearts = Math.min(p.hearts, hearts + RULES.heal(floor));
     }
     return rows;
   };
@@ -531,7 +535,7 @@ if (NORMAL) {
     if (process.env.WHO && !process.env.WHO.split(',').includes(name)) continue;
     arenas = [];
     const all = Array.from({ length: n }, () => run(p));
-    console.log(`\n${name}: ${p.shards} shards, wastes ${Math.round(SLIP * 100)}% of turns, ${n} runs`);
+    console.log(`\n${name}: ${p.shards} shards, ${RULES.name}, wastes ${Math.round(SLIP * 100)}% of turns, ${n} runs`);
     for (let i = 0; i < all[0].length; i++) {
       const at = all.map((r) => r[i]);
       const mean = (of: (r: (typeof at)[number]) => number) => at.reduce((sum, r) => sum + of(r), 0) / n;

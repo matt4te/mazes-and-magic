@@ -2,12 +2,16 @@
 // Progress lives only in this browser, so this is the way to keep it safe, or to carry it to another device.
 // A code holds a version, a checksum (so half a code is refused) and the values below. Keep reading old versions.
 import { LAST_FLOOR } from './battle';
-import { BEST_KEY, DEEP_WINS_KEY, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
+import { Mode } from './difficulty';
+import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { store } from './store';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
-type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number };
+type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; levels: Partial<Record<Mode, Marks>> };
+// What each difficulty level but Gaming keeps for itself. Gaming's are the plain ones above, except that `wins` counts every level.
+type Marks = { shortcut: number; best: number; wins: number };
+const OTHERS: Mode[] = ['chilling', 'locking'];
 
 const HEAD = 'MAGIC1';
 
@@ -20,17 +24,25 @@ const parse = (text: string | null): unknown => {
   }
 };
 
-function clean(raw: Record<string, unknown>): Progress {
+const marks = (raw: Partial<Record<keyof Marks, unknown>>): Marks => {
   const shortcut = whole(raw.shortcut);
+  return { shortcut: SHORTCUTS.some((s) => s.floor >= shortcut) ? shortcut : 0, best: Math.min(LAST_FLOOR, whole(raw.best)), wins: whole(raw.wins) };
+};
+
+function clean(raw: Record<string, unknown>): Progress {
+  const levels: Progress['levels'] = {};
+  for (const mode of OTHERS) {
+    const m = marks((raw.levels as Progress['levels'] | undefined)?.[mode] ?? {}); // missing from older codes
+    if (m.shortcut || m.best || m.wins) levels[mode] = m;
+  }
   return {
     shards: whole(raw.shards),
     upgrades: cleanPerks(raw.upgrades),
     startSpells: Array.isArray(raw.startSpells) ? raw.startSpells : null, // startSpells() checks them each time they're read
-    shortcut: SHORTCUTS.some((s) => s.floor >= shortcut) ? shortcut : 0,
-    best: Math.min(LAST_FLOOR, whole(raw.best)),
-    wins: whole(raw.wins),
+    ...marks(raw),
     winXp: whole(raw.winXp), // missing from older codes, like the next
     deepWins: whole(raw.deepWins),
+    levels,
   };
 }
 
@@ -44,6 +56,7 @@ const current = () =>
     wins: store.get(WINS_KEY),
     winXp: store.get(WIN_XP_KEY),
     deepWins: store.get(DEEP_WINS_KEY),
+    levels: Object.fromEntries(OTHERS.map((mode) => [mode, { shortcut: store.get(modeKey(SHORTCUT_KEY, mode)), best: store.get(modeKey(BEST_KEY, mode)), wins: store.get(modeKey(WINS_KEY, mode)) }])),
   });
 
 function checksum(text: string) {
@@ -78,6 +91,12 @@ function restore(p: Progress) {
   put(SHORTCUT_KEY, p.shortcut ? String(p.shortcut) : null);
   put(BEST_KEY, p.best ? String(p.best) : null);
   put(WINS_KEY, p.wins ? String(p.wins) : null);
+  for (const mode of OTHERS) {
+    const m = p.levels[mode];
+    put(modeKey(SHORTCUT_KEY, mode), m?.shortcut ? String(m.shortcut) : null);
+    put(modeKey(BEST_KEY, mode), m?.best ? String(m.best) : null);
+    put(modeKey(WINS_KEY, mode), m?.wins ? String(m.wins) : null);
+  }
   put(WIN_XP_KEY, p.winXp ? String(p.winXp) : null);
   put(DEEP_WINS_KEY, p.deepWins ? String(p.deepWins) : null);
 }

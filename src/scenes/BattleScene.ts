@@ -5,10 +5,11 @@ import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
-import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { ECHO_EVERY, GREED_BOSS, runeInfo } from '../runes';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
+import { modeInfo } from '../difficulty';
 import { openRunEnd } from '../runEnd';
 import { fusionInfo, lookOf } from '../fusion';
 import { comboInfo, knownOf, PairKey, pairInfo, Spell, spellInfo, XP_BOSS } from '../spells';
@@ -18,7 +19,7 @@ import { play, soundLabel, toggleSound } from '../sound';
 import { makeSpriteTextures, SPRITE_SIZE, torchKey } from '../sprites';
 import { TITLE_PX } from '../titleArt';
 import { heroLook } from '../unlock';
-import { bossCharges, bossGold, maxHearts } from '../upgrades';
+import { bossCharges, bossGold } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
@@ -420,6 +421,8 @@ export class BattleScene extends Phaser.Scene {
     this.menuButton(60, 66, 76, 76, 'II', 34, () => this.setPaused(true));
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.8).setInteractive(); // swallows taps
     const title = this.add.text(360, 330, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const { name, text } = modeInfo(this.run.mode);
+    const mode = this.label(360, 390, this.run.deep ? '' : name, 28, text); // the difficulty level
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.menuButton(x, 860, 202, 100, label(), 32, () => {
         flip();
@@ -435,6 +438,7 @@ export class BattleScene extends Phaser.Scene {
       .container(0, 0, [
         shade,
         title,
+        mode,
         this.menuButton(360, 470, 420, 100, 'Resume', 38, () => this.setPaused(false)),
         this.menuButton(360, 600, 420, 100, 'Your build', 38, () => this.showBuild()),
         this.menuButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => this.quit()),
@@ -597,7 +601,7 @@ export class BattleScene extends Phaser.Scene {
       endRun(this.run);
       return undefined;
     }
-    const next: Run = { ...rest, level: rest.level + 1, hearts: Math.min(maxHearts(rest.perks), rest.hearts + 1), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
+    const next: Run = { ...rest, level: rest.level + 1, hearts: heartsAfter(rest, rest.level), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
     next.gold += this.greed;
     bossSpoils(next);
     addXp(next, XP_BOSS);

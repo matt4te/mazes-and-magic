@@ -471,7 +471,7 @@ Three levels, picked on the title screen: **Chilling**, **Gaming** and **LOCKING
 | Player | Learning, or half paying attention | Knows the rules, decent build and decisions | Wants a wall to climb |
 | Mistakes | Often, and barely punished | Cost you | End runs |
 | To win | Just keep playing | A good build | Many shard upgrades, plus boons and fusions |
-| Shards | Half | As now | One and a half times |
+| Shards | Three quarters | As now | One and a half times |
 | Unlocked | From the start | From the start (the default) | Once you've beaten the devil |
 
 Decided with Matt:
@@ -508,7 +508,7 @@ Health and blows, against today's bosses, before any matching:
 | Gaming (in the game) | x1 | x1.05 | x1.15 | x1.3 | x1.4 | x1.45 | x1.5 | x1.55 |
 | LOCKING IN | x1.3 | x1.35 | x1.45 | x1.55 | x1.65 | x1.7 | x1.9 | x2 |
 
-The first estimate for Gaming ended x1.6 and x1.7. It hit the targets too, but punished a run that never met the Twins, so the climb is spread over floors 12 to 24 instead. The other two rows are still first estimates.
+The first estimate for Gaming ended x1.6 and x1.7. It hit the targets too, but punished a run that never met the Twins, so the climb is spread over floors 12 to 24 instead. The other two rows are first estimates, and are in the game now.
 
 How often each beats all 8 bosses, simulated the same way (Gaming as it is now, with 500 runs each):
 
@@ -543,23 +543,24 @@ How it works:
 No matching here, only the level. The maze is what ends real runs today, so this matters at least as much as the bosses. With tougher bosses on top, watch that Gaming doesn't become too hard overall. First guesses, since the simulator can't judge the maze:
 - Chilling: 2 more hearts, 2 hearts back per floor, twice as long safe after a hit, an ogre costs 1 heart, about a quarter fewer monsters (each pays more, so XP and gold stay the same), and you see 1 step farther, so floors go quickly
 - Gaming: as now
-- LOCKING IN: a heart back only every second floor, more monsters and faster ones, shorter torches. Warnings keep their length on every level, so what you've learned stays true
+- LOCKING IN: a heart back only every second floor, a quarter more monsters, 15% faster ones, and torches a third shorter (10 swipes). The extra monsters pay nothing: with pay, 500 shards beat all 8 bosses 41% of the time instead of about 10%. Warnings keep their length on every level, so what you've learned stays true
 
 ### Rules around it
 - A run keeps the level it began on. Changing it on the title screen only affects the next new run. Saves from before this count as Gaming
 - Title screen: one button showing the level, which opens a panel with the three and a line on each
-- A shortcut works on the level it was earned on, or an easier one
-- Wins are counted per level, and the backup code carries them
+- A shortcut works on the level it was earned on, or an easier one. You hold one for each level
+- The shard rate counts for everything a run pays, bets and vaults too, rounded up
+- Wins and the best floor are counted per level, and the backup code carries them
 
 ### Steps
 - [x] Teach `npm run sim` to play whole normal runs, and measure where the game stands
 - [x] Check that against real runs: around 200 shards, bosses easy, deaths in the maze
 - [x] Agree on Matt's targets for Gaming
-- [x] Give the bosses the Gaming row above, the new "as now" (`STRENGTH` in `src/battle.ts`). This is also the boss half of step 6 in "Late floors worth playing"
+- [x] Give the bosses the Gaming row above, the new "as now" (`boss` in `src/difficulty.ts`). This is also the boss half of step 6 in "Late floors worth playing"
 - [x] Make the colosseum keep up with them, up to floor 24: 200 shards won it 93 to 98% of the time in whole runs, and now 72 to 89%. 500 shards win it about 94%
-- [ ] The level itself: title screen button and panel, saved with the run, shards, records, backup code, help
-- [ ] Boss and colosseum strength for Chilling and LOCKING IN
-- [ ] Maze changes for each level
+- [x] The level itself: title screen button and panel, saved with the run, shards, records, backup code, help. The panel also opens by itself before your first new run
+- [x] Boss and colosseum strength for Chilling and LOCKING IN: the rows above. The colosseum changes as much as the boss of its zone
+- [x] Maze changes for each level
 - [ ] Build-matching: the power score, then its limits
 - [ ] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock
 - [ ] Tune by playing

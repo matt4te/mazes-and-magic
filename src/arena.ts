@@ -1,6 +1,7 @@
 // The colosseum behind a fake vault: who you fight there, and which spells you get to use. No Phaser here.
 // The fighters themselves are in BOSSES (src/battle.ts), and the fight follows the rules of any boss fight.
-import { ArenaKey, Battle, startArena } from './battle';
+import { ArenaKey, Battle, startArena, ZONE_FLOORS } from './battle';
+import { bossTimes, Mode } from './difficulty';
 import { Known, PAIRS, Spell, TRIOS } from './spells';
 
 export const ARENA_SPELLS = 3; // that the crowd lets you keep
@@ -48,7 +49,14 @@ export function arenaSpells(all: Known[]): Known[] {
   return shuffle(sets.filter((s) => cost(s) === best))[0].map((k) => ({ ...k }));
 }
 
+// The numbers above are for Gaming. The other levels change them as much as they change that zone's boss.
+const strengthOn = (floor: number, mode: Mode = 'gaming') => {
+  const { tough, might } = zoneOf(floor);
+  const times = bossTimes(mode, floor, ZONE_FLOORS) / bossTimes('gaming', floor, ZONE_FLOORS);
+  return { tough: tough * times, might: might * times };
+};
+
 /** The battle potion and Second wind stay out of it: they're for bosses. */
-export const arenaFight = (floor: number, hearts: number, playerLevel: number, perks: Parameters<typeof startArena>[5], { tough, might } = zoneOf(floor)): Battle => {
+export const arenaFight = (floor: number, hearts: number, playerLevel: number, perks: Parameters<typeof startArena>[5], { tough, might } = strengthOn(floor, perks?.mode)): Battle => {
   return startArena(arenaFoes(floor), tough, might, hearts, playerLevel, { ...perks, wind: false, potion: false });
 };

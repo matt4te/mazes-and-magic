@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { battleText, LAST_FLOOR, spellBonus } from './battle';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { fusionOf, lookOf } from './fusion';
+import { modeInfo } from './difficulty';
 import { Run, shardsEarned } from './run';
 import { ECHO_EVERY, runeInfo } from './runes';
 import { play } from './sound';
@@ -127,6 +128,7 @@ function runRows(run: Run, wind: boolean): Row[] {
     lines: [
       { msg: `${run.xp} of ${xpNeeded(run.playerLevel)} XP to level ${run.playerLevel + 1}`, color: MAZE },
       { msg: `${shards} shard${shards === 1 ? '' : 's'} earned, paid when the run ends`, color: '#9be8ff' },
+      ...(run.deep ? [] : [{ msg: `Difficulty: ${modeInfo(run.mode).name}`, color: modeInfo(run.mode).text }]),
       ...(left.length ? [{ msg: left.join(' · '), color: GOLD_TEXT }] : []),
     ],
   };

@@ -18,6 +18,7 @@ export const askedChampion = practising ? params.get('champion') : null; // &cha
 export const askedStrange = practising ? params.get('strange') : null; // &strange: every floor from 11 is a strange one; &strange=dark picks which (src/strange.ts)
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 
+export const askedMode = practising ? params.get('level') : null; // &level=chilling or locking: the difficulty (src/difficulty.ts)
 export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the Twins are on every floor from 11, and you hold a pair they can fuse; &fuse=shatter: you hold that fused spell already
 
 const memory = new Map<string, string | null>(); // null: deleted

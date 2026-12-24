@@ -4,10 +4,11 @@ import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, lastFloor, startBattle, 
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
+import { isMode, Mode, modeInfo } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
-import { practising, store } from './store';
+import { askedMode, practising, store } from './store';
 import { strangeFor, StrangeSpot } from './strange';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
@@ -51,6 +52,7 @@ export type Carry = {
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   hoards: number; // times you took a vault's shards this run
   start: number; // the floor this run began on: 1, or later by a shortcut
+  mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
 };
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
@@ -78,15 +80,43 @@ export const noOutcast = (): OutcastSpot => ({ floor: 0, game: pickGame(), playe
 const RUN_KEY = 'mm.run';
 const DEEP_KEY = 'mm.deep'; // the save of a `deep` run, so neither kind ever touches the other's
 const saveKey = (deep?: boolean) => (deep ? DEEP_KEY : RUN_KEY);
-export const BEST_KEY = 'mm.bestLevel';
 
-/** Keeps your deepest floor. A `deep` run doesn't count: the title screen shows this number. */
-export function recordFloor({ level: floor, deep }: Pick<Run, 'level' | 'deep'>) {
-  if (!deep && floor > Number(store.get(BEST_KEY) ?? 0)) store.set(BEST_KEY, String(floor));
+// ---- Difficulty levels ----
+
+const MODE_KEY = 'mm.mode'; // a setting, like the hero, so neither this nor the next is in the store or the backup code
+const ASKED_KEY = 'mm.modeAsked';
+
+/** LOCKING IN opens once a `deep` run has been beaten. A practice link can always ask for it. */
+export const modeOpen = (mode: Mode) => mode !== 'locking' || practising || deepWins() > 0;
+
+/** The level new runs begin on. */
+export function chosenMode(): Mode {
+  const mode = practising ? askedMode : localStorage.getItem(MODE_KEY);
+  return isMode(mode) && modeOpen(mode) ? mode : 'gaming';
+}
+export function chooseMode(mode: Mode) {
+  localStorage.setItem(MODE_KEY, mode);
+  localStorage.setItem(ASKED_KEY, 'yes');
+}
+/** Whether you've ever picked a level. The first new run asks. */
+export const modeAsked = () => practising || localStorage.getItem(ASKED_KEY) === 'yes';
+
+/** Records are kept for each level. Gaming has the keys from before there were levels. */
+export const modeKey = (key: string, mode: Mode) => (mode === 'gaming' ? key : `${key}.${mode}`);
+
+export const BEST_KEY = 'mm.bestLevel';
+export const bestFloor = (mode: Mode) => Number(store.get(modeKey(BEST_KEY, mode))) || 0;
+
+/** Keeps your deepest floor on each level. A `deep` run doesn't count: the title screen shows this number. */
+export function recordFloor({ level: floor, deep, mode }: Pick<Run, 'level' | 'deep' | 'mode'>) {
+  if (!deep && floor > bestFloor(mode)) store.set(modeKey(BEST_KEY, mode), String(floor));
 }
 
 export const WINS_KEY = 'mm.wins';
+/** Wins on every level together. */
 export const wins = () => Number(store.get(WINS_KEY) ?? 0);
+/** Wins on this level. Gaming's are the ones that aren't another's. */
+export const winsOn = (mode: Mode): number => (mode === 'gaming' ? Math.max(0, wins() - winsOn('chilling') - winsOn('locking')) : Number(store.get(modeKey(WINS_KEY, mode))) || 0);
 export const WIN_XP_KEY = 'mm.winXp';
 /** All the XP of your best win: what a `deep` run gets to spend. */
 export const bestWinXp = () => Number(store.get(WIN_XP_KEY)) || 0;
@@ -98,6 +128,7 @@ export const recordDeepWin = () => store.set(DEEP_WINS_KEY, String(deepWins() + 
 
 /** Call as the last boss falls, with the run as it was in the fight: his own XP is added here, since nothing else pays it. */
 export function recordWin(run: Run) {
+  if (run.mode !== 'gaming') store.set(modeKey(WINS_KEY, run.mode), String(winsOn(run.mode) + 1));
   store.set(WINS_KEY, String(wins() + 1));
   store.set(WIN_XP_KEY, String(Math.max(bestWinXp(), totalXp(run.playerLevel, run.xp) + XP_BOSS)));
 }
@@ -108,12 +139,14 @@ export const SHARDS_FLOOR = 1;
 export const SHARDS_BOSS = 3;
 export const SHARDS_BET = 5;
 
-export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'hoards' | 'deep'>;
+export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'hoards' | 'deep' | 'mode'>;
 
 /** What a floor and a boss pay in this kind of run. */
 export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 5 } : { floor: SHARDS_FLOOR, boss: SHARDS_BOSS });
 
-export const shardsEarned = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET + (c.hoards ?? 0) * VAULT_SHARDS;
+/** Before the difficulty level counts. */
+export const shardsBase = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET + (c.hoards ?? 0) * VAULT_SHARDS;
+export const shardsEarned = (c: Earnings) => Math.ceil(shardsBase(c) * modeInfo(c.mode).shards);
 
 /** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. */
 export function endRun(c: Earnings) {
@@ -123,7 +156,7 @@ export function endRun(c: Earnings) {
 
 // ---- Shortcuts ----
 
-// Beating a boss on a run from floor 1 earns the shortcut past it. You hold one, the deepest, until you use it.
+// Beating a boss on a run from floor 1 earns the shortcut past it. You hold the deepest until you use it.
 // `cards` and `slots` stand in for the level-ups and boss spell slots you skip, a little short of what a full run gives.
 export type Shortcut = { floor: number; cost: number; cards: number; slots: number };
 export const SHORTCUTS: Shortcut[] = [
@@ -134,17 +167,28 @@ export const SHORTCUTS: Shortcut[] = [
 export const SHORTCUT_KEY = 'mm.shortcut';
 
 // Shortcuts from when bosses were five floors apart led to 6, 11 and 16: those now lead to the next one down.
-export const heldShortcut = () => {
-  const floor = Number(store.get(SHORTCUT_KEY) ?? 0);
+const shortcutOn = (mode: Mode) => {
+  const floor = Number(store.get(modeKey(SHORTCUT_KEY, mode)) ?? 0);
   return floor > 0 ? (SHORTCUTS.find((s) => s.floor >= floor) ?? null) : null;
 };
+
+// You hold one for each level it was earned on. It works there and on the easier ones.
+const HARDER: Record<Mode, Mode[]> = { chilling: ['chilling', 'gaming', 'locking'], gaming: ['gaming', 'locking'], locking: ['locking'] };
+/** The deepest shortcut a run on this level could use, and the level it's from (its own, if that's as deep). */
+export function heldShortcut(mode = chosenMode()): (Shortcut & { from: Mode }) | null {
+  const held = HARDER[mode].flatMap((from) => {
+    const s = shortcutOn(from);
+    return s ? [{ ...s, from }] : [];
+  });
+  return held.sort((a, b) => b.floor - a.floor)[0] ?? null;
+}
 
 /** Call when this run beats its floor's boss. Returns the shortcut if that earned you a better one than you had. */
 export function earnShortcut(run: Run) {
   if (practising) return null;
   const won = run.start === 1 ? SHORTCUTS.find((s) => s.floor === run.level + 1) : undefined;
-  if (!won || won.floor <= (heldShortcut()?.floor ?? 0)) return null;
-  store.set(SHORTCUT_KEY, String(won.floor));
+  if (!won || won.floor <= (shortcutOn(run.mode)?.floor ?? 0)) return null;
+  store.set(modeKey(SHORTCUT_KEY, run.mode), String(won.floor));
   return won;
 }
 
@@ -154,13 +198,13 @@ export function takeShortcut(): Run | null {
   if (!s || bankedShards() < s.cost) return null;
   const run = newRun(s);
   saveRun(run);
-  store.remove(SHORTCUT_KEY);
+  store.remove(modeKey(SHORTCUT_KEY, s.from));
   addShards(-s.cost);
   return run;
 }
 
 /** A run with everything you own, from floor 1 or past a shortcut. */
-export function newRun(from?: Shortcut): Run {
+export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   const perks = ownedPerks();
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
   const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
@@ -171,7 +215,7 @@ export function newRun(from?: Shortcut): Run {
   return {
     level: from?.floor ?? 1,
     charges,
-    hearts: maxHearts(perks),
+    hearts: maxHearts(perks, mode),
     gold: startGold(perks, from?.floor ?? 1),
     bag: [],
     shield: false,
@@ -202,6 +246,7 @@ export function newRun(from?: Shortcut): Run {
     vault,
     hoards: 0,
     start: from?.floor ?? 1,
+    mode,
     deep: false,
   };
 }
@@ -274,7 +319,7 @@ export function finishDraft(d: Draft, spells: Known[]): Run {
 
 /** A `deep` run with these spells, at the level your best win's XP makes. Its ranks are already spent on them, and levels past the last rank wait as level-ups, which deal boons. */
 export function newDeepRun(spells: Known[]): Run {
-  const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, and gold for the prices down there
+  const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }, 'gaming'); // with your upgrades, and gold for the prices down there. The levels don't change these runs yet
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
   return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), deep: true };
@@ -282,7 +327,7 @@ export function newDeepRun(spells: Known[]): Run {
 
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
-export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes });
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode });
 export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, fightPerks(run));
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
@@ -299,6 +344,9 @@ export function bossSpoils(c: Carry) {
   if (!c.shield) c.shield = true;
   else if (c.bag.length < bagSize(c.perks)) c.bag = [...c.bag, 'shield'];
 }
+
+/** Hearts back for clearing `floor`, by the level you play on. */
+export const heartsAfter = (c: Carry, floor: number) => Math.min(maxHearts(c.perks, c.mode), c.hearts + modeInfo(c.mode).heal(floor));
 
 /** What the Head start boon does as you reach a new floor. Call it once, on the run about to be saved for that floor. */
 export function arrive(c: Carry) {
@@ -324,7 +372,7 @@ export function addXp(c: Carry, n: number) {
 const bossesAhead = (c: Carry) => Math.floor((c.start - 1) / ZONE_FLOORS) + c.beaten < lastFloor(c.deep) / ZONE_FLOORS - 1;
 
 // Boons, once no spell can rank up. The new spells you could swap for are dealt with them, so looking at those can't reroll either.
-const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
+const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks, c.mode), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
 
 // Deals the cards for the next choice waiting, if there is one. Hearts and charges must be up to date, since boons depend on them.
 export function nextCards(c: Carry) {
@@ -343,7 +391,7 @@ export function rerollCards(c: Carry) {
 function takeBoon(c: Carry, key: BoonKey, on = boonTargets(key, c)[0]) {
   c.boons = { ...c.boons, [key]: (c.boons[key] ?? 0) + 1 };
   if (key === 'well') c.well = on;
-  else if (key === 'heart') c.hearts = Math.min(maxHearts(c.perks), c.hearts + 1);
+  else if (key === 'heart') c.hearts = Math.min(maxHearts(c.perks, c.mode), c.hearts + 1);
   else if (key === 'gold') c.gold += BOON_GOLD;
   else if (key === 'charge' && on) c.charges[on] = Math.max(c.charges[on], Math.min(holdsUpTo(c, on), c.charges[on] + BOON_CHARGES));
 }
@@ -386,6 +434,8 @@ export function loadRun(deep = false): Run | null {
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map(cleanKnown);
     const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
+    const mode = !deep && isMode(r.mode) ? r.mode : 'gaming';
+    const most = maxHearts(perks, mode);
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
     const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
     const smith = smithFor(level, r.smith, outcast.floor);
@@ -393,7 +443,7 @@ export function loadRun(deep = false): Run | null {
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
-      hearts: Math.min(maxHearts(perks), Math.max(1, r.hearts ?? maxHearts(perks))),
+      hearts: Math.min(most, Math.max(1, r.hearts ?? most)),
       gold: r.gold ?? 0,
       bag: Array.isArray(r.bag) ? r.bag.slice(0, bagSize(perks)) : [],
       shield: r.shield ?? false,
@@ -424,6 +474,7 @@ export function loadRun(deep = false): Run | null {
       vault,
       hoards: r.hoards ?? 0,
       start: r.start ?? 1,
+      mode,
       deep,
     };
     const boss = bossOn(run.level);

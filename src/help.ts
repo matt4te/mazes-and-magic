@@ -22,8 +22,8 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
   { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for 15 swipes, even through smoke.' },
   { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },
+  { icon: { dot: 0x4fd69c }, label: 'Difficulty', color: '#7ff0bf', text: 'Pick a level on the title screen. A run keeps the one it began on. Chilling gives you 2 more hearts, 2 back for each floor, more time after a hit and a longer view, with fewer monsters, weaker bosses, ogres that cost 1 heart, and three quarters of the shards.' },
   { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
-  { icon: { sprite: 'book' }, label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons instead: bonuses for the rest of the run. Big ones come once each, small ones can repeat. You can still swap a spell.', indent: true },
   { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music and sound on or off on the title screen or in the pause menu. An iPhone\'s silent switch mutes both. The pause menu can also turn off screen shake.' },
 ], [
@@ -34,6 +34,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'icon-freeze' }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit until they thaw.', indent: true },
   { icon: { sprite: 'icon-ward' }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
   { icon: { sprite: 'icon-banish' }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
+  { icon: { sprite: 'book' }, label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons instead: bonuses for the rest of the run. Big ones come once each, small ones can repeat. You can still swap a spell.' },
 ], [
   { icon: { sprite: 'orb' }, label: 'More spells', color: '#c77dff', text: 'Find these by leveling up.' },
   { icon: { sprite: 'icon-lightning' }, label: 'Lightning', color: '#fff27a', text: 'Tap, then swipe at an enemy to kill it. The bolt jumps on to another within 4 cells, even around corners. It only stuns ogres.', indent: true },

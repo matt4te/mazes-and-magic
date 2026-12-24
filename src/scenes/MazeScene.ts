@@ -9,7 +9,7 @@ import type { Descent } from './DescentScene';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossOn, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
-import { addXp, applyCard, arrive, Carry, endRun, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
+import { addXp, applyCard, arrive, Carry, endRun, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
 import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, RUNES, Runes, runeTargets, SHELTER_MS, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
 import { fuse, fusionInfo, fusionOf, lookOf, twinsDone, twinsFor, twinsGoOn, TwinsSpot } from '../fusion';
 import type { TwinsVisit } from './TwinsScene';
@@ -23,6 +23,7 @@ import { practising } from '../store';
 import { markPlayed } from '../games';
 import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
+import { crowd, Mode, modeInfo } from '../difficulty';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -190,6 +191,7 @@ type Enemy = {
   hexed: number; // ms of Hex left: wanders like a looter
   ice: Phaser.GameObjects.Rectangle | null;
   sipped?: boolean; // Siphon, fused, had its heart already
+  moreXp: number; // on top of the usual, for a monster that isn't here on this difficulty level
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
   thief: boolean; // a rat met head-on: it pays no gold
   lamp: boolean; // moth: it has your light
@@ -354,7 +356,6 @@ const OGRE_WINDUP_MS = 1000;
 const OGRE_STUN_MS = 2000;
 const OGRE_REST_MS = 1200; // after a slam that landed, or after you ran into its face
 const BOUNCE_MS = 140; // being thrown back off an ogre
-const OGRE_DAMAGE = 2; // hearts, for a slam, for gliding into its face, or if a hexed one walks into you
 const GHOST_SIGHT = 5; // cells, walls ignored: closer than this it comes for you
 const GHOST_GLIMPSE = 3; // you see it this many cells away, even inside the walls
 const GHOST_DRIFT_MS = 950;
@@ -383,6 +384,9 @@ export class MazeScene extends Phaser.Scene {
   private sight = new Map<string, number>(); // cells the player can see right now
   private hearts = 3;
   private maxHearts = 3;
+  private heartSize = 3; // smaller when there are many
+  private mode: Mode = 'gaming'; // the difficulty level: `rules` has what it changes
+  private rules = modeInfo('gaming');
   private perks: Perks = {}; // the permanent upgrades this run has
   private boons: Boons = {}; // taken this run
   private well: Spell | null = null; // the spell with the Deep well boon
@@ -574,7 +578,9 @@ export class MazeScene extends Phaser.Scene {
   init(data: { level?: number } & Partial<Carry>) {
     this.level = data.level ?? 1;
     this.perks = { ...data.perks };
-    this.maxHearts = maxHearts(this.perks);
+    this.mode = data.mode ?? 'gaming';
+    this.rules = modeInfo(this.mode);
+    this.maxHearts = maxHearts(this.perks, this.mode);
     this.hearts = data.hearts ?? this.maxHearts;
     this.wind = data.wind ?? false;
     this.boons = { ...data.boons };
@@ -764,6 +770,7 @@ export class MazeScene extends Phaser.Scene {
       vault: { ...this.vaultSpot, taken: [...this.vaultSpot.taken] },
       hoards: this.hoards,
       start: this.startFloor,
+      mode: this.mode,
       deep: this.deep,
     };
   }
@@ -796,9 +803,11 @@ export class MazeScene extends Phaser.Scene {
     slab(92, 248);
     slab(1212, 212);
     this.add.text(130, 138, `Floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '30px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_HUD);
-    for (let i = 0; i < this.maxHearts; i++) this.heartImgs.push(this.add.image(360 + (i - (this.maxHearts - 1) / 2) * 54, 145, 'heart').setScale(3).setDepth(DEPTH_HUD));
-    if (this.wind) this.windIcon = this.add.image(360 + (this.maxHearts / 2) * 54 + 20, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
-    if (this.footing) this.bootsIcon = this.add.image(360 - (this.maxHearts / 2) * 54 - 16, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
+    const gap = Math.min(54, 270 / this.maxHearts); // up to five at full size: more must still fit between the floor and the gold
+    this.heartSize = (3 * gap) / 54;
+    for (let i = 0; i < this.maxHearts; i++) this.heartImgs.push(this.add.image(360 + (i - (this.maxHearts - 1) / 2) * gap, 145, 'heart').setScale(this.heartSize).setDepth(DEPTH_HUD));
+    if (this.wind) this.windIcon = this.add.image(360 + (this.maxHearts / 2) * gap + 20, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
+    if (this.footing) this.bootsIcon = this.add.image(360 - (this.maxHearts / 2) * gap - 16, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
     this.updateHearts();
     this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6).setDepth(DEPTH_HUD);
     this.goldText = this.add.text(608, 145, '', { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
@@ -976,7 +985,7 @@ export class MazeScene extends Phaser.Scene {
   private vision() {
     if (this.lampThief) return 1;
     const torch = (this.perks.torch ?? 0) >= 3 ? TORCH_BONUS_BEST : TORCH_BONUS;
-    return (this.is('dark') ? DARK_VISION : VISION + (this.perks.sight ?? 0)) + (this.torchLeft > 0 ? torch : 0);
+    return (this.is('dark') ? DARK_VISION : VISION + (this.perks.sight ?? 0) + this.rules.sight) + (this.torchLeft > 0 ? torch : 0);
   }
 
   // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
@@ -1002,7 +1011,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private torchSwipes() {
-    return TORCH_SWIPES + boonSwipes(this.boons);
+    return Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons);
   }
 
   // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
@@ -1191,6 +1200,7 @@ export class MazeScene extends Phaser.Scene {
 
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(); // swallows taps
     const title = this.add.text(360, 330, 'Paused', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '72px', color: '#e9d8ff' }).setOrigin(0.5);
+    const mode = this.add.text(360, 390, this.deep ? '' : this.rules.name, { fontFamily: READ_FONT, fontSize: '28px', color: this.rules.text }).setOrigin(0.5); // the difficulty level
     const resume = this.makeButton(360, 470, 420, 100, 'Resume', 38, () => this.resume());
     const build = this.makeButton(360, 600, 420, 100, 'Your build', 38, () => this.showBuild());
     const quit = this.makeButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this));
@@ -1220,7 +1230,7 @@ export class MazeScene extends Phaser.Scene {
     const strange = this.add
       .text(360, 185, twist ? `${twist.name}\n${twist.about}` : '', { fontFamily: READ_FONT, fontSize: '24px', color: twist ? twist.text : '#ffffff', align: 'center', wordWrap: { width: 620 } })
       .setOrigin(0.5);
-    this.pauseMenu = this.add.container(0, 0, [shade, title, ...(twist ? [frame(this, 360, 185, 672, strange.height + 30, DULL, PANEL)] : []), strange, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
+    this.pauseMenu = this.add.container(0, 0, [shade, title, mode, ...(twist ? [frame(this, 360, 185, 672, strange.height + 30, DULL, PANEL)] : []), strange, resume, build, quit, ...toggles, shaking, ...hops, note]).setDepth(DEPTH_MENU).setVisible(false);
   }
 
   private pause() {
@@ -1269,6 +1279,24 @@ export class MazeScene extends Phaser.Scene {
     return who;
   }
 
+  /** The gold one drops. */
+  private goldOf(kind: Kind) {
+    return (['ogre', 'necromancer', 'double', 'mage', 'gargoyle', 'hellhound'].includes(kind) ? 2 : 1) * this.killPay();
+  }
+
+  // What the monsters missing on an easier level would have paid goes to the ones that are here, to one of the same kind if it can.
+  private sharePay(gone: Kind[]) {
+    for (const kind of gone) {
+      const same = this.enemies.filter((e) => e.kind === kind);
+      const from = same.length ? same : this.enemies.filter((e) => e.kind !== 'rat' && e.kind !== 'ratKing');
+      const least = Math.min(...from.map((e) => e.moreXp));
+      const heir = from.find((e) => e.moreXp === least);
+      if (!heir) continue;
+      heir.gold += this.goldOf(kind);
+      heir.moreXp += KILL_XP[kind] * this.killPay();
+    }
+  }
+
   // Never on the goal or within ENEMY_SAFE walking steps of the start (so no goblin can see you at the start).
   private spawnEnemies() {
     const cells: [number, number][] = [];
@@ -1279,7 +1307,7 @@ export class MazeScene extends Phaser.Scene {
       cells.push([x, y]);
     }
     Phaser.Utils.Array.Shuffle(cells);
-    const who = this.whoLives();
+    const { who, gone, more } = crowd(this.whoLives(), this.mode);
     const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
     const able = kinds.flatMap((k, i) => (CHAMPION_KINDS.includes(k) && !(k === 'rat' && this.champion.trick === 'fast') && i < cells.length ? [i] : [])); // rats are fast already
     const champ = this.champion.trick && able.length ? (Phaser.Utils.Array.GetRandom(able) as number) : -1;
@@ -1294,6 +1322,12 @@ export class MazeScene extends Phaser.Scene {
       if (kind === 'ratKing') [x, y] = cells.find(([kx, ky]) => fromStart.get(`${kx},${ky}`)! >= KING_SAFE && !this.enemyAt(kx, ky)) ?? [x, y];
       this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + Math.random() * 900, i === champ ? this.champion.trick : null);
     });
+    this.sharePay(gone);
+    // And the extra ones on a harder level pay nothing, like a skeleton that has risen again.
+    for (const kind of more) {
+      const extra = this.enemies.find((e) => e.kind === kind && !e.champ && e.gold > 0);
+      if (extra) extra.gold = 0;
+    }
   }
 
   // `champ`: the trick, for a champion; `half`: it's what one split into.
@@ -1306,8 +1340,8 @@ export class MazeScene extends Phaser.Scene {
     const color = champ ? trickInfo(champ).color : 0xffc83d;
     const aura = champ || kind === 'ratKing' ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
     const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
-    const gold = (kind === 'ogre' || kind === 'necromancer' || kind === 'double' || kind === 'mage' || kind === 'gargoyle' || kind === 'hellhound' ? 2 : 1) * this.killPay();
-    const e: Enemy = { lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, phase: Math.random() * 10, img };
+    const gold = this.goldOf(kind);
+    const e: Enemy = { lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     this.dressChampion(e, 0);
@@ -1440,7 +1474,9 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private stepMs(e: Enemy) {
-    return this.paceMs(e) * (e.champ === 'fast' ? CHAMPION_PACE : 1);
+    // Not whatever runs from you, or it could never be caught, nor your double, which has to keep step with you.
+    const hastens = !['treasure', 'necromancer', 'ratKing', 'double'].includes(e.kind);
+    return (this.paceMs(e) * (e.champ === 'fast' ? CHAMPION_PACE : 1)) / (hastens ? this.rules.haste : 1);
   }
 
   private paceMs(e: Enemy) {
@@ -1707,7 +1743,7 @@ export class MazeScene extends Phaser.Scene {
       this.hearts++;
       this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
       this.updateHearts();
-      this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
+      this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
       got('+1 heart', '#ff8a9a');
     } else if (loot.kind === 'shield') {
       this.shield = this.saved.shield = true;
@@ -2319,7 +2355,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.enemyInSight(e)) shake(this, 140, 0.007);
     if (hit) {
       e.wait = OGRE_REST_MS;
-      this.hurt(OGRE_DAMAGE, e);
+      this.hurt(this.rules.ogre, e);
       return;
     }
     this.stun(e);
@@ -2523,7 +2559,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
-      if (!playerMoving) this.hurt(OGRE_DAMAGE, e);
+      if (!playerMoving) this.hurt(this.rules.ogre, e);
       if (!e.dead) this.backOff(e);
       return;
     }
@@ -2580,7 +2616,7 @@ export class MazeScene extends Phaser.Scene {
     if (faceOn) {
       this.calm(e);
       e.wait = OGRE_REST_MS;
-      this.hurt(OGRE_DAMAGE, e);
+      this.hurt(this.rules.ogre, e);
       return;
     }
     e.wait = 0;
@@ -2769,7 +2805,7 @@ export class MazeScene extends Phaser.Scene {
       this.burst(img.x, img.y, [0x8ab4ff, 0xe3f0ff], 8);
     }
     if (e.gold > 0) {
-      const xp = KILL_XP[e.kind] * this.killPay();
+      const xp = KILL_XP[e.kind] * this.killPay() + e.moreXp;
       const pay = e.thief ? 0 : e.gold * (by && this.halves(by).some((s) => this.carved[s] === 'greed') ? GREED_TIMES : 1);
       this.gold += pay;
       if (pay) play('gold');
@@ -3485,9 +3521,13 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Hearts ----
 
+  private safeRate() {
+    return safeTimes(this.boons) * this.rules.safe;
+  }
+
   /** How long nothing can hurt you after a hit. */
   private safeMs() {
-    return INVULN_MS * safeTimes(this.boons);
+    return INVULN_MS * this.safeRate();
   }
 
   private updateHearts() {
@@ -3503,7 +3543,7 @@ export class MazeScene extends Phaser.Scene {
       this.heartbeat = undefined;
       this.danger?.destroy();
       this.danger = undefined;
-      this.heartImgs[0].setScale(3);
+      this.heartImgs[0].setScale(this.heartSize);
       return;
     }
     this.makeDangerTexture();
@@ -3518,7 +3558,7 @@ export class MazeScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
       onUpdate: (t) => {
         const beat = t.getValue() ?? 0;
-        this.heartImgs[0].setScale(3 + beat * 0.7);
+        this.heartImgs[0].setScale(this.heartSize * (1 + beat * 0.23));
         this.danger?.setAlpha(0.35 + beat * 0.35);
       },
     });
@@ -3555,7 +3595,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.hearts > 0) this.save();
     this.updateHearts();
     const lost = this.heartImgs.slice(this.hearts, had);
-    this.tweens.add({ targets: lost, scale: 4.2, duration: 120, yoyo: true });
+    this.tweens.add({ targets: lost, scale: this.heartSize * 1.4, duration: 120, yoyo: true });
     this.invulnUntil = this.time.now + this.safeMs();
     // An ogre's two hearts land much harder than one.
     const big = n > 1;
@@ -3563,7 +3603,7 @@ export class MazeScene extends Phaser.Scene {
     shake(this, big ? 300 : 160, big ? 0.018 : 0.008);
     hitStop(this, big ? 110 : 60);
     if (big) this.burst(this.player.x, this.player.y, [0xff3b3b, 0xff8a80, 0xffffff], 18);
-    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: 5 * safeTimes(this.boons) - 1, onComplete: () => this.player.setAlpha(1) });
+    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver();
   }
 
@@ -4929,7 +4969,7 @@ export class MazeScene extends Phaser.Scene {
     this.hearts = Math.min(this.maxHearts, had + (e.hexed > 0 && paired(this.spells, 'siphon') ? 2 : 1));
     play('heal');
     this.updateHearts();
-    this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: 4.2, duration: 120, yoyo: true });
+    this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: this.heartSize * 1.4, duration: 120, yoyo: true });
     this.floatText(this.player.x, this.player.y, this.hearts - had > 1 ? '+2 hearts' : '+1 heart', '#ff8a9a');
     if (this.hearts - had > 1) this.floatPair('siphon', from);
     // The life flows from the kill to you.
@@ -5011,7 +5051,7 @@ export class MazeScene extends Phaser.Scene {
     if (healed) {
       play('heal');
       this.updateHearts();
-      this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: 4.2, duration: 120, yoyo: true });
+      this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: this.heartSize * 1.4, duration: 120, yoyo: true });
     }
     if (spare) {
       this.shield = true;
@@ -5725,7 +5765,7 @@ export class MazeScene extends Phaser.Scene {
     play('hurt');
     this.hearts--;
     this.updateHearts();
-    this.tweens.add({ targets: this.heartImgs[this.hearts], scale: 4.2, duration: 120, yoyo: true });
+    this.tweens.add({ targets: this.heartImgs[this.hearts], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
     this.cameras.main.flash(200, 200, 30, 50);
     this.floatText(this.player.x, this.player.y, '-1 heart', '#ff8a9a');
   }
@@ -6327,7 +6367,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.spendSaved('heart')) this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
     this.save();
     this.updateHearts();
-    this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: 4.2, duration: 120, yoyo: true });
+    this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
     this.burst(this.player.x, this.player.y, [0xe8384f, 0xffb3bf], 10);
     this.floatText(this.player.x, this.player.y, '+1 heart', '#ff8a9a');
   }
@@ -6380,9 +6420,9 @@ export class MazeScene extends Phaser.Scene {
       this.cameras.main.fadeOut(900, 60, 0, 10);
     } else {
       recordFloor(run);
+      run.hearts = heartsAfter(run, run.level);
       run.level++;
       run.cleared++;
-      run.hearts = Math.min(this.maxHearts, run.hearts + 1);
       arrive(run);
       this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}`).setColor('#ffd166');
     }
