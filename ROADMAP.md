@@ -615,5 +615,105 @@ Steps
 - [x] His arrival on the title screen, and the rescued heroes in the backup code
 - [x] Wick, a friendly demon, somewhere in Phase 10
 
+## After the review
+Picked by Matt from the review on 2026-12-24. Each one gets scoped with him before it's built. No rebalancing after each feature: one pass at the end, from his run logs.
+
+Foundations
+- [ ] Run log. The last 100 runs, kept quietly on the phone (not practice), with a "Copy log" button on the run history page (in Settings), to paste to Claude. For each run: difficulty, hero, upgrades, spells, floors, bosses, gold, swipes, time, every heart lost (what took it and where) and what ended it
+- [ ] Seeds: one number for each floor decides its maze, monsters, items and traps, so it can be made again. Closing and reopening the app gives the same maze (it used to give a new one). The daily dungeon needs it
+- [ ] Auto-pause: leaving the app opens the pause menu in the maze. Timed games (the Outcast's, Orbit, the hoard) stop behind a cover that hides the board, with a 3-second countdown when you come back
+- [ ] Settings: replaces the difficulty button on the title screen. Holds difficulty, run history, backup, music, sound and screen shake
+- [ ] End screen: says what killed you, and a "Run details" button opens a page with your build, time, swipes, kills, gold, hearts lost and to what, and one highlight
+- [ ] Run history: totals at the top (runs, wins, deepest floor, deadliest monster, most used spell), then the runs. A tap opens the same details page
+- [ ] First-meeting cards: the game stops for a picture, a name and one line, the first time you see each monster, trap, person and boss. Everyone sees them all once, Matt too. Secret things show only a name, and a false door gets its card once it bites. Also starts the count of what you've met and killed, for the bestiary and feats
+
+The maze
+- [ ] Snappier swipes: move as soon as the swipe is clear, not when the finger lifts, and remember one swipe made mid-glide. A hit forgets it
+- [ ] Corridor run: keep the finger down to follow the corridor. Stops at junctions, people, visible traps, or a monster coming into view. Lifting stops at the next corner. Each corner still counts as a swipe for torches and spells. Aimed spells never run on
+- [ ] Loops: none on floor 1, then 1 or 2, rising to 4 on the biggest floors. They never use up a dead end, which traders, vaults, exits and catching the treasure goblin need. Simulated at full size, the shortest way to the exit drops from 112 swipes to 79 with 2 loops and 62 with 4
+- [ ] Varied starts: anywhere along the outer edge, not in the middle, so the exit can still be far away
+- [ ] A shape and terrain for each zone (below). Every floor is checked, so terrain can never trap you or block the exit
+- Ice: patches of pale blue floor where you slide past openings, until a wall or the end of the ice. A swipe made while sliding turns you at the next opening that way. Slower than a normal glide, with openings a few cells in, so there's time to swipe. Monsters aren't affected, and hitting one ends the slide
+- Violet torches light the few cells around them, even through the fog
+- The maze changes ship all together. The Waking Dark gets loops and varied starts, but no new terrain
+- To watch in the run logs: long halls make goblins, rogues and wall arrows more dangerous, since they need straight lines
+
+| Floors | Zone | Shape | Terrain |
+|---|---|---|---|
+| 1-3 | Goblin Warrens | Branchy | None |
+| 4-6 | Webbed Hollow | Long halls | Webs, as now |
+| 7-9 | Violet Crypt | Winding, as now | Violet torches on the walls |
+| 10-12 | Frozen Catacombs | Long halls | Ice |
+| 13-15 | Ember Forge | Branchy | Conveyor belts |
+| 16-18 | Spectral Deep | Winding | Walls that fade in and out |
+| 19-21 | Mirror Halls | Symmetrical | One-way gates |
+| 22-24 | Wizard's Sanctum | Different each floor | A mix of the four above |
+
+Early floors
+- [ ] Champions: one in every zone, from floor 1 on, with the same prizes as now. Tricks arrive one at a time: splits from the start, shielded from floor 4, fast from 7
+- [ ] Early strange floors, about one a run on floors 4 to 9. Lantern night (new): no fog, half again as many monsters. Payday (new): only looters, each with double gold. The goblin market from floor 7. Pitch dark and the Rat king stay at 11 and deeper
+- [ ] Relics: passive items for the run that change how you move and explore, not more boss damage. Pick 1 of 3 on floor 2, then after the bosses on floors 6, 12 and 18. Feats can unlock more later
+
+| Relic | What it does |
+|---|---|
+| Ram's horn | Gliding 6+ cells kills any ordinary monster, even head-on |
+| Soft shoes | Monsters notice you from 2 cells closer |
+| Magnet stone | Items within 2 cells fly to you |
+| Grave dust | Skeletons never rise again |
+| Miser's coin | A hit takes 8 gold instead of a heart, if you have it |
+| Twin orb | Orbs charge two spells, but there are half as many |
+| Glass heart | 2 more hearts, but only bosses heal you between floors |
+| Spring heel | Once a floor, hit the same wall twice to break it |
+| Old compass | Points to the exit for your first 5 swipes on a floor |
+| Moth lantern | Torches last twice as long, but ghosts see you from farther |
+
+- [ ] Cursed chests: about three a run from floor 3, in dead ends. The prize and the curse are both shown before you decide. One curse at a time, lifted after you clear three floors. Prizes: a relic, a spell rank, or full hearts and a shield. Curses: see 1 step less, monsters notice you from farther, trader prices double, or no heart for clearing a floor
+- [ ] Fork in the stairs, once a zone: two doors, each with a hint that always means the same. "Something growls" is a champion, "It smells of gold" the treasure goblin, "Chains rattle" a cursed chest, "A strange light" a strange floor, "Silence" fewer monsters and less pay
+- The Waking Dark gets relics (one picked with the draft) and cursed chests, but no fork
+
+Variety
+- [ ] Alternate bosses, starting with three. Each can only turn up once you've beaten the usual boss there, and then it's a coin flip. The Evil Wizard takes the shapes of the bosses you met on that run
+
+| Floor | Boss | Trick |
+|---|---|---|
+| 9 | Candle Monk | Lights a candle each turn, and four mean a huge blow. Every hit you land snuffs one |
+| 12 | Frost Queen | Do the same thing twice in a row and she freezes it for 3 turns |
+| 15 | Magma Wyrm | Dives under the lava, where only burning reaches it, then surfaces weak for 2 turns |
+
+- [ ] Two more Outcast games. Rat race: swipe through a small maze before his rat gets through its own. Fireflies: tap 12 in 15 seconds, but not the wasps. No sliding puzzles: the Binding didn't click
+- [ ] Redesign Moon Girl, who looks too much like Sailor Moon, together with the perks
+- [ ] A perk for each hero, with no drawbacks
+
+| Hero | Perk |
+|---|---|
+| Wizard | One extra card reroll a run |
+| Broom Rider | Dodges the first hit in every zone |
+| Ember Rogue | Starts each floor with a torch lit for 10 swipes |
+| Moon Girl | Her first spell on each floor has a 1 in 3 chance to be free |
+| Moose | Rats can't steal his gold |
+| Wick | A bonus heart in the Waking Dark |
+| Gibbz | His shell takes the first hit in every boss fight |
+
+- [ ] Gibbz the turtle, a lost hero on a floor from 7 to 12. When a monster touches him he hides in his shell for a few seconds, and a second touch sends him away. Matt approves every line he says
+- [ ] Reminder for Matt: ask his daughter if she wants to design another hero
+
+Last
+- [ ] Balance pass over everything above, from the run logs
+
+## Before the App Store
+Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
+- [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build
+- [ ] Safer saves: move progress out of localStorage, which the phone may wipe
+- [ ] Vibration on hits, walls and boss blows
+- [ ] Bestiary: monsters, traps, bosses and spells fill in as you meet them. Phase 10 pages stay hidden until the unlock
+- [ ] Feats: a visible list of goals that pay shards, looks or unlocks
+- [ ] Daily dungeon: the same run for everyone, one try, with a result to share
+- [ ] Endless mode, after the true ending
+- [ ] Boss rush: every boss in a row, against the clock
+- [ ] Keepsakes: the people you meet warm to you over many runs, then give you a relic to start with
+- [ ] Playable first floor: teach swiping, fog and one spell in play
+- [ ] Use the full screen on tall phones
+- [ ] Check the name: Steam has a similar game called Mazes and Mages
+
 ## Packaging
 - [ ] Capacitor wrap for App Store / Play Store
