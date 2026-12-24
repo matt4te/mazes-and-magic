@@ -5832,7 +5832,6 @@ export class MazeScene extends Phaser.Scene {
   private meetTwins() {
     if (this.paused || this.done) return;
     const visit: TwinsVisit = {
-      floor: this.level,
       visit: this.twinsSpot.visit,
       goOn: twinsGoOn(this.level, this.deep),
       hearts: this.hearts,

@@ -1,6 +1,6 @@
 // Fusion: what the Twins do. Two spells of a pair, both at the highest rank, become one stronger spell on one button, which frees a slot.
 // This says what each fusion is, who can have it, and which floors the Twins are on. No Phaser here. What the spells do is in MazeScene
-// (look for `fused(`) and takeTurn() in src/battle.ts; the Twins' talk is TwinsScene, and their game src/binding.ts.
+// (look for `fused(`) and takeTurn() in src/battle.ts; the Twins' talk is TwinsScene, and their game src/orbit.ts.
 import type { Carry } from './run';
 import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo } from './spells';
 import { askedFuse } from './store';

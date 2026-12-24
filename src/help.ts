@@ -99,7 +99,7 @@ export const HELP: HelpLine[][] = [[
   ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
 ], [
   { icon: { sprite: 'twins' }, label: 'The Twins', color: '#8ff0e0', text: 'Two mages in one robe, from floor 11. Bring them both spells of a pair at rank 5 and they fuse them into one stronger spell for the rest of the run. That frees a slot for a new spell at rank 1. With nothing to fuse, they wait for you further down. Turn them down and they come back later in the run, once.' },
-  { icon: { sprite: 'heart' }, label: 'The Binding', color: '#ff8a9a', text: 'To fuse, bring two spirits together on 3 boards. Each swipe moves both, but one mirrors left and right. Avoid the pits, and don\'t run out of swipes. Failing costs a heart, never your last, and you can try again.' },
+  { icon: { sprite: 'heart' }, label: 'Orbit', color: '#ff8a9a', text: 'The Twins\' game. Your two spells circle a ring in opposite directions. Tap at the moment they cross, for 3 rounds. The first crossing of each round is free, to watch. After that a tap too early, or a crossing you let go by, snaps a strand, and three end it. Failing costs a heart, never your last, and you can try again.' },
   { icon: { sprite: 'orb' }, label: 'Fused spells', color: '#ffd166', text: 'A fused spell still counts as both of its halves for pairs and trios, and keeps their runes. One charge casts it, and you can\'t swap it away.' },
 ], [
   { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Seven pairs, seven fused spells.' },

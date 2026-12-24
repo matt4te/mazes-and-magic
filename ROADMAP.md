@@ -346,7 +346,8 @@ Step 3: a use for XP and gold once you're maxed
 - [x] The Runesmith: on one floor in each of 10 to 14, 15 to 19 and 20 to 23. He shows three runes and carves one on a spell for 25, 30 or 35 gold, for the rest of the run. Echo (every 4th cast free), Haste (first cast on a floor free, ready a turn sooner in a fight), Shelter (safe for 2s, 15% less damage that turn), Greed (its kills pay double, +5 gold for a final blow). Simulated: none of them moves a boss fight much. Prices are a first guess, to tune after playing
 - [x] Boons and the Runesmith in Phase 10 as well. Matt's call: nothing you like in a normal run should be missing there
 - [x] Fusion, the big one. The Twins (from floor 11, and once more from 16) fuse a pair with both spells at rank 5 into one stronger spell for the rest of the run, which frees a slot for a new spell at rank 1. All seven pairs have a fused spell of their own. With nothing to fuse, they follow you down until there is. In Phase 10 as well
-- [x] The Binding, their mini game: every swipe moves two spirits, one mirrored left and right. Bring them together on three boards (plain, with pits, both on a rune). Failing costs a heart, never your last, and you can try again
+- [x] Orbit, their mini game: your two spells circle a ring in opposite directions, and you tap as they cross. Three rounds, about 20 seconds: steady, then changing speed, then turning round. Three misses in a round cost a heart, never your last, and you can try again. It replaced the Binding, a sliding puzzle that didn't click with Matt
+- [ ] Tune Orbit after playing (`ROUNDS` in `src/orbit.ts`)
 - Not suggested: ranks 6 and up. They only move the wall, need new numbers for every spell, and make bosses easier
 
 Step 4: more to find on late floors, one at a time, best first

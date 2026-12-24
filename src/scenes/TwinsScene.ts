@@ -1,17 +1,16 @@
 import Phaser from 'phaser';
-import { LEVELS } from '../binding';
-import { playBinding } from '../bindingPlay';
 import { FUSIONS, fusable, nearestFusion } from '../fusion';
 import { shake } from '../juice';
+import { ROUNDS } from '../orbit';
+import { playOrbit } from '../orbitPlay';
 import { play } from '../sound';
 import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo } from '../spells';
 import { blend, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
-// The Twins: what they can fuse for you, their game (src/binding.ts) and the forging. It runs on top of MazeScene, paused underneath, which
+// The Twins: what they can fuse for you, their game (src/orbit.ts) and the forging. It runs on top of MazeScene, paused underneath, which
 // owns the stakes and the save: it's told when a try begins, how it ended, and what was fused.
 
 export type TwinsVisit = {
-  floor: number;
   visit: number; // 0 or 1; the second is harder
   goOn: boolean; // they can still turn up on a later floor
   hearts: number;
@@ -31,6 +30,7 @@ const TEAL_TEXT = '#8ff0e0';
 export class TwinsScene extends Phaser.Scene {
   private twins!: TwinsVisit;
   private hearts = 0;
+  private shownAt = 0; // when this screen came up
 
   constructor() {
     super('TwinsScene');
@@ -52,6 +52,7 @@ export class TwinsScene extends Phaser.Scene {
 
   private clear(shade: number) {
     this.children.removeAll(true);
+    this.shownAt = this.time.now;
     this.add.rectangle(360, 640, 720, 1280, 0x07050d, shade).setInteractive();
   }
 
@@ -95,7 +96,7 @@ export class TwinsScene extends Phaser.Scene {
       [`Maze: ${f.maze}`, '#e9d8ff'],
       [`Battle: ${f.battle}`, '#ffb3a6'],
       [`They become one spell for the rest of the run, and a slot opens for a new one at rank 1.`, '#ffd166'],
-      ['The Binding: every swipe moves both spirits, but one mirrors the other left and right. Bring them together on 3 boards before the thread snaps.', TEAL_TEXT],
+      ['Orbit: your two spells circle a ring in opposite directions. Tap as they cross, through 3 rounds. Three misses in a round and the thread snaps.', TEAL_TEXT],
     ];
     let y = 375;
     for (const [msg, color] of lines) {
@@ -117,9 +118,9 @@ export class TwinsScene extends Phaser.Scene {
     this.twins.onTry();
     const next = (n: number) => {
       this.clear(0.97);
-      playBinding(this, { floor: this.twins.floor, round: n, visit: this.twins.visit, souls: [this.soul(f.key), this.soul(f.with)] }, (met, why) => {
-        if (!met) this.failed(f, n, why);
-        else if (n + 1 < LEVELS.length) next(n + 1);
+      playOrbit(this, { round: n, visit: this.twins.visit, souls: [this.soul(f.key), this.soul(f.with)] }, (won) => {
+        if (!won) this.failed(f, n);
+        else if (n + 1 < ROUNDS.length) next(n + 1);
         else this.forge(f, before);
       });
     };
@@ -130,18 +131,18 @@ export class TwinsScene extends Phaser.Scene {
     return { icon: iconKey(s), color: spellInfo(s).color };
   }
 
-  private failed(f: Fusion, round: number, why: string) {
+  private failed(f: Fusion, round: number) {
     this.hearts--;
     this.twins.onLost();
     this.clear(0.8);
     this.card('"So close..."\n"...so far apart."');
     const icon = this.add.image(360, 560, 'heartEmpty').setScale(7);
     this.tweens.add({ targets: icon, scale: 8.5, duration: 140, yoyo: true });
-    this.text(360, 660, why, 34, '#ff8a9a').setFontStyle('bold');
+    this.text(360, 660, 'The thread snapped', 34, '#ff8a9a').setFontStyle('bold');
     this.text(360, 712, `You lose a heart. ${this.hearts} left`, 28, '#e9d8ff');
     play('hurt');
     if (this.hearts > 1) {
-      this.text(360, 764, round ? `Try again from board ${round + 1}, with a new one` : 'Try again with a new board', 26, TEAL_TEXT);
+      this.text(360, 764, round ? `You'd carry on from round ${round + 1}` : 'You can try again', 26, TEAL_TEXT);
       this.button(860, 'Try again', () => this.attempt(f, round), GOLD);
     } else this.text(360, 790, 'You have no heart to spare for another try', 26, '#cbbbe8');
     this.button(975, 'Leave', () => this.leave(null));
@@ -215,7 +216,7 @@ export class TwinsScene extends Phaser.Scene {
 
   private onTap(bg: Phaser.GameObjects.Image, act: () => void) {
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (p.getDistance() > 30) return; // the end of a swipe, not a tap
+      if (p.getDistance() > 30 || this.time.now - this.shownAt < 400) return; // a swipe, or a tap still meant for the game
       play('tap');
       act();
     });
