@@ -9,7 +9,7 @@ export const FRIENDS: Friend[] = ['moose', 'wick'];
 /** The floor they wait on this run. 0: nobody, because they're rescued already, or were scared off. */
 export type FriendSpot = { floor: number };
 
-const MOOSE_FROM = 17; // the first floor with a full-size maze
+const MOOSE_FROM = 13;
 
 type FriendInfo = {
   name: string;
