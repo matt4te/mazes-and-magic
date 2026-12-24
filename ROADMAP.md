@@ -621,7 +621,7 @@ Picked by Matt from the review on 2026-12-24. Each one gets scoped with him befo
 Foundations
 - [x] Run log. The last 100 runs, kept quietly on the phone (not practice), with a "Copy log" button on the run history page (in Settings), to paste to Claude. For each run: difficulty, hero, upgrades, spells, floors, bosses, gold, swipes, time, every heart lost (what took it and where) and what ended it
 - [ ] Seeds: one number for each floor decides its maze, monsters, items and traps, so it can be made again. Closing and reopening the app gives the same maze (it used to give a new one). The daily dungeon needs it
-- [ ] Auto-pause: leaving the app opens the pause menu in the maze. Timed games (the Outcast's, Orbit, the hoard) stop behind a cover that hides the board, with a 3-second countdown when you come back
+- [x] Auto-pause: leaving the app opens the pause menu in the maze. Timed games (the Outcast's, Orbit, the hoard) stop behind a cover that hides the board, with a 3-second countdown when you come back. Knife Dance and Orbit show the frozen board for its last second
 - [x] Settings: replaces the difficulty button on the title screen. Holds difficulty, run history, backup, music, sound and screen shake
 - [x] End screen: says what killed you, and a "Run details" button opens a page with your build, time, swipes, kills, gold, hearts lost and to what, and one highlight
 - [x] Run history: totals at the top (runs, wins, deepest floor, deadliest monster, most used spell), then the runs. A tap opens the same details page

@@ -3,6 +3,7 @@ import { GameKey, GAMES } from '../games';
 import { play } from '../sound';
 import { SHARDS_BET, outcastZone } from '../run';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
+import { coverWhenAway } from './CoverScene';
 
 // The Outcast's bet: his offer, the game, and the result. It runs on top of MazeScene, which is paused underneath,
 // so it has its own clock and tweens. MazeScene owns the stakes: it's told when the bet is made and how it ended.
@@ -53,7 +54,11 @@ export class OutcastScene extends Phaser.Scene {
       this.bet.onBet();
       this.clear(0.96);
       this.text(360, 130, game.name, 48, '#ffd166').setFontStyle('bold');
-      game.play(this, this.bet.floor, outcastZone(this.bet.floor), (won) => this.result(won));
+      const uncover = coverWhenAway(this, game.peek);
+      game.play(this, this.bet.floor, outcastZone(this.bet.floor), (won) => {
+        uncover();
+        this.result(won);
+      });
     }, GOLD);
     this.button(965, 'Not now', () => this.leave(null));
   }

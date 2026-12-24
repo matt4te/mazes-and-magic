@@ -6,6 +6,7 @@ import { playOrbit } from '../orbitPlay';
 import { play } from '../sound';
 import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo } from '../spells';
 import { blend, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
+import { coverWhenAway } from './CoverScene';
 
 // The Twins: what they can fuse for you, their game (src/orbit.ts) and the forging. It runs on top of MazeScene, paused underneath, which
 // owns the stakes and the save: it's told when a try begins, how it ended, and what was fused.
@@ -118,7 +119,9 @@ export class TwinsScene extends Phaser.Scene {
     this.twins.onTry();
     const next = (n: number) => {
       this.clear(0.97);
+      const uncover = coverWhenAway(this, true);
       playOrbit(this, { round: n, visit: this.twins.visit, souls: [this.soul(f.key), this.soul(f.with)] }, (won) => {
+        uncover();
         if (!won) this.failed(f, n);
         else if (n + 1 < ROUNDS.length) next(n + 1);
         else this.forge(f, before);

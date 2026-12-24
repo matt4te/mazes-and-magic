@@ -37,6 +37,7 @@ export function pickLanes(pairs: number, hero: number, lastFree: number) {
 
 export const KNIFE_DANCE: Minigame = {
   name: 'Knife Dance',
+  peek: true,
   rules: 'He throws daggers down three lanes. Swipe left and right to dodge them for 15 seconds. One hit and you lose.',
   play(scene, floor, zone, done) {
     const { gap, fall, pairs } = DANCES[zone];

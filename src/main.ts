@@ -3,6 +3,7 @@ import { ArenaScene } from './scenes/ArenaScene';
 import { BattleScene } from './scenes/BattleScene';
 import { BoardScene } from './scenes/BoardScene';
 import { ClimbScene } from './scenes/ClimbScene';
+import { CoverScene } from './scenes/CoverScene';
 import { DescentScene } from './scenes/DescentScene';
 import { DraftScene } from './scenes/DraftScene';
 import { HoardScene } from './scenes/HoardScene';
@@ -42,12 +43,12 @@ const game = new Phaser.Game({
     height: 1280,
   },
   // The first scene starts by itself; a practice link goes straight to its floor instead.
-  scene: practising ? [] : [TitleScene, OpeningScene, MazeScene, DescentScene, OutcastScene, TwinsScene, HoardScene, BattleScene, ArenaScene, BoardScene, VictoryScene, UnlockScene, DraftScene, InterludeScene, ClimbScene, SunriseScene, HomeScene],
+  scene: practising ? [] : [TitleScene, OpeningScene, MazeScene, DescentScene, OutcastScene, TwinsScene, HoardScene, BattleScene, ArenaScene, BoardScene, VictoryScene, UnlockScene, DraftScene, InterludeScene, ClimbScene, SunriseScene, HomeScene, CoverScene],
 });
 if (practising) {
   showPracticeLabel();
   game.events.once(Phaser.Core.Events.READY, () => {
-    for (const [key, scene] of Object.entries({ DescentScene, OutcastScene, TwinsScene, HoardScene, BattleScene, ArenaScene, VictoryScene })) game.scene.add(key, scene);
+    for (const [key, scene] of Object.entries({ DescentScene, OutcastScene, TwinsScene, HoardScene, BattleScene, ArenaScene, VictoryScene, CoverScene })) game.scene.add(key, scene);
     game.scene.add('MazeScene', MazeScene, true, practiceRun());
   });
 }

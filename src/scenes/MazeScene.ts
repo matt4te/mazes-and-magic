@@ -824,8 +824,12 @@ export class MazeScene extends Phaser.Scene {
     this.time.paused = false;
     this.tweens.resumeAll();
     clearStop(this);
-    // Leaving the app keeps what the run log has counted since the last save.
-    const keep = () => !this.done && this.save();
+    // Leaving the app pauses, unless something already has (a menu, or a scene on top), and keeps what the run log has counted.
+    const keep = () => {
+      if (this.done) return;
+      if (this.scene.isActive()) this.pause();
+      this.save();
+    };
     this.game.events.on(Phaser.Core.Events.HIDDEN, keep);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, keep));
 
