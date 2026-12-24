@@ -481,14 +481,22 @@ const SPELL_BONUS = 0.03;
 export const spellBonus = (weapon = 0, sharp = 0) => SPELL_BONUS * weapon + sharp / 100;
 const sharpen = (n: number, bonus: number) => Math.round(n * (1 + bonus));
 
+// Petra hits harder with her weapon, and softer with spells. Spells do most of the damage: at 1.5 and 0.7 she won 4% of whole runs with
+// half the upgrades, where the others win 48%. These bring her close to them (PETRA=1 in the simulator).
+export const BRAWN_WEAPON = 3;
+export const BRAWN_SPELLS = 0.9;
+/** A bonus with her share multiplied in. */
+export const forBrawn = (bonus: number, times: number) => (1 + bonus) * times - 1;
+
 // The trader's battle potion: every hit of yours does this much more, for your first turns of one fight.
 export const POTION_HIT = 0.4;
 export const POTION_TURNS = 5;
 const potionBonus = (b: Battle, turns = 1) => (b.potion >= turns ? POTION_HIT : 0);
 /** How much harder a spell cast now hits. Banish lands a turn later, by when the potion may have worn off. */
-export const hitBonus = (b: Battle, spell?: Spell) => spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1);
+export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1), b.brawn ? BRAWN_SPELLS : 1);
+const swingBonus = (b: Battle) => forBrawn(potionBonus(b), b.brawn ? BRAWN_WEAPON : 1);
 /** What your weapon does to the boss now, before any strong hit. */
-export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), potionBonus(b));
+export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), swingBonus(b));
 const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns']; // whose power is damage
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
@@ -612,6 +620,7 @@ export type Battle = {
   swift: boolean; // and slow spells recover a turn sooner, all fight
   weapon: number; // which of WEAPONS you hold
   sharp: number; // % your spells hit harder, from a boon
+  brawn?: boolean; // you play Petra
   potion: number; // turns left of the trader's battle potion, counting this one
   runes: Runes; // carved on your spells
   casts: Casts; // in this fight, towards Echo's next one
@@ -680,11 +689,11 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number; brawn?: boolean } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -816,7 +825,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       n = Math.round(n * (1 + b.boost / 100));
       b.boost = 0;
     }
-    n = sharpen(n, from === 'staff' ? potionBonus(b) : hitBonus(b));
+    n = sharpen(n, from === 'staff' ? swingBonus(b) : hitBonus(b));
     if (b.cursed.turns > 0) n = Math.round(n * (1 - b.cursed.power / 100));
     if (b.faded > 0) n = Math.ceil(n / 2);
     const armored = !!boss.armored && b.cracked === 0;

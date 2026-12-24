@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
-import { Friend, friendInfo, newcomers, welcome } from '../friend';
-import { HELP } from '../help';
+import { Friend, friendInfo, newcomers, readNote, unreadNote, welcome } from '../friend';
+import { openFriend } from '../friendMenu';
+import { helpPages } from '../help';
+import { heroOf } from '../heroes';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
-import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, shardsEarned, winsOn } from '../run';
+import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, Run, shardsEarned, winsOn } from '../run';
 import { chooseDeep, chooseStart } from '../startRun';
 import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
 import { bankedShards, canBuyAny } from '../upgrades';
@@ -54,6 +56,8 @@ export class TitleScene extends Phaser.Scene {
   private picks = new Map<Hero, { box: Frame; face: Phaser.GameObjects.Image }>();
   private bounce?: Phaser.Tweens.Tween;
   private help?: Phaser.GameObjects.Container;
+  private noting = false; // a hero's note is open
+  private onPick = () => {};
   private star?: Phaser.GameObjects.Star; // on the chosen hero, once they have a second look
 
   constructor() {
@@ -70,6 +74,8 @@ export class TitleScene extends Phaser.Scene {
     this.makeFxTextures();
     this.help = undefined;
     this.star = undefined;
+    this.noting = false;
+    this.onPick = () => {};
     playMusic(titleMusic());
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
@@ -117,10 +123,14 @@ export class TitleScene extends Phaser.Scene {
     // A saved run keeps its own level, so say so when you've picked another since.
     const showPrompt = () => {
       const other = run && run.mode !== chosenMode() ? `  ·  ${modeInfo(run.mode).name}` : '';
-      prompt.setText(`${boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start'}${other}`).setScale(1);
+      // A hero with rules of their own can't join a run halfway, or leave one.
+      const who = !run || heroOf(run.hero) === savedHero() ? '' : run.hero === 'petra' ? '  ·  Petra' : '  ·  not with Petra';
+      prompt.setText(`${boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start'}${other}${who}`).setScale(1);
       prompt.setScale(Math.min(1, 690 / prompt.width));
     };
     showPrompt();
+    this.onPick = showPrompt;
+    const rejoin = (saved: Run) => this.select(heroOf(saved.hero));
     let started = false;
     const start = (from: object, scene = 'MazeScene', into = { x: W / 2, y: HERO_Y - 10 }) => {
       if (started) return;
@@ -146,6 +156,7 @@ export class TitleScene extends Phaser.Scene {
     };
     const go = () => {
       if (choosing) return;
+      if (run) rejoin(run);
       if (run) start(run, boss ? 'BattleScene' : 'MazeScene');
       else fresh();
     };
@@ -158,7 +169,7 @@ export class TitleScene extends Phaser.Scene {
       chooseDeep(this, {
         run: deep,
         depth: DEPTH_HELP,
-        onContinue: () => start(deep, deep.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT),
+        onContinue: () => (rejoin(deep), start(deep, deep.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT)),
         onNew: () => {
           endRun(deep, { how: 'left' }); // it still pays its shards
           start({}, 'DraftScene', RIFT_SPOT);
@@ -208,12 +219,13 @@ export class TitleScene extends Phaser.Scene {
     }
     // Scene-level pointerup runs after the objects' own handlers; `over` lists what was under the finger.
     this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.help) return;
+      if (this.help || this.noting) return;
       const hero = over.find((o) => o.getData('hero'));
       if (hero) this.tapHero(hero.getData('hero') as Hero);
       else if (!over.length) go();
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
+      if (this.noting) return;
       if (this.help) {
         if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') this.closeHelp();
         return;
@@ -282,6 +294,24 @@ export class TitleScene extends Phaser.Scene {
       for (const [key, { face }] of this.picks) face.setTexture(heroLook(key));
     }
     this.select(h);
+    this.tellNote(h);
+  }
+
+  // How they play, the first time you pick someone who plays differently.
+  private tellNote(h: Hero) {
+    const unread = unreadNote(h);
+    if (!unread) return;
+    this.noting = true;
+    openFriend(this, {
+      who: unread.who,
+      say: unread.note,
+      small: true,
+      depth: DEPTH_HELP,
+      choices: [{ label: 'Got it', act: () => {
+        readNote(unread.who);
+        this.time.delayedCall(50, () => (this.noting = false)); // not for the tap that closed it
+      } }],
+    });
   }
 
   private markStar() {
@@ -292,6 +322,7 @@ export class TitleScene extends Phaser.Scene {
 
   private select(h: Hero) {
     localStorage.setItem(HERO_KEY, h);
+    this.onPick();
     for (const [key, { box, face }] of this.picks) {
       const on = key === h;
       box.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL, heavy: on });
@@ -467,7 +498,7 @@ export class TitleScene extends Phaser.Scene {
     items.push(heading);
     y += 40 + heading.height + 24;
 
-    for (const line of HELP[page]) {
+    for (const line of helpPages()[page]) {
       const iconX = left + (line.indent ? 90 : 52);
       const textX = iconX + 40;
       const label = this.add.text(textX, y, `${line.label}  `, {
@@ -506,7 +537,7 @@ export class TitleScene extends Phaser.Scene {
       return turn;
     };
     if (page > 0) turnTo(W / 2 - panelW / 4, '‹ Back', page - 1);
-    const last = page === HELP.length - 1;
+    const last = page === helpPages().length - 1;
     const turn = turnTo(W / 2 + panelW / 4, last ? 'First page' : 'Next ›', last ? 0 : page + 1);
     y += turn.height + 14;
 

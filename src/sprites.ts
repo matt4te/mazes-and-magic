@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { Friend, FRIENDS, rescued } from './friend';
+import { FRIENDS } from './friend';
+import { Hero, HEROES } from './heroes';
 
 // Pixel-art sprites defined as 16x16 character grids. '.' is transparent;
 // every other character looks up a colour in the sprite's palette.
@@ -103,7 +104,53 @@ export const SPRITES: Record<string, SpriteDef> = {
       '.........kk.....',
     ],
   },
-  // The two lost heroes (src/friend.ts), who join the others once they are rescued. Moose is a Maine coon tabby.
+  // The lost heroes (src/friend.ts), who join the others once they are rescued.
+  // Petra, a warrior princess. Her hammer's head is a stone heart; petraLit is the same with it cracked open and glowing, when her strong hit is ready.
+  petra: {
+    finish: 'outline',
+    palette: { A: '#6b645c', h: '#ffe07a', q: '#cfc8bd', a: '#a39b90', H: '#d9a83a', g: '#ffd166', y: '#7bdff2', s: '#f2c29b', e: '#2f6fd0', l: '#d8406a', b: '#7d4d22', m: '#c4ccd8', M: '#6e7a90', P: '#c42a80', p: '#ff5fb0', w: '#ffffff' },
+    rows: [
+      '..........AA.AA.',
+      '..hhhhhhhAqqAaaA',
+      '.hHhhhhhhAqaaaaA',
+      '.HhgggyggAaaaaaA',
+      '.hHhssssshAaaaA.',
+      '.Hhhsesesh.AaA..',
+      '.hH.sssss...A...',
+      '.Hh..sls....b...',
+      'mhHmmmmmmmm.b...',
+      'MHhmmgmmmMMMb...',
+      '.hH.mmmmm...b...',
+      '.Hhggggggg..b...',
+      '.PPmmpppmmp.b...',
+      '.hhmmpppmmpp....',
+      'whwpwpwpwpwpw...',
+      'wwwwwwwwwwwww...',
+    ],
+  },
+  petraLit: {
+    finish: 'outline',
+    palette: { A: '#6b645c', h: '#ffe07a', q: '#cfc8bd', k: '#ff2f7a', a: '#a39b90', H: '#d9a83a', g: '#ffd166', y: '#7bdff2', s: '#f2c29b', e: '#2f6fd0', l: '#d8406a', b: '#7d4d22', m: '#c4ccd8', M: '#6e7a90', P: '#c42a80', p: '#ff5fb0', w: '#ffffff' },
+    rows: [
+      '..........AA.AA.',
+      '..hhhhhhhAqqAkaA',
+      '.hHhhhhhhAqakkaA',
+      '.HhgggyggAaakaaA',
+      '.hHhssssshAkkaA.',
+      '.Hhhsesesh.AkA..',
+      '.hH.sssss...A...',
+      '.Hh..sls....b...',
+      'mhHmmmmmmmm.b...',
+      'MHhmmgmmmMMMb...',
+      '.hH.mmmmm...b...',
+      '.Hhggggggg..b...',
+      '.PPmmpppmmp.b...',
+      '.hhmmpppmmpp....',
+      'whwpwpwpwpwpw...',
+      'wwwwwwwwwwwww...',
+    ],
+  },
+  // Moose is a Maine coon tabby.
   moose: {
     finish: 'outline',
     palette: { t: '#8a7454', l: '#c4a676', d: '#42342a', g: '#d0a064', c: '#f6efe2', n: '#c9706a', e: '#a8d95a', k: '#15100c', y: '#ffd166', h: '#3f6fd8' },
@@ -2857,17 +2904,7 @@ SPRITES.falseDoorBite = doorWith({ ...UPSIDE_DOWN, ...EYES, 9: '.sSsttttttttsSs.
 
 export const SPRITE_SIZE = 16;
 
-export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // in the title screen's order
-export type Hero = (typeof HEROES)[number] | Friend;
-export const HERO_KEY = 'mm.hero';
-
-/** Everyone you can play, in the title screen's order: those above, then the lost heroes you've rescued. */
-export const heroes = (): Hero[] => [...HEROES, ...rescued()];
-/** The hero picked on the title screen (saved between visits). */
-export function savedHero(): Hero {
-  const v = localStorage.getItem(HERO_KEY);
-  return heroes().find((h) => h === v) ?? 'wizard';
-}
+export { HERO_KEY, heroes, savedHero, type Hero } from './heroes';
 
 /** A clear pixel all round every texture, for the outline. The art itself is still SPRITE_SIZE. */
 export const SPRITE_PAD = 1;

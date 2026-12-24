@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { heroLook, meet } from '../unlock';
 import { isNew, MeetKey, noteMet } from '../bestiary';
 import { MeetCard, Met, openMeetings } from '../meetCard';
-import { Friend, friendFor, friendInfo, friendOf, FriendSpot, rescue } from '../friend';
+import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf } from '../shapes';
@@ -43,7 +43,7 @@ import { Cause, countCastIn, countHit, FloorTally, Kind, newTally, startFloor } 
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
-import { blinkKey, canBlink, glassKey, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
+import { blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -91,6 +91,15 @@ const FRIEND_GAP = 3; // steps a lost hero stays behind you, so your fights don'
 const FRIEND_STEP_MS = 130; // per cell
 const FRIEND_HURRY_MS = 75; // and when you're far ahead
 const FRIEND_TOUCH = 0.5; // cells between a monster and them that counts as a touch
+const LEAD_AWAY: [number, number] = [0.5, 0.8]; // Petra waits this far from the exit instead, so there's a run to it
+const LEAD_STEP_MS = 320; // her pace, per cell
+const LEAD_SMASH_MS = 600; // and how long each monster holds her up
+const LEAD_REACH = 10; // steps from you that you can still see her, through the fog
+const LEAD_LOST_MS = 5000; // out of sight this long, she's gone
+const LEAD_CLEARS = 2; // steps of fog she clears round her
+const LEAD_NOISE = 10; // steps her noise carries
+const CALLED_MS = 5000; // how long a monster that heard it comes after you
+const CALLABLE = ['looter', 'goblin', 'skeleton', 'spider', 'rat', 'ogre'];
 const SHARD_REACH = 2; // walking steps the ice flies, with Shatter fused
 const BRIAR_REACH = 2; // steps the brambles burst out, with Bristle fused
 const BRIAR_GLIDES = 2;
@@ -184,7 +193,7 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
   { from: 31, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1, gargoyle: 1, hellhound: 2 } },
 ];
 // A lost hero: waiting in a dead end, or on the way out behind you.
-type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean };
+type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; away: number; there: boolean }; // the last three only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
 type Enemy = {
   kind: Kind;
@@ -219,6 +228,7 @@ type Enemy = {
   home: { x: number; y: number }; // gargoyle: where it goes when you're not near
   stared: number; // gargoyle: ms you've faced it without a break
   scent: number; // hellhound: how far along your trail it is, or -1 while it hasn't got your scent
+  called: number; // ms it still comes after you, having heard Petra
   lost: number; // hellhound: ms before it can pick up your scent again
   yelped: boolean; // hellhound: you've run into it once, so the next time kills it
   walk: Phaser.Tweens.Tween | null; // the step it's taking
@@ -499,6 +509,8 @@ export class MazeScene extends Phaser.Scene {
   private judging = false; // True Sight, fused: its strike is still to come
   private smithDone = false; // he has carved you one on this floor
   private closeSmith?: () => void; // set while his menu is open
+  private hero!: Hero; // who this run belongs to
+  private petra = false; // it's her, and she has rules of her own
   private friendSpot!: FriendSpot; // the floor a lost hero is on
   private friend: Follower | null = null; // null on floors without one, and once they've left
   private friendX = -1; // where they wait, until they follow you
@@ -693,6 +705,8 @@ export class MazeScene extends Phaser.Scene {
     this.twinsX = this.twinsY = -1;
     this.twinsSeen = this.midFloor = this.judging = false;
     this.briarGlides = 0;
+    this.hero = data.hero ?? savedHero();
+    this.petra = this.hero === 'petra';
     this.friendSpot = friendFor(this.level, data.friend, this.deep);
     this.friend = this.stairs = null;
     this.friendX = this.friendY = -1;
@@ -843,6 +857,7 @@ export class MazeScene extends Phaser.Scene {
       vault: { ...this.vaultSpot, taken: [...this.vaultSpot.taken] },
       hoards: this.hoards,
       friend: { ...this.friendSpot },
+      hero: this.hero,
       start: this.startFloor,
       mode: this.mode,
       deep: this.deep,
@@ -1129,7 +1144,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.done) return;
     this.tickBrimstone(delta);
     if (this.done) return;
-    this.tickFriend(time);
+    this.tickFriend(time, delta);
     if (this.paused) return;
     this.tickMage(delta);
     this.tickTreasure(delta);
@@ -1599,7 +1614,7 @@ export class MazeScene extends Phaser.Scene {
     const aura = champ || kind === 'ratKing' ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
     const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
     const gold = this.goldOf(kind);
-    const e: Enemy = { lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, img };
+    const e: Enemy = { lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, called: 0, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     this.dressChampion(e, 0);
@@ -1816,6 +1831,11 @@ export class MazeScene extends Phaser.Scene {
       this.tickWindup(e, delta);
       return;
     }
+    const called = e.called > 0 && e.hexed <= 0;
+    if (called) {
+      e.called -= delta;
+      e.hunt = e.called > 0 ? this.quarry() : null;
+    }
     if (e.hexed > 0) {
       // Wanders like a looter: never looks for you.
     } else if (e.kind === 'goblin') {
@@ -1828,7 +1848,7 @@ export class MazeScene extends Phaser.Scene {
         this.cue(e, 'alert');
         this.face(e, seen);
       }
-      if (!e.dir) return;
+      if (!e.dir && !e.hunt) return;
     } else if (e.kind === 'skeleton' || e.kind === 'ogre') {
       // While it can see you it keeps updating where you are; once it reaches that spot without seeing you, it gives up.
       const seen = this.seesPlayer(e, SKELETON_SIGHT);
@@ -1878,7 +1898,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'ratKing' && e.hexed <= 0) e.hunt = this.time.now < e.runs ? this.quarry() : null;
     e.wait -= delta;
     if (e.wait > 0) return;
-    if (e.kind === 'rat' && e.hexed <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
+    if (e.kind === 'rat' && !called && e.hexed <= 0 && e.dir && Math.random() < RAT_TURN_CHANCE) {
       const back = OPPOSITE[e.dir];
       if (this.open[e.y][e.x].has(back)) {
         e.dir = back;
@@ -1887,7 +1907,7 @@ export class MazeScene extends Phaser.Scene {
         return;
       }
     }
-    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : (e.kind === 'necromancer' || e.kind === 'treasure' || e.kind === 'ratKing' || e.lamp) && e.hunt ? this.fleeStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider' || e.kind === 'moth') && e.hunt ? this.huntStep(e) : this.looterStep(e);
+    const d = e.kind === 'ghost' ? this.ghostStep(e) : e.hexed > 0 ? this.looterStep(e) : (e.kind === 'necromancer' || e.kind === 'treasure' || e.kind === 'ratKing' || e.lamp) && e.hunt ? this.fleeStep(e) : e.hunt && (e.kind === 'looter' || e.kind === 'rat' || (e.kind === 'goblin' && !this.goblinSees(e))) ? this.huntStep(e) : e.kind === 'goblin' ? this.goblinStep(e) : (e.kind === 'skeleton' || e.kind === 'ogre' || e.kind === 'spider' || e.kind === 'moth') && e.hunt ? this.huntStep(e) : this.looterStep(e);
     if (e.flit > 0) e.flit = d === 'wait' ? 0 : e.flit - 1;
     if (d === 'wait') e.wait = 150;
     else if (d) {
@@ -2840,6 +2860,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
       if (!playerMoving) this.hurt(e.kind, this.rules.ogre, e);
       if (!e.dead) this.backOff(e);
+      if (playerMoving && this.petra) this.stun(e);
       return;
     }
     if (e.kind === 'ghost' && e.frozen <= 0 && !(playerMoving && e.hexed > 0)) {
@@ -2851,7 +2872,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const headOn = playerMoving && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
-    if (e.kind === 'rat' && headOn && e.frozen <= 0 && e.hexed <= 0) this.snatch(e);
+    if (e.kind === 'rat' && headOn && !this.petra && e.frozen <= 0 && e.hexed <= 0) this.snatch(e);
     const costs = e.kind !== 'moth' && e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
@@ -2889,6 +2910,15 @@ export class MazeScene extends Phaser.Scene {
       play('bump');
       shake(this, 90, 0.004);
       this.flashHint('Solid stone! It moves when you look away', '#ff9a7a', 2200);
+      return;
+    }
+    if (this.petra) {
+      play('smash');
+      shake(this, 120, 0.006);
+      hitStop(this, 60);
+      this.burst(e.img.x, e.img.y, [0xa39b90, 0xff5fb0, 0xffffff], 12);
+      this.stun(e);
+      this.flashHint('The ogre reels! Hit it again', '#ffa6d6');
       return;
     }
     e.hunt = { x: this.px, y: this.py };
@@ -3052,6 +3082,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Whether sliding into it hurts you.
   private bites(e: Enemy) {
+    if (this.petra) return false;
     if (e.kind === 'goblin') return true;
     if (e.kind === 'double') return !!e.glide && !!this.slideDir && e.glide === OPPOSITE[this.slideDir];
     return e.kind === 'rogue' && e.windup > 0;
@@ -5719,10 +5750,11 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // A free dead end (so nobody blocks the way), away from the start if possible, or at a `share` (least and most) of the way to the farthest one. Null if there isn't one.
-  private npcSpot(who: string, tries: number, share?: [number, number]) {
-    const ends = [...this.walkDistances(this.startX, this.startY, Infinity)]
+  // `exit`: measure from the exit instead of from the start.
+  private npcSpot(who: string, tries: number, share?: [number, number], exit = false) {
+    const ends = [...this.walkDistances(exit ? this.goalX : this.startX, exit ? this.goalY : this.startY, Infinity)]
       .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
-      .filter(({ xy: [x, y], d }) => d > 0 && !this.isGoal(x, y) && !this.isNpc(x, y) && this.open[y][x].size === 1);
+      .filter(({ xy: [x, y] }) => !(x === this.startX && y === this.startY) && !this.isGoal(x, y) && !this.isNpc(x, y) && this.open[y][x].size === 1);
     if (!ends.length) return null;
     const most = Math.max(...ends.map(({ d }) => d));
     const far = ends.filter(({ d }) => (share ? d >= most * share[0] && d <= most * share[1] : d >= TRADER_MIN_DIST));
@@ -6342,14 +6374,15 @@ export class MazeScene extends Phaser.Scene {
   private placeFriend(tries: number) {
     this.friendX = this.friendY = -1;
     if (!this.guests.friend) return true;
-    const spot = this.npcSpot('friend', tries, FRIEND_AWAY);
+    const leads = !!friendInfo(this.friendSpot.who).leads;
+    const spot = this.npcSpot('friend', tries, leads ? LEAD_AWAY : FRIEND_AWAY, leads);
     if (spot) [this.friendX, this.friendY] = spot;
     return !!spot;
   }
 
   private addFriend() {
     if (this.friendX < 0 || !this.whosHere().friend) return;
-    const who = friendOf(this.deep);
+    const { who } = this.friendSpot;
     const { color, text, name } = friendInfo(who);
     const [x, y] = [this.friendX, this.friendY];
     const c = this.cellCenter(x, y);
@@ -6363,13 +6396,13 @@ export class MazeScene extends Phaser.Scene {
       if (this.beside(x, y)) this.talkToFriend();
       else this.flashHint(`Glide into ${this.friend?.asked ? name : 'them'} to talk`, text);
     });
-    this.friend = { who, img, x, y, path: [], following: false, stepping: false, seen: false, asked: false };
+    this.friend = { who, img, x, y, path: [], following: false, stepping: false, seen: false, asked: false, wait: 0, away: 0, there: false };
   }
 
   private talkToFriend() {
     const f = this.friend;
     if (!f || f.following || this.paused || this.done) return;
-    const { talk, again, rule, later, text, sounds } = friendInfo(f.who);
+    const { talk, again, rule, later, text, sounds, leads } = friendInfo(f.who);
     const end = () => {
       this.closeTalk = undefined;
       this.setFrozen(false);
@@ -6388,7 +6421,7 @@ export class MazeScene extends Phaser.Scene {
       depth: DEPTH_MENU,
       choices: [
         {
-          label: 'Follow me',
+          label: leads ? 'Lead on!' : 'Follow me',
           act: () => {
             end();
             this.beginEscort(f);
@@ -6404,11 +6437,20 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private beginEscort(f: Follower) {
-    const { follow, text } = friendInfo(f.who);
+    const { follow, text, leads } = friendInfo(f.who);
     f.following = true;
     this.friendX = this.friendY = -1; // the cell is free to walk on
     this.tweens.killTweensOf(f.img);
     f.img.setScale(this.spriteScale()).disableInteractive();
+    if (leads) {
+      play('smash');
+      f.path = this.wayOut(f.x, f.y);
+      f.wait = LEAD_SMASH_MS;
+      this.makeNoise(f);
+      this.showFriend();
+      this.flashHint(follow, text, 2600);
+      return;
+    }
     f.path = this.walkToYou(f.x, f.y);
     const c = this.cellCenter(this.startX, this.startY);
     const glow = this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe2a0).setScale(lightScale(this.cell * 1.3)).setAlpha(0.3);
@@ -6427,7 +6469,8 @@ export class MazeScene extends Phaser.Scene {
         f.seen = true;
         if (this.spellUi.size) this.flashHint(friendInfo(f.who).sight, friendInfo(f.who).text, 2400);
       }
-      f.img.setVisible(f.seen).setAlpha(near ? 1 : 0.6).setDepth(near ? (f.following ? DEPTH_ENEMY - 0.1 : DEPTH_TRADER) : DEPTH_FX);
+      const gone = f.following && !!friendInfo(f.who).leads && !f.there && !near && f.away > 0; // too far ahead
+      f.img.setVisible(f.seen && !gone).setAlpha(near ? 1 : 0.6).setDepth(near ? (f.following ? DEPTH_ENEMY - 0.1 : DEPTH_TRADER) : DEPTH_FX);
     }
     if (!this.stairs) return;
     const near = this.sight.has(`${this.startX},${this.startY}`);
@@ -6462,7 +6505,7 @@ export class MazeScene extends Phaser.Scene {
   // You've come to this cell: it joins the path they follow. Doubling back shortens the path instead, so they never walk a detour you've undone.
   private extendPath(x: number, y: number) {
     const f = this.friend;
-    if (!f?.following) return;
+    if (!f?.following || friendInfo(f.who).leads) return;
     if (f.x === x && f.y === y) {
       f.path = [];
       return;
@@ -6482,7 +6525,7 @@ export class MazeScene extends Phaser.Scene {
     return x === this.px && y === this.py;
   }
 
-  private tickFriend(time: number) {
+  private tickFriend(time: number, delta: number) {
     const f = this.friend;
     if (!f) return;
     if (!f.following) {
@@ -6490,6 +6533,10 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.stand(f.img, f.stepping ? Math.abs(Math.sin(time / 70)) * 1.4 : 0);
+    if (friendInfo(f.who).leads) {
+      this.tickLeader(f, delta);
+      return;
+    }
     // Only a monster that could hurt you scares them: not one that's frozen, reeling, hiding or still rising, nor the ones that aren't after anybody.
     const near = this.enemies.find((e) => !e.dead && !e.banished && !e.hidden && e.frozen <= 0 && e.stunned <= 0 && e.rising <= 0 && e.kind !== 'treasure' && e.kind !== 'mage' && Phaser.Math.Distance.Between(e.img.x, e.img.y, f.img.x, f.img.y) < this.cell * FRIEND_TOUCH);
     if (near) {
@@ -6509,6 +6556,118 @@ export class MazeScene extends Phaser.Scene {
     const hurry = f.path.length > FRIEND_GAP + 4;
     f.path.shift();
     this.stepFriend(f, x, y, hurry ? FRIEND_HURRY_MS : FRIEND_STEP_MS, () => (f.stepping = false));
+  }
+
+  // ---- One who leads: Petra, on her way to the exit ----
+
+  // The shortest walk to the cell in front of the exit, without the first. Null while spikes shut every way.
+  private wayOut(x: number, y: number): [number, number][] {
+    const from = new Map<string, string>([[`${x},${y}`, '']]);
+    const queue: [number, number][] = [[x, y]];
+    for (let q = queue.shift(); q; q = queue.shift()) {
+      const [cx, cy] = q;
+      if (this.isGoal(cx, cy)) {
+        const path: [number, number][] = [];
+        for (let k = from.get(`${cx},${cy}`)!; k && from.get(k); k = from.get(k)!) path.unshift(k.split(',').map(Number) as [number, number]);
+        return path;
+      }
+      for (const d of this.open[cy][cx]) {
+        const [nx, ny] = [cx + DELTA[d][0], cy + DELTA[d][1]];
+        if (from.has(`${nx},${ny}`) || this.isNpc(nx, ny) || this.spiked(nx, ny) || this.glasses.has(`${nx},${ny}`)) continue;
+        from.set(`${nx},${ny}`, `${cx},${cy}`);
+        queue.push([nx, ny]);
+      }
+    }
+    return [];
+  }
+
+  private besideExit(x: number, y: number) {
+    return [...this.open[y][x]].some((d) => this.isGoal(x + DELTA[d][0], y + DELTA[d][1]));
+  }
+
+  // She doesn't wait for you, except at the exit, and for a moment at each monster she fells.
+  private tickLeader(f: Follower, delta: number) {
+    if (f.there) {
+      if (!this.moving && this.walkDistances(this.px, this.py, 1).has(`${f.x},${f.y}`)) this.sayGoodbye(f);
+      return;
+    }
+    if (this.outOfSight(f, delta)) return;
+    f.wait -= delta;
+    if (f.stepping || f.wait > 0) return;
+    if (this.besideExit(f.x, f.y)) {
+      f.there = true;
+      f.away = 0;
+      this.showFriend();
+      return;
+    }
+    const held = ([x, y]: [number, number]) => this.spiked(x, y) || ![...this.open[f.y][f.x]].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y);
+    if (!f.path.length || held(f.path[0])) f.path = this.wayOut(f.x, f.y); // spikes, or a wall that moved
+    if (!f.path.length) return;
+    const [x, y] = f.path[0];
+    const foe = this.enemies.find((e) => !e.dead && e.kind !== 'treasure' && e.rising <= 0 && ((e.x === x && e.y === y) || (e.stepping && e.fx === x && e.fy === y) || Phaser.Math.Distance.Between(e.img.x, e.img.y, f.img.x, f.img.y) < this.cell * 0.7));
+    if (foe) {
+      this.leaderHits(f, foe);
+      return;
+    }
+    f.path.shift();
+    this.clearWeb(`${x},${y}`);
+    for (const key of this.walkDistances(x, y, LEAD_CLEARS).keys()) {
+      const [cx, cy] = key.split(',').map(Number);
+      this.explored[cy][cx] = true;
+    }
+    this.stepFriend(f, x, y, LEAD_STEP_MS, () => (f.stepping = false));
+    this.updateFog(this.px, this.py);
+  }
+
+  // Counts how long you've been too far behind to see her. True once she's gone. Not while a ghost holds you, which you can't help.
+  private outOfSight(f: Follower, delta: number) {
+    const { leads, scared, text, sounds } = friendInfo(f.who);
+    if (this.walkDistances(this.px, this.py, LEAD_REACH).has(`${f.x},${f.y}`)) {
+      if (f.away > 0) {
+        f.away = 0;
+        this.flashHint('', text, 1);
+        this.showFriend();
+      }
+      return false;
+    }
+    if (this.chill > 0) return false;
+    const left = (ms: number) => Math.ceil((LEAD_LOST_MS - ms) / 1000);
+    const before = f.away ? left(f.away) : Infinity;
+    f.away += delta;
+    if (f.away < LEAD_LOST_MS) {
+      if (left(f.away) < before) {
+        this.showFriend();
+        this.flashHint(`${leads!.lag} ${left(f.away)}`, text, 1100);
+      }
+      return false;
+    }
+    this.partWays();
+    play(sounds.scared);
+    this.flashHint(scared, text, 3200);
+    this.tweens.killTweensOf(f.img);
+    f.img.destroy();
+    return true;
+  }
+
+  private leaderHits(f: Follower, e: Enemy) {
+    f.wait = LEAD_SMASH_MS;
+    if (e.img.x !== f.img.x) f.img.setFlipX(e.img.x < f.img.x);
+    const [x, y] = [f.img.x, f.img.y];
+    this.tweens.add({ targets: f.img, x: x + (e.img.x - x) * 0.35, y: y + (e.img.y - y) * 0.35, duration: 80, yoyo: true, ease: 'Quad.easeOut' });
+    play('smash');
+    shake(this, 120, 0.006);
+    this.makeNoise(f);
+    this.killEnemy(e);
+  }
+
+  // Monsters near her that she doesn't fell come after you.
+  private makeNoise(f: Follower) {
+    const near = this.walkDistances(f.x, f.y, LEAD_NOISE);
+    for (const e of this.enemies) {
+      if (e.dead || e.hidden || e.hexed > 0 || !CALLABLE.includes(e.kind) || !near.has(`${e.x},${e.y}`)) continue;
+      if (e.called <= 0 && e.img.visible) this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
+      e.called = CALLED_MS;
+    }
   }
 
   private stepFriend(f: Follower, x: number, y: number, ms: number, then: () => void) {
@@ -6549,8 +6708,8 @@ export class MazeScene extends Phaser.Scene {
   // Nobody is following you any more, whatever the reason.
   private partWays() {
     this.friend = null;
-    this.friendSpot = { floor: 0 };
-    this.saved.friend = { floor: 0 };
+    this.friendSpot = { ...this.friendSpot, floor: 0 };
+    this.saved.friend = { ...this.friendSpot };
     this.save();
     const { stairs } = this;
     this.stairs = null;
@@ -6558,8 +6717,9 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Safe at the stairs. They count as rescued before they say a word, so closing the app can't lose them. What that means, the title screen shows.
-  private sayGoodbye(f: Follower) {
-    const { bye, gone, text, sounds } = friendInfo(f.who);
+  // `then` runs once they've left.
+  private sayGoodbye(f: Follower, then?: () => void) {
+    const { bye, gone, text, sounds, leads } = friendInfo(f.who);
     rescue(f.who);
     this.setFrozen(true);
     play(sounds.bye);
@@ -6569,10 +6729,14 @@ export class MazeScene extends Phaser.Scene {
       this.partWays();
       this.flashHint(gone, text, 3000);
       f.img.setDepth(DEPTH_PLAYER + 0.05);
-      const c = this.cellCenter(this.startX, this.startY);
+      const c = leads ? this.cellCenter(this.goalX, this.goalY) : this.cellCenter(this.startX, this.startY);
+      if (leads) play('smash');
+      this.tweens.killTweensOf(f.img);
+      f.img.setVisible(true).setAlpha(1);
       if (c.x !== f.img.x) f.img.setFlipX(c.x < f.img.x);
       this.tweens.add({ targets: f.img, x: c.x, y: c.y - this.cell * 0.15, duration: 420, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: f.img, scale: this.spriteScale() * 0.45, alpha: 0, delay: 420, duration: 450, onComplete: () => f.img.destroy() });
+      then?.();
     };
     const close = openFriend(this, { who: f.who, say: bye, depth: DEPTH_MENU, choices: [{ label: 'Goodbye', act: leave }] });
     this.closeTalk = () => {
@@ -7060,6 +7224,12 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private win() {
+    // You're through the door with Petra still in reach: that counts as keeping up, whichever of you got here first.
+    const f = this.friend;
+    if (f?.following && friendInfo(f.who).leads) {
+      this.sayGoodbye(f, () => this.win());
+      return;
+    }
     this.done = true;
     this.armed = null;
     this.stopPicking();

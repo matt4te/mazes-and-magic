@@ -60,6 +60,16 @@ export const SOUNDS = {
     noise(o, { f: 5000, type: 'bandpass', q: 3, len: 0.05, vol: 0.7 });
     tone(o, { f: 880, to: 110, at: 0.03, type: 'triangle', len: 0.4, vol: 0.22 });
   },
+  // Petra's hammer lands: a deep thud, then falling rubble.
+  smash: (o) => {
+    tone(o, { f: 170 * vary(), to: 42, type: 'triangle', len: 0.24, vol: 0.34 });
+    noise(o, { f: 1500, to: 180, len: 0.2, vol: 0.5 });
+    for (const at of [0.12, 0.19, 0.28]) noise(o, { f: 2400 * vary(), type: 'bandpass', q: 3, at, len: 0.05, vol: 0.22 });
+  },
+  // The same, far away from you.
+  farSmash: (o) => {
+    for (const at of [0, 0.32, 0.64]) tone(o, { f: 120, to: 48, at, type: 'triangle', len: 0.22, vol: 0.2 - at * 0.18 });
+  },
   // Moose, complaining: up, then a long way down.
   meow: (o) => {
     for (const [type, vol] of [['triangle', 0.2], ['sawtooth', 0.035]] as const) {

@@ -1,15 +1,16 @@
-// The two lost heroes: which floor each waits on, and every word they say (approved by Matt). Lead one back to the stairs you came in by
-// and they join the portraits on the title screen. No Phaser here; how they follow you is in MazeScene, and their talk in src/friendMenu.ts.
+// The lost heroes: which floor each waits on, and every word they say (approved by Matt). Lead one back to the stairs you came in by, or keep up
+// with one who leads you to the exit, and they join the portraits on the title screen. No Phaser here; how they follow you is in MazeScene, and their talk in src/friendMenu.ts.
 import { DEEP_FIRST, DEEP_LAST, LAST_FLOOR } from './battle';
-import { askedMoose, store } from './store';
+import { askedFriend, store } from './store';
 
-export type Friend = 'moose' | 'wick'; // also the key of their sprite, and of the hero they become
-export const FRIENDS: Friend[] = ['moose', 'wick'];
+export type Friend = 'petra' | 'moose' | 'wick'; // also the key of their sprite, and of the hero they become
+export const FRIENDS: Friend[] = ['petra', 'moose', 'wick']; // the order they're found in, and stand in on the title screen
 
 /** The floor they wait on this run. 0: nobody, because they're rescued already, or were scared off. */
-export type FriendSpot = { floor: number };
+export type FriendSpot = { floor: number; who: Friend };
 
-const MOOSE_FROM = 13;
+// The floors each may be on. One hero a run, and the next only turns up once the one before is safe.
+const FLOORS: Record<Friend, [number, number]> = { petra: [7, 12], moose: [13, 18], wick: [DEEP_FIRST, DEEP_LAST] };
 
 type FriendInfo = {
   name: string;
@@ -26,10 +27,31 @@ type FriendInfo = {
   leave: string; // you took the exit or a ladder with them behind you
   bye: string; // said at the entrance
   gone: string;
-  sounds: { near: 'meow' | 'hum'; scared: 'hiss' | 'shriek'; bye: 'purr' | 'giggle' };
+  leads?: { lag: string }; // she takes you to the exit, instead of following you to the stairs, and says this when you fall behind
+  note: string; // how they play: shown the first time you pick them, and in the help once they're rescued
+  sounds: { near: 'smash' | 'meow' | 'hum'; scared: 'farSmash' | 'hiss' | 'shriek'; bye: 'cheer' | 'purr' | 'giggle' };
 };
 
 const INFO: Record<Friend, FriendInfo> = {
+  petra: {
+    name: 'Petra',
+    color: 0xff5fb0,
+    text: '#ffa6d6',
+    arrive: 'Something on this floor is getting smashed...',
+    sight: 'A princess with a giant hammer? Glide into her',
+    talk: '"I\'m Princess Petra.\nI\'m not lost, I\'m busy.\nThe exit\'s this way. Try to keep up!"',
+    again: '"There you are! Ready to run?"',
+    rule: 'Follow Petra to the exit. Lose sight of her for 5 seconds and she\'s gone.',
+    later: '"Fine. I\'ll find something to hit."',
+    follow: 'Petra charges! Stay close',
+    scared: 'Petra is long gone. Maybe next run',
+    leave: 'You left Petra behind. Maybe next run',
+    bye: '"You kept up! Nobody ever keeps up.\nNext time, I\'m coming with you."',
+    gone: 'Petra kicks the door open and marches out',
+    leads: { lag: '"Keep up!"' },
+    note: 'In fights, her weapon hits three times as hard, but her spells do 10% less damage. She can glide into goblins, rogues and her double unhurt, and rats can\'t take her gold. Her first hit stuns an ogre, and the second fells it. Anything that walks into her still hurts, though.',
+    sounds: { near: 'smash', scared: 'farSmash', bye: 'cheer' },
+  },
   moose: {
     name: 'Moose',
     color: 0x5a86f0,
@@ -45,6 +67,7 @@ const INFO: Record<Friend, FriendInfo> = {
     leave: 'Moose won\'t go any deeper. Maybe next run',
     bye: '"I knew the way all along.\nYou did well, though. For a human."',
     gone: 'Moose trots off, tail high',
+    note: 'He plays like the first four heroes. He just complains more.',
     sounds: { near: 'meow', scared: 'hiss', bye: 'purr' },
   },
   wick: {
@@ -62,11 +85,13 @@ const INFO: Record<Friend, FriendInfo> = {
     leave: 'Wick won\'t go any deeper. Maybe next run',
     bye: '"Is that the way out? It\'s so bright!\nI\'m going to be so nice to everyone."',
     gone: 'Wick waves until he\'s out of sight',
+    note: 'He plays like the first four heroes. He hums while he does it.',
     sounds: { near: 'hum', scared: 'shriek', bye: 'giggle' },
   },
 };
 export const friendInfo = (who: Friend) => INFO[who];
-export const friendOf = (deep: boolean): Friend => (deep ? 'wick' : 'moose');
+/** Whose stretch of the dungeon this floor is in, for one opened from its seed alone. */
+export const friendOn = (floor: number, deep: boolean): Friend => (deep ? 'wick' : floor < FLOORS.moose[0] ? 'petra' : 'moose');
 
 export const RESCUED_KEY = 'mm.rescued'; // who you've led out, for good
 export const rescued = () => FRIENDS.filter((f) => (store.get(RESCUED_KEY) ?? '').split(',').includes(f));
@@ -83,12 +108,23 @@ export function forgetFriend(who: Friend) {
   store.set(WELCOMED_KEY, welcomed().filter((f) => f && f !== who).join(','));
 }
 
-/** The floor for this run: kept from the save, or rolled among those still ahead. `level` is the first it may be. */
-export function friendFor(level: number, was: FriendSpot | undefined, deep = false): FriendSpot {
-  if (askedMoose && !deep) return { floor: level >= MOOSE_FROM && level <= LAST_FLOOR ? level : 0 };
-  if (rescued().includes(friendOf(deep))) return { floor: 0 };
-  if (was) return { floor: Math.max(0, Math.floor(Number(was.floor)) || 0) };
-  const from = Math.max(level, deep ? DEEP_FIRST : MOOSE_FROM);
-  const to = deep ? DEEP_LAST : LAST_FLOOR;
-  return { floor: from > to ? 0 : from + Math.floor(Math.random() * (to - from + 1)) };
+/** The hero for this run, and their floor: kept from the save, or rolled among those still ahead. `level` is the first it may be. */
+export function friendFor(level: number, was: Partial<FriendSpot> | undefined, deep = false): FriendSpot {
+  const asked = FRIENDS.find((f) => f === askedFriend);
+  if (asked && !deep) return { who: asked, floor: level >= FLOORS[asked][0] && level <= LAST_FLOOR ? level : 0 };
+  const next = deep ? 'wick' : (FRIENDS.find((f) => f !== 'wick' && !rescued().includes(f)) ?? 'moose');
+  const who = was ? (was.who ?? (deep ? 'wick' : 'moose')) : next; // saves from when there was only Moose don't say
+  if (rescued().includes(who)) return { who, floor: 0 };
+  if (was) return { who, floor: Math.max(0, Math.floor(Number(was.floor)) || 0) };
+  const [first, to] = FLOORS[who];
+  const from = Math.max(level, first);
+  return { who, floor: from > to ? 0 : from + Math.floor(Math.random() * (to - from + 1)) };
 }
+
+const NOTED_KEY = 'mm.noted'; // whose note you've read. Not in the backup code either
+/** How this hero plays, if you haven't been told yet. */
+export function unreadNote(who: string) {
+  const f = FRIENDS.find((f) => f === who);
+  return f && !(store.get(NOTED_KEY) ?? '').split(',').includes(f) ? { who: f, note: INFO[f].note } : null;
+}
+export const readNote = (who: Friend) => store.set(NOTED_KEY, [...(store.get(NOTED_KEY) ?? '').split(',').filter(Boolean), who].join(','));

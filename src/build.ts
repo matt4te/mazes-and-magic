@@ -1,6 +1,6 @@
 // "Your build": the page both pause menus open, with your spells, your pairs and trios, and the rest of your run.
 import Phaser from 'phaser';
-import { battleText, LAST_FLOOR, spellBonus } from './battle';
+import { battleText, BRAWN_SPELLS, forBrawn, LAST_FLOOR, spellBonus } from './battle';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { fusionOf, lookOf } from './fusion';
 import { modeInfo } from './difficulty';
@@ -24,7 +24,7 @@ function spellRows(run: Run): Row[] {
   return run.spells.map((k) => {
     const { key, rank } = k;
     const sp = lookOf(k);
-    const bonus = spellBonus(run.perks.weapon, boonSharp(run.boons));
+    const bonus = forBrawn(spellBonus(run.perks.weapon, boonSharp(run.boons)), run.hero === 'petra' ? BRAWN_SPELLS : 1);
     const fusion = fusionOf(k);
     if (fusion) {
       return {

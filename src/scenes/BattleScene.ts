@@ -516,6 +516,10 @@ export class BattleScene extends Phaser.Scene {
     this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
+    if (this.hero.texture.key !== this.heroPose()) {
+      this.hero.setTexture(this.heroPose());
+      if (this.heroPose() === 'petraLit') this.burst(this.hero.x + 62, this.hero.y - 76, 0xff2f7a, 14);
+    }
     if (sleeps(b)) this.setWaking(b.waking);
     else this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
@@ -531,6 +535,12 @@ export class BattleScene extends Phaser.Scene {
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       box.setAlpha(this.busy ? 0.5 : ready(b, action) ? 1 : 0.4);
     }
+  }
+
+  // Petra's stone heart cracks open and glows while her next hit is the strong one.
+  private heroPose() {
+    const b = this.b!;
+    return b.brawn && comboIn(b) === 1 && heroLook() === 'petra' ? 'petraLit' : heroLook();
   }
 
   private known(action: Action) {

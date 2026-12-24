@@ -178,6 +178,7 @@ if (RUNS && process.env.TRY) RULES.boss.splice(8, 3, ...process.env.TRY.split(',
 for (const p of Object.values(PLAYERS)) p.hearts += RULES.hearts;
 // HAS=weapon:2,wind:1 gives a player other upgrades than their own, to see what each is worth.
 for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) for (const p of Object.values(PLAYERS)) (p as Record<string, unknown>)[key] = typeof p[key as keyof Player] === 'boolean' ? v === '1' : Number(v);
+const PETRA = process.env.PETRA === '1'; // played as her: stronger weapon hits, weaker spells
 const TRADES = process.env.TRADE !== '0';
 const NEW = process.env.NEW !== '0';
 const FUSES = NEW && process.env.FUSE !== '0';
@@ -309,7 +310,7 @@ function deepRun(p: Player) {
     if (NEW && VAULTS && vault.floor === floor && Math.random() < FIND) {
       let prizes = 1;
       if (vault.fake) {
-        const beat = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE }), arenaSpells(c.spells), level).won;
+        const beat = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA }), arenaSpells(c.spells), level).won;
         deepArenas.push({ zone, won: beat });
         prizes = beat ? ARENA_PRIZES : 0;
         if (!beat) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -343,7 +344,7 @@ function deepRun(p: Player) {
     }
     gain(won);
     if (bossOn(floor)) {
-      const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE });
+      const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA });
       const f = play(b, c.spells, level);
       falls.push(f.won);
       if (f.won) wind = b.wind;
@@ -526,7 +527,7 @@ if (NORMAL) {
       if (NEW && vault.floor === floor && Math.random() < FIND) {
         let prizes = 1;
         if (vault.fake) {
-          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE }), arenaSpells(c.spells), level).won;
+          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA }), arenaSpells(c.spells), level).won;
           arenas.push({ floor, won });
           prizes = won ? ARENA_PRIZES : 0;
           if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -565,7 +566,7 @@ if (NORMAL) {
         cards = 0;
         const build = { spells: c.spells, runes: Object.keys(c.runes).length, level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
         const match = MATCHED ? matching(floor, MODE, ZONE_FLOORS, build) : 1;
-        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, match });
+        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, match });
         const f = play(b, c.spells, level);
         fights.push({ power: power(build), match, turns: f.turn, floor, won: Number(f.won), ranks: c.spells.reduce((sum, k) => sum + k.rank * (k.with ? 2 : 1), 0), held: c.spells.length, pairs: pairsIn(c.spells).length, trios: triosIn(c.spells).length, fused, runes: Object.keys(c.runes).length, sharp: boonSharp(boons), hp: p.hp + boonHp(boons), level, full: p.hearts, short: p.hearts - hearts, weapon: p.weapon, quick: Number(p.quick), wind: Number(p.wind), spent: Number(p.wind && !wind), potion: Number(potion) });
         rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });

@@ -3,6 +3,7 @@
 
 import { HOARD_MS, SACK_GOLD } from './hoard';
 import { POTION_HIT, POTION_TURNS } from './battle';
+import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS } from './fusion';
 import { RUNES } from './runes';
 import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
@@ -129,3 +130,9 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'mirrorWitch' }, label: 'Reflection', color: '#c9d2ff', text: 'The Mirror Witch copies whatever you do on that turn and turns it on you. Your buttons show what each copy would do. Ward, Blink and Hex don\'t hurt you but help her, and Freeze can stop the copy.' },
   { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
 ]];
+
+/** The pages to show: those above, and how the heroes you've rescued play. Before that, nothing in the help may hint at them. */
+export function helpPages(): HelpLine[][] {
+  const who = FRIENDS.filter((f) => rescued().includes(f));
+  return who.length ? [...HELP, who.map((f) => ({ icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note }))] : HELP;
+}

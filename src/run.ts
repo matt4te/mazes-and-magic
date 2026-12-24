@@ -4,7 +4,8 @@ import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, s
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { countRun } from './bestiary';
 import { championFor, ChampionSpot, rollChampion } from './champion';
-import { friendFor, FriendSpot } from './friend';
+import { friendFor, friendOn, FriendSpot } from './friend';
+import { Hero, ownRules, savedHero } from './heroes';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
@@ -59,6 +60,7 @@ export type Carry = {
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   hoards: number; // times you took a vault's shards this run
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
+  hero: Hero; // who it began with. Ask heroOf() who's playing it now: only looks can change (src/heroes.ts)
   start: number; // the floor this run began on: 1, or later by a shortcut
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
@@ -277,6 +279,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     vault,
     hoards: 0,
     friend,
+    hero: savedHero(),
     start: from?.floor ?? 1,
     mode,
     deep: false,
@@ -369,7 +372,7 @@ export function seatGuests(run: Run, n: number) {
   run.smith = { ...run.smith, floor: spot(g.smith, (floor) => smithFor(level, { ...run.smith, floor }, 0).floor === floor) };
   run.vault = { ...run.vault, floor: spot(g.vault, (floor) => vaultFor(level, { ...run.vault, floor }, []).floor === floor), fake: g.fake, taken: [] };
   run.twins = { visit: run.twins.visit, floor: g.twins ? level : level + 1, from: 0 };
-  run.friend = { floor: g.friend ? level : 0 };
+  run.friend = { who: friendOn(level, run.deep), floor: g.friend ? level : 0 };
   run.treasure = { floor: level, here: g.treasure };
   run.champion = { floor: level, trick: g.trick };
   run.strange = { floor: level, ...twist(g.strange) };
@@ -377,7 +380,7 @@ export function seatGuests(run: Run, n: number) {
 
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
-export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode });
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode, brawn: run.hero === 'petra' });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
   const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
@@ -532,6 +535,7 @@ export function loadRun(deep = false): Run | null {
       vault,
       hoards: r.hoards ?? 0,
       friend,
+      hero: r.hero ?? (ownRules(savedHero()) ? 'wizard' : savedHero()), // from before it was kept, when everyone played alike
       start: r.start ?? 1,
       mode,
       deep,
