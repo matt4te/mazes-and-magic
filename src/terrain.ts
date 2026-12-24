@@ -5,20 +5,21 @@ import { DELTA, Dir, OPPOSITE } from './maze';
 import { shuffle } from './seed';
 import { newMaze, stepsFrom } from './shapes';
 
-export type Terrain = 'violetTorch' | 'ice' | 'belt';
+export type Terrain = 'violetTorch' | 'ice' | 'belt' | 'fadeWall';
 type Open = Set<Dir>[][];
 type Random = () => number;
 type Cell = [number, number];
 
-const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', 'belt', null, null, null];
+const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', 'belt', 'fadeWall', null, null];
 
 /** What this floor has, if any. */
 export const terrainOn = (level: number): Terrain | null => (newMaze.on && level < DEEP_FIRST ? (ZONES[Math.floor((level - 1) / ZONE_FLOORS)] ?? null) : null);
 
-/** How many violet torches, patches of ice, or conveyor belts. */
+/** How many violet torches, patches of ice, conveyor belts, or fading walls. */
 export const torchesOn = (level: number) => (level >= 9 ? 4 : 3);
 export const patchesOn = (level: number) => (level >= 11 ? 3 : 2);
 export const beltsOn = (level: number) => (level >= 14 ? 4 : 3);
+export const fadingOn = (level: number) => (level >= 18 ? 6 : level >= 17 ? 5 : 4);
 
 // ---- Violet torches ----
 
@@ -249,4 +250,33 @@ export function placeBelts(open: Open, count: number, [startX, startY]: Cell, ba
     if (belts.length > best.length) best = belts;
   }
   return best;
+}
+
+// ---- Fading walls ----
+
+export const FADE_SAVES = [16, 10, 6]; // steps each saves you while it's gone, at least: the first that can be had
+const FADE_MOST = 0.25; // and at most, as a share of the cells
+const FADE_APART = [7, 5, 3]; // cells between two, at least
+
+/** Walls that come and go, each as a cell and its E or S side. The maze is whole with all of them up, so they're only ever shortcuts.
+ * None opens into a dead end, which people and mirrors need. `bare`: cells that never have any (the exit, people, other terrain). */
+export function placeFading(open: Open, count: number, [startX, startY]: Cell, bare: Cell[], random: Random): { x: number; y: number; d: Dir }[] {
+  const [cols, rows] = [open[0].length, open.length];
+  const barred = new Set([...bare, [startX, startY]].map(([x, y]) => y * cols + x));
+  const walls: { x: number; y: number; d: Dir; saves: number }[] = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) for (const d of ['E', 'S'] as Dir[]) {
+    const [nx, ny] = [x + DELTA[d][0], y + DELTA[d][1]];
+    if (nx >= cols || ny >= rows || open[y][x].has(d) || open[y][x].size < 2 || open[ny][nx].size < 2 || barred.has(y * cols + x) || barred.has(ny * cols + nx)) continue;
+    const saves = stepsFrom(open, x, y).steps[ny * cols + nx] - 1;
+    if (saves <= cols * rows * FADE_MOST) walls.push({ x, y, d, saves });
+  }
+  shuffle(walls, random);
+  const made: typeof walls = [];
+  for (const [i, least] of FADE_SAVES.entries()) {
+    for (const w of walls) {
+      if (made.length === count) break;
+      if (w.saves >= least && !made.some((m) => Math.abs(m.x - w.x) + Math.abs(m.y - w.y) < FADE_APART[i])) made.push(w);
+    }
+  }
+  return made.map(({ x, y, d }) => ({ x, y, d }));
 }

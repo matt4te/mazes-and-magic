@@ -519,6 +519,35 @@ export class DungeonArt {
   }
 }
 
+// ---- Fading walls (src/terrain.ts) ----
+
+const FADE = { capLight: 0xf1ebff, cap: 0xb9a6ee, brick: 0x6f5fa8, mortar: 0x473b78 };
+
+/** The image of a wall that fades, on the E or S side of a cell. The maze's own art leaves a gap there. */
+export function fadeWallArt(scene: Phaser.Scene, ox: number, oy: number, cell: number, x: number, y: number, d: Dir) {
+  const across = d === 'S';
+  const key = `fade-${across ? 'S' : 'E'}`;
+  // Between the posts at its ends: 3 of cap and then its front, or a cap all the way.
+  const [w, h] = across ? [ART - 4, 3 + FACE] : [4, ART - 3];
+  if (!scene.textures.exists(key)) {
+    const tex = scene.textures.createCanvas(key, w, h)!;
+    const g = tex.getContext();
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const front = across && j >= 3;
+        const c = front ? (j === 3 || (i + (j >> 1) * 3) % 6 === 0 ? FADE.mortar : FADE.brick) : (across ? j === 0 : i === 0) ? FADE.capLight : FADE.cap;
+        g.fillStyle = `#${c.toString(16).padStart(6, '0')}`;
+        g.fillRect(i, j, 1, 1);
+      }
+    }
+    tex.refresh();
+    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+  const s = cell / ART;
+  const [left, top] = across ? [x * ART + 2, (y + 1) * ART - 2] : [(x + 1) * ART - 2, y * ART + 1];
+  return scene.add.image(ox + left * s, oy + top * s, key).setOrigin(0).setScale(s);
+}
+
 // ---- Conveyor belts (src/terrain.ts) ----
 
 const BELT = { rail: 0x7d7886, track: 0x34323b, arrow: 0xc98a34 };

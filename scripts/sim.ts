@@ -24,7 +24,7 @@ import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, make
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
-import { BELT_SIZE, BELT_TRIES, BELT_VENTS, beltsOn, ICE_TRIES, litBy, openingsIn, patchesOn, placeBelts, placeIce, placeTorches, RUN_UP, terrainOn, torchesOn } from '../src/terrain';
+import { BELT_SIZE, BELT_TRIES, BELT_VENTS, beltsOn, FADE_SAVES, fadingOn, ICE_TRIES, litBy, openingsIn, patchesOn, placeBelts, placeFading, placeIce, placeTorches, RUN_UP, terrainOn, torchesOn } from '../src/terrain';
 import { VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
@@ -704,7 +704,7 @@ if (MAZES) {
   };
   // Everyone and everything that could want a dead end of its own on this floor, all at once, which never really happens.
   const wanted = (floor: number) => 1 + Number(floor < 31) + Number(floor <= LAST_FLOOR) + 2 * Number(floor >= 10) + 4 * Number(floor >= 11 && floor <= LAST_FLOOR) + Number(floor >= 13) + 2 * Number(floor >= 19) + (floor >= 25 && floor < 28 ? 2 : floor >= 28 && floor < 31 ? 1 : 0);
-  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; took: number; tries: number; ice: number; belts: number };
+  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; took: number; tries: number; ice: number; belts: number; saved: number };
   // `tries`: like the game, it draws another maze if this one has no room for its ice.
   const look = (floor: number, i: number, fresh: boolean, tries = 1): Look => {
     const { cols, rows } = mazeSize(floor);
@@ -742,6 +742,7 @@ if (MAZES) {
     let needsTurn = false;
     let took = 0; // ms to lay the ice or belts
     let belted = 0;
+    let saved = 0; // steps to the exit, with every fading wall gone
     if (kind === 'violetTorch') {
       const place = () => placeTorches(open, torchesOn(floor), start, busy.map(at), dice('violet torches'));
       const torches = place();
@@ -818,7 +819,31 @@ if (MAZES) {
       needsTurn = !late(start[1] * cols + start[0]);
       belted = pushes.size / (cols * rows);
     }
-    return { shape, problems, belts: belted, swipes: swipesTo(open, start, goal.at, ice).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
+    if (kind === 'fadeWall') {
+      const place = () => placeFading(open, fadingOn(floor), start, busy.map(at), dice('fading walls'));
+      const began = performance.now();
+      const walls = place();
+      took = performance.now() - began;
+      land = `${walls.length} fading walls`;
+      if (JSON.stringify(place()) !== JSON.stringify(walls)) problems.push('not the same fading walls twice');
+      if (walls.length < fadingOn(floor)) problems.push('too few fading walls');
+      const sides = walls.map(({ x, y, d }) => [y * cols + x, (y + DELTA[d][1]) * cols + x + DELTA[d][0]]);
+      const all = sides.flat();
+      if (all.some((c) => busy.includes(c) || c === start[1] * cols + start[0])) problems.push('a fading wall at the start, the exit or someone');
+      if (new Set(all).size < all.length) problems.push('fading walls that touch');
+      // It must be one of the maze's own walls: up, everything can still be reached.
+      if (walls.some(({ x, y, d }) => open[y][x].has(d))) problems.push('a fading wall across the only way');
+      if (all.some((c) => open[Math.floor(c / cols)][c % cols].size < 2)) problems.push('a fading wall into a dead end');
+      if (walls.some(({ x, y }, i) => stepsFrom(open, x, y).steps[sides[i][1]] - 1 < FADE_SAVES[FADE_SAVES.length - 1])) problems.push('a fading wall that saves next to nothing');
+      const gone = open.map((row) => row.map((c) => new Set(c)));
+      for (const { x, y, d } of walls) {
+        gone[y][x].add(d);
+        gone[y + DELTA[d][1]][x + DELTA[d][0]].add(OPPOSITE[d]);
+      }
+      if (gone[Math.floor(goal.at / cols)][goal.at % cols].size !== open[Math.floor(goal.at / cols)][goal.at % cols].size) problems.push('the exit gained a way in');
+      saved = goal.d - stepsFrom(gone, ...start).steps[goal.at];
+    }
+    return { shape, problems, belts: belted, saved, swipes: swipesTo(open, start, goal.at, ice).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
   };
   const pickFor = <T>(list: T[], random: () => number) => list[Math.floor(random() * list.length)];
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -836,7 +861,7 @@ if (MAZES) {
       const lands = [...new Set(some.map((m) => m.land))].sort().map((l) => `${l} on ${some.filter((m) => m.land === l).length}`).join(', ');
       const icy = some.some((m) => m.ice) ? `. Ice on ${(mean(some.map((m) => m.ice)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% need a turn on ice to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay it, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
       const moving = some.some((m) => m.belts) ? `. Belts on ${(mean(some.map((m) => m.belts)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% need a swipe before a belt moves you to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay them, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
-      console.log(`     ${lands}${icy}${moving}`);
+      console.log(`     ${lands}${icy}${moving}${some.some((m) => m.saved) ? `. With all of them gone the exit is ${mean(some.map((m) => m.saved)).toFixed(0)} steps nearer, and nearer at all on ${((some.filter((m) => m.saved).length / some.length) * 100).toFixed(0)}%` : ''}`);
     }
   }
   console.log(Object.keys(problems).length ? `Problems:\n${Object.entries(problems).map(([k, v]) => `  ${k}, ${v} of ${n}`).join('\n')}` : 'No problems');

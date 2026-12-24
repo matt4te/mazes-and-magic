@@ -1846,6 +1846,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  fadeWall: {
+    finish: 'outline',
+    palette: { l: '#f1ebff', c: '#b9a6ee', b: '#6f5fa8', m: '#473b78' },
+    rows: [
+      '................',
+      '................',
+      '................',
+      '.llllllllll.....',
+      '.ccccccccc......',
+      '.cccccccccccc...',
+      '.bbbbbmbbb...b..',
+      '.bbbbbmbb.bb....',
+      '.mmmmmmmmm......',
+      '.bbmbbbbbmb.b...',
+      '.bbmbbbbbm.b....',
+      '.mmmmmmmmmm..m..',
+      '.bbbbbmbb..bm...',
+      '.bbbbbmbbbb.....',
+      '................',
+      '................',
+    ],
+  },
   violetTorch: {
     palette: { v: '#5a2bb8', p: '#9145f0', P: '#c98bff', w: '#fbf0ff', m: '#8a86a0', M: '#5a566e' },
     rows: [
