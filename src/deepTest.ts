@@ -1,10 +1,11 @@
 // Claude's way into `deep` runs while Phase 10 is being built: `deep(28)` in the console of a dev build.
 // main.ts only uses it there, so it isn't in the real game. Takes any floor from 25 on, the spells to hold, and a seed
-// for one exact floor: deep(28, [], 1234567890).
+// for one exact floor: deep(28, [], 1234567890). Add true for the new mazes (src/shapes.ts): deep(28, [], 0, true).
 import Phaser from 'phaser';
 import { DEEP_FIRST, DEEP_LAST, ZONE_FLOORS } from './battle';
 import { DRAFT_SPELLS, draftRanks, loadRun, newDeepRun, Run, seatGuests } from './run';
 import { guestsIn } from './seed';
+import { newMaze } from './shapes';
 import { Known, MAX_RANK, Spell, SPELLS } from './spells';
 
 function testRun(floor: number, keys: Spell[], seed: number): Run {
@@ -27,7 +28,8 @@ function testRun(floor: number, keys: Spell[], seed: number): Run {
 }
 
 /** Starts a deep run on this floor, or carries on with the saved one if no floor is given. */
-export function startDeepTest(game: Phaser.Game, floor?: number, keys: Spell[] = [], seed = 0) {
+export function startDeepTest(game: Phaser.Game, floor?: number, keys: Spell[] = [], seed = 0, shaped = false) {
+  newMaze.on = shaped;
   const run = (floor === undefined && loadRun(true)) || testRun(floor ?? DEEP_FIRST, keys, seed);
   for (const s of game.scene.getScenes(true)) game.scene.stop(s);
   game.scene.start(run.atBoss ? 'BattleScene' : 'MazeScene', run);

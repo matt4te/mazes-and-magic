@@ -6,6 +6,7 @@
 // TRY=0.8,1,1.2 tries other boss strengths than src/difficulty.ts has for the level.
 // `npm run sim -- arena [fights] [floor]` plays the colosseum instead, with random spells at 2 or 3 hearts, careful and careless side by side. TRY=1.2,1.5 tries other health and blows.
 // `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
+// `npm run sim -- mazes [mazes] [floors]` checks the new mazes (src/shapes.ts), so many for each floor, and compares them with the old ones. `mazes 300 1-9` does only those floors: run a few ranges side by side.
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
 // WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins. MODE=chilling or locking plays another difficulty level.
 // MATCH=0 stops bosses from adjusting to the build, HAS=weapon:2,wind:0 changes what the players own, WHO=anyone draws random upgrades for each run, and OUT=file.json saves every fight with its build.
@@ -19,7 +20,9 @@ import { Mode, modeInfo } from '../src/difficulty';
 import { Action, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
 import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, makeHoard } from '../src/hoard';
-import type { Dir } from '../src/maze';
+import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
+import { stream } from '../src/seed';
+import { edgeStart, loopsOn, mazeSize, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
 import { VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
@@ -36,7 +39,8 @@ const ARENA = process.argv[2] === 'arena';
 const HOARD = process.argv[2] === 'hoard';
 const NORMAL = process.argv[2] === 'normal';
 const FUSING = process.argv[2] === 'fused';
-const FIGHTS = RUNS || ARENA || HOARD || NORMAL || FUSING ? 0 : Number(process.argv[2] ?? 100);
+const MAZES = process.argv[2] === 'mazes';
+const FIGHTS = MAZES || RUNS || ARENA || HOARD || NORMAL || FUSING ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
@@ -631,4 +635,73 @@ if (FUSING) {
     const mean = [0, 1].map((x) => cells.reduce((sum, c) => sum + c[x], 0) / cells.length);
     console.log(`${f.pair.padEnd(12)}${[...cells, mean].map(([a, z]) => `${a.toFixed(0).padStart(3)}% > ${z.toFixed(0).padStart(3)}%`.padStart(13)).join('')}`);
   }
+}
+
+// ---- The new mazes ----
+
+if (MAZES) {
+  const n = Number(process.argv[3] ?? 300);
+  const [first, final] = (process.argv[4] ?? `1-${DEEP_LAST}`).split('-').map(Number);
+  type Open = Set<Dir>[][];
+  // The fewest swipes to the exit. A glide stops at walls and openings, as in glideFrom() in MazeScene.
+  const swipesTo = (open: Open, start: [number, number], goal: number) => {
+    const cols = open[0].length;
+    const swipes = new Map([[start[1] * cols + start[0], 0]]);
+    for (const [from, count] of swipes) {
+      if (from === goal) return count;
+      for (const d of open[Math.floor(from / cols)][from % cols]) {
+        let [x, y] = [from % cols, Math.floor(from / cols)];
+        while (open[y][x].has(d)) {
+          x += DELTA[d][0];
+          y += DELTA[d][1];
+          if (y * cols + x === goal || [...open[y][x]].some((e) => e !== d && e !== OPPOSITE[d])) break;
+        }
+        if (!swipes.has(y * cols + x)) swipes.set(y * cols + x, count + 1);
+      }
+    }
+    return Infinity;
+  };
+  // Everyone and everything that could want a dead end of its own on this floor, all at once, which never really happens.
+  const wanted = (floor: number) => 1 + Number(floor < 31) + Number(floor <= LAST_FLOOR) + 2 * Number(floor >= 10) + 4 * Number(floor >= 11 && floor <= LAST_FLOOR) + Number(floor >= 13) + 2 * Number(floor >= 19) + (floor >= 25 && floor < 28 ? 2 : floor >= 28 && floor < 31 ? 1 : 0);
+  const look = (floor: number, i: number, fresh: boolean) => {
+    const { cols, rows } = mazeSize(floor);
+    const dice = (part: string) => stream(`${i} ${floor} ${part}`);
+    const shape = shapeOf(floor, i);
+    const loops = fresh ? loopsOn(floor, dice('loops')) : 0;
+    const make = () => (fresh ? shapedMaze(shape, cols, rows, loops, dice('maze 1')) : generateMaze(cols, rows, dice('maze 1')));
+    const open = make();
+    const start: [number, number] = fresh ? edgeStart(open, dice('start 1')) : [0, 0];
+    const { steps } = stepsFrom(open, ...start);
+    const cells = steps.map((d, at) => ({ at, d, end: open[Math.floor(at / cols)][at % cols].size === 1 })).sort((a, b) => b.d - a.d);
+    const far = cells.slice(0, Math.ceil(cells.length * 0.3));
+    const ends = far.filter((c) => c.end);
+    const goal = pickFor(ends.length ? ends : far, dice('exit 1'));
+    const problems: string[] = [];
+    if (steps.includes(-1)) problems.push('cells cut off');
+    if (!ends.length) problems.push('exit not in a dead end');
+    if (open.flat().reduce((sum, c) => sum + c.size, 0) / 2 - (cols * rows - 1) !== loops) problems.push('wrong number of loops');
+    if (open.some((row, y) => row.some((c, x) => [...c].some((d) => !open[y + DELTA[d][1]]?.[x + DELTA[d][0]]?.has(OPPOSITE[d]))))) problems.push('one-sided opening');
+    if (fresh && (start[0] % (cols - 1)) * (start[1] % (rows - 1)) !== 0) problems.push('start not on the edge');
+    if (fresh && shape === 'mirrored' && open.some((row) => row.some((c, x) => [...c].some((d) => !row[cols - 1 - x].has(d === 'E' ? 'W' : d === 'W' ? 'E' : d))))) problems.push('not symmetrical');
+    const print = (o: Open) => o.map((r) => r.map((c) => [...c].join('')).join()).join();
+    if (print(make()) !== print(open) || (fresh && `${edgeStart(open, dice('start 1'))}` !== `${start}`)) problems.push('not the same twice');
+    const free = cells.filter((c) => c.end && c.d > 0).length;
+    if (free < wanted(floor)) problems.push('too few dead ends for everyone at once');
+    return { shape, problems, swipes: swipesTo(open, start, goal.at), steps: goal.d, ends: free, start };
+  };
+  const pickFor = <T>(list: T[], random: () => number) => list[Math.floor(random() * list.length)];
+  const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const least = (a: number[]) => a.reduce((x, y) => Math.min(x, y), Infinity);
+  const problems: Record<string, number> = {};
+  console.log(`${n} mazes a floor, old > new (the least in brackets)`);
+  for (let floor = first; floor <= (final ?? first); floor++) {
+    const [old, now] = [false, true].map((fresh) => Array.from({ length: n }, (_, i) => look(floor, i, fresh)));
+    for (const m of now) for (const p of m.problems) problems[`F${floor} ${m.shape}: ${p}`] = (problems[`F${floor} ${m.shape}: ${p}`] ?? 0) + 1;
+    for (const shape of new Set(now.map((m) => m.shape))) {
+      const some = now.filter((m) => m.shape === shape);
+      const show = (of: (m: (typeof old)[number]) => number) => `${mean(old.map(of)).toFixed(0).padStart(4)} (${String(least(old.map(of))).padStart(2)}) > ${mean(some.map(of)).toFixed(0).padStart(3)} (${String(least(some.map(of))).padStart(2)})`;
+      console.log(`F${String(floor).padEnd(2)} ${shape.padEnd(8)} swipes to the exit ${show((m) => m.swipes)}   steps ${show((m) => m.steps)}   dead ends ${show((m) => m.ends)}, wanted at most ${wanted(floor)}   ${new Set(some.map((m) => `${m.start}`)).size} starts`);
+    }
+  }
+  console.log(Object.keys(problems).length ? `Problems:\n${Object.entries(problems).map(([k, v]) => `  ${k}, ${v} of ${n}`).join('\n')}` : 'No problems');
 }

@@ -5,6 +5,7 @@ import { MeetCard, Met, openMeetings } from '../meetCard';
 import { Friend, friendFor, friendInfo, friendOf, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
+import { anyShape, edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf } from '../shapes';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
@@ -586,6 +587,8 @@ export class MazeScene extends Phaser.Scene {
   private fog!: Fog;
   private puffs!: Phaser.GameObjects.Graphics; // swirls on smoke you can't see into
   private door!: Phaser.GameObjects.Image;
+  private startX = 0; // where you start, and where a lost hero is led back to
+  private startY = 0;
   private goalX = 0;
   private goalY = 0;
   private exitMarked = false; // Reveal leaves the door faintly visible through the fog
@@ -717,7 +720,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.strange.kind) this.champion.trick = null; // one big thing at a time
     this.stalls = [];
     this.seed = cleanSeed(data.seed);
-    if (this.seed.floor !== this.level) this.seed = { floor: this.level, n: makeSeed(this.whosHere()) };
+    if (this.seed.floor !== this.level) this.seed = this.rollSeed(this.seed.shapes);
     this.guests = guestsIn(this.seed.n);
     this.held = new Set();
     this.star = null;
@@ -759,12 +762,8 @@ export class MazeScene extends Phaser.Scene {
     this.webs = new Map();
     this.drainLeft = 0;
     this.drainKills = 0;
-    // Grow by one column every two levels (full size on 17), keep a portrait aspect, cap so cells stay swipeable.
-    this.cols = Math.min(7 + Math.floor((this.level - 1) / 2), 15);
-    this.rows = Math.min(Math.round(this.cols * 1.45), 22);
+    ({ cols: this.cols, rows: this.rows } = mazeSize(this.level));
     this.cell = Math.floor(Math.min((720 - SIDE * 2) / this.cols, (1280 - TOP - BOTTOM) / this.rows));
-    this.px = 0;
-    this.py = 0;
     this.moving = false;
     this.pose = undefined;
     this.nudge = undefined;
@@ -800,7 +799,6 @@ export class MazeScene extends Phaser.Scene {
     this.input.enabled = true;
     this.facing = null;
     this.runes = new Map();
-    this.trail = [[0, 0]];
     this.brimstone = new Map();
     this.brimMet = false;
     this.traderX = this.traderY = -1;
@@ -850,6 +848,15 @@ export class MazeScene extends Phaser.Scene {
       deep: this.deep,
       log: this.log,
     };
+  }
+
+  // A new number for this floor. In the Sanctum it's one that gives a shape you haven't had there yet.
+  private rollSeed(had: string[] = []): SeedSpot {
+    const roll = () => makeSeed(this.whosHere());
+    let n = roll();
+    if (!newMaze.on || !anyShape(this.level)) return { floor: this.level, n };
+    for (let i = 0; i < 100 && had.includes(shapeOf(this.level, n)); i++) n = roll();
+    return { floor: this.level, n, shapes: [...had, shapeOf(this.level, n)] };
   }
 
   private whosHere(): Guests {
@@ -936,7 +943,7 @@ export class MazeScene extends Phaser.Scene {
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6));
     makeLightTexture(this);
-    const start = this.cellCenter(0, 0);
+    const start = this.cellCenter(this.startX, this.startY);
     // The hero's own light; a torch makes it wider and warmer. It and the shadows are made before everything that
     // stands on the floor, so they lie beneath it.
     this.glow = this.add.image(start.x, start.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD);
@@ -969,7 +976,7 @@ export class MazeScene extends Phaser.Scene {
     this.shelterRing = this.add.circle(start.x, start.y, this.cell * 0.5, 0x4fd69c, 0).setStrokeStyle(Math.max(3, this.cell * 0.07), 0xd6ffec).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.fog = new Fog(this, this.ox, this.oy, this.cell, DEPTH_FOG, this.open, this.theme.dark, SMOKE);
     this.puffs = this.add.graphics().setDepth(DEPTH_FOG + 0.1);
-    this.updateFog(0, 0);
+    this.updateFog(this.px, this.py);
     this.buildPauseUi();
     this.buildSpellBar();
     this.buildBag();
@@ -1060,7 +1067,17 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private generate(tries: number) {
-    this.open = generateMaze(this.cols, this.rows, this.dice(`maze ${tries}`));
+    const random = this.dice(`maze ${tries}`);
+    if (newMaze.on) {
+      this.open = shapedMaze(shapeOf(this.level, this.seed.n), this.cols, this.rows, loopsOn(this.level, this.dice('loops')), random);
+      [this.startX, this.startY] = edgeStart(this.open, this.dice(`start ${tries}`));
+    } else {
+      this.open = generateMaze(this.cols, this.rows, random);
+      this.startX = this.startY = 0;
+    }
+    this.px = this.startX;
+    this.py = this.startY;
+    this.trail = [[this.px, this.py]];
   }
 
   update(time: number, delta: number) {
@@ -1139,7 +1156,7 @@ export class MazeScene extends Phaser.Scene {
   // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
   private spawnTorches() {
     const count = Math.max(Math.min(1 + Math.floor(this.level / 3), 3), Math.round((this.cols * this.rows) / TORCH_CELLS)) * (this.is('dark') ? DARK_TORCHES : 1);
-    const fromStart = this.walkDistances(0, 0, Infinity);
+    const fromStart = this.walkDistances(this.startX, this.startY, Infinity);
     const cells: [number, number][] = [];
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
@@ -1534,7 +1551,7 @@ export class MazeScene extends Phaser.Scene {
   // Never on the goal or within ENEMY_SAFE walking steps of the start (so no goblin can see you at the start).
   private spawnEnemies() {
     const cells: [number, number][] = [];
-    const fromStart = this.walkDistances(0, 0, Infinity);
+    const fromStart = this.walkDistances(this.startX, this.startY, Infinity);
     for (const [key, d] of fromStart) {
       const [x, y] = key.split(',').map(Number);
       if (d < ENEMY_SAFE || this.isDoor(x, y) || this.solid(x, y)) continue;
@@ -1550,7 +1567,7 @@ export class MazeScene extends Phaser.Scene {
     cells.slice(0, kinds.length).forEach(([x, y], i) => {
       const kind = kinds[i];
       // Walls don't stop a ghost, so it also has to start out of reach as the crow flies.
-      if (kind === 'ghost') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => gx + gy > GHOST_SIGHT + 1 && !this.enemyAt(gx, gy)) ?? [x, y];
+      if (kind === 'ghost') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => Math.abs(gx - this.startX) + Math.abs(gy - this.startY) > GHOST_SIGHT + 1 && !this.enemyAt(gx, gy)) ?? [x, y];
       // A dead end, so a rogue never blocks the way for you or the others.
       if (kind === 'rogue') [x, y] = cells.slice(kinds.length).find(([rx, ry]) => this.open[ry][rx].size === 1 && !this.enemyAt(rx, ry)) ?? [x, y];
       if (kind === 'gargoyle') [x, y] = cells.slice(kinds.length).find(([gx, gy]) => this.open[gy][gx].size === 1 && fromStart.get(`${gx},${gy}`)! >= GARGOYLE_SAFE && !this.enemyAt(gx, gy)) ?? [x, y];
@@ -1884,7 +1901,7 @@ export class MazeScene extends Phaser.Scene {
 
   private addTreasure() {
     if (!this.guests.treasure) return;
-    const free = [...this.walkDistances(0, 0, Infinity)]
+    const free = [...this.walkDistances(this.startX, this.startY, Infinity)]
       .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
       .filter(({ xy: [x, y] }) => !this.isDoor(x, y) && !this.solid(x, y) && !this.taken(x, y));
     const far = free.filter(({ d }) => d >= TREASURE_SAFE);
@@ -3138,14 +3155,14 @@ export class MazeScene extends Phaser.Scene {
     const { what } = TRAPS.filter((t) => t.from <= this.level).pop()!;
     // Never near the start, in a dead end, or on the exit, the trader or an item.
     const cells: [number, number][] = [];
-    for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
+    for (const [key, d] of this.walkDistances(this.startX, this.startY, Infinity)) {
       const [x, y] = key.split(',').map(Number);
       if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key)) continue;
       cells.push([x, y]);
     }
     shuffle(cells, this.dice('traps'));
-    // The first spikes go on the way to the exit, so you're sure to meet them.
-    const fromStart = this.walkDistances(0, 0, Infinity);
+    // The first spikes go on the shortest way to the exit, so you're likely to meet them: only a loop leads round them.
+    const fromStart = this.walkDistances(this.startX, this.startY, Infinity);
     const toGoal = this.walkDistances(this.goalX, this.goalY, Infinity);
     const onRoute = ([x, y]: [number, number]) => fromStart.get(`${x},${y}`)! + toGoal.get(`${x},${y}`)! === fromStart.get(`${this.goalX},${this.goalY}`);
     for (let i = 0; i < (what.spikes ?? 0) && cells.length; i++) {
@@ -3181,7 +3198,7 @@ export class MazeScene extends Phaser.Scene {
     const pairs = TRAPS.filter((t) => t.from <= this.level).pop()!.what.mirrors ?? 0;
     const random = this.dice('mirrors');
     for (let i = 0; i < pairs; i++) {
-      const ends = [...this.walkDistances(0, 0, Infinity)]
+      const ends = [...this.walkDistances(this.startX, this.startY, Infinity)]
         .map(([key, d]) => ({ key, xy: key.split(',').map(Number) as [number, number], d }))
         .filter(({ xy: [x, y], d }) => d >= TRAP_SAFE && this.open[y][x].size === 1 && !this.isGoal(x, y) && !this.solid(x, y))
         .sort((a, b) => a.d - b.d);
@@ -3204,7 +3221,7 @@ export class MazeScene extends Phaser.Scene {
   // In dead ends, like the exit, and not too near the start.
   private addFalseDoors() {
     const count = TRAPS.filter((t) => t.from <= this.level).pop()!.what.doors ?? 0;
-    const dist = [...this.walkDistances(0, 0, Infinity)];
+    const dist = [...this.walkDistances(this.startX, this.startY, Infinity)];
     const longest = Math.max(...dist.map(([, d]) => d));
     const ends = dist.filter(([key, d]) => {
       const [x, y] = key.split(',').map(Number);
@@ -3971,7 +3988,7 @@ export class MazeScene extends Phaser.Scene {
 
   // The exit is a random dead end among the 30% of cells farthest from the start (any far cell if none is a dead end).
   private placeExit(tries: number) {
-    const cells = [...this.walkDistances(0, 0, Infinity)].map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }));
+    const cells = [...this.walkDistances(this.startX, this.startY, Infinity)].map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }));
     cells.sort((a, b) => b.d - a.d);
     const far = cells.slice(0, Math.max(1, Math.ceil(cells.length * 0.3)));
     const deadEnds = far.filter(({ xy: [x, y] }) => this.open[y][x].size === 1);
@@ -4444,7 +4461,7 @@ export class MazeScene extends Phaser.Scene {
   private spawnOrbs() {
     const count = Math.max(Math.min(3 + Math.floor(this.level / 4), 5), Math.round((this.cols * this.rows) / ORB_CELLS));
     const cells: [number, number][] = [];
-    for (const [key, d] of this.walkDistances(0, 0, Infinity)) {
+    for (const [key, d] of this.walkDistances(this.startX, this.startY, Infinity)) {
       const [x, y] = key.split(',').map(Number);
       if (d < 3 || this.isDoor(x, y) || this.isNpc(x, y) || this.glasses.has(key) || this.taken(x, y) || this.torches.has(key)) continue;
       cells.push([x, y]);
@@ -5703,7 +5720,7 @@ export class MazeScene extends Phaser.Scene {
 
   // A free dead end (so nobody blocks the way), away from the start if possible, or at a `share` (least and most) of the way to the farthest one. Null if there isn't one.
   private npcSpot(who: string, tries: number, share?: [number, number]) {
-    const ends = [...this.walkDistances(0, 0, Infinity)]
+    const ends = [...this.walkDistances(this.startX, this.startY, Infinity)]
       .map(([key, d]) => ({ xy: key.split(',').map(Number) as [number, number], d }))
       .filter(({ xy: [x, y], d }) => d > 0 && !this.isGoal(x, y) && !this.isNpc(x, y) && this.open[y][x].size === 1);
     if (!ends.length) return null;
@@ -6393,7 +6410,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.killTweensOf(f.img);
     f.img.setScale(this.spriteScale()).disableInteractive();
     f.path = this.walkToYou(f.x, f.y);
-    const c = this.cellCenter(0, 0);
+    const c = this.cellCenter(this.startX, this.startY);
     const glow = this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe2a0).setScale(lightScale(this.cell * 1.3)).setAlpha(0.3);
     this.tweens.add({ targets: glow, alpha: 0.65, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.stairs = { glow, img: this.add.image(c.x, c.y, 'stairs').setScale(this.spriteScale()) };
@@ -6413,7 +6430,7 @@ export class MazeScene extends Phaser.Scene {
       f.img.setVisible(f.seen).setAlpha(near ? 1 : 0.6).setDepth(near ? (f.following ? DEPTH_ENEMY - 0.1 : DEPTH_TRADER) : DEPTH_FX);
     }
     if (!this.stairs) return;
-    const near = this.sight.has('0,0');
+    const near = this.sight.has(`${this.startX},${this.startY}`);
     this.stairs.glow.setDepth(near ? 0 : DEPTH_FX - 0.1);
     this.stairs.img.setAlpha(near ? 1 : 0.7).setDepth(near ? 0 : DEPTH_FX);
   }
@@ -6480,7 +6497,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     if (f.stepping) return;
-    const home = this.px === 0 && this.py === 0 && !this.moving;
+    const home = this.px === this.startX && this.py === this.startY && !this.moving;
     if (!this.moving && !this.pathHolds(f)) f.path = this.walkToYou(f.x, f.y);
     if (home && f.path.length <= 1) {
       this.sayGoodbye(f);
@@ -6552,7 +6569,7 @@ export class MazeScene extends Phaser.Scene {
       this.partWays();
       this.flashHint(gone, text, 3000);
       f.img.setDepth(DEPTH_PLAYER + 0.05);
-      const c = this.cellCenter(0, 0);
+      const c = this.cellCenter(this.startX, this.startY);
       if (c.x !== f.img.x) f.img.setFlipX(c.x < f.img.x);
       this.tweens.add({ targets: f.img, x: c.x, y: c.y - this.cell * 0.15, duration: 420, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: f.img, scale: this.spriteScale() * 0.45, alpha: 0, delay: 420, duration: 450, onComplete: () => f.img.destroy() });

@@ -1,5 +1,4 @@
-import Phaser from 'phaser';
-import { pickFrom } from './seed';
+import { pickFrom, shuffle } from './seed';
 
 export type Dir = 'N' | 'S' | 'E' | 'W';
 export const DELTA: Record<Dir, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -70,12 +69,12 @@ export function shiftWalls(open: Set<Dir>[][], x: number, y: number, reach: numb
   for (let tries = 0; tries < 6; tries++) {
     const moved: Wall[] = [];
     const touched = new Set<string>();
-    for (const w of Phaser.Utils.Array.Shuffle([...walls])) {
+    for (const w of shuffle([...walls], Math.random)) {
       if (moved.length >= count * 2) break;
       if (open[w.y][w.x].has(w.d) || touched.has(name(w))) continue;
       const shut = way(w).filter((o) => loose(o) && loose(other(o)) && !touched.has(name(o)));
       if (!shut.length) continue;
-      const o = Phaser.Utils.Array.GetRandom(shut) as Wall;
+      const o = pickFrom(shut, Math.random);
       put(w, false);
       put(o, true);
       touched.add(name(w)).add(name(o));

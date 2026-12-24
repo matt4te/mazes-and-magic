@@ -4,8 +4,8 @@ import type { Trick } from './champion';
 import type { Mode } from './difficulty';
 import type { Strange } from './strange';
 
-/** Rolled as you reach a floor, and saved. `floor`: the one it's for. */
-export type SeedSpot = { floor: number; n: number };
+/** Rolled as you reach a floor, and saved. `floor`: the one it's for. `shapes`: what the Sanctum's floors have looked like so far, so that none comes twice (src/shapes.ts). */
+export type SeedSpot = { floor: number; n: number; shapes?: string[] };
 
 /** What a floor held as you first reached it, which the number also says: the save forgets some of them once they're gone, and
  * everything else must stay where it was. */
@@ -46,7 +46,7 @@ export function guestsIn(n: number): Guests {
 
 export const noSeed = (): SeedSpot => ({ floor: 0, n: 0 });
 /** The one in a save, or none yet: MazeScene rolls it as the floor starts. */
-export const cleanSeed = (was?: SeedSpot): SeedSpot => (was && Number.isSafeInteger(was.n) && was.n > 0 && Number.isInteger(was.floor) ? { floor: was.floor, n: was.n } : noSeed());
+export const cleanSeed = (was?: SeedSpot): SeedSpot => (was && Number.isSafeInteger(was.n) && was.n > 0 && Number.isInteger(was.floor) ? { floor: was.floor, n: was.n, ...(Array.isArray(was.shapes) ? { shapes: [...was.shapes] } : {}) } : noSeed());
 
 /** Random numbers from 0 to 1 that are always the same for the same name. Each part of a floor has a name of its own, so a change to one moves nothing else. */
 export function stream(name: string): () => number {
