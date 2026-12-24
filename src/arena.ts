@@ -8,13 +8,13 @@ export const ARENA_HEARTS = 2; // what losing costs, though never your last one
 export const ARENA_PRIZES = 2; // how many of the vault's prizes a win lets you take
 
 // From which floor on: how many you face, and what multiplies their health and their blows. `npm run sim -- arena` measures it.
-// Over players with no upgrades and with 195 shards of them, careful play wins about 3 in 4.
+// Up to floor 24 it follows the bosses: in whole runs (`npm run sim -- normal`) you win about 3 in 4 with 200 shards, 9 in 10 with 500.
 const ZONES = [
-  { from: 1, foes: 3, tough: 1, might: 1 },
-  { from: 13, foes: 3, tough: 1, might: 1.1 },
-  { from: 16, foes: 4, tough: 1, might: 1 },
-  { from: 19, foes: 4, tough: 1, might: 1.1 },
-  { from: 22, foes: 5, tough: 1, might: 1.05 },
+  { from: 1, foes: 3, tough: 1.1, might: 1.15 },
+  { from: 13, foes: 3, tough: 1.2, might: 1.3 },
+  { from: 16, foes: 4, tough: 1.25, might: 1.2 },
+  { from: 19, foes: 4, tough: 1.3, might: 1.35 },
+  { from: 22, foes: 5, tough: 1.3, might: 1.3 },
   { from: 25, foes: 5, tough: 1.2, might: 1.05 },
   { from: 28, foes: 5, tough: 1.2, might: 1.1 },
   { from: 31, foes: 5, tough: 1.2, might: 1.15 },

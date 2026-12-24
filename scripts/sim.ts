@@ -404,6 +404,7 @@ if (NORMAL) {
   const killXp = table(maze.match(/const KILL_XP[^=]*= \{([^}]*)\}/)![1]);
   if (!spawns.length || !killXp.goblin) throw new Error('Can no longer read the monsters from MazeScene.ts');
 
+  let arenas: { floor: number; won: boolean }[] = [];
   const run = (p: Player) => {
     const c = { spells: START_SPELLS.map((k) => ({ ...k })) as Known[], charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null as Spell | null, slotPicks: 0 };
     const boons: Boons = {};
@@ -476,6 +477,7 @@ if (NORMAL) {
         let prizes = 1;
         if (vault.fake) {
           const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes }), arenaSpells(c.spells), level).won;
+          arenas.push({ floor, won });
           prizes = won ? ARENA_PRIZES : 0;
           if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
         }
@@ -527,6 +529,7 @@ if (NORMAL) {
   };
   for (const [name, p] of Object.entries(PLAYERS)) {
     if (process.env.WHO && !process.env.WHO.split(',').includes(name)) continue;
+    arenas = [];
     const all = Array.from({ length: n }, () => run(p));
     console.log(`\n${name}: ${p.shards} shards, wastes ${Math.round(SLIP * 100)}% of turns, ${n} runs`);
     for (let i = 0; i < all[0].length; i++) {
@@ -535,6 +538,8 @@ if (NORMAL) {
       const floor = (i + 1) * ZONE_FLOORS;
       console.log(`  F${String(floor).padEnd(2)} ${bossOn(floor)!.padEnd(15)} beaten ${String(Math.round(100 * mean((r) => Number(r.won)))).padStart(3)}%  all so far ${String(Math.round((100 * all.filter((r) => r.slice(0, i + 1).every((x) => x.won)).length) / n)).padStart(3)}%  ${mean((r) => r.turns).toFixed(0).padStart(2)} turns  ranks ${mean((r) => r.ranks).toFixed(1).padStart(4)}  boons ${mean((r) => r.boons).toFixed(1)}  fused ${mean((r) => r.fused).toFixed(1)}  runes ${mean((r) => r.runes).toFixed(1)}  level ${mean((r) => r.level).toFixed(0)}  hearts ${mean((r) => r.hearts).toFixed(1)}  gold left ${mean((r) => r.gold).toFixed(0)}`);
     }
+    const met = [10, 13, 16, 19, 22].map((from) => [from, arenas.filter((a) => a.floor >= from && a.floor < from + ZONE_FLOORS)] as const).filter(([, a]) => a.length);
+    if (met.length) console.log(`  colosseum won: ${met.map(([from, a]) => `F${from}+ ${Math.round((100 * a.filter((x) => x.won).length) / a.length)}% of ${a.length}`).join(', ')}`);
     const last = all.map((r) => r.at(-1)!);
     const kinds = [...new Set(last.flatMap((r) => r.pairs))].map((k) => [k, last.filter((r) => r.pairs.includes(k))] as const).sort((x, y) => y[1].length - x[1].length);
     if (kinds.length) console.log(`  last boss by fused spell: ${kinds.map(([k, r]) => `${k} ${Math.round((100 * r.filter((x) => x.won).length) / r.length)}% of ${r.length}`).join(', ')}`);
@@ -547,9 +552,7 @@ if (FUSING) {
   for (const [pair, cooldown, power] of (process.env.NUM ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) FUSED[pair] = { cooldown: Number(cooldown), power: Number(power) };
   if (process.env.SLIP === undefined) SLIP = 0.25;
   const n = Number(process.argv[3] ?? 200);
-  // The boss strength planned for Gaming (see "Difficulty levels" in ROADMAP.md), since today's bosses are too easy to tell builds apart.
-  const HARDER: Record<number, number> = { 12: 1.25, 15: 1.35, 18: 1.4, 21: 1.6, 24: 1.7 };
-  const floors = Object.keys(HARDER).map(Number).filter((f) => !process.argv[4] || f === Number(process.argv[4]));
+  const floors = [12, 15, 18, 21, 24].filter((f) => !process.argv[4] || f === Number(process.argv[4]));
   const plain = (held: Known[], key: Spell) => !pairsWith(held, key).length && !triosWith(held, key).length;
   console.log(`${n} fights a cell, wastes ${Math.round(SLIP * 100)}% of turns. Unfused > fused\n${''.padEnd(12)}${floors.map((f) => `F${f}`.padStart(13)).join('')}      average`);
   for (const f of FUSIONS) {
@@ -570,8 +573,6 @@ if (FUSING) {
             c.spells.push(held[6]);
           }
           const b = startBattle(floor, 3, 1 + levelUps(floor), UPGRADED);
-          b.arena = { left: [], size: 1, tough: HARDER[floor], might: HARDER[floor] };
-          b.bossHp = bossMaxHp(b);
           won[fused] += Number(play(b, c.spells, 1 + levelUps(floor)).won);
         }
       }

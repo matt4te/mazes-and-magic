@@ -408,7 +408,7 @@ Step 4: more to find on late floors, one at a time, best first
   - A small tell sets it apart from a real vault, such as bones by the door and a faint cheer as you come near
   - Winning pays better than a real vault: two of its three prizes. Losing costs 2 hearts and pays nothing, but never takes your last heart
   - About one vault in three is one. 3 monsters on floors 10 to 15, 4 to floor 21 and 5 after. The battle potion and Second wind stay out of it
-  - Simulated wins with random spells at 2 or 3 hearts, careful and careless: about 61% and 52% with no upgrades, 89% and 82% with 195 shards of them
+  - Simulated wins with random spells at 2 or 3 hearts, careful and careless: about 61% and 52% with no upgrades, 89% and 82% with 195 shards of them. Made harder since (see "Difficulty levels")
 - [x] Champions: now and then a monster is bigger, glows and has one extra trick (fast, splits in two, shielded once). Killing it drops a prize like the treasure goblin's
   - On about one floor in three from floor 10, one at most. Only goblins, looters, skeletons, spiders and rats: ogres and ghosts are unfair enough already
   - Red is fast. Green splits into two small ones, and pays when both are dead, but Banish stops the split. Blue's shield takes the first hit, whatever it is, and then it reels for a moment
@@ -460,7 +460,7 @@ Step 6: rebalance the bosses (next). Boons, runes, the battle potion and fused s
 | Shatter | 70% | 79% | 130% | 5th turn (was 6th) |
 
 - The same pairs left unfused win 51 to 72%, so fusing is always worth it
-- [ ] Then the bosses, from floor 12 on, without making them unfair to a build that never met the Twins
+- [x] Then the bosses, from floor 12 on, without making them unfair to a build that never met the Twins (see "Difficulty levels")
 - [ ] Check Phase 10 the same way, since fusion works there too
 
 ## Difficulty levels
@@ -505,20 +505,24 @@ Health and blows, against today's bosses, before any matching:
 | Floor | 3 | 6 | 9 | 12 | 15 | 18 | 21 | 24 |
 |---|---|---|---|---|---|---|---|---|
 | Chilling | x0.8 | x0.8 | x0.8 | x0.8 | x0.75 | x0.75 | x0.75 | x0.65 |
-| Gaming | x1 | x1.05 | x1.15 | x1.25 | x1.35 | x1.4 | x1.6 | x1.7 |
+| Gaming (in the game) | x1 | x1.05 | x1.15 | x1.3 | x1.4 | x1.45 | x1.5 | x1.55 |
 | LOCKING IN | x1.3 | x1.35 | x1.45 | x1.55 | x1.65 | x1.7 | x1.9 | x2 |
 
-How often each beats all 8 bosses, simulated the same way (Gaming with 500 runs each):
+The first estimate for Gaming ended x1.6 and x1.7. It hit the targets too, but punished a run that never met the Twins, so the climb is spread over floors 12 to 24 instead. The other two rows are still first estimates.
+
+How often each beats all 8 bosses, simulated the same way (Gaming as it is now, with 500 runs each):
 
 | Shards | Chilling, careless | Gaming | LOCKING IN |
 |---|---|---|---|
 | None | 94% | 0% | not run |
-| 90 | 100% | 29% | 3% |
-| 200 | 100% | 49% | 2% |
-| 500 | 100% | 72% | 12% |
+| 90 | 100% | 28% | 3% |
+| 200 | 100% | 46 to 50% | 2% |
+| 500 | 100% | 79% | 12% |
 | All 1230 | 100% | 98% | 76% |
 
-- How well you play matters as much as shards. On Gaming, 200 shards win 66% for a sharp player (wastes 1 turn in 10) and 29% for a sloppy one (4 in 10); 500 shards win 87% and 53%
+- How well you play matters as much as shards. On Gaming, 200 shards win 34% for a sloppy player (wastes 4 turns in 10), and 500 shards 54%
+- Fusing matters: without it, 200 shards win 15%, 500 win 39% and everything 76%
+- With no upgrades the boss on floor 12 falls about 1 time in 3, so new players need Chilling
 - These depend a lot on how the simulated player picks its cards: a smarter rule for swapping spells took 200 shards from 51% to 85% against the same bosses. So this is a starting point, to be tuned by playing
 
 ### Build-matching
@@ -551,9 +555,10 @@ No matching here, only the level. The maze is what ends real runs today, so this
 - [x] Teach `npm run sim` to play whole normal runs, and measure where the game stands
 - [x] Check that against real runs: around 200 shards, bosses easy, deaths in the maze
 - [x] Agree on Matt's targets for Gaming
-- [ ] Give the bosses the Gaming row above, the new "as now". This is also the boss half of step 6 in "Late floors worth playing"
+- [x] Give the bosses the Gaming row above, the new "as now" (`STRENGTH` in `src/battle.ts`). This is also the boss half of step 6 in "Late floors worth playing"
+- [x] Make the colosseum keep up with them, up to floor 24: 200 shards won it 93 to 98% of the time in whole runs, and now 72 to 89%. 500 shards win it about 94%
 - [ ] The level itself: title screen button and panel, saved with the run, shards, records, backup code, help
-- [ ] Boss strength for Chilling and LOCKING IN
+- [ ] Boss and colosseum strength for Chilling and LOCKING IN
 - [ ] Maze changes for each level
 - [ ] Build-matching: the power score, then its limits
 - [ ] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock

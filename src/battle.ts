@@ -696,7 +696,14 @@ export function startArena(foes: ArenaKey[], tough: number, might: number, heart
   return b;
 }
 
-export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? 1));
+// What multiplies a boss's health and blows, on floors 3, 6, 9 and so on. The numbers in BOSSES are from before it, and deeper bosses keep them.
+// Venom, the Mirror Witch's copies and what it takes to break a form don't grow. `npm run sim -- normal` measures it: see "Difficulty levels" in ROADMAP.md.
+const STRENGTH = {
+  gaming: [1, 1.05, 1.15, 1.3, 1.4, 1.45, 1.5, 1.55],
+};
+const bossStrength = (b: Battle) => STRENGTH.gaming[b.floor / ZONE_FLOORS - 1] ?? 1; // the colosseum has its own, in src/arena.ts
+
+export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? bossStrength(b)));
 
 /** Whether this boss's attacks go on a clock. */
 export const clocked = (b: Battle) => !!BOSSES[shape(b)].clocked;
@@ -727,7 +734,7 @@ export function incoming(b: Battle) {
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
   if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
   if (b.wroth) n *= 1 + GRUDGE * b.deals;
-  if (b.arena) n *= b.arena.might;
+  n *= b.arena?.might ?? bossStrength(b);
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
