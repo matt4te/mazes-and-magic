@@ -7,7 +7,6 @@ import { Carry, SHARDS_BET, shardRates, shardsBase, shardsEarned } from './run';
 import { practiceRun, quitToTitle } from './practice';
 import { practising } from './store';
 import { play } from './sound';
-import { savedHero } from './sprites';
 import { chooseStart } from './startRun';
 import { VAULT_SHARDS } from './vault';
 import { bankedShards, canBuyAny } from './upgrades';
@@ -44,7 +43,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   };
 
   // A run that isn't really over has none, but then `detour` always steps in first.
-  const details = run.log.end && entryOf(run, run.log.end, earned, savedHero());
+  const details = run.log.end && entryOf(run, run.log.end, earned, run.hero);
   const leave = (go: () => void, quitting = false) => () => {
     if (!detour?.(quitting)) go();
   };

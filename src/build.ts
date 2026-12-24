@@ -4,6 +4,7 @@ import { battleText, BRAWN_SPELLS, forBrawn, LAST_FLOOR, spellBonus } from './ba
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { fusionOf, lookOf } from './fusion';
 import { modeInfo } from './difficulty';
+import { heroInfo } from './heroes';
 import { GOLD_TEXT, Line, NOTE, openRows, Row } from './rows';
 import { Run, shardsEarned } from './run';
 import { ECHO_EVERY, runeInfo } from './runes';
@@ -91,7 +92,8 @@ function runRows(run: Run, wind: boolean): Row[] {
     run.potion && 'Battle potion: ready for the next boss',
     perks.wind && `Second wind: ${wind ? 'ready' : 'used'}`,
     perks.ladder && `Ladders: ${run.ladders} of ${perks.ladder}`,
-    perks.reroll && `Card swaps: ${run.rerolls} of ${rerollsOf(perks)}`,
+    // The Wizard gains more as he goes, so there's no total to give.
+    run.hero === 'wizard' ? `Card swaps: ${run.rerolls}` : perks.reroll && `Card swaps: ${run.rerolls} of ${rerollsOf(perks)}`,
   ].filter((s): s is string => !!s);
   const progress: Row = {
     name: run.deep ? `Floor ${run.level}` : `Floor ${run.level} of ${LAST_FLOOR}`,
@@ -105,6 +107,8 @@ function runRows(run: Run, wind: boolean): Row[] {
       ...(run.seed.floor === run.level ? [{ msg: `Seed of this floor: ${run.seed.n}`, color: NOTE }] : []),
     ],
   };
+  const { name, text, perk } = heroInfo(run.hero);
+  const hero: Row = { icons: [run.hero], trim: GOLD, name, color: text, lines: [{ msg: perk, color: NOTE }] };
   // The ones that keep working. A heart, charges or gold were spent as you took them.
   const boons = BOONS.filter((b) => run.boons[b.key] && !['heart', 'charge', 'gold'].includes(b.key)).map((b): Row => ({
     icons: [b.icon],
@@ -125,7 +129,7 @@ function runRows(run: Run, wind: boolean): Row[] {
   if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Shards buy upgrades on the title screen.', color: NOTE }] });
   active[0].header = 'Upgrades in this run';
   if (later.length) later[0].header = 'From your next run';
-  return [progress, ...boons, ...active, ...later];
+  return [progress, hero, ...boons, ...active, ...later];
 }
 
 type Options = {

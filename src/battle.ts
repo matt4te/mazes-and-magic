@@ -482,9 +482,9 @@ export const spellBonus = (weapon = 0, sharp = 0) => SPELL_BONUS * weapon + shar
 const sharpen = (n: number, bonus: number) => Math.round(n * (1 + bonus));
 
 // Petra hits harder with her weapon, and softer with spells. Spells do most of the damage: at 1.5 and 0.7 she won 4% of whole runs with
-// half the upgrades, where the others win 48%. These bring her close to them (PETRA=1 in the simulator).
+// half the upgrades, where a hero without a perk wins 52%. These give 56% (HERO=petra in the simulator), and gliding unhurt isn't counted in that.
 export const BRAWN_WEAPON = 3;
-export const BRAWN_SPELLS = 0.9;
+export const BRAWN_SPELLS = 0.95;
 /** A bonus with her share multiplied in. */
 export const forBrawn = (bonus: number, times: number) => (1 + bonus) * times - 1;
 
@@ -621,6 +621,7 @@ export type Battle = {
   weapon: number; // which of WEAPONS you hold
   sharp: number; // % your spells hit harder, from a boon
   brawn?: boolean; // you play Petra
+  shell?: boolean; // you play Gibbz, and his shell will still take the next hit that gets through
   potion: number; // turns left of the trader's battle potion, counting this one
   runes: Runes; // carved on your spells
   casts: Casts; // in this fight, towards Echo's next one
@@ -656,7 +657,7 @@ export type BattleEvent =
   | { type: 'cancelled' }
   | { type: 'braced'; attack: boolean } // Blink or Freeze met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
-  | { type: 'hitYou'; n: number; absorbed: number; decoyed: number } // absorbed: by a ward; decoyed: by your decoy
+  | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
   | { type: 'locked'; spell: Spell }
   | { type: 'bitten'; n: number } // venom got in: you now lose n a turn
   | { type: 'venom'; n: number } // and it does its work
@@ -689,11 +690,11 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number; brawn?: boolean } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -701,6 +702,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
 /** A fight in the colosseum: `foes` one after another, on one bar of health. */
 export function startArena(foes: ArenaKey[], tough: number, might: number, hearts: number, playerLevel: number, perks: Parameters<typeof startBattle>[3]): Battle {
   const b = startBattle(0, hearts, playerLevel, perks);
+  b.shell = false; // only for bosses
   b.arena = { left: foes.slice(1), size: foes.length, tough, might };
   b.boss = foes[0];
   b.move = BOSSES[b.boss].first;
@@ -1075,10 +1077,13 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         const absorbed = Math.min(b.ward, n);
         const decoyed = Math.min(b.decoy, n - absorbed);
         b.decoy -= decoyed;
-        const through = n - absorbed - decoyed;
+        // Gibbz's shell takes the whole of the first hit a ward and a decoy let through.
+        const shelled = b.shell ? n - absorbed - decoyed : 0;
+        if (shelled > 0) b.shell = false;
+        const through = n - absorbed - decoyed - shelled;
         const saved = lose(through);
         if (through > 0) b.struck = through;
-        events.push({ type: 'hitYou', n: through, absorbed, decoyed });
+        events.push({ type: 'hitYou', n: through, absorbed, decoyed, shelled });
         saved();
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });

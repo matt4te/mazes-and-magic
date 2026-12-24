@@ -1,5 +1,5 @@
 // Who you can play, and who you've picked. No Phaser here, so a run can remember its hero. Their drawings are in src/sprites.ts.
-import { Friend, rescued } from './friend';
+import { Friend, FRIENDS, friendInfo, rescued } from './friend';
 import { askedHero } from './store';
 
 export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // in the title screen's order
@@ -19,7 +19,19 @@ export function savedHero(): Hero {
   return heroes().find((h) => h === v) ?? 'wizard';
 }
 
-/** The heroes with rules of their own can't be swapped in or out during a run. The rest only look different. */
-export const ownRules = (hero: Hero) => hero === 'petra';
-/** Who really plays this run, whoever is picked on the title screen now. */
-export const heroOf = (hero: Hero, picked = savedHero()) => (hero !== picked && (ownRules(hero) || ownRules(picked)) ? hero : picked);
+// What each hero does that nobody else can, in one line (approved by Matt). The rescued ones' are in src/friend.ts, with a longer note.
+// The rules themselves are where they happen: `this.hero` in MazeScene, fightPerks() and bossSpoils() in src/run.ts.
+type HeroInfo = { name: string; text: string; perk: string };
+const INFO: Record<(typeof HEROES)[number], HeroInfo> = {
+  wizard: { name: 'Wizard', text: '#d5d5e2', perk: 'Starts with a card reroll, and gains one for each boss he beats.' },
+  broomRider: { name: 'Broom Rider', text: '#b3b7ff', perk: 'Dodges the first hit in the maze every 3 floors.' },
+  emberRogue: { name: 'Ember Rogue', text: '#ff9a6b', perk: 'Starts every floor with a lit torch, and her torches last 10 swipes longer.' },
+  moonGirl: { name: 'Moon Girl', text: '#ffe9a0', perk: 'Her first spell on each floor is free.' },
+};
+const isFriend = (hero: Hero): hero is Friend => FRIENDS.some((f) => f === hero);
+export const heroInfo = (hero: Hero): HeroInfo => (isFriend(hero) ? friendInfo(hero) : INFO[hero]);
+
+/** Who a run saved before heroes had perks was being played by: whoever was picked, except that Petra couldn't be swapped in or out. */
+export const heroThen = (began: Hero | undefined, picked = savedHero()): Hero => (began === 'petra' ? began : picked !== 'petra' ? picked : (began ?? 'wizard'));
+/** Someone you can still play. A backup code or "forget" can take a hero away while their run is saved. */
+export const playable = (hero: Hero) => (hero === savedHero() || heroes().includes(hero) ? hero : savedHero());

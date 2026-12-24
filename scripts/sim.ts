@@ -9,6 +9,7 @@
 // `npm run sim -- mazes [mazes] [floors]` checks the new mazes (src/shapes.ts), so many for each floor, and compares them with the old ones. `mazes 300 1-9` does only those floors: run a few ranges side by side.
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
 // WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins. MODE=chilling or locking plays another difficulty level.
+// HERO=gibbz plays `normal` or `run` as that hero.
 // MATCH=0 stops bosses from adjusting to the build, HAS=weapon:2,wind:0 changes what the players own, WHO=anyone draws random upgrades for each run, and OUT=file.json saves every fight with its build.
 // `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
 // random others that pair with nothing. PAIR=trueSight runs one, and NUM=trueSight:4:0.8,siphon:3:1 tries other cooldowns and power than FUSED has.
@@ -178,7 +179,20 @@ if (RUNS && process.env.TRY) RULES.boss.splice(8, 3, ...process.env.TRY.split(',
 for (const p of Object.values(PLAYERS)) p.hearts += RULES.hearts;
 // HAS=weapon:2,wind:1 gives a player other upgrades than their own, to see what each is worth.
 for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) for (const p of Object.values(PLAYERS)) (p as Record<string, unknown>)[key] = typeof p[key as keyof Player] === 'boolean' ? v === '1' : Number(v);
-const PETRA = process.env.PETRA === '1'; // played as her: stronger weapon hits, weaker spells
+// HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
+// What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend. LOST=1.1 shows what fewer hits are worth.
+const HERO = process.env.HERO ?? '';
+if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick'].includes(HERO)) throw Error(`No hero called ${HERO}`);
+const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells
+const SHELL = HERO === 'gibbz'; // his shell takes the first hit
+const ratGold = () => (HERO === 'petra' || HERO === 'moose' || Math.random() >= 0.5 ? 1 : 0); // half of them meet you head-on, and rob anyone else
+// The Broom Rider dodges one hit in each zone.
+const dodged = (hits: number, floor: number, left: { zone: number }) => {
+  const zone = Math.ceil(floor / ZONE_FLOORS);
+  if (HERO !== 'broomRider' || !hits || left.zone === zone) return hits;
+  left.zone = zone;
+  return hits - 1;
+};
 const TRADES = process.env.TRADE !== '0';
 const NEW = process.env.NEW !== '0';
 const FUSES = NEW && process.env.FUSE !== '0';
@@ -262,6 +276,7 @@ function deepRun(p: Player) {
   let { hearts, wind } = p;
   let gold = p.purse ? startGold({ purse: 2 }, DEEP_FIRST) : 0;
   let [deaths, fused] = [0, 0];
+  const dodge = { zone: 0 };
   const boons: Boons = {};
   const falls: boolean[] = [];
   let smith: ReturnType<typeof smithFor> | undefined;
@@ -288,7 +303,7 @@ function deepRun(p: Player) {
   for (let floor = DEEP_FIRST; floor <= DEEP_LAST; floor++) {
     const zone = Math.floor((floor - DEEP_FIRST) / ZONE_FLOORS);
     const trader = floor <= TRADER_TO;
-    hearts -= poisson(LOST * MAZE_CLIMB[zone]);
+    hearts -= dodged(poisson(LOST * MAZE_CLIMB[zone]), floor, dodge);
     if (hearts <= 0) {
       deaths++;
       hearts = 1;
@@ -296,7 +311,7 @@ function deepRun(p: Player) {
     let won = XP_FLOOR;
     for (const [kind, count] of Object.entries(spawns.filter((r) => floor >= r.from).at(-1)!.who)) for (let i = 0; i < count; i++) if (Math.random() < KILLS) {
       won += killXp[kind];
-      gold += kind === 'rat' && Math.random() < 0.5 ? 0 : 1;
+      gold += kind === 'rat' ? ratGold() : 1;
     }
     if (NEW && Math.random() < FIND / 3) {
       // A champion's prize.
@@ -310,7 +325,7 @@ function deepRun(p: Player) {
     if (NEW && VAULTS && vault.floor === floor && Math.random() < FIND) {
       let prizes = 1;
       if (vault.fake) {
-        const beat = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA }), arenaSpells(c.spells), level).won;
+        const beat = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL }), arenaSpells(c.spells), level).won;
         deepArenas.push({ zone, won: beat });
         prizes = beat ? ARENA_PRIZES : 0;
         if (!beat) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -344,7 +359,7 @@ function deepRun(p: Player) {
     }
     gain(won);
     if (bossOn(floor)) {
-      const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA });
+      const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL });
       const f = play(b, c.spells, level);
       falls.push(f.won);
       if (f.won) wind = b.wind;
@@ -461,6 +476,8 @@ if (NORMAL) {
     const boons: Boons = {};
     let { hearts, wind } = p;
     let [xp, gold, cards, level, fused] = [0, 0, p.study, 1, 0];
+    const dodge = { zone: 0 };
+    let rerolls = HERO === 'wizard' ? 1 : 0;
     let smith: ReturnType<typeof smithFor> | undefined;
     let vault: ReturnType<typeof vaultFor> | undefined;
     let twins: ReturnType<typeof twinsFor> | undefined;
@@ -486,7 +503,9 @@ if (NORMAL) {
           if (key === 'gold') gold += 5;
           continue;
         }
-        const deal = rollCards(c.spells, p.finds);
+        let deal = rollCards(c.spells, p.finds);
+        // The Wizard swaps cards that offer neither a rank for a pair nor a spell worth having. Rerolls from upgrades aren't in here, for anyone.
+        for (; rerolls > 0 && !deal.some((d) => (d.kind === 'upgrade' ? inCombo(c.spells.find((k) => k.key === d.spell)!) : worth(d.spell) >= 4)); rerolls--) deal = rollCards(c.spells, p.finds);
         const spare = c.spells.filter((k) => !k.with && !inCombo(k)).sort((a, b) => a.rank - b.rank)[0];
         const swap = deal.filter((d) => d.kind === 'new').map((d) => [worth(d.spell), d.spell] as const).sort((x, y) => y[0] - x[0])[0];
         // Two pairs are enough: after that, ranks are worth more than another swap.
@@ -514,9 +533,9 @@ if (NORMAL) {
       cards = 0;
       for (const [kind, count] of Object.entries(spawns.filter((r) => floor >= r.from).at(-1)!.who)) for (let i = 0; i < count; i++) if (Math.random() < KILLS) {
         xp += killXp[kind];
-        gold += kind === 'rat' && Math.random() < 0.5 ? 0 : 1;
+        gold += kind === 'rat' ? ratGold() : 1;
       }
-      hearts = Math.max(1, hearts - poisson(HURT * Math.min(1, 0.3 + 0.1 * floor)));
+      hearts = Math.max(1, hearts - dodged(poisson(HURT * Math.min(1, 0.3 + 0.1 * floor)), floor, dodge));
       if (floor >= 2 && Math.random() < 0.5 / 3) {
         loot(zone);
         if (NEW && floor >= 10 && Math.random() < 0.3) gold += 20;
@@ -527,7 +546,7 @@ if (NORMAL) {
       if (NEW && vault.floor === floor && Math.random() < FIND) {
         let prizes = 1;
         if (vault.fake) {
-          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA }), arenaSpells(c.spells), level).won;
+          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL }), arenaSpells(c.spells), level).won;
           arenas.push({ floor, won });
           prizes = won ? ARENA_PRIZES : 0;
           if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -566,12 +585,13 @@ if (NORMAL) {
         cards = 0;
         const build = { spells: c.spells, runes: Object.keys(c.runes).length, level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
         const match = MATCHED ? matching(floor, MODE, ZONE_FLOORS, build) : 1;
-        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, match });
+        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL, match });
         const f = play(b, c.spells, level);
         fights.push({ power: power(build), match, turns: f.turn, floor, won: Number(f.won), ranks: c.spells.reduce((sum, k) => sum + k.rank * (k.with ? 2 : 1), 0), held: c.spells.length, pairs: pairsIn(c.spells).length, trios: triosIn(c.spells).length, fused, runes: Object.keys(c.runes).length, sharp: boonSharp(boons), hp: p.hp + boonHp(boons), level, full: p.hearts, short: p.hearts - hearts, weapon: p.weapon, quick: Number(p.quick), wind: Number(p.wind), spent: Number(p.wind && !wind), potion: Number(potion) });
         rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });
         if (f.won) wind = b.wind;
         gold += p.purse;
+        if (HERO === 'wizard') rerolls++;
         xp += XP_BOSS;
         grow();
         c.slotPicks = Math.max(0, slotsBy(floor) - c.spells.length);

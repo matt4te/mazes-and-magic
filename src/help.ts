@@ -5,6 +5,7 @@ import { HOARD_MS, SACK_GOLD } from './hoard';
 import { POTION_HIT, POTION_TURNS } from './battle';
 import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS } from './fusion';
+import { HEROES, heroInfo } from './heroes';
 import { RUNES } from './runes';
 import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
@@ -17,7 +18,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Eighteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), because each must fit the screen.
+// Eighteen pages here (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), and one or two of heroes after them, because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -131,8 +132,14 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
 ]];
 
-/** The pages to show: those above, and how the heroes you've rescued play. Before that, nothing in the help may hint at them. */
+/** What each of the first heroes does. */
+const HERO_PAGE: HelpLine[] = [
+  ...HEROES.map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
+  { icon: { sprite: 'hero' }, label: 'One hero a run', color: '#ffd166', text: 'A run keeps the hero it began with. Picking another on the title screen is for your next new run.' },
+];
+
+/** The pages to show: those above, the first heroes, and how the ones you've rescued play. Before that, nothing in the help may hint at them. */
 export function helpPages(): HelpLine[][] {
   const who = FRIENDS.filter((f) => rescued().includes(f));
-  return who.length ? [...HELP, who.map((f) => ({ icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note }))] : HELP;
+  return [...HELP, HERO_PAGE, ...(who.length ? [who.map((f) => ({ icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note }))] : [])];
 }

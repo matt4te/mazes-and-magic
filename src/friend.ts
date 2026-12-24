@@ -29,6 +29,7 @@ type FriendInfo = {
   gone: string;
   leads?: { lag: string }; // she takes you to the exit, instead of following you to the stairs, and says this when you fall behind
   shell?: { sprite: string; hides: string; sound: 'tuck' }; // the first touch only sends him into hiding, and shows this
+  perk: string; // what they do, in one line: see src/heroes.ts
   note: string; // how they play: shown the first time you pick them, and in the help once they're rescued
   sounds: { near: 'smash' | 'meow' | 'plod' | 'hum'; scared: 'farSmash' | 'hiss' | 'huff' | 'shriek'; bye: 'cheer' | 'purr' | 'yawn' | 'giggle' };
 };
@@ -50,7 +51,8 @@ const INFO: Record<Friend, FriendInfo> = {
     bye: '"You kept up! Nobody ever keeps up.\nNext time, I\'m coming with you."',
     gone: 'Petra kicks the door open and marches out',
     leads: { lag: '"Keep up!"' },
-    note: 'In fights, her weapon hits three times as hard, but her spells do 10% less damage. She can glide into goblins, rogues and her double unhurt, and rats can\'t take her gold. Her first hit stuns an ogre, and the second fells it. Anything that walks into her still hurts, though.',
+    perk: 'Her weapon hits three times as hard, and she glides into monsters unhurt.',
+    note: 'In fights, her weapon hits three times as hard, but her spells do 5% less damage. She can glide into goblins, rogues and her double unhurt, and rats can\'t take her gold. Her first hit stuns an ogre, and the second fells it. Anything that walks into her still hurts, though.',
     sounds: { near: 'smash', scared: 'farSmash', bye: 'cheer' },
   },
   moose: {
@@ -68,7 +70,8 @@ const INFO: Record<Friend, FriendInfo> = {
     leave: 'Moose won\'t go any deeper. Maybe next run',
     bye: '"I knew the way all along.\nYou did well, though. For a human."',
     gone: 'Moose trots off, tail high',
-    note: 'He plays like the first four heroes. He just complains more.',
+    perk: 'Rats freeze in fear when they see him.',
+    note: 'Rats freeze in fear when they see him. They can\'t hurt him or take his gold, and he can catch them. He still complains.',
     sounds: { near: 'meow', scared: 'hiss', bye: 'purr' },
   },
   gibbz: {
@@ -87,7 +90,8 @@ const INFO: Record<Friend, FriendInfo> = {
     bye: '"Out already? What a rush.\nI may need a nap."',
     gone: 'Gibbz sets off up the hall. He\'ll be a while',
     shell: { sprite: 'gibbzShell', hides: 'Gibbz hides in his shell! One more touch and he\'s gone', sound: 'tuck' },
-    note: 'He plays like the first four heroes. He just thinks he\'s slower.',
+    perk: 'His shell takes the first hit in every boss fight.',
+    note: 'In every boss fight, his shell takes the first hit. He says he planned it that way.',
     sounds: { near: 'plod', scared: 'huff', bye: 'yawn' },
   },
   wick: {
@@ -105,7 +109,8 @@ const INFO: Record<Friend, FriendInfo> = {
     leave: 'Wick won\'t go any deeper. Maybe next run',
     bye: '"Is that the way out? It\'s so bright!\nI\'m going to be so nice to everyone."',
     gone: 'Wick waves until he\'s out of sight',
-    note: 'He plays like the first four heroes. He hums while he does it.',
+    perk: 'The first monster to spot him on each floor thinks he\'s a friend.',
+    note: 'On each floor, the first monster to spot him thinks he\'s a friend, and wanders off. He waves back.',
     sounds: { near: 'hum', scared: 'shriek', bye: 'giggle' },
   },
 };

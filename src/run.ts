@@ -5,7 +5,7 @@ import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, b
 import { countRun } from './bestiary';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { friendFor, friendOn, FriendSpot } from './friend';
-import { Hero, ownRules, savedHero } from './heroes';
+import { Hero, heroThen, playable, savedHero } from './heroes';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
@@ -60,7 +60,8 @@ export type Carry = {
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   hoards: number; // times you took a vault's shards this run
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
-  hero: Hero; // who it began with. Ask heroOf() who's playing it now: only looks can change (src/heroes.ts)
+  hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
+  dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet
   start: number; // the floor this run began on: 1, or later by a shortcut
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
@@ -157,9 +158,6 @@ export function forgetWinRecords() {
   }
 }
 
-/** Who you play. src/sprites.ts has the full story, but the simulator can't load that. */
-const heroPlayed = () => localStorage.getItem('mm.hero') ?? 'wizard';
-
 // ---- Shards: what a run pays into your permanent bank when it ends ----
 
 export const SHARDS_FLOOR = 1;
@@ -182,7 +180,7 @@ export function endRun(c: Carry & { level?: number }, end: End) {
   store.remove(saveKey(c.deep));
   c.log.end = end;
   countRun(c.log);
-  logRun(entryOf(c, end, shards, heroPlayed()));
+  logRun(entryOf(c, end, shards, c.hero));
 }
 
 // ---- Shortcuts ----
@@ -237,6 +235,7 @@ export function takeShortcut(): Run | null {
 /** A run with everything you own, from floor 1 or past a shortcut. */
 export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   const perks = ownedPerks();
+  const hero = savedHero();
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
   const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
   const vault = vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]);
@@ -267,7 +266,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     seed: noSeed(),
     perks,
     wind: !!perks.wind,
-    rerolls: rerollsOf(perks),
+    rerolls: rerollsOf(perks) + (hero === 'wizard' ? 1 : 0),
     ladders: perks.ladder ?? 0,
     boons: {},
     well: null,
@@ -279,7 +278,8 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     vault,
     hoards: 0,
     friend,
-    hero: savedHero(),
+    hero,
+    dodged: 0,
     start: from?.floor ?? 1,
     mode,
     deep: false,
@@ -347,7 +347,7 @@ export const draftRanks = () => Math.min(MOST_RANKS, draftLevels());
 /** Turns a finished draft into the saved run. */
 export function finishDraft(d: Draft, spells: Known[]): Run {
   const run = newDeepRun(spells);
-  run.rerolls = d.rerolls; // the draft and the run share them
+  run.rerolls += d.rerolls - rerollsOf(run.perks); // the draft and the run share them, but the Wizard's own waits for the run
   saveRun(run);
   store.remove(DRAFT_KEY);
   return run;
@@ -380,7 +380,7 @@ export function seatGuests(run: Run, n: number) {
 
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
-export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode, brawn: run.hero === 'petra' });
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz' });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
   const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
@@ -392,9 +392,10 @@ export function openSlots(c: Carry, floor: number) {
   c.slotPicks = Math.max(c.slotPicks, slotsBy(floor) - c.spells.length);
 }
 
-// What the Purse and Charged up upgrades and the Spoils boon add when a boss falls. Call it before a new spell slot is filled.
+// What the Purse and Charged up upgrades, the Spoils boon and the Wizard's perk add when a boss falls. Call it before a new spell slot is filled.
 export function bossSpoils(c: Carry) {
   c.gold += bossGold(c.perks);
+  if (c.hero === 'wizard') c.rerolls++;
   c.charges = { ...c.charges };
   for (const { key } of c.spells) c.charges[key] = Math.max(c.charges[key], Math.min(holdsUpTo(c, key), c.charges[key] + bossCharges(c.perks)));
   if (!c.boons.spoils) return;
@@ -490,6 +491,12 @@ export function loadRun(deep = false): Run | null {
   try {
     const r = JSON.parse(store.get(saveKey(deep)) ?? 'null') as Partial<Run> | null;
     if (!r || !Number.isInteger(r.level) || r.level! < 1) return null;
+    if (r.dodged === undefined) {
+      // From before heroes had perks, when you could switch during a run: it keeps whoever plays it now. Saved at once, before another is picked.
+      r.hero = heroThen(r.hero);
+      r.dodged = 0;
+      store.set(saveKey(deep), JSON.stringify(r));
+    }
     const spells = (r.spells ?? []).filter((k) => isSpell(k.key)).map(cleanKnown);
     const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
@@ -535,7 +542,8 @@ export function loadRun(deep = false): Run | null {
       vault,
       hoards: r.hoards ?? 0,
       friend,
-      hero: r.hero ?? (ownRules(savedHero()) ? 'wizard' : savedHero()), // from before it was kept, when everyone played alike
+      hero: playable(r.hero!),
+      dodged: r.dodged,
       start: r.start ?? 1,
       mode,
       deep,

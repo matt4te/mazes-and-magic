@@ -614,7 +614,7 @@ Steps
 - [x] Moose, a Maine coon tabby in a wizard hat, on a floor from 13 to 18 (it was 24), with a practice link
 - [x] His arrival on the title screen, and the rescued heroes in the backup code
 - [x] Wick, a friendly demon, somewhere in Phase 10
-- [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 10% weaker spells
+- [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 5% weaker spells
 - [x] A note on how each found hero plays: the first time you pick them, and in the help once rescued
 - [x] Gibbz, a painted turtle with a beard and a hat too big for him, with a practice link. A touch from a monster sends him into his shell for 4 seconds, and a second touch sends him away. Matt approves every line he says
 
@@ -685,17 +685,18 @@ Variety
 | 15 | Magma Wyrm | Dives under the lava, where only burning reaches it, then surfaces weak for 2 turns |
 
 - [ ] Two more Outcast games. Rat race: swipe through a small maze before his rat gets through its own. Fireflies: tap 12 in 15 seconds, but not the wasps. No sliding puzzles: the Binding didn't click
-- [ ] Redesign Moon Girl, who looks too much like Sailor Moon, together with the perks
-- [ ] A perk for each hero, with no drawbacks
+- [x] Redesign Moon Girl, who looked too much like Sailor Moon: a white rabbit hood, a crescent moon for a bow and a quiver on her back
+- [x] A perk for each hero, with no drawbacks. A run keeps the hero it began with. The chosen hero's perk shows under the portraits, on the Run tab and in the help
 
 | Hero | Perk |
 |---|---|
-| Wizard | One extra card reroll a run |
-| Broom Rider | Dodges the first hit in every zone |
-| Ember Rogue | Starts each floor with a torch lit for 10 swipes |
-| Moon Girl | Her first spell on each floor has a 1 in 3 chance to be free |
-| Moose | Rats can't steal his gold |
-| Wick | A bonus heart in the Waking Dark |
+| Wizard | A card reroll to start with, and one more for each boss he beats |
+| Broom Rider | Dodges the first hit in the maze in every zone |
+| Ember Rogue | Starts every floor with a lit torch, and her torches last 10 swipes longer |
+| Moon Girl | Her first spell on each floor is free |
+| Petra | Her own rules: 3x weapon damage, spells 5% weaker (it was 10%), and she glides into monsters unhurt |
+| Moose | Rats that see him freeze, and can't hurt or rob him |
+| Wick | The first monster to spot him on each floor takes him for a friend, and wanders off for 8 seconds |
 | Gibbz | His shell takes the first hit in every boss fight |
 
 - [x] Gibbz the turtle: see "Heroes to find"

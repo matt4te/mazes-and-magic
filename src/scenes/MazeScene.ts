@@ -44,6 +44,7 @@ import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
+import { heroInfo } from '../heroes';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -76,6 +77,10 @@ const KING_COLORS = [0x8a7f8c, 0xb02a44, 0xffd166];
 const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 15; // swipes a torch lasts
+const ROGUE_TORCH = 10; // more swipes for the Ember Rogue's
+const FRIENDLY_MS = 8000; // how long the first monster to spot Wick wanders off
+const FRIENDLY_TEXT = '#ffb0ea';
+const RAT_FEAR = 8; // cells down a corridor from which a rat sees Moose, and freezes
 const TORCH_CELLS = 55; // on big floors, one torch to this many cells
 const ORB_CELLS = 41; // likewise for orbs
 const EMPTY_PULL = 3; // an orb is this many times as likely to charge a spell with nothing left
@@ -230,6 +235,7 @@ type Enemy = {
   stared: number; // gargoyle: ms you've faced it without a break
   scent: number; // hellhound: how far along your trail it is, or -1 while it hasn't got your scent
   called: number; // ms it still comes after you, having heard Petra
+  scared: boolean; // a rat that sees Moose, and doesn't dare move
   lost: number; // hellhound: ms before it can pick up your scent again
   yelped: boolean; // hellhound: you've run into it once, so the next time kills it
   walk: Phaser.Tweens.Tween | null; // the step it's taking
@@ -512,6 +518,11 @@ export class MazeScene extends Phaser.Scene {
   private closeSmith?: () => void; // set while his menu is open
   private hero!: Hero; // who this run belongs to
   private petra = false; // it's her, and she has rules of her own
+  private moose = false; // it's him, and rats are terrified
+  private dodged = 0; // the zone the Broom Rider last dodged a hit in
+  private dodgeIcon?: Phaser.GameObjects.Image;
+  private freeFirst = false; // Moon Girl hasn't cast anything on this floor yet
+  private befriends = false; // no monster has spotted Wick on this floor yet
   private friendSpot!: FriendSpot; // the floor a lost hero is on
   private friend: Follower | null = null; // null on floors without one, and once they've left
   private friendX = -1; // where they wait, until they follow you
@@ -708,6 +719,11 @@ export class MazeScene extends Phaser.Scene {
     this.briarGlides = 0;
     this.hero = data.hero ?? savedHero();
     this.petra = this.hero === 'petra';
+    this.moose = this.hero === 'moose';
+    this.dodged = data.dodged ?? 0;
+    this.dodgeIcon = undefined;
+    this.freeFirst = this.hero === 'moonGirl';
+    this.befriends = this.hero === 'wick';
     this.friendSpot = friendFor(this.level, data.friend, this.deep);
     this.friend = this.stairs = null;
     this.friendX = this.friendY = -1;
@@ -763,9 +779,9 @@ export class MazeScene extends Phaser.Scene {
     this.closeBuild = undefined;
     this.enemies = [];
     this.torches = new Map();
-    // The Torches upgrade: lit at the start of the run, then of every floor.
+    // The Torches upgrade: lit at the start of the run, then of every floor. The Ember Rogue always is.
     const lit = this.perks.torch ?? 0;
-    this.torchLeft = lit >= 2 || (lit === 1 && this.level === this.startFloor) ? this.torchSwipes() : 0;
+    this.torchLeft = lit >= 2 || this.hero === 'emberRogue' || (lit === 1 && this.level === this.startFloor) ? this.torchSwipes() : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
     this.trueSight = 0;
@@ -859,6 +875,7 @@ export class MazeScene extends Phaser.Scene {
       hoards: this.hoards,
       friend: { ...this.friendSpot },
       hero: this.hero,
+      dodged: this.dodged,
       start: this.startFloor,
       mode: this.mode,
       deep: this.deep,
@@ -938,6 +955,7 @@ export class MazeScene extends Phaser.Scene {
     this.heartSize = (3 * gap) / 54;
     for (let i = 0; i < this.maxHearts; i++) this.heartImgs.push(this.add.image(360 + (i - (this.maxHearts - 1) / 2) * gap, 145, 'heart').setScale(this.heartSize).setDepth(DEPTH_HUD));
     if (this.wind) this.windIcon = this.add.image(360 + (this.maxHearts / 2) * gap + 20, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
+    if (this.canDodge()) this.dodgeIcon = this.add.image(this.wind ? 550 : 360 + (this.maxHearts / 2) * gap + 20, this.wind ? 106 : 145, 'icon-blink').setScale(2).setDepth(DEPTH_HUD);
     if (this.footing) this.bootsIcon = this.add.image(360 - (this.maxHearts / 2) * gap - 16, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
     this.updateHearts();
     this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6).setDepth(DEPTH_HUD);
@@ -1192,7 +1210,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private torchSwipes() {
-    return Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons);
+    return Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0);
   }
 
   // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
@@ -1615,7 +1633,7 @@ export class MazeScene extends Phaser.Scene {
     const aura = champ || kind === 'ratKing' ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
     const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
     const gold = this.goldOf(kind);
-    const e: Enemy = { lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, called: 0, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, img };
+    const e: Enemy = { scared: false, lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, called: 0, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, img };
     this.enemies.push(e);
     this.showEnemy(e);
     this.dressChampion(e, 0);
@@ -1798,6 +1816,11 @@ export class MazeScene extends Phaser.Scene {
       e.rising -= delta;
       return;
     }
+    if (this.befriends && this.spotsWick(e)) {
+      this.befriend(e);
+      return;
+    }
+    if (this.moose && e.kind === 'rat' && this.cower(e)) return;
     if (e.kind === 'double' && e.hexed <= 0) {
       this.thinkDouble(e);
       return;
@@ -1916,6 +1939,43 @@ export class MazeScene extends Phaser.Scene {
       this.stepEnemy(e, d);
     }
     else e.dir = null; // a goblin's charge ends at a wall
+  }
+
+  // Whether this one has just noticed Wick. Not those that only follow webs, light or your moves, run from you, or never look.
+  private spotsWick(e: Enemy) {
+    if (this.decoy || e.hexed > 0 || e.stunned > 0 || e.rising > 0) return false;
+    if (e.kind === 'ghost') return this.chill <= 0 && Math.abs(e.x - this.px) + Math.abs(e.y - this.py) <= GHOST_SIGHT;
+    const reach = { goblin: GOBLIN_SIGHT, skeleton: SKELETON_SIGHT, ogre: SKELETON_SIGHT, rogue: ROGUE_SIGHT, mage: MAGE_FAR + 1, hellhound: SKELETON_SIGHT }[e.kind as string];
+    return !!reach && !!this.seesPlayer(e, reach);
+  }
+
+  // The first to spot Wick on each floor takes him for one of its own, and wanders off as if hexed.
+  private befriend(e: Enemy) {
+    this.befriends = false;
+    if (e.hidden) {
+      e.hidden = false;
+      this.showEnemy(e);
+    }
+    this.hexAll([e], FRIENDLY_MS, '♥', FRIENDLY_TEXT);
+    play('giggle');
+  }
+
+  // A rat that sees Moose freezes until he's out of sight, trembling. True if it does.
+  private cower(e: Enemy) {
+    const sees = e.hexed <= 0 && e.rising <= 0 && !!this.seesPlayer(e, RAT_FEAR);
+    if (!sees && !e.scared) return false;
+    const { x } = this.cellCenter(e.x, e.y);
+    if (!sees) {
+      e.scared = false;
+      e.img.setX(x);
+      return false;
+    }
+    if (!e.scared) {
+      e.scared = true;
+      this.floatText(e.img.x, e.img.y, '!', '#ffcf9a');
+    }
+    e.img.setX(x + Math.sin(this.time.now / 18) * this.cell * 0.025);
+    return true;
   }
 
   // ---- The treasure goblin ----
@@ -2873,7 +2933,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const headOn = playerMoving && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
-    if (e.kind === 'rat' && headOn && !this.petra && e.frozen <= 0 && e.hexed <= 0) this.snatch(e);
+    if (e.kind === 'rat' && headOn && !this.petra && !this.moose && e.frozen <= 0 && e.hexed <= 0) this.snatch(e);
     const costs = e.kind !== 'moth' && e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
@@ -3912,9 +3972,10 @@ export class MazeScene extends Phaser.Scene {
   // `how`: what did it, for the run log. `by`: the enemy, for the Bristle pair.
   private hurt(how: Cause, n = 1, by?: Enemy) {
     if (this.done || this.time.now < this.invulnUntil) return;
+    if (this.moose && how === 'rat') return;
     this.thawPlayer();
     this.forget();
-    if (this.block(by)) return;
+    if (this.block(by) || this.dodge()) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -3986,6 +4047,30 @@ export class MazeScene extends Phaser.Scene {
       return true;
     }
     return false;
+  }
+
+  private zone() {
+    return Math.floor((this.level - 1) / ZONE_FLOORS) + 1;
+  }
+
+  private canDodge() {
+    return this.hero === 'broomRider' && this.dodged !== this.zone();
+  }
+
+  // The Broom Rider swerves clear of the first hit in each zone, even an ogre's. Saved at once, so a reload can't bring it back.
+  private dodge() {
+    if (!this.canDodge()) return false;
+    this.dodged = this.saved.dodged = this.zone();
+    this.save();
+    this.invulnUntil = this.time.now + this.safeMs();
+    play('blink');
+    this.burst(this.player.x, this.player.y, [0xb3b7ff, 0xe0b04a, 0xffffff], 14);
+    this.floatText(this.player.x, this.player.y, 'Dodged!', '#b3b7ff');
+    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
+    const icon = this.dodgeIcon;
+    this.dodgeIcon = undefined;
+    if (icon) this.tweens.add({ targets: icon, y: icon.y - 40, scale: 4, alpha: 0, duration: 600, onComplete: () => icon.destroy() });
+    return true;
   }
 
   private gameOver(by: Cause) {
@@ -4679,6 +4764,7 @@ export class MazeScene extends Phaser.Scene {
       const giver = this.halves(key).find((s) => freeCast(this.carved, this.casts, this.castHere.has(key), s));
       const echo = this.halves(key).find((s) => this.carved[s] === 'echo');
       if (giver) ui.rank.setText('Next\nfree').setColor(runeInfo(this.carved[giver]!).text);
+      else if (this.freeFirst) ui.rank.setText('Next\nfree').setColor(heroInfo(this.hero).text);
       else if (echo) ui.rank.setText(`Echo\n${this.casts[echo] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo('echo').text);
       else ui.rank.setText(k.with ? 'Fused' : `Rank\n${this.rank(key)}`).setColor(k.with ? sp.text : '#cbbbe8');
     }
@@ -4704,9 +4790,9 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // The next cast of this spell costs no charge, thanks to its rune.
+  // The next cast of this spell costs no charge, thanks to its rune or to Moon Girl.
   private free(s: Spell) {
-    return this.halves(s).some((h) => freeCast(this.carved, this.casts, this.castHere.has(this.main(s)), h));
+    return this.freeFirst || this.halves(s).some((h) => freeCast(this.carved, this.casts, this.castHere.has(this.main(s)), h));
   }
 
   // Every cast that does something goes through here, so this is also where the runes work.
@@ -4714,7 +4800,10 @@ export class MazeScene extends Phaser.Scene {
     const main = this.main(s);
     const halves = this.halves(s); // a fused spell sounds like both, and has the runes of both
     const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.has(main), h));
-    if (!giver) this.charges[main]--;
+    // A rune that would have made it free anyway leaves Moon Girl's own for the next.
+    const gift = !giver && this.freeFirst;
+    if (gift) this.freeFirst = false;
+    else if (!giver) this.charges[main]--;
     this.spends++;
     countCastIn(this.log, main, false);
     this.castHere.add(main);
@@ -4726,6 +4815,9 @@ export class MazeScene extends Phaser.Scene {
       const rune = runeInfo(this.carved[giver]!);
       play('runeGlow');
       this.floatText(this.player.x, this.player.y, `${rune.name}: free!`, rune.text);
+    } else if (gift) {
+      play('runeGlow');
+      this.floatText(this.player.x, this.player.y, 'Free!', heroInfo(this.hero).text);
     }
     if (halves.some((h) => this.carved[h] === 'shelter')) {
       this.shelterUntil = this.time.now + SHELTER_MS;
@@ -5521,7 +5613,7 @@ export class MazeScene extends Phaser.Scene {
     this.hexAll(targets, ms);
   }
 
-  private hexAll(targets: Enemy[], ms: number) {
+  private hexAll(targets: Enemy[], ms: number, says = '?', color = spellInfo('hex').text) {
     for (const e of targets) {
       if (e.windup > 0) this.calm(e);
       if (e.kind === 'mage') e.img.setTexture('mage');
@@ -5532,7 +5624,7 @@ export class MazeScene extends Phaser.Scene {
       e.wait = 400;
       if (e.frozen <= 0) e.img.setTint(HEX_TINT);
       this.burst(e.img.x, e.img.y, [0xcfd3e6, HEX_TINT], 8);
-      this.floatText(e.img.x, e.img.y, '?', spellInfo('hex').text);
+      this.floatText(e.img.x, e.img.y, says, color);
     }
   }
 

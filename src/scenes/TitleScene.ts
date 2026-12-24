@@ -3,7 +3,7 @@ import { bossName, bossOn } from '../battle';
 import { Friend, friendInfo, newcomers, readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
 import { helpPages } from '../help';
-import { heroOf } from '../heroes';
+import { heroInfo } from '../heroes';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
@@ -24,7 +24,8 @@ const FLOOR_Y = ARCH.floor * TITLE_PX; // where the hall's wall meets its floor
 const HERO_SCALE = 10; // the chosen hero, standing in the archway
 const HERO_Y = FLOOR_Y + 6 - (SPRITE_SIZE / 2) * HERO_SCALE;
 const RIFT_SPOT = { x: RIFT.x * TITLE_PX, y: ((RIFT.top + RIFT.bottom) / 2) * TITLE_PX };
-const PICK_Y = 955; // the row of portraits, in heroes() order
+const PICK_Y = 924; // the row of portraits, in heroes() order
+const PICK_BIG = 0.8; // however few there are, so what the hero does fits below
 const PICK_GAP = 156;
 const PICK_ROW = 690; // the most room they take: with more than four, they shrink to fit
 const PICK_SIZE = 136;
@@ -33,7 +34,7 @@ const PICK_SIZE = 136;
 type PickRow = { x: (i: number) => number; size: number };
 const pickRow = (n: number): PickRow => {
   const gap = Math.min(PICK_GAP, PICK_ROW / n);
-  return { x: (i) => W / 2 + (i - (n - 1) / 2) * gap, size: gap / PICK_GAP };
+  return { x: (i) => W / 2 + (i - (n - 1) / 2) * gap, size: Math.min(PICK_BIG, gap / PICK_GAP) };
 };
 const ROOM_AT_MS = 900; // when the others make room for someone new
 const ROOM_MS = 700;
@@ -54,6 +55,7 @@ const DEPTH_IRIS = 110;
 export class TitleScene extends Phaser.Scene {
   private hero!: Phaser.GameObjects.Image;
   private picks = new Map<Hero, { box: Frame; face: Phaser.GameObjects.Image }>();
+  private perkText!: Phaser.GameObjects.Text;
   private bounce?: Phaser.Tweens.Tween;
   private help?: Phaser.GameObjects.Container;
   private noting = false; // a hero's note is open
@@ -91,7 +93,7 @@ export class TitleScene extends Phaser.Scene {
       const [won, best] = [winsOn(mode), bestFloor(mode)];
       return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
     };
-    const record = this.add.text(360, 1092, '', { fontFamily: READ_FONT, fontSize: '26px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const record = this.add.text(360, 1095, '', { fontFamily: READ_FONT, fontSize: '24px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     const showRecords = () => {
       record.setText(records()).setScale(1);
       record.setScale(Math.min(1, 690 / record.width));
@@ -108,6 +110,12 @@ export class TitleScene extends Phaser.Scene {
       const box = frame(this, row.x(i), PICK_Y, PICK_SIZE * row.size, PICK_SIZE * row.size, DULL, PANEL).setInteractive({ useHandCursor: true }).setData('hero', h).setDepth(DEPTH_UI);
       this.picks.set(h, { box, face: this.add.image(row.x(i), PICK_Y, heroLook(h)).setScale(6 * row.size).setDepth(DEPTH_UI) });
     }
+    // What the chosen hero does.
+    this.perkText = this.add
+      .text(360, PICK_Y + 84, '', { fontFamily: READ_FONT, fontSize: '22px', align: 'center', wordWrap: { width: 690 } })
+      .setOrigin(0.5)
+      .setDepth(DEPTH_UI)
+      .setStroke('#0b0813', 7);
     this.select(savedHero());
     if (arriving.length) this.arrive(arriving, here, row, before);
     if (healed()) {
@@ -118,19 +126,19 @@ export class TitleScene extends Phaser.Scene {
     }
 
     const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
-    const prompt = this.add.text(360, 1052, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '38px' : '44px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const prompt = this.add.text(360, 1060, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '36px' : '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     // A saved run keeps its own level, so say so when you've picked another since.
     const showPrompt = () => {
       const other = run && run.mode !== chosenMode() ? `  ·  ${modeInfo(run.mode).name}` : '';
-      // A hero with rules of their own can't join a run halfway, or leave one.
-      const who = !run || heroOf(run.hero) === savedHero() ? '' : run.hero === 'petra' ? '  ·  Petra' : '  ·  not with Petra';
+      // It keeps its hero too, since each has a perk.
+      const who = !run || run.hero === savedHero() ? '' : `  ·  ${heroInfo(run.hero).name}`;
       prompt.setText(`${boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start'}${other}${who}`).setScale(1);
       prompt.setScale(Math.min(1, 690 / prompt.width));
     };
     showPrompt();
     this.onPick = showPrompt;
-    const rejoin = (saved: Run) => this.select(heroOf(saved.hero));
+    const rejoin = (saved: Run) => this.select(saved.hero);
     let started = false;
     const start = (from: object, scene = 'MazeScene', into = { x: W / 2, y: HERO_Y - 10 }) => {
       if (started) return;
@@ -322,6 +330,8 @@ export class TitleScene extends Phaser.Scene {
 
   private select(h: Hero) {
     localStorage.setItem(HERO_KEY, h);
+    const { name, text, perk } = heroInfo(h);
+    this.perkText.setText(`${name}: ${perk}`).setColor(text);
     this.onPick();
     for (const [key, { box, face }] of this.picks) {
       const on = key === h;
