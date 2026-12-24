@@ -115,7 +115,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'door' }, label: 'Strange floors', color: '#ffd166', text: 'From floor 11, about two floors a run have a twist, named as you arrive. The pause menu reminds you what it does.' },
   ...STRANGE.map((s): HelpLine => ({ icon: { sprite: s.icon }, label: s.name, color: s.text, text: s.about, indent: true })),
 ], [
-  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick.' },
+  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick. On Gaming, they go a little easier on a weak build.' },
   { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },
   { icon: { sprite: 'orb' }, label: 'Spells in a fight', color: '#c77dff', text: 'Every spell has a battle effect, shown on its button. They need no charges, but most take a few turns to recover.' },
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons, which also make your spells hit harder.' },

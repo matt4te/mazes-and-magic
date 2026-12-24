@@ -526,19 +526,29 @@ How often each beats all 8 bosses, simulated the same way (Gaming as it is now, 
 - These depend a lot on how the simulated player picks its cards: a smarter rule for swapping spells took 200 shards from 51% to 85% against the same bosses. So this is a starting point, to be tuned by playing
 
 ### Build-matching
-A boss adjusts a little to your build. The steps above already do most of the work, and 15 to 20% more boss strength can halve your chances, so it stays small:
-- Chilling: up to 10% weaker for a weak build, never stronger than the table
-- Gaming: 5% either way, as long as the targets above still hold with it on
-- LOCKING IN: up to 10% stronger for a strong build, never weaker than the table
+Gaming only, and it only ever helps: a boss has up to 5% less health, and hits up to 1.7% less hard, against a weak build. A strong build gets no penalty. Decided with Matt: Chilling is easy and LOCKING IN is hard enough already.
 
-How it works:
-- A power score from what helps in a fight: spell ranks, pairs and trios, fused spells, runes, boons, player level, weapon, and the upgrades that count in battle. Spell ranks weigh most. The weights come from the simulator
-- It's compared with what's usual for that floor. Upgrades that only help in the maze don't count
-- Getting stronger always pays: check by simulating that every upgrade still raises your wins on every level
-- Most of the change goes to health and less to blows, so a strong build gets a longer fight rather than sudden deaths
+How it works (`src/power.ts`):
+- A power score from what helps in a fight: spell ranks, pairs, fused spells, runes, player level, weapon, health, Quick cast and the Sharp boon. The weights come from about 80,000 simulated fights. A fusion is worth about 4 ranks. Trios hardly matter against bosses, so they don't count
+- It's compared with the usual build of someone with 200 shards at that boss
+- Second wind doesn't count. When it did, buying it made every boss after the one it saved you from harder
 - Full hearts count, not the hearts you have left, so arriving hurt never helps. The battle potion doesn't count, since you paid for that edge
 - Fixed when the fight starts and saved with it, so a reload can't change it
+- The colosseum and the Waking Dark have none
+- The help says only that bosses go a little easier on a weak build. Nothing shows in the fight
 
+How often a build beats all 8 bosses on Gaming, before and after (1500 runs each before, 400 to 800 after):
+
+| Shards | Before | With matching |
+|---|---|---|
+| None | 0% | 0% |
+| 90 | 28% | 33% |
+| 200 | 49% | 50% |
+| 500 | 76% | 76% |
+| All 1230 | 99% | 99% |
+
+- The biggest help is where weak builds got stuck: with no upgrades, the boss on floor 12 now falls 39% of the time instead of 32%
+- Each upgrade was tested alone, on a new save and on one with 90 shards: every one still raises your wins
 ### In the maze
 No matching here, only the level. The maze is what ends real runs today, so this matters at least as much as the bosses. With tougher bosses on top, watch that Gaming doesn't become too hard overall. First guesses, since the simulator can't judge the maze:
 - Chilling: 2 more hearts, 2 hearts back per floor, twice as long safe after a hit, an ogre costs 1 heart, about a quarter fewer monsters (each pays more, so XP and gold stay the same), and you see 1 step farther, so floors go quickly
@@ -561,7 +571,7 @@ No matching here, only the level. The maze is what ends real runs today, so this
 - [x] The level itself: title screen button and panel, saved with the run, shards, records, backup code, help. The panel also opens by itself before your first new run
 - [x] Boss and colosseum strength for Chilling and LOCKING IN: the rows above. The colosseum changes as much as the boss of its zone
 - [x] Maze changes for each level
-- [ ] Build-matching: the power score, then its limits
+- [x] Build-matching: the power score, then its limits. Gaming only
 - [ ] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock
 - [ ] Tune by playing
 

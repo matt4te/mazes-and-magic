@@ -580,6 +580,7 @@ export const staffDamage = (playerLevel: number, weapon = 0) => Math.min(11, 5 +
 
 export type Battle = {
   mode: Mode; // the difficulty level, for the boss's strength
+  match: number; // multiplies the boss's health, and its blows by a third as much: below 1 for a weak build (src/power.ts)
   boss: Fighter;
   floor: number;
   bossHp: number;
@@ -679,11 +680,11 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number } = {}): Battle {
   const boss = bossOn(floor) ?? 'goblinKing';
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { mode: perks.mode ?? 'gaming', boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -702,7 +703,7 @@ export function startArena(foes: ArenaKey[], tough: number, might: number, heart
 // Venom, the Mirror Witch's copies and what it takes to break a form don't grow. `npm run sim -- normal` measures it: see "Difficulty levels" in ROADMAP.md.
 const bossStrength = (b: Battle) => bossTimes(b.mode, b.floor, ZONE_FLOORS); // the colosseum has its own, in src/arena.ts
 
-export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? bossStrength(b)));
+export const bossMaxHp = (b: Battle) => Math.round(BOSSES[b.boss].hp * (b.arena?.tough ?? bossStrength(b) * b.match));
 
 /** Whether this boss's attacks go on a clock. */
 export const clocked = (b: Battle) => !!BOSSES[shape(b)].clocked;
@@ -733,7 +734,7 @@ export function incoming(b: Battle) {
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
   if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
   if (b.wroth) n *= 1 + GRUDGE * b.deals;
-  n *= b.arena?.might ?? bossStrength(b);
+  n *= b.arena?.might ?? bossStrength(b) * (1 - (1 - b.match) / 3);
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 

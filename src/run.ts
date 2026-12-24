@@ -7,6 +7,7 @@ import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
+import { matching } from './power';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
 import { askedMode, practising, store } from './store';
 import { strangeFor, StrangeSpot } from './strange';
@@ -340,7 +341,11 @@ export function newDeepRun(spells: Known[]): Run {
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
 export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode });
-export const battleFor = (run: Run) => startBattle(run.level, run.hearts, run.playerLevel, fightPerks(run));
+export function battleFor(run: Run) {
+  const { perks, spells, mode } = run;
+  const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
+  return startBattle(run.level, run.hearts, run.playerLevel, { ...fightPerks(run), match: matching(run.level, mode, ZONE_FLOORS, build) });
+}
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
 export function openSlots(c: Carry, floor: number) {
@@ -494,7 +499,7 @@ export function loadRun(deep = false): Run | null {
       run.atBoss = true;
       const b = r.battle;
       if (b?.boss === boss && b.hp > 0 && b.bossHp > 0 && BOSSES[b.form?.key ?? boss].moves[b.move]) {
-        run.battle = { ...battleFor(run), ...b };
+        run.battle = { ...battleFor(run), ...b, match: b.match ?? 1 }; // fights saved before `match` existed stay as they were
         run.battle.bossHp = Math.min(b.bossHp, bossMaxHp(run.battle)); // it may have been retuned since
       }
     }
