@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
-import { Friend, friendInfo, newcomers, readNote, unreadNote, welcome } from '../friend';
+import { readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
 import { helpPages } from '../help';
-import { heroInfo } from '../heroes';
+import { Found, heroInfo, nearSound, newcomers, noteShown, settleHero, unshown } from '../heroes';
+import { showHero } from '../heroShow';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
@@ -59,6 +60,7 @@ export class TitleScene extends Phaser.Scene {
   private bounce?: Phaser.Tweens.Tween;
   private help?: Phaser.GameObjects.Container;
   private noting = false; // a hero's note is open
+  private showing?: () => void; // cuts short what a found hero does the first time you pick them
   private onPick = () => {};
   private star?: Phaser.GameObjects.Star; // on the chosen hero, once they have a second look
 
@@ -77,7 +79,9 @@ export class TitleScene extends Phaser.Scene {
     this.help = undefined;
     this.star = undefined;
     this.noting = false;
+    this.showing = undefined;
     this.onPick = () => {};
+    settleHero();
     playMusic(titleMusic());
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
@@ -170,6 +174,7 @@ export class TitleScene extends Phaser.Scene {
     };
     const enterRift = () => {
       if (started || choosing || this.help) return;
+      this.cutShow();
       const deep = loadRun(true);
       if (!deep) return start({}, 'DraftScene', RIFT_SPOT);
       choosing = true;
@@ -230,7 +235,7 @@ export class TitleScene extends Phaser.Scene {
       if (this.help || this.noting) return;
       const hero = over.find((o) => o.getData('hero'));
       if (hero) this.tapHero(hero.getData('hero') as Hero);
-      else if (!over.length) go();
+      else if (!over.length) this.showing ? this.endShow() : go();
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (this.noting) return;
@@ -240,6 +245,7 @@ export class TitleScene extends Phaser.Scene {
       }
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
+      else if (this.showing) this.endShow();
       else if (e.key === 'ArrowDown' && unlocked()) enterRift();
       else if (e.key === 'ArrowUp') this.tapHero(savedHero());
       else if (e.key === 'h' || e.key === '?') this.openHelp();
@@ -253,11 +259,11 @@ export class TitleScene extends Phaser.Scene {
   private cycleHero(by: number) {
     const all = [...this.picks].filter(([, { box }]) => box.input?.enabled).map(([h]) => h); // not one who's still walking in
     const i = all.indexOf(savedHero()) + by;
-    this.select(all[(i + all.length) % all.length]);
+    this.pick(all[(i + all.length) % all.length]);
   }
 
-  // Heroes you've rescued since you were last here: the others make room, and each walks in and takes a place. Nothing announces it.
-  private arrive(who: Friend[], here: Hero[], row: PickRow, before: PickRow) {
+  // Heroes who have joined, or been rescued, since you were last here: the others make room, and each walks in and takes a place. Nothing announces it.
+  private arrive(who: Found[], here: Hero[], row: PickRow, before: PickRow) {
     for (const [i, h] of here.entries()) {
       const { box, face } = this.picks.get(h)!;
       for (const o of [box, face]) {
@@ -280,7 +286,7 @@ export class TitleScene extends Phaser.Scene {
         delay,
         duration: 1500,
         ease: 'Sine.easeOut',
-        onStart: () => play(friendInfo(h).sounds.near),
+        onStart: () => play(nearSound(h)),
         onComplete: () => {
           steps.stop();
           welcome(h);
@@ -296,13 +302,40 @@ export class TitleScene extends Phaser.Scene {
 
   // Tapping the hero you've already chosen puts starlight on, or takes it off, once you've earned it.
   private tapHero(h: Hero) {
-    if (h === savedHero() && healed()) {
+    if (h === savedHero() && healed() && !unshown(h) && !this.showing) {
       wearStarlight(!starlit());
       play(starlit() ? 'lampBack' : 'tap');
       for (const [key, { face }] of this.picks) face.setTexture(heroLook(key));
     }
+    this.pick(h);
+  }
+
+  // The first time, a found hero shows what they're like, and then the note says how they play.
+  private pick(h: Hero) {
+    this.cutShow();
     this.select(h);
-    this.tellNote(h);
+    if (!unshown(h)) return this.tellNote(h);
+    noteShown(h);
+    this.bounce?.stop();
+    const torches = unlocked() && !healed() ? TORCH_SPOTS.slice(0, 1) : TORCH_SPOTS;
+    this.showing = showHero(this, { hero: this.hero, who: h, x: W / 2, y: HERO_Y, scale: HERO_SCALE, look: heroLook(h), torches, depth: DEPTH_SPARKLE, onDone: () => this.endShow() });
+  }
+
+  // Stops it where it is, for something else you tapped.
+  private cutShow() {
+    if (!this.showing) return;
+    this.showing();
+    this.showing = undefined;
+    this.breathe();
+  }
+
+  private endShow() {
+    this.cutShow();
+    this.tellNote(savedHero());
+  }
+
+  private breathe() {
+    this.bounce = this.tweens.add({ targets: this.hero, y: HERO_Y - 6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   // How they play, the first time you pick someone who plays differently.
@@ -347,7 +380,7 @@ export class TitleScene extends Phaser.Scene {
       y: HERO_Y,
       duration: 260,
       ease: 'Bounce.easeOut',
-      onComplete: () => (this.bounce = this.tweens.add({ targets: this.hero, y: HERO_Y - 6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })),
+      onComplete: () => this.breathe(),
     });
   }
 
@@ -487,7 +520,9 @@ export class TitleScene extends Phaser.Scene {
     const bg = frame(this, 0, 0, w, h, VIOLET, STONE).press();
     const text = this.add.text(0, 0, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '36px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
     bg.on('pointerup', () => {
-      if (!this.help) onTap();
+      if (this.help) return;
+      this.cutShow();
+      onTap();
     });
     return this.add.container(x, y, [bg, text]).setDepth(DEPTH_UI);
   }

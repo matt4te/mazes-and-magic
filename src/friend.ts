@@ -123,10 +123,10 @@ export const rescued = () => FRIENDS.filter((f) => (store.get(RESCUED_KEY) ?? ''
 export const rescue = (who: Friend) => store.set(RESCUED_KEY, FRIENDS.filter((f) => f === who || rescued().includes(f)).join(','));
 
 const WELCOMED_KEY = 'mm.welcomed'; // who has already walked in on the title screen. Not in the backup code: a new device may as well show it again
-const welcomed = () => (store.get(WELCOMED_KEY) ?? '').split(',');
+export const welcomed = () => (store.get(WELCOMED_KEY) ?? '').split(',');
 /** The rescued heroes the title screen hasn't shown yet. */
 export const newcomers = () => rescued().filter((f) => !welcomed().includes(f));
-export const welcome = (who: Friend) => store.set(WELCOMED_KEY, [...welcomed().filter(Boolean), who].join(','));
+export const welcome = (who: string) => store.set(WELCOMED_KEY, [...welcomed().filter(Boolean), who].join(','));
 /** Back to being lost. */
 export function forgetFriend(who: Friend) {
   store.set(RESCUED_KEY, rescued().filter((f) => f !== who).join(','));

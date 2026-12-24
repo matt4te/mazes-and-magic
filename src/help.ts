@@ -5,7 +5,7 @@ import { HOARD_MS, SACK_GOLD } from './hoard';
 import { POTION_HIT, POTION_TURNS } from './battle';
 import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS } from './fusion';
-import { HEROES, heroInfo } from './heroes';
+import { firstHeroes, heroInfo } from './heroes';
 import { RUNES } from './runes';
 import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
@@ -133,13 +133,13 @@ export const HELP: HelpLine[][] = [[
 ]];
 
 /** What each of the first heroes does. */
-const HERO_PAGE: HelpLine[] = [
-  ...HEROES.map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
+const heroPage = (): HelpLine[] => [
+  ...firstHeroes().map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
   { icon: { sprite: 'hero' }, label: 'One hero a run', color: '#ffd166', text: 'A run keeps the hero it began with. Picking another on the title screen is for your next new run.' },
 ];
 
 /** The pages to show: those above, the first heroes, and how the ones you've rescued play. Before that, nothing in the help may hint at them. */
 export function helpPages(): HelpLine[][] {
   const who = FRIENDS.filter((f) => rescued().includes(f));
-  return [...HELP, HERO_PAGE, ...(who.length ? [who.map((f) => ({ icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note }))] : [])];
+  return [...HELP, heroPage(), ...(who.length ? [who.map((f) => ({ icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note }))] : [])];
 }

@@ -1,0 +1,210 @@
+// How the heroes who join after a boss are introduced, in his hall, right after he falls (src/heroes.ts says who and when).
+// It only shows things: they've joined, and the next floor is saved, before it starts.
+import Phaser from 'phaser';
+import { Act } from './act';
+import { makeLightTexture } from './dungeon';
+import { BossHero, heroInfo, JOINING } from './heroes';
+import { shake } from './juice';
+import { play } from './sound';
+import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
+import { READ_FONT, storyBox } from './ui';
+
+const X = 360;
+const GROUND = 770;
+const SCALE = 16;
+const STAND_Y = GROUND - (SPRITE_SIZE / 2) * SCALE;
+const WRECK_Y = 590;
+const WRECK_SCALE = 12;
+const MOON = { x: X, y: 190, r: 80 };
+const READ_MS = 400; // a double tap can't skip the words
+
+const FIRE = [0xff6b35, 0xffb347, 0xffe27a];
+const MOONLIGHT = [0xffe9a0, 0xffffff, 0xc6c2e4];
+
+type Scene = {
+  play: (act: Act, hero: Phaser.GameObjects.Image) => number; // how long it takes
+  pose: (act: Act) => void; // what's around them at the end, also when it was skipped
+};
+
+const SCENES: Record<BossHero, Scene> = {
+  // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
+  emberRogue: {
+    play(act, hero) {
+      const { scene } = act;
+      const wreck = act.add(scene.add.image(X, WRECK_Y, 'forgeGolem').setScale(WRECK_SCALE).setTint(0x54484c).setAlpha(0));
+      act.tween({ targets: wreck, alpha: 1, duration: 600, delay: 300 });
+      const core = act.light(X, WRECK_Y + 8, 170, 0xff6b35, 0, 1);
+      act.tween({ targets: core, alpha: { from: 0.25, to: 0.85 }, delay: 500, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      act.at(600, () => play('sizzle'));
+
+      // A gloved hand, four fingers and a sleeve, feeling for the edge.
+      const px = WRECK_SCALE;
+      const bits = [[-2.5, -4, 0.9, 2], [-1.15, -5, 0.9, 3], [0.2, -5, 0.9, 3], [1.55, -4, 0.9, 2]].map(([x, y, w, h]) => scene.add.rectangle(x * px, y * px, w * px, h * px, 0xd8b8a4).setOrigin(0));
+      const hand = act.add(scene.add.container(X, WRECK_Y + 60, [...bits, scene.add.rectangle(-2.5 * px, -2.2 * px, 5 * px, 2.2 * px, 0x8a5632).setOrigin(0), scene.add.rectangle(-1.5 * px, 0, 3 * px, 4 * px, 0x5d5274).setOrigin(0)]).setAlpha(0), 2);
+      act.at(1300, () => {
+        play('scrape');
+        act.burst(X, WRECK_Y, FIRE, 10, 90);
+        act.tween({ targets: hand, alpha: 1, y: WRECK_Y, duration: 260, ease: 'Back.easeOut' });
+        act.tween({ targets: hand, angle: { from: -9, to: 9 }, delay: 280, duration: 130, yoyo: true, repeat: 2 });
+      });
+
+      // He climbs out: only what's above the edge of the hole shows.
+      act.at(2300, () => {
+        hand.setVisible(false);
+        play('wallBreak');
+        shake(scene, 260, 0.012);
+        act.burst(X, WRECK_Y, [...FIRE, 0x75605a], 26, 230);
+        const size = SPRITE_SIZE + SPRITE_PAD * 2;
+        const scale = 11;
+        const edge = WRECK_Y + 40;
+        const climb = { out: 0.15 };
+        const draw = () => hero.setCrop(0, 0, size, size * climb.out).setY(edge + (size / 2 - size * climb.out) * scale);
+        hero.setScale(scale).setAlpha(1);
+        draw();
+        act.tween({ targets: climb, out: 1, duration: 800, ease: 'Sine.easeInOut', onUpdate: draw });
+      });
+      act.at(3250, () => {
+        hero.setCrop();
+        play('lunge');
+        act.tween({ targets: hero, scale: SCALE, duration: 380 });
+        act.tween({ targets: hero, y: STAND_Y - 70, duration: 170, ease: 'Quad.easeOut', onComplete: () => act.tween({ targets: hero, y: STAND_Y, duration: 210, ease: 'Quad.easeIn' }) });
+        act.tween({ targets: [wreck, core], alpha: 0.12, duration: 500 });
+      });
+      act.at(3650, () => play('bump'));
+      return 4150;
+    },
+    pose(act) {
+      const { scene } = act;
+      const torch = act.add(scene.add.image(X + 100, STAND_Y - 8, 'torch').setScale(8), 4);
+      act.tween({ targets: torch, scaleX: 8.5, duration: 190, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const glow = act.light(X + 100, STAND_Y - 50, 400, 0xff8a3c, 0.55, 1);
+      act.tween({ targets: glow, alpha: 0.4, duration: 170, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      act.burst(X + 100, STAND_Y - 40, FIRE, 18, 160, 5);
+      play('torch');
+    },
+  },
+
+  // Everything goes dark, a crescent opens, and she hops down its light.
+  moonGirl: {
+    play(act, hero) {
+      const { scene } = act;
+      const sky = Array.from({ length: 26 }, () => act.add(scene.add.rectangle(Phaser.Math.Between(20, 700), Phaser.Math.Between(40, 620), 5, 5, Phaser.Utils.Array.GetRandom(MOONLIGHT)).setAlpha(0)));
+      sky.forEach((star, i) => act.tween({ targets: star, alpha: 0.7, delay: 500 + i * 35, duration: 500, yoyo: true, repeat: -1 }));
+      const moon = drawMoon(act).setScale(0.1).setAlpha(0);
+      act.at(900, () => {
+        play('shimmer');
+        act.tween({ targets: moon, scale: 1, alpha: 1, duration: 700, ease: 'Back.easeOut' });
+      });
+      const beam = drawBeam(act).setAlpha(0);
+      act.tween({ targets: beam, alpha: 1, delay: 1500, duration: 500 });
+
+      // Four hops, each bigger, since she's coming closer.
+      const spots = [[X + 6, 235, 3], [X - 90, 340, 6], [X + 80, 450, 9], [X - 50, 560, 12], [X, STAND_Y, SCALE]];
+      const HOP_MS = 330;
+      for (const [i, [x, y, scale]] of spots.entries()) {
+        if (!i) {
+          act.at(1950, () => hero.setPosition(x, y).setScale(scale).setAlpha(1));
+          continue;
+        }
+        const [fromX, fromY, fromScale] = spots[i - 1];
+        act.at(2000 + (i - 1) * (HOP_MS + 40), () => {
+          play('step', i / spots.length);
+          hero.setFlipX(x < fromX);
+          const hop = { t: 0 };
+          act.tween({
+            targets: hop,
+            t: 1,
+            duration: HOP_MS,
+            onUpdate: () => hero.setPosition(fromX + (x - fromX) * hop.t, fromY + (y - fromY) * hop.t - Math.sin(hop.t * Math.PI) * 60).setScale(fromScale + (scale - fromScale) * hop.t),
+          });
+        });
+      }
+      const landed = 2000 + (spots.length - 1) * (HOP_MS + 40);
+      act.at(landed, () => {
+        play('bump');
+        hero.setFlipX(false);
+        act.tween({ targets: hero, scaleY: SCALE * 0.88, y: STAND_Y + 15, duration: 90, yoyo: true });
+      });
+      return landed + 450;
+    },
+    pose(act) {
+      drawMoon(act);
+      drawBeam(act);
+      // Her bow lights up: it's on her right.
+      const [x, y] = [X + 5 * SCALE, STAND_Y];
+      const glow = act.light(x, y, 210, 0xffe9a0, 0.7, 4);
+      act.tween({ targets: glow, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      act.burst(x, y, MOONLIGHT, 20, 190, 5);
+      play('runeGlow');
+    },
+  },
+};
+
+function drawMoon(act: Act) {
+  const { r } = MOON;
+  const halo = act.scene.add.circle(0, 0, r * 1.35, 0xffe9a0, 0.1);
+  const g = act.scene.add.graphics();
+  // Out of squares, like everything else here: inside one circle, outside another.
+  const px = 8;
+  for (let y = -r; y < r; y += px) {
+    for (let x = -r; x < r; x += px) {
+      if (Math.hypot(x + px / 2, y + px / 2) > r || Math.hypot(x + px / 2 - r * 0.5, y + px / 2 + r * 0.22) < r * 0.86) continue;
+      g.fillStyle(Math.hypot(x, y) > r * 0.86 ? 0xffffff : 0xffe9a0).fillRect(x, y, px, px);
+    }
+  }
+  return act.add(act.scene.add.container(MOON.x, MOON.y, [halo, g]), 1);
+}
+
+function drawBeam(act: Act) {
+  const g = act.scene.add.graphics();
+  for (const [wide, alpha] of [[190, 0.07], [140, 0.08], [90, 0.09]]) {
+    g.fillStyle(0xffe9a0, alpha).fillPoints([[X - wide * 0.3, MOON.y + 40], [X + wide * 0.3, MOON.y + 40], [X + wide, GROUND], [X - wide, GROUND]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+  }
+  return act.add(g, 0);
+}
+
+/** Plays it over the scene. A tap skips to their words, and the next one ends it. */
+export function introduce(scene: Phaser.Scene, who: BossHero, depth: number, onDone: () => void) {
+  makeLightTexture(scene);
+  const { name, text } = heroInfo(who);
+  const stage = new Act(scene, depth); // stays to the end
+  const act = new Act(scene, depth + 1);
+  const dark = stage.add(scene.add.rectangle(360, 640, 720, 1280, 0x07050d).setInteractive().setAlpha(0)); // swallows taps
+  scene.tweens.add({ targets: dark, alpha: 1, duration: 450 });
+  const hero = stage.add(scene.add.image(X, STAND_Y, who).setScale(SCALE).setAlpha(0), 4);
+
+  let speaking = 0; // when they began to
+  const speak = () => {
+    speaking = performance.now();
+    act.clear();
+    scene.tweens.killTweensOf(dark);
+    dark.setAlpha(1);
+    hero.setCrop().setPosition(X, STAND_Y).setScale(SCALE).setAngle(0).setFlipX(false).setAlpha(1);
+    stage.add(scene.add.ellipse(X, GROUND + 2, 230, 34, 0x000000, 0.5), 3);
+    SCENES[who].pose(act);
+    const { box, words, hint } = storyBox(scene, depth + 6);
+    for (const o of [box, words, hint]) stage.add(o, 6);
+    words.setText(JOINING[who].line).setY(975);
+    stage.add(scene.add.text(X, 1110, `${name} joins your heroes`, { fontFamily: READ_FONT, fontSize: '32px', color: text, fontStyle: 'bold' }).setOrigin(0.5), 7);
+    hint.setText('Tap to go on');
+    stage.tween({ targets: hero, scaleY: SCALE * 0.97, y: STAND_Y + SCALE * 0.24, duration: 850, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  };
+  act.at(SCENES[who].play(act, hero), speak);
+
+  const opened = performance.now();
+  const next = () => {
+    if (!speaking) {
+      if (performance.now() - opened > READ_MS) speak();
+      return;
+    }
+    if (performance.now() - speaking < READ_MS) return;
+    scene.input.off('pointerup', next);
+    scene.input.keyboard?.off('keydown', next);
+    play('tap');
+    act.clear();
+    stage.clear();
+    onDone();
+  };
+  scene.input.on('pointerup', next);
+  scene.input.keyboard?.on('keydown', next);
+}

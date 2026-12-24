@@ -5,7 +5,7 @@ import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, b
 import { countRun } from './bestiary';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { friendFor, friendOn, FriendSpot } from './friend';
-import { Hero, heroThen, playable, savedHero } from './heroes';
+import { Hero, heroThen, playable, savedHero, settleHero } from './heroes';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
@@ -235,6 +235,7 @@ export function takeShortcut(): Run | null {
 /** A run with everything you own, from floor 1 or past a shortcut. */
 export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   const perks = ownedPerks();
+  settleHero();
   const hero = savedHero();
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
   const outcast = placeOutcast(from?.floor ?? 1, smith.floor);

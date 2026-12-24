@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
+import { BossHero, joinsAfter, noteIntroduced } from '../heroes';
+import { introduce } from '../introduce';
 import { isNew } from '../bestiary';
 import { MeetCard, openMeetings } from '../meetCard';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
@@ -53,6 +55,7 @@ export class BattleScene extends Phaser.Scene {
   private foe = ''; // the name of who's on screen
   private shortcut: Shortcut | null = null; // earned by winning this fight
   private greed = 0; // gold from the Greed rune, for the final blow
+  private joining?: BossHero; // they join now that this boss has fallen
   private busy = true; // a turn is playing out, or the fight is over
   protected ended = false;
   private playing = false; // a turn is being animated
@@ -130,7 +133,7 @@ export class BattleScene extends Phaser.Scene {
 
   protected finish(next?: Run) {
     if (next?.deep && this.run.level === FALSE_END) this.falseEnd(next);
-    else if (next) this.showWin(next);
+    else if (next) this.meetHero(() => this.showWin(next));
     else this.showRunEnd(this.b!.hp > 0);
   }
 
@@ -141,6 +144,7 @@ export class BattleScene extends Phaser.Scene {
     this.playing = false; // quitting can cut a turn's animation short
     this.b = undefined;
     this.shortcut = null;
+    this.joining = undefined;
     this.greed = 0;
     this.closeBuild = undefined;
     this.dealing = undefined;
@@ -641,6 +645,7 @@ export class BattleScene extends Phaser.Scene {
   // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor: the run is won.
   protected reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
+    this.joining = joinsAfter(rest.level); // before the record that would say they had already
     recordFloor(rest);
     this.shortcut = earnShortcut(this.run);
     this.run.cleared++;
@@ -1157,6 +1162,18 @@ export class BattleScene extends Phaser.Scene {
       .setDepth(DEPTH_MENU)
       .setAlpha(0);
     this.tweens.add({ targets: menu, alpha: 1, duration: 300 });
+  }
+
+  // Someone who was waiting for this boss to fall. Everything is saved already.
+  private meetHero(go: () => void) {
+    const who = this.joining;
+    if (!who) return go();
+    this.closeBuild?.();
+    this.pauseMenu.setVisible(false);
+    introduce(this, who, DEPTH_MENU, () => {
+      noteIntroduced(who);
+      go();
+    });
   }
 
   private showWin(next: Run) {

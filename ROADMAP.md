@@ -692,13 +692,15 @@ Variety
 |---|---|
 | Wizard | A card reroll to start with, and one more for each boss he beats |
 | Broom Rider | Dodges the first hit in the maze in every zone |
-| Ember Rogue | Starts every floor with a lit torch, and her torches last 10 swipes longer |
+| Ember Rogue | Starts every floor with a lit torch, and his torches last 10 swipes longer |
 | Moon Girl | Her first spell on each floor is free |
 | Petra | Her own rules: 3x weapon damage, spells 5% weaker (it was 10%), and she glides into monsters unhurt |
 | Moose | Rats that see him freeze, and can't hurt or rob him |
 | Wick | The first monster to spot him on each floor takes him for a friend, and wanders off for 8 seconds |
 | Gibbz | His shell takes the first hit in every boss fight |
 
+- [x] Ember Rogue (a he) and Moon Girl have to be earned: he climbs out of the Forge Golem's chest on floor 15, and she hops down a moonbeam after the Lurker on floor 9. Players who had beaten those bosses keep them
+- [x] A short animation on the title screen the first time you pick each found hero
 - [x] Gibbz the turtle: see "Heroes to find"
 - [x] Reminder for Matt: ask his daughter if she wants to design another hero (Petra)
 
