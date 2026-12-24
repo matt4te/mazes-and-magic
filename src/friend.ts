@@ -86,7 +86,6 @@ export function forgetFriend(who: Friend) {
 /** The floor for this run: kept from the save, or rolled among those still ahead. `level` is the first it may be. */
 export function friendFor(level: number, was: FriendSpot | undefined, deep = false): FriendSpot {
   if (askedMoose && !deep) return { floor: level >= MOOSE_FROM && level <= LAST_FLOOR ? level : 0 };
-  if (deep) return { floor: 0 }; // Wick isn't ready yet
   if (rescued().includes(friendOf(deep))) return { floor: 0 };
   if (was) return { floor: Math.max(0, Math.floor(Number(was.floor)) || 0) };
   const from = Math.max(level, deep ? DEEP_FIRST : MOOSE_FROM);

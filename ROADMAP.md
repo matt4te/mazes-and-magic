@@ -613,7 +613,7 @@ Steps
 - [x] New order for the portraits: wizard, Broom Rider, Ember Rogue, Moon Girl
 - [x] Moose, a Maine coon tabby in a wizard hat, on a floor from 17 to 24, with a practice link
 - [x] His arrival on the title screen, and the rescued heroes in the backup code
-- [ ] Wick, a friendly demon, somewhere in Phase 10
+- [x] Wick, a friendly demon, somewhere in Phase 10
 
 ## Packaging
 - [ ] Capacitor wrap for App Store / Play Store
