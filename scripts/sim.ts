@@ -8,11 +8,13 @@
 // `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
 // WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins.
+// `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
+// random others that pair with nothing. PAIR=trueSight runs one, and NUM=trueSight:4:0.8,siphon:3:1 tries other cooldowns and power than FUSED has.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
-import { Action, answerDeal, Battle, battleHp, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { Action, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
 import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, makeHoard } from '../src/hoard';
 import type { Dir } from '../src/maze';
@@ -20,7 +22,7 @@ import { vaultFor } from '../src/vault';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { readFileSync } from 'node:fs';
-import { fusable, fuse, twinsDone, twinsFor } from '../src/fusion';
+import { fusable, fuse, FUSIONS, twinsDone, twinsFor } from '../src/fusion';
 import { CHAMPION_FROM } from '../src/champion';
 import { smithPrice } from '../src/runes';
 import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
@@ -29,7 +31,8 @@ const RUNS = process.argv[2] === 'run';
 const ARENA = process.argv[2] === 'arena';
 const HOARD = process.argv[2] === 'hoard';
 const NORMAL = process.argv[2] === 'normal';
-const FIGHTS = RUNS || ARENA || HOARD || NORMAL ? 0 : Number(process.argv[2] ?? 100);
+const FUSING = process.argv[2] === 'fused';
+const FIGHTS = RUNS || ARENA || HOARD || NORMAL || FUSING ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
@@ -136,7 +139,7 @@ function play(b: Battle, held: Known[], level: number) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = RUNS || ARENA || HOARD || NORMAL ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
+for (let floor = RUNS || ARENA || HOARD || NORMAL || FUSING ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
@@ -535,5 +538,46 @@ if (NORMAL) {
     const last = all.map((r) => r.at(-1)!);
     const kinds = [...new Set(last.flatMap((r) => r.pairs))].map((k) => [k, last.filter((r) => r.pairs.includes(k))] as const).sort((x, y) => y[1].length - x[1].length);
     if (kinds.length) console.log(`  last boss by fused spell: ${kinds.map(([k, r]) => `${k} ${Math.round((100 * r.filter((x) => x.won).length) / r.length)}% of ${r.length}`).join(', ')}`);
+  }
+}
+
+// ---- Fused spells ----
+
+if (FUSING) {
+  for (const [pair, cooldown, power] of (process.env.NUM ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) FUSED[pair] = { cooldown: Number(cooldown), power: Number(power) };
+  if (process.env.SLIP === undefined) SLIP = 0.25;
+  const n = Number(process.argv[3] ?? 200);
+  // The boss strength planned for Gaming (see "Difficulty levels" in ROADMAP.md), since today's bosses are too easy to tell builds apart.
+  const HARDER: Record<number, number> = { 12: 1.25, 15: 1.35, 18: 1.4, 21: 1.6, 24: 1.7 };
+  const floors = Object.keys(HARDER).map(Number).filter((f) => !process.argv[4] || f === Number(process.argv[4]));
+  const plain = (held: Known[], key: Spell) => !pairsWith(held, key).length && !triosWith(held, key).length;
+  console.log(`${n} fights a cell, wastes ${Math.round(SLIP * 100)}% of turns. Unfused > fused\n${''.padEnd(12)}${floors.map((f) => `F${f}`.padStart(13)).join('')}      average`);
+  for (const f of FUSIONS) {
+    if (process.env.PAIR && !process.env.PAIR.split(',').includes(f.pair)) continue;
+    const cells = floors.map((floor) => {
+      const won = [0, 0];
+      for (let i = 0; i < n; i++) {
+        const held: Known[] = [f.key, f.with].map((key) => ({ key, rank: MAX_RANK }));
+        while (held.length < 7) {
+          const rest = SPELLS.map((s) => s.key).filter((key) => !held.some((k) => k.key === key));
+          const alone = rest.filter((key) => plain(held, key));
+          held.push({ key: pick(alone.length ? alone : rest), rank: held.length < 4 ? MAX_RANK : 3 });
+        }
+        const c = { spells: held.slice(0, 6), charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null, slotPicks: 0 };
+        for (const fused of [0, 1]) {
+          if (fused) {
+            fuse(c, f.pair);
+            c.spells.push(held[6]);
+          }
+          const b = startBattle(floor, 3, 1 + levelUps(floor), UPGRADED);
+          b.arena = { left: [], size: 1, tough: HARDER[floor], might: HARDER[floor] };
+          b.bossHp = bossMaxHp(b);
+          won[fused] += Number(play(b, c.spells, 1 + levelUps(floor)).won);
+        }
+      }
+      return won.map((w) => (100 * w) / n);
+    });
+    const mean = [0, 1].map((x) => cells.reduce((sum, c) => sum + c[x], 0) / cells.length);
+    console.log(`${f.pair.padEnd(12)}${[...cells, mean].map(([a, z]) => `${a.toFixed(0).padStart(3)}% > ${z.toFixed(0).padStart(3)}%`.padStart(13)).join('')}`);
   }
 }

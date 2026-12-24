@@ -443,6 +443,24 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   decoy: { power: [15, 19, 23, 29, 36], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
   recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
 };
+// Fused spells do what both halves do in one turn, so each has its own numbers here. `cooldown` works like a spell's own, and
+// `power` is the share of both halves' strength it keeps. These keep them about as good as each other (FUSED=1 in scripts/sim.ts).
+export const FUSED: Record<string, { cooldown: number; power: number }> = {
+  shatter: { cooldown: 4, power: 1.3 },
+  firestorm: { cooldown: 4, power: 0.95 },
+  bristle: { cooldown: 4, power: 1.1 },
+  vanish: { cooldown: 4, power: 1.1 },
+  aftershock: { cooldown: 4, power: 1.1 },
+  trueSight: { cooldown: 4, power: 0.7 },
+  siphon: { cooldown: 5, power: 0.93 },
+};
+/** How strong a spell you hold is in a fight, on its own or as half of a fused one. */
+function strength(held: Known[], s: Spell) {
+  const k = knownOf(held, s);
+  const fusion = fusionOf(k);
+  return Math.round(BATTLE_SPELLS[s].power[(k?.rank ?? 1) - 1] * (fusion ? FUSED[fusion.pair].power : 1));
+}
+
 // What pairs and trios of spells add (see PAIRS and TRIOS in src/spells.ts).
 const SHATTER_HIT = 1.5; // Blast, the turn after Freeze
 const AVALANCHE_HIT = 1.5; // Blast and Lightning, for AVALANCHE_TURNS after Freeze
@@ -515,7 +533,7 @@ const HEX_TURNS = 3;
 
 /** What a fused spell's button says. */
 export function fusedText(b: Battle, k: Known) {
-  const power = (s: Spell) => BATTLE_SPELLS[s].power[k.rank - 1];
+  const power = (s: Spell) => strength([k], s);
   const hit = (s: Spell, times = 1) => sharpen(Math.round(power(s) * times), hitBonus(b));
   switch (fusionOf(k)?.pair) {
     case 'shatter': return `${b.braced > 0 ? 'Halves' : 'Stops'} its move, ${hit('freeze') + hit('blast', SHATTER_HIT)} damage`;
@@ -644,8 +662,9 @@ export type BattleEvent =
 const SLOW = 3; // turns of recovery from which Quick cast takes one off
 
 /** Turns until you can cast it again. Quick cast and the Haste rune each take one off. */
-const recovery = (key: Spell, swift: boolean, rune?: RuneKey) => {
-  const { cooldown } = BATTLE_SPELLS[key];
+const recovery = (k: Known, swift: boolean, rune?: RuneKey) => {
+  const fusion = fusionOf(k);
+  const { cooldown } = fusion ? FUSED[fusion.pair] : BATTLE_SPELLS[k.key];
   return cooldown - (swift && cooldown >= SLOW ? 1 : 0) - (rune === 'haste' ? 1 : 0);
 };
 
@@ -726,7 +745,7 @@ const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1
 export function mirrored(b: Battle, action: Action, held: Known[], playerLevel: number): { kind: 'hit' | 'guard' | 'curse'; n: number } {
   const weaker = b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1;
   if (action === 'staff') return { kind: 'hit', n: Math.round(staffDamage(playerLevel) * weaker) };
-  const n = BATTLE_SPELLS[action].power[(held.find((k) => k.key === action)?.rank ?? 1) - 1];
+  const n = strength(held, action);
   if (action === 'hex') return { kind: 'curse', n };
   const guard = COPY_GUARD[action];
   return guard ? { kind: 'guard', n: Math.round(n * guard) } : { kind: 'hit', n: Math.round(n * COPY_HIT[action]! * weaker) };
@@ -912,7 +931,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // What one spell does. A fused spell does this twice, once for each half.
   const work = (action: Spell) => {
     const rank = knownOf(held, action)?.rank ?? 1;
-    const n = BATTLE_SPELLS[action].power[rank - 1];
+    const n = strength(held, action);
     if (action === 'blast') {
       const slides = b.chilled > 0 && trioed(held, 'avalanche'); // it includes Shatter, so it takes its place
       const shatters = b.chilled > 0 && paired(held, 'shatter');
@@ -980,7 +999,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     events.push({ type: 'cast', spell: action, fused: fusionOf(held.find((k) => k.key === action))?.pair });
     if (action === 'staff') swing();
     else {
-      // A fused spell does what both of its halves do, the joined one first, and takes as long to recover as the slower of them.
+      // A fused spell does what both of its halves do, the joined one first, and recovers as FUSED says.
       const joined = held.find((k) => k.key === action)?.with;
       const halves: Spell[] = joined ? [joined, action] : [action];
       const runes = halves.map((s) => b.runes[s]);
@@ -988,7 +1007,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       for (const s of halves) b.casts = countCast(b.runes, b.casts, s);
       if (echoes) events.push({ type: 'rune', key: 'echo', spell: action });
       sheltered = runes.includes('shelter');
-      b.cooldowns[action] = b.quick || echoes ? 0 : Math.max(...halves.map((s) => recovery(s, b.swift, runes.includes('haste') ? 'haste' : undefined))) + 1; // this turn's countdown takes one off
+      b.cooldowns[action] = b.quick || echoes ? 0 : recovery(held.find((k) => k.key === action)!, b.swift, runes.includes('haste') ? 'haste' : undefined) + 1; // this turn's countdown takes one off
       b.quick = false;
       for (const s of halves) if (b.bossHp > 0) work(s);
     }
@@ -1024,8 +1043,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         b.dodge = 0;
         b.braced = BRACE_TURNS + 1;
         if (paired(held, 'vanish')) {
-          const rank = knownOf(held, 'decoy')!.rank;
-          b.decoy = Math.max(b.decoy, Math.round(BATTLE_SPELLS.decoy.power[rank - 1] * VANISH_DECOY));
+          b.decoy = Math.max(b.decoy, Math.round(strength(held, 'decoy') * VANISH_DECOY));
           events.push({ type: 'pair', key: 'vanish' });
         }
         if (b.bossHp > 0 && trioed(held, 'phantom')) {

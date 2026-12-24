@@ -41,7 +41,7 @@ Each section is a set of small, phone-testable commits, in the order we worked o
 - [x] Four new spells in the maze: Ember, Drain, Thorns, Hex
 - [x] Turn-based battle screen and the Goblin King (floor 5), and the spell slot for beating him
 - [x] Lurker (floor 10), Skeleton Warrior (15), Wraith (20); after that they repeat, stronger
-- [ ] Meta-progression between runs: see Phase 8
+- [x] Meta-progression between runs: see Phase 8
 
 ## Phase 6.5: More monsters
 - [x] Rats (floor 4): sprint at random; head-on costs a heart, from behind or the side is free
@@ -447,7 +447,19 @@ Step 6: rebalance the bosses (next). Boons, runes, the battle potion and fused s
 - True Sight is the clear outlier: two casts beat that boss
 - [x] Teach `npm run sim` to play fused spells: `npm run sim -- normal` plays whole runs with them
 - [x] Decide the aim with Matt: on Gaming, beating all 8 bosses about half the time at 200 shards, 75% at 500 and 100% with everything (see "Difficulty levels"). Before fusion, maxed and upgraded builds with careless play (`BOONS=1 SLIP=0.6`, 100 fights, four builds) won 96 to 100% on floor 21 and 83 to 99% on floor 24, and 93 to 100% with boons
-- [ ] Bring the fused spells closer together, True Sight first. Levers: the fused spell's cooldown, a share of the joined half's strength, or its pair bonus
+- [x] Bring the fused spells closer together, True Sight first. Each has its own cooldown and strength now (`FUSED` in `src/battle.ts`). The table above is from before. Average wins on floors 12 to 24 against the bosses planned for Gaming, with upgrades (`npm run sim -- fused`):
+
+| Fused spell | Before | Now | Strength | Ready again on |
+|---|---|---|---|---|
+| True Sight | 95% | 83% | 70% | 5th turn (was 4th) |
+| Siphon | 92% | 81% | 93% | 6th turn (was 5th) |
+| Firestorm | 87% | 83% | 95% | 5th turn (was 4th) |
+| Bristle | 81% | 82% | 110% | 5th turn |
+| Vanish | 78% | 83% | 110% | 5th turn (was 6th) |
+| Aftershock | 76% | 83% | 110% | 5th turn |
+| Shatter | 70% | 79% | 130% | 5th turn (was 6th) |
+
+- The same pairs left unfused win 51 to 72%, so fusing is always worth it
 - [ ] Then the bosses, from floor 12 on, without making them unfair to a build that never met the Twins
 - [ ] Check Phase 10 the same way, since fusion works there too
 
