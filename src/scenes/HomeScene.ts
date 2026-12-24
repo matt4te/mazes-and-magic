@@ -3,7 +3,7 @@ import { clearStop } from '../juice';
 import { deepWins, Run } from '../run';
 import { stopMusic } from '../music';
 import { play } from '../sound';
-import { HEROES, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { heroes, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 import { tellStory } from '../story';
 import { CHIMNEYS, HOME_SUN, paintStone, paintVale, STONE_SPOT, VALE_DOOR, VALE_HOME, WIZARD_STONE } from '../storyArt';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
@@ -53,8 +53,8 @@ export class HomeScene extends Phaser.Scene {
 
     // You, waiting on the path. The rest arrive with the first line.
     this.person(heroLook(), 330, 706, 0);
-    const others = [...HEROES.filter((h) => h !== savedHero()), 'trader', 'outcast'];
-    const spots = [[250, 730], [414, 742], [176, 696], [640, 712], [566, 734]];
+    const others = [...heroes().filter((h) => h !== savedHero()), 'trader', 'outcast'];
+    const spots = [[250, 730], [414, 742], [176, 696], [640, 712], [566, 734], [492, 700], [104, 736]];
     tellStory(this, {
       depth: DEPTH_TEXT,
       lines: LINES,

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
+import { Friend, friendInfo, newcomers, welcome } from '../friend';
 import { HELP } from '../help';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
@@ -11,7 +12,7 @@ import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { musicLabel, playMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { glassKey, HERO_KEY, HEROES, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { glassKey, HERO_KEY, Hero, heroes, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 import { ARCH, HALL, LOGO, makeHall, makeLogo, RIFT, TITLE_PX, TORCH_SPOTS } from '../titleArt';
 import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
@@ -21,8 +22,19 @@ const FLOOR_Y = ARCH.floor * TITLE_PX; // where the hall's wall meets its floor
 const HERO_SCALE = 10; // the chosen hero, standing in the archway
 const HERO_Y = FLOOR_Y + 6 - (SPRITE_SIZE / 2) * HERO_SCALE;
 const RIFT_SPOT = { x: RIFT.x * TITLE_PX, y: ((RIFT.top + RIFT.bottom) / 2) * TITLE_PX };
-const PICK_Y = 955; // the row of portraits, in HEROES order
+const PICK_Y = 955; // the row of portraits, in heroes() order
 const PICK_GAP = 156;
+const PICK_ROW = 690; // the most room they take: with more than four, they shrink to fit
+const PICK_SIZE = 136;
+
+// Where everyone stands in a row of so many, and how big, next to a row of four.
+type PickRow = { x: (i: number) => number; size: number };
+const pickRow = (n: number): PickRow => {
+  const gap = Math.min(PICK_GAP, PICK_ROW / n);
+  return { x: (i) => W / 2 + (i - (n - 1) / 2) * gap, size: gap / PICK_GAP };
+};
+const ROOM_AT_MS = 900; // when the others make room for someone new
+const ROOM_MS = 700;
 
 // Monsters cross the hall now and then, behind the hero.
 const WALKER_EVERY_MS = 4200;
@@ -76,15 +88,19 @@ export class TitleScene extends Phaser.Scene {
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
     this.picks.clear();
-    for (const [i, h] of HEROES.entries()) {
-      const x = W / 2 + (i - (HEROES.length - 1) / 2) * PICK_GAP;
-      const box = frame(this, x, PICK_Y, 136, 136, DULL, PANEL).setInteractive({ useHandCursor: true }).setData('hero', h).setDepth(DEPTH_UI);
-      this.picks.set(h, { box, face: this.add.image(x, PICK_Y, heroLook(h)).setScale(6).setDepth(DEPTH_UI) });
+    const arriving = newcomers();
+    const all = heroes();
+    const here = all.filter((h) => !arriving.some((a) => a === h));
+    const [row, before] = [pickRow(all.length), pickRow(here.length)];
+    for (const [i, h] of all.entries()) {
+      const box = frame(this, row.x(i), PICK_Y, PICK_SIZE * row.size, PICK_SIZE * row.size, DULL, PANEL).setInteractive({ useHandCursor: true }).setData('hero', h).setDepth(DEPTH_UI);
+      this.picks.set(h, { box, face: this.add.image(row.x(i), PICK_Y, heroLook(h)).setScale(6 * row.size).setDepth(DEPTH_UI) });
     }
     this.select(savedHero());
+    if (arriving.length) this.arrive(arriving, here, row, before);
     if (healed()) {
       // A star on the chosen hero: tapping them again changes their look.
-      this.star = this.add.star(0, PICK_Y - 58, 4, 7, 21, 0xffffff).setStrokeStyle(4, 0x0b0813).setDepth(DEPTH_UI + 1);
+      this.star = this.add.star(0, PICK_Y - 58 * row.size, 4, 7, 21, 0xffffff).setStrokeStyle(4, 0x0b0813).setDepth(DEPTH_UI + 1);
       this.tweens.add({ targets: this.star, scale: 0.6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.markStar();
     }
@@ -219,8 +235,47 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private cycleHero(by: number) {
-    const i = HEROES.indexOf(savedHero()) + by;
-    this.select(HEROES[(i + HEROES.length) % HEROES.length]);
+    const all = [...this.picks].filter(([, { box }]) => box.input?.enabled).map(([h]) => h); // not one who's still walking in
+    const i = all.indexOf(savedHero()) + by;
+    this.select(all[(i + all.length) % all.length]);
+  }
+
+  // Heroes you've rescued since you were last here: the others make room, and each walks in and takes a place. Nothing announces it.
+  private arrive(who: Friend[], here: Hero[], row: PickRow, before: PickRow) {
+    for (const [i, h] of here.entries()) {
+      const { box, face } = this.picks.get(h)!;
+      for (const o of [box, face]) {
+        const [x, scaleX, scaleY] = [o.x, o.scaleX, o.scaleY];
+        const grown = before.size / row.size;
+        o.setX(before.x(i)).setScale(scaleX * grown, scaleY * grown);
+        this.tweens.add({ targets: o, x, scaleX, scaleY, delay: ROOM_AT_MS, duration: ROOM_MS, ease: 'Sine.easeInOut', onUpdate: () => this.markStar() });
+      }
+    }
+    who.forEach((h, n) => {
+      const { box, face } = this.picks.get(h)!;
+      const [x, scale] = [box.x, face.scale];
+      box.disableInteractive().setAlpha(0);
+      face.setX(W + 90).setAlpha(1).setFlipX(true).setDepth(DEPTH_UI + 1);
+      const delay = ROOM_AT_MS + ROOM_MS * 0.6 + n * 1700;
+      const steps = this.tweens.add({ targets: face, y: PICK_Y - 12, duration: 150, delay, yoyo: true, repeat: -1, ease: 'Quad.easeOut' });
+      this.tweens.add({
+        targets: face,
+        x,
+        delay,
+        duration: 1500,
+        ease: 'Sine.easeOut',
+        onStart: () => play(friendInfo(h).sounds.near),
+        onComplete: () => {
+          steps.stop();
+          welcome(h);
+          face.setY(PICK_Y).setFlipX(false).setDepth(DEPTH_UI);
+          box.setInteractive({ useHandCursor: true });
+          this.tweens.add({ targets: box, alpha: 1, duration: 350 });
+          if (h !== savedHero()) this.tweens.add({ targets: face, alpha: 0.55, delay: 900, duration: 500 });
+          this.tweens.add({ targets: face, y: PICK_Y - 26, scaleX: scale * 0.92, scaleY: scale * 1.08, duration: 170, yoyo: true, ease: 'Quad.easeOut' });
+        },
+      });
+    });
   }
 
   // Tapping the hero you've already chosen puts starlight on, or takes it off, once you've earned it.
@@ -234,7 +289,9 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private markStar() {
-    this.star?.setX((this.picks.get(savedHero())?.box.x ?? 0) + 56).setFillStyle(starlit() ? 0xffffff : 0xffd166);
+    const box = this.picks.get(savedHero())?.box;
+    if (box) this.star?.setX(box.x + box.displayWidth * 0.41);
+    this.star?.setFillStyle(starlit() ? 0xffffff : 0xffd166);
   }
 
   private select(h: Hero) {

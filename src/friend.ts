@@ -72,6 +72,17 @@ export const RESCUED_KEY = 'mm.rescued'; // who you've led out, for good
 export const rescued = () => FRIENDS.filter((f) => (store.get(RESCUED_KEY) ?? '').split(',').includes(f));
 export const rescue = (who: Friend) => store.set(RESCUED_KEY, FRIENDS.filter((f) => f === who || rescued().includes(f)).join(','));
 
+const WELCOMED_KEY = 'mm.welcomed'; // who has already walked in on the title screen. Not in the backup code: a new device may as well show it again
+const welcomed = () => (store.get(WELCOMED_KEY) ?? '').split(',');
+/** The rescued heroes the title screen hasn't shown yet. */
+export const newcomers = () => rescued().filter((f) => !welcomed().includes(f));
+export const welcome = (who: Friend) => store.set(WELCOMED_KEY, [...welcomed().filter(Boolean), who].join(','));
+/** Back to being lost. */
+export function forgetFriend(who: Friend) {
+  store.set(RESCUED_KEY, rescued().filter((f) => f !== who).join(','));
+  store.set(WELCOMED_KEY, welcomed().filter((f) => f && f !== who).join(','));
+}
+
 /** The floor for this run: kept from the save, or rolled among those still ahead. `level` is the first it may be. */
 export function friendFor(level: number, was: FriendSpot | undefined, deep = false): FriendSpot {
   if (askedMoose && !deep) return { floor: level >= MOOSE_FROM && level <= LAST_FLOOR ? level : 0 };

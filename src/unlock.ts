@@ -1,5 +1,6 @@
 // Whether the Phase 10 mode is open to the player, and whether they've seen it open (docs/ENDGAME_SPOILERS.md).
 import type { Theme } from './music';
+import { forgetFriend } from './friend';
 import { deepWins, forgetWinRecords, wins } from './run';
 import { Hero, savedHero, starKey } from './sprites';
 import { practising, store } from './store';
@@ -42,4 +43,5 @@ export function forgetWins() {
   store.remove(SEEN_KEY);
   store.remove(MET_KEY);
   localStorage.removeItem(STARLIT_KEY);
+  forgetFriend('wick'); // only a win lets you reach him
 }

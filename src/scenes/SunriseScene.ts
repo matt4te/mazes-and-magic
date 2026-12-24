@@ -6,7 +6,7 @@ import { playMusic, stopMusic } from '../music';
 import { deepWins, Run } from '../run';
 import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
-import { HEROES, makeSpriteTextures, savedHero, starKey } from '../sprites';
+import { heroes, makeSpriteTextures, savedHero, starKey } from '../sprites';
 import { tellStory } from '../story';
 import { TITLE_PX } from '../titleArt';
 import { READ_FONT, skipButton } from '../ui';
@@ -155,8 +155,10 @@ export class SunriseScene extends Phaser.Scene {
       low: true,
     });
     if (!first) return;
+    const row = heroes();
+    const gap = Math.min(90, 330 / row.length);
     const prize = this.add.container(0, 0, [
-      ...HEROES.map((h, i) => this.add.image(78 + i * 90, 912, starKey(h)).setScale(4.4).setAlpha(h === savedHero() ? 1 : 0.85)),
+      ...row.map((h, i) => this.add.image(33 + gap * (i + 0.5), 912, starKey(h)).setScale(Math.min(4.4, gap / 17)).setAlpha(h === savedHero() ? 1 : 0.85)),
       this.add.text(412, 884, 'Starlit heroes!', { fontFamily: READ_FONT, fontSize: '30px', color: '#cfdcff', fontStyle: 'bold' }).setOrigin(0, 0.5),
       this.add.text(412, 930, 'On the title screen, tap your\nhero again to change', { fontFamily: READ_FONT, fontSize: '22px', color: '#cbbbe8' }).setOrigin(0, 0.5),
     ]).setDepth(DEPTH_MENU + 1).setAlpha(0);

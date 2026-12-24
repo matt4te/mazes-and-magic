@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { Friend, FRIENDS, rescued } from './friend';
 
 // Pixel-art sprites defined as 16x16 character grids. '.' is transparent;
 // every other character looks up a colour in the sprite's palette.
@@ -2857,13 +2858,15 @@ SPRITES.falseDoorBite = doorWith({ ...UPSIDE_DOWN, ...EYES, 9: '.sSsttttttttsSs.
 export const SPRITE_SIZE = 16;
 
 export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // in the title screen's order
-export type Hero = (typeof HEROES)[number];
+export type Hero = (typeof HEROES)[number] | Friend;
 export const HERO_KEY = 'mm.hero';
 
+/** Everyone you can play, in the title screen's order: those above, then the lost heroes you've rescued. */
+export const heroes = (): Hero[] => [...HEROES, ...rescued()];
 /** The hero picked on the title screen (saved between visits). */
 export function savedHero(): Hero {
   const v = localStorage.getItem(HERO_KEY);
-  return (HEROES as readonly string[]).includes(v ?? '') ? (v as Hero) : 'wizard';
+  return heroes().find((h) => h === v) ?? 'wizard';
 }
 
 /** A clear pixel all round every texture, for the outline. The art itself is still SPRITE_SIZE. */
@@ -2931,7 +2934,7 @@ export function makeSpriteTextures(scene: Phaser.Scene) {
     tex.refresh();
     tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
-  for (const h of HEROES) {
+  for (const h of [...HEROES, ...FRIENDS]) {
     const recolour = (by: (color: string) => string) => Object.fromEntries(Object.entries(SPRITES[h].palette).map(([k, c]) => [k, by(c)]));
     make(glassKey(h), SPRITES[h], recolour(glassy));
     make(starKey(h), SPRITES[h], recolour(starry), STAR_EDGE);
