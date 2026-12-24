@@ -2787,7 +2787,7 @@ SPRITES.falseDoorBite = doorWith({ ...UPSIDE_DOWN, ...EYES, 9: '.sSsttttttttsSs.
 
 export const SPRITE_SIZE = 16;
 
-export const HEROES = ['wizard', 'moonGirl', 'emberRogue', 'broomRider'] as const;
+export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // in the title screen's order
 export type Hero = (typeof HEROES)[number];
 export const HERO_KEY = 'mm.hero';
 

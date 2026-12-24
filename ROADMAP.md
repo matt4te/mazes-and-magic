@@ -602,5 +602,18 @@ How often each beats all three bosses if the maze never kills it (`npm run sim -
 - [x] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock
 - [ ] Tune by playing
 
+## Two heroes to find
+Two more heroes, looks-only like the rest, who are lost in the dungeon. You find each one, talk to them, and lead them back to the stairs you came in by. Matt approved the looks and every line they say.
+
+- They follow about three steps behind you, on the path you walked. Your glides, your spells and traps never hurt them, but one touch from a monster and they run off until another run
+- One random floor per run, until they're rescued. Taking the exit or a ladder leaves them behind
+- The title screen gives no hint of them. The next visit after a rescue, they walk in and take a place among the portraits
+
+Steps
+- [x] New order for the portraits: wizard, Broom Rider, Ember Rogue, Moon Girl
+- [ ] Moose, a Maine coon tabby in a wizard hat, on a floor from 17 to 24, with a practice link
+- [ ] His arrival on the title screen, and the rescued heroes in the backup code
+- [ ] Wick, a friendly demon, somewhere in Phase 10
+
 ## Packaging
 - [ ] Capacitor wrap for App Store / Play Store
