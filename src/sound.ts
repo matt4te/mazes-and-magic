@@ -60,6 +60,30 @@ export const SOUNDS = {
     noise(o, { f: 5000, type: 'bandpass', q: 3, len: 0.05, vol: 0.7 });
     tone(o, { f: 880, to: 110, at: 0.03, type: 'triangle', len: 0.4, vol: 0.22 });
   },
+  // Moose, complaining: up, then a long way down.
+  meow: (o) => {
+    for (const [type, vol] of [['triangle', 0.2], ['sawtooth', 0.035]] as const) {
+      tone(o, { f: 520, to: 880, type, len: 0.16, vol });
+      tone(o, { f: 880, to: 430, at: 0.14, type, len: 0.42, vol });
+    }
+  },
+  // And when something touches him.
+  hiss: (o) => {
+    noise(o, { f: 5200, to: 3400, type: 'bandpass', q: 0.8, len: 0.5, vol: 0.6, attack: 0.03 });
+    tone(o, { f: 900, to: 1500, type: 'sawtooth', len: 0.14, vol: 0.07 });
+  },
+  purr: (o) => {
+    for (let i = 0; i < 16; i++) noise(o, { f: 260, type: 'bandpass', q: 1.5, at: i * 0.05, len: 0.04, vol: 0.55 });
+  },
+  // Wick hums, and misses the last note.
+  hum: (o) => {
+    [392, 440, 494, 440, 392, 466].forEach((f, i) => tone(o, { f, to: i === 5 ? f * 0.93 : f, at: i * 0.17, type: 'triangle', len: 0.2, vol: 0.17 }));
+  },
+  shriek: (o) => {
+    tone(o, { f: 700, to: 1900, type: 'triangle', len: 0.16, vol: 0.2 });
+    tone(o, { f: 1900, to: 900, at: 0.14, type: 'triangle', len: 0.34, vol: 0.2 });
+  },
+  giggle: (o) => run(o, [659, 784, 659, 880, 1047], 0.08, { type: 'triangle', len: 0.12, vol: 0.17 }),
   // The golden key: a bright clink as it drops, or as you pick it up.
   key: (o) => {
     run(o, [2093, 2637, 3136], 0.07, { type: 'triangle', len: 0.25, vol: 0.16 });

@@ -3,6 +3,7 @@
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { championFor, ChampionSpot, rollChampion } from './champion';
+import { friendFor, FriendSpot } from './friend';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
@@ -52,6 +53,7 @@ export type Carry = {
   twins: TwinsSpot; // the floor the Twins are on next, who fuse two spells into one
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   hoards: number; // times you took a vault's shards this run
+  friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
   start: number; // the floor this run began on: 1, or later by a shortcut
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
@@ -222,6 +224,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
   const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
   const vault = vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]);
+  const friend = friendFor(from?.floor ?? 1, undefined);
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
@@ -244,7 +247,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     outcast,
     treasure: rollTreasure(from?.floor ?? 1),
     champion: rollChampion(from?.floor ?? 1),
-    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor]),
+    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor]),
     perks,
     wind: !!perks.wind,
     rerolls: rerollsOf(perks),
@@ -258,6 +261,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     twins: twinsFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor, vault.floor], (from?.floor ?? 1) >= DEEP_FIRST),
     vault,
     hoards: 0,
+    friend,
     start: from?.floor ?? 1,
     mode,
     deep: false,
@@ -335,7 +339,7 @@ export function newDeepRun(spells: Known[]): Run {
   const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, gold for the prices down there, and the difficulty level you've picked
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
-  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), deep: true };
+  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), deep: true };
 }
 
 /** The fight at the end of this floor. */
@@ -457,6 +461,7 @@ export function loadRun(deep = false): Run | null {
     const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
     const smith = smithFor(level, r.smith, outcast.floor);
     const vault = vaultFor(level, r.vault, [smith.floor, outcast.floor]);
+    const friend = friendFor(r.friend ? level : level + 1, r.friend, deep); // a run from before there was one: not on this floor, whose twist is already rolled
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
@@ -476,7 +481,7 @@ export function loadRun(deep = false): Run | null {
       outcast,
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       champion: championFor(level, r.champion),
-      strange: strangeFor(level, r.strange, [smith.floor, vault.floor]),
+      strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor]),
       perks,
       wind: r.wind ?? false,
       rerolls: r.rerolls ?? 0,
@@ -490,6 +495,7 @@ export function loadRun(deep = false): Run | null {
       twins: twinsFor(level, r.twins, [smith.floor, outcast.floor, vault.floor], deep),
       vault,
       hoards: r.hoards ?? 0,
+      friend,
       start: r.start ?? 1,
       mode,
       deep,

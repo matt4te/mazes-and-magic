@@ -421,7 +421,7 @@ Step 4: more to find on late floors, one at a time, best first
 - [x] The goblin's hoard: from floor 10, 3 catches in 10 also open a portal to a room of gold, about one a run
   - 12 seconds, no monsters, and the maze waits. Glides only stop at walls and pillars. You keep his usual prize as well
   - 35 gold in each room: 20 coins and 5 sacks of 3. Simulated, a slow player leaves with about 18 and a practised one with 25. To tune after playing
-- Lower priority: a lost hero to lead to the exit. Charming, but hard to make fair when one swipe crosses half a corridor
+- A lost hero to lead out: now has its own section, "Two heroes to find"
 
 Step 5: the story (needs nothing from the steps above, so it can be built any time)
 - [x] Matt reviews the texts in `docs/LORE.md`
@@ -611,7 +611,7 @@ Two more heroes, looks-only like the rest, who are lost in the dungeon. You find
 
 Steps
 - [x] New order for the portraits: wizard, Broom Rider, Ember Rogue, Moon Girl
-- [ ] Moose, a Maine coon tabby in a wizard hat, on a floor from 17 to 24, with a practice link
+- [x] Moose, a Maine coon tabby in a wizard hat, on a floor from 17 to 24, with a practice link
 - [ ] His arrival on the title screen, and the rescued heroes in the backup code
 - [ ] Wick, a friendly demon, somewhere in Phase 10
 
