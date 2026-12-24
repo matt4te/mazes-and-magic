@@ -6,6 +6,8 @@
 // NEW=0 leaves boons and the Runesmith out of those runs, XP=1600 is what the win that opened them was worth, and TRADE=1 buys the trader's level-up card on every floor that has him.
 // `npm run sim -- arena [fights] [floor]` plays the colosseum instead, with random spells at 2 or 3 hearts, careful and careless side by side. TRY=1.2,1.5 tries other health and blows.
 // `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
+// `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
+// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
@@ -17,12 +19,17 @@ import type { Dir } from '../src/maze';
 import { vaultFor } from '../src/vault';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
-import { Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsWith, rollSlotCards, Spell, SPELLS, triosWith } from '../src/spells';
+import { readFileSync } from 'node:fs';
+import { fusable, fuse, twinsDone, twinsFor } from '../src/fusion';
+import { CHAMPION_FROM } from '../src/champion';
+import { smithPrice } from '../src/runes';
+import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
 const ARENA = process.argv[2] === 'arena';
 const HOARD = process.argv[2] === 'hoard';
-const FIGHTS = RUNS || ARENA || HOARD ? 0 : Number(process.argv[2] ?? 100);
+const NORMAL = process.argv[2] === 'normal';
+const FIGHTS = RUNS || ARENA || HOARD || NORMAL ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
@@ -129,7 +136,7 @@ function play(b: Battle, held: Known[], level: number) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = RUNS || ARENA || HOARD ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
+for (let floor = RUNS || ARENA || HOARD || NORMAL ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = bossOn(floor);
   if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
@@ -363,5 +370,170 @@ if (HOARD) {
     const sorted = hauls.map((h) => h.got).sort((a, b) => a - b);
     const at = (share: number) => sorted[Math.floor(share * (n - 1))];
     console.log(`${who.padEnd(8)} ${at(0.5)} gold (one in ten under ${at(0.1)}, one in ten over ${at(0.9)}), all of it ${((100 * hauls.filter((h) => h.all).length) / n).toFixed(1)}%`);
+  }
+}
+
+// ---- Whole normal runs ----
+
+// Level-ups, cards, gold, prices, vaults, the Runesmith, the Twins and the fights follow the game's rules. The maze itself is a guess:
+// how many monsters you kill, how many hearts a floor costs and how often you get to what's hidden there. Two results for each boss:
+// how often it falls to a build that got there, win or lose (the run goes on either way), and how many runs beat every boss so far.
+if (NORMAL) {
+  type Player = { shards: number; hearts: number; hp: number; wind: boolean; quick: boolean; weapon: number; trade: boolean; study: number; finds: boolean; purse: number };
+  const PLAYERS: Record<string, Player> = {
+    fresh: { shards: 0, hearts: 3, hp: 0, wind: false, quick: false, weapon: 0, trade: false, study: 0, finds: false, purse: 0 },
+    early: { shards: 90, hearts: 3, hp: 20, wind: false, quick: false, weapon: 1, trade: true, study: 0, finds: false, purse: 0 },
+    halfway: { shards: 180, hearts: 3, hp: 20, wind: true, quick: true, weapon: 1, trade: true, study: 0, finds: false, purse: 0 },
+    well: { shards: 445, hearts: 4, hp: 30, wind: true, quick: true, weapon: 3, trade: true, study: 1, finds: true, purse: 0 },
+    everything: { shards: 1230, hearts: 5, hp: 30, wind: true, quick: true, weapon: 5, trade: true, study: 2, finds: true, purse: 8 },
+  };
+  const n = Number(process.argv[3] ?? 200);
+  if (process.env.SLIP === undefined) SLIP = 0.25;
+  const TRADES = process.env.TRADE !== '0';
+  const FUSES = NEW && process.env.FUSE !== '0';
+  const KILLS = Number(process.env.KILLS ?? 0.65); // share of a floor's monsters you kill
+  const HURT = Number(process.env.LOST ?? 1.2); // hearts a floor costs on average, from floor 7; less before
+  const FIND = 0.7; // share of vaults, champions and the like that you get to
+  // Straight from the game, so these can't fall behind it.
+  const maze = readFileSync('src/scenes/MazeScene.ts', 'utf8');
+  const table = (text: string) => Object.fromEntries([...text.matchAll(/(\w+): (\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  const spawns = [...maze.split('const SPAWNS')[1].split('];')[0].matchAll(/\{ from: (\d+), who: \{([^}]*)\}/g)].map((m) => ({ from: Number(m[1]), who: table(m[2]) }));
+  const killXp = table(maze.match(/const KILL_XP[^=]*= \{([^}]*)\}/)![1]);
+  if (!spawns.length || !killXp.goblin) throw new Error('Can no longer read the monsters from MazeScene.ts');
+
+  const run = (p: Player) => {
+    const c = { spells: START_SPELLS.map((k) => ({ ...k })) as Known[], charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null as Spell | null, slotPicks: 0 };
+    const boons: Boons = {};
+    let { hearts, wind } = p;
+    let [xp, gold, cards, level, fused] = [0, 0, p.study, 1, 0];
+    let smith: ReturnType<typeof smithFor> | undefined;
+    let vault: ReturnType<typeof vaultFor> | undefined;
+    let twins: ReturnType<typeof twinsFor> | undefined;
+    const has = (keys: Spell[]) => c.spells.filter((k) => keys.includes(k.key) || (k.with && keys.includes(k.with))).length;
+    // What a new spell is worth to this build. A decent player looks for something to hit with, something to survive with, and pairs.
+    const worth = (key: Spell) => (HITS.includes(key) && has(HITS) < 2 ? 3 : 0) + (SAVES.includes(key) && has(SAVES) < 2 ? 3 : 0) + (triosWith(c.spells, key).length ? 4 : pairsWith(c.spells, key).length ? 3 : 0) + Math.random() * 2;
+    const inCombo = (k: Known) => [...pairsIn(c.spells), ...triosIn(c.spells)].some((x) => (x.spells as Spell[]).includes(k.key));
+    const add = () => {
+      while (c.slotPicks > 0) {
+        const [best] = rollSlotCards(c.spells, p.finds).map((card) => [worth(card.spell), card.spell] as const).sort((x, y) => y[0] - x[0]);
+        c.spells.push({ key: best[1], rank: addedRank(c.spells) });
+        c.slotPicks--;
+      }
+    };
+    const levelUp = (times: number, bosses = true) => {
+      for (; times > 0; times--) {
+        if (c.spells.every((k) => k.rank >= MAX_RANK)) {
+          if (!NEW) continue;
+          const deal = rollBoons({ ...c, boons }, hearts < p.hearts, bosses);
+          const key = hearts < p.hearts - 1 && deal.includes('heart') ? 'heart' : FIGHTING.find((k) => deal.includes(k)) ?? deal[0];
+          boons[key] = (boons[key] ?? 0) + 1;
+          if (key === 'heart') hearts++;
+          if (key === 'gold') gold += 5;
+          continue;
+        }
+        const deal = rollCards(c.spells, p.finds);
+        const spare = c.spells.filter((k) => !k.with && !inCombo(k)).sort((a, b) => a.rank - b.rank)[0];
+        const swap = deal.filter((d) => d.kind === 'new').map((d) => [worth(d.spell), d.spell] as const).sort((x, y) => y[0] - x[0])[0];
+        // Two pairs are enough: after that, ranks are worth more than another swap.
+        if (swap && spare && spare.rank <= 2 && swap[0] > 4.5 && pairsIn(c.spells).length < 2) {
+          c.spells[c.spells.indexOf(spare)] = { key: swap[1], rank: arrivalRank(spare.rank) };
+          delete c.runes[spare.key];
+          continue;
+        }
+        // Pairs first, so the Twins have something to fuse.
+        const ups = c.spells.filter((k) => deal.some((d) => d.kind === 'upgrade' && d.spell === k.key)).sort((a, b) => Number(inCombo(b)) - Number(inCombo(a)) || b.rank - a.rank);
+        ups[0].rank++;
+      }
+    };
+    const loot = (zone: number) => {
+      const roll = Math.random();
+      if (roll < 0.25) hearts = Math.min(p.hearts, hearts + 1);
+      else if (roll < 0.4) gold += 5 + zone;
+      else if (roll < 0.5) levelUp(1);
+    };
+    const pay = (price: number) => (gold >= price ? ((gold -= price), true) : false);
+    const rows: { won: boolean; ranks: number; boons: number; fused: number; runes: number; level: number; hearts: number; turns: number; gold: number; pairs: string[] }[] = [];
+    for (let floor = 1; floor <= LAST_FLOOR; floor++) {
+      const zone = Math.floor((floor - 1) / ZONE_FLOORS);
+      levelUp(cards);
+      cards = 0;
+      for (const [kind, count] of Object.entries(spawns.filter((r) => floor >= r.from).at(-1)!.who)) for (let i = 0; i < count; i++) if (Math.random() < KILLS) {
+        xp += killXp[kind];
+        gold += kind === 'rat' && Math.random() < 0.5 ? 0 : 1;
+      }
+      hearts = Math.max(1, hearts - poisson(HURT * Math.min(1, 0.3 + 0.1 * floor)));
+      if (floor >= 2 && Math.random() < 0.5 / 3) {
+        loot(zone);
+        if (NEW && floor >= 10 && Math.random() < 0.3) gold += 20;
+      }
+      if (NEW && floor >= CHAMPION_FROM && Math.random() < FIND / 3) loot(zone);
+      smith = smithFor(floor, smith, 0);
+      vault = vaultFor(floor, vault, [smith.floor]);
+      if (NEW && vault.floor === floor && Math.random() < FIND) {
+        let prizes = 1;
+        if (vault.fake) {
+          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes }), arenaSpells(c.spells), level).won;
+          prizes = won ? ARENA_PRIZES : 0;
+          if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
+        }
+        const shown = vault.deal.filter((key) => key !== 'heal' || hearts < p.hearts).slice(0, 3) as string[];
+        for (const key of [...new Set([...(hearts <= p.hearts - 2 ? ['heal'] : []), 'rune', 'level', 'gold', 'heal'])].filter((k) => shown.includes(k)).slice(0, prizes)) {
+          if (key === 'heal') hearts = p.hearts;
+          else if (key === 'level') cards++;
+          else if (key === 'gold') gold += 25;
+          else buyRune(c, ['shelter', 'haste', 'echo'], c.spells);
+        }
+      }
+      // The trader: a heart if you're down to one, the level-up card, a rune, then hearts.
+      const heart = 3 + zone;
+      if (hearts === 1 && pay(heart)) hearts++;
+      if (p.trade && TRADES && Math.random() < 0.9 && pay(10)) cards++;
+      if (NEW && smith.floor === floor && pay(smithPrice(floor))) buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
+      const potion = NEW && floor >= 10 && !!bossOn(floor) && pay(8);
+      if (hearts < p.hearts && pay(heart)) hearts++;
+      twins = twinsFor(floor, twins, [smith.floor, vault.floor]);
+      if (FUSES && twins.floor === floor && fusable(c.spells).length && Math.random() < 0.9) {
+        fuse(c, pick(fusable(c.spells)).pair);
+        twins = twinsDone(floor, twins);
+        fused++;
+        add();
+      }
+      xp += XP_FLOOR;
+      const grow = () => {
+        const now = levelFromXp(xp).playerLevel;
+        cards += now - level;
+        level = now;
+      };
+      grow();
+      if (bossOn(floor)) {
+        levelUp(cards, floor < LAST_FLOOR); // before the fight, as in the game
+        cards = 0;
+        const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes });
+        const f = play(b, c.spells, level);
+        rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });
+        if (f.won) wind = b.wind;
+        gold += p.purse;
+        xp += XP_BOSS;
+        grow();
+        c.slotPicks = Math.max(0, slotsBy(floor) - c.spells.length);
+        add();
+      }
+      hearts = Math.min(p.hearts, hearts + 1);
+    }
+    return rows;
+  };
+  for (const [name, p] of Object.entries(PLAYERS)) {
+    if (process.env.WHO && !process.env.WHO.split(',').includes(name)) continue;
+    const all = Array.from({ length: n }, () => run(p));
+    console.log(`\n${name}: ${p.shards} shards, wastes ${Math.round(SLIP * 100)}% of turns, ${n} runs`);
+    for (let i = 0; i < all[0].length; i++) {
+      const at = all.map((r) => r[i]);
+      const mean = (of: (r: (typeof at)[number]) => number) => at.reduce((sum, r) => sum + of(r), 0) / n;
+      const floor = (i + 1) * ZONE_FLOORS;
+      console.log(`  F${String(floor).padEnd(2)} ${bossOn(floor)!.padEnd(15)} beaten ${String(Math.round(100 * mean((r) => Number(r.won)))).padStart(3)}%  all so far ${String(Math.round((100 * all.filter((r) => r.slice(0, i + 1).every((x) => x.won)).length) / n)).padStart(3)}%  ${mean((r) => r.turns).toFixed(0).padStart(2)} turns  ranks ${mean((r) => r.ranks).toFixed(1).padStart(4)}  boons ${mean((r) => r.boons).toFixed(1)}  fused ${mean((r) => r.fused).toFixed(1)}  runes ${mean((r) => r.runes).toFixed(1)}  level ${mean((r) => r.level).toFixed(0)}  hearts ${mean((r) => r.hearts).toFixed(1)}  gold left ${mean((r) => r.gold).toFixed(0)}`);
+    }
+    const last = all.map((r) => r.at(-1)!);
+    const kinds = [...new Set(last.flatMap((r) => r.pairs))].map((k) => [k, last.filter((r) => r.pairs.includes(k))] as const).sort((x, y) => y[1].length - x[1].length);
+    if (kinds.length) console.log(`  last boss by fused spell: ${kinds.map(([k, r]) => `${k} ${Math.round((100 * r.filter((x) => x.won).length) / r.length)}% of ${r.length}`).join(', ')}`);
   }
 }

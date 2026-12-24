@@ -1,6 +1,6 @@
 # Roadmap
 
-Build order: each phase is a set of small, phone-testable commits. Later phases build on earlier ones.
+Each section is a set of small, phone-testable commits, in the order we worked on them. New ones are named by their subject. The numbers on older ones are only labels for that order, and mean nothing in the game.
 
 ## Phase 1: Core feel
 - [x] Slide movement: one swipe glides down a corridor until a wall or junction
@@ -99,6 +99,21 @@ Battles: the floor's exit door leads to the boss. The bag stays closed. You have
 
 Floor 25 is the last.
 
+## Phase 7: Polish
+- [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
+- [x] Art direction pass: a lantern-lit storybook dungeon
+  - [x] Maze: stone walls, textured floors, soft fog and lantern light (src/dungeon.ts)
+  - [x] Depth themes, named on arrival: Violet Crypt (1-5), Goblin Warrens (6-10), Frozen Catacombs (11-15), Ember Ossuary (16-20), Spectral Deep (21+)
+  - [x] Sprites: outlines, shading, shadows, idle movement (heroes keep their designs)
+  - [x] Menus and HUD: stone and gold frames, spell icons, Pixelify Sans for headings and buttons
+  - [x] Title screen: logo and dungeon archway
+  - [x] Boss halls and more detailed bosses
+- [x] Core sound effects, made in code (src/sound.ts), with an on/off button on the title screen and in the pause menu
+- [x] Spell sounds and warning cues (only for monsters you can see)
+- [x] Boss fight sounds
+- [x] Music (src/music.ts): title theme, sparse eerie maze music that darkens after each boss, boss theme. On by default, quieter than the effects, with its own on/off button
+- [x] Juice: movement lean, dust and afterimages; floor transitions; impact freezes, flying coins and a last-heart warning; spell and boss effects; screen shake on/off in the pause menu
+
 ## Phase 8: The roguelite loop
 Goal: a first win after 10 to 15 runs. Full balance waits until Matt has played it all together.
 - [x] Step 1: shards, the end-of-run screen, a win at floor 25, tougher bosses, Blast gets a 1-turn cooldown in battle
@@ -154,21 +169,6 @@ Shortcuts: beating a boss on a run from floor 1 earns its shortcut. You hold one
 | Floor 19 | 15 | 12, plus 2 spell slots |
 
 Evil wizard (floor 24): takes a past boss's form for 3 turns, with its moves and trick, on one shared health bar. 90 damage breaks the form early and costs him his move; freezing its wind-up also ends it. Its heaviest blow is 64 and its other attacks scale with it. Aim: about 5% for excellent play on a fresh save, about 50% once well upgraded, tuned for around 200 shards spent. See Phase 9, step 7 for where it stands.
-
-## Phase 7: Polish
-- [x] Two more heroes: Ember Rogue and Broom Rider (looks-only), four across on the title screen
-- [x] Art direction pass: a lantern-lit storybook dungeon
-  - [x] Maze: stone walls, textured floors, soft fog and lantern light (src/dungeon.ts)
-  - [x] Depth themes, named on arrival: Violet Crypt (1-5), Goblin Warrens (6-10), Frozen Catacombs (11-15), Ember Ossuary (16-20), Spectral Deep (21+)
-  - [x] Sprites: outlines, shading, shadows, idle movement (heroes keep their designs)
-  - [x] Menus and HUD: stone and gold frames, spell icons, Pixelify Sans for headings and buttons
-  - [x] Title screen: logo and dungeon archway
-  - [x] Boss halls and more detailed bosses
-- [x] Core sound effects, made in code (src/sound.ts), with an on/off button on the title screen and in the pause menu
-- [x] Spell sounds and warning cues (only for monsters you can see)
-- [x] Boss fight sounds
-- [x] Music (src/music.ts): title theme, sparse eerie maze music that darkens after each boss, boss theme. On by default, quieter than the effects, with its own on/off button
-- [x] Juice: movement lean, dust and afterimages; floor transitions; impact freezes, flying coins and a last-heart warning; spell and boss effects; screen shake on/off in the pause menu
 
 ## Phase 9: Changes from the first long playthrough
 All of this comes before the App Store. Listed in build order.
@@ -282,7 +282,7 @@ Boss fights after step 4: simulated wins from `npm run sim -- 200`, at 3 hearts 
 | 21 | Mirror Witch | 28% | 75% | 46% | 24% | 0% | 100% |
 | 24 | Evil Wizard | 9% | 4% | 0% | 0% | 0% | 68% |
 
-## Phase 9.5: Upgrades, second pass
+## Upgrades, second pass
 Simulated one at a time, Quick cast and the first four weapons added almost nothing to boss fights. Nothing bought is ever lost: only stronger effects and extra tiers.
 - [x] Backup code: copy your upgrades, shards and records out as text, and paste them back in
 - [x] Weapons also strengthen spells, 3% for each weapon; Quick cast also makes spells of 3+ turns recover a turn sooner. Simulated careless wins on floor 24 with +30 HP, Second wind, Quick cast and 4 hearts, by weapon: 44, 58, 59, 70, 88% (were 36, 39, 41, 44, 68%). With every boss upgrade and two more level-ups: 95% (was 84%)
@@ -308,26 +308,73 @@ Simulated wins on floor 24 for each trio's build, before and after it (400 fight
 
 - To check by playing: whether Rare goods is too good, now that its card stays at 10 gold while other prices rise
 
-## Phase 9.6: Going down
+## Going down
 Make it clear that each floor is deeper, not higher. Build it before Phase 10, whose story depends on it.
 - [x] A short animation between floors: the hero walks down a torchlit spiral stair, the floor number ticks up beside them ("Floor 7", with a down arrow), and the stone changes from this floor's look to the next one's. About 1.5 seconds, a tap skips it, and it replaces today's plain close to black rather than adding to it. The next floor is saved before it plays, as now
 - [x] It also plays after a boss, a little longer, since that's where the zones change
 - [x] Ladders go down too: the hero climbs down through a hatch in the floor. They used to climb up
 - [x] Check every text, sound and picture for anything that suggests going up
 
-## Phase 9.7: Fairer deep mazes
+## Phase 10: The Waking Dark (secret endgame)
+A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.
+
+Matt wants to be surprised too, so the full design is in `docs/ENDGAME_SPOILERS.md` (he shouldn't open it; Claude must read it before any step). Rules for every step:
+- Matt won't test this until he beats the wizard, so Claude tests it all in the preview pane and with `npm run sim`. Reports and commit messages say which step is done, and name nothing he hasn't already agreed to below.
+- Nothing about it in "How to play" (`src/help.ts`), the practice link or its floor buttons, or anywhere else before the unlock. This overrides the rule in CLAUDE.md that every mechanic goes in the help. In exchange, everything new needs a clear warning you can see.
+- Normal runs still end at floor 24 and still say "of 24".
+
+| Floors | Zone | Monster | Trap | Boss |
+|---|---|---|---|---|
+| 25-27 | Stars under the dungeon | Lamp moth: steals your light; chase its glow to get it back | False door: looks like the exit, but bites. Reveal marks only the real one | The Timekeeper: his attacks land two turns late, so they pile up |
+| 28-30 | The sleeper's dream | Gargoyle: stone while you face it, creeps up when you turn away. Blast shatters it | Shifting rune: moves the walls near you, never cutting off the exit | The Sleeper: big hits wake it faster, and awake it's brutal |
+| 31-33 | Hell | Secret | Secret | Satan |
+
+How a run works:
+- You draft six spells, each from three cards. The XP from your winning run then becomes level-ups to spend on those spells, all on one screen. Your best win counts, so a later one can't lower it.
+- Your upgrades apply as usual. It has its own save, so a normal run is never touched.
+- It pays 2 shards a floor and 5 a boss (33 in all). Beating Satan gives a true ending and a starlit version of every hero.
+
+Step 1: groundwork (ship this before Matt beats the wizard, or that win's XP is lost)
+- [x] Record the total XP of each win, keep the best, and add it to the backup code
+- [x] Let the game go past floor 24 in this mode only: zones, monster and trap tables, bosses, prices, a second save. A way in for Claude's testing that the practice link doesn't reveal
+- [x] Add the secrecy rules above to CLAUDE.md
+
+Step 2: the unlock
+- [x] The animation after the victory screen. A win from before this step plays it the next time the title screen opens. A practice win never does
+- [x] The new title screen, with its own music and a second way in, shown only once the mode has something to play (step 3). The animation waits for that too, since it leads there: until then a win looks as it always did, and is remembered
+
+Step 3: floors 25-27, playable from start to finish
+- [x] Last of all, open the mode (`src/unlock.ts`)
+- [x] The spell draft and the level-up screen
+- [x] The zone's look and music, lamp moth and false door
+- [x] The Timekeeper
+
+Step 4: floors 28-30
+- [x] The zone's look and music, gargoyle and shifting rune
+- [x] The Sleeper. A run ends after it until step 5 is built
+
+Step 5: floors 31-33
+- [x] Hell's look and music, its monster and its trap
+- [x] Satan
+
+Step 6: ending and balance
+- [x] The true ending and the starlit heroes
+- [x] Balance with `npm run sim`, all the way from the draft to Satan. First aim, to adjust once Matt has played it: a well-upgraded player wins about 1 run in 4
+- [x] Check that nothing gives the mode away before the unlock
+
+## Fairer deep mazes
 From Matt's playing: the maze, not the bosses, was the problem on later floors.
 - [x] Orbs and torches keep growing with the maze: 5 orbs on floor 8, 7 on floor 14 and 10 from floor 17 (were 5), and up to 6 torches (were 3)
 - [x] Orbs are three times as likely to charge an empty spell, and Reveal's are half as common, like Banish's
 - [x] Necromancers raise each monster only once, and glow through the fog for 3s when they do
 - [x] A ghost's touch steals 1 charge from your fullest spell (was every charge of a random one) and freezes you for 2s (was 3)
 
-## Phase 9.8: The treasure goblin
+## The treasure goblin
 - [x] On about one floor in three from floor 2 (7 or 8 a run), wandering unseen. He runs once you see him and vanishes after 5 seconds out of your sight. The roll is saved, and seeing him uses it up
 - [x] Catch him for a prize you can use: one spell filled (30%), a heart (25%), a shield (20%), gold, 5 to 12 by zone (15%), or a random spell up a rank (10%)
 - [ ] Tune his speed by playing. Aim: you catch about half of those you meet
 
-## Phase 9.9: Late floors worth playing
+## Late floors worth playing
 From Matt's playing: his build was maxed well before the Mirror Witch (floor 21), after which gold and XP had no use, there were too many orbs, and late floors needed more to find. Matt likes the ideas below; the details and build order are suggestions.
 
 Why builds max out: Rare goods. Its level-up card stays at 10 gold while floors come to pay about 20, so it's bought on nearly every floor and doubles your level-ups. Maxing six spells takes about 22 to 24, which comes around floors 11 to 14 (without the card: floor 24 or never). Decided: the price stays at 10. Boons, consumables, fusion and the Runesmith give gold and XP a use instead.
@@ -398,58 +445,107 @@ Step 6: rebalance the bosses (next). Boons, runes, the battle potion and fused s
 | Siphon | hex, 19 damage, heals 24 | 5th turn |
 
 - True Sight is the clear outlier: two casts beat that boss
-- [ ] Teach `npm run sim` to play builds with one and two fused spells. It can't yet
-- [ ] Decide the aim with Matt: how often a maxed build should beat each late boss. Before fusion, maxed and upgraded builds with careless play (`BOONS=1 SLIP=0.6`, 100 fights, four builds) won 96 to 100% on floor 21 and 83 to 99% on floor 24, and 93 to 100% with boons
+- [x] Teach `npm run sim` to play fused spells: `npm run sim -- normal` plays whole runs with them
+- [x] Decide the aim with Matt: on Gaming, beating all 8 bosses about half the time at 200 shards, 75% at 500 and 100% with everything (see "Difficulty levels"). Before fusion, maxed and upgraded builds with careless play (`BOONS=1 SLIP=0.6`, 100 fights, four builds) won 96 to 100% on floor 21 and 83 to 99% on floor 24, and 93 to 100% with boons
 - [ ] Bring the fused spells closer together, True Sight first. Levers: the fused spell's cooldown, a share of the joined half's strength, or its pair bonus
 - [ ] Then the bosses, from floor 12 on, without making them unfair to a build that never met the Twins
 - [ ] Check Phase 10 the same way, since fusion works there too
 
-## Phase 10: The Waking Dark (secret endgame)
-A hidden mode that opens when you beat the Evil Wizard. The wizard was the lock: something sleeps under floor 24, and he kept it asleep. Each new monster, trap and boss breaks a rule the first 24 floors taught you.
+## Difficulty levels
+Three levels, picked on the title screen: **Chilling**, **Gaming** and **LOCKING IN**.
 
-Matt wants to be surprised too, so the full design is in `docs/ENDGAME_SPOILERS.md` (he shouldn't open it; Claude must read it before any step). Rules for every step:
-- Matt won't test this until he beats the wizard, so Claude tests it all in the preview pane and with `npm run sim`. Reports and commit messages say which step is done, and name nothing he hasn't already agreed to below.
-- Nothing about it in "How to play" (`src/help.ts`), the practice link or its floor buttons, or anywhere else before the unlock. This overrides the rule in CLAUDE.md that every mechanic goes in the help. In exchange, everything new needs a clear warning you can see.
-- Normal runs still end at floor 24 and still say "of 24".
+| | Chilling | Gaming | LOCKING IN |
+|---|---|---|---|
+| Player | Learning, or half paying attention | Knows the rules, decent build and decisions | Wants a wall to climb |
+| Mistakes | Often, and barely punished | Cost you | End runs |
+| To win | Just keep playing | A good build | Many shard upgrades, plus boons and fusions |
+| Shards | Half | As now | One and a half times |
+| Unlocked | From the start | From the start (the default) | Once you've beaten the devil |
 
-| Floors | Zone | Monster | Trap | Boss |
-|---|---|---|---|---|
-| 25-27 | Stars under the dungeon | Lamp moth: steals your light; chase its glow to get it back | False door: looks like the exit, but bites. Reveal marks only the real one | The Timekeeper: his attacks land two turns late, so they pile up |
-| 28-30 | The sleeper's dream | Gargoyle: stone while you face it, creeps up when you turn away. Blast shatters it | Shifting rune: moves the walls near you, never cutting off the exit | The Sleeper: big hits wake it faster, and awake it's brutal |
-| 31-33 | Hell | Secret | Secret | Satan |
+Decided with Matt:
+- Easy is always easy and hard is always hard, whatever build-matching wants
+- Good stats must feel good, above all on Gaming: with every upgrade you should beat its bosses, and the challenge beyond that is LOCKING IN
+- First agree on what "as now" is, since the game has changed a lot (step 1)
+- Levels apply in the Waking Dark too. Its 3 zones should climb the way the 8 zones of a normal run do: the first like floors 1 to 9, the second like 10 to 18, the last like 19 to 24
+- A Chilling win opens the Waking Dark
+- LOCKING IN shows from the start with a padlock and only says "Not yet", since nothing may hint at Phase 10 before its unlock. After that it says what it takes
 
-How a run works:
-- You draft six spells, each from three cards. The XP from your winning run then becomes level-ups to spend on those spells, all on one screen. Your best win counts, so a later one can't lower it.
-- Your upgrades apply as usual. It has its own save, so a normal run is never touched.
-- It pays 2 shards a floor and 5 a boss (33 in all). Beating Satan gives a true ending and a starlit version of every hero.
+### Where the game stands today
+From `npm run sim -- normal`, which plays whole runs with the game's own cards, gold, vaults, runes, boons and fusions, 200 runs each. "All 8" is how often a run beats every boss if the maze never kills you, so real runs win less often. The maze is a guess, and the simulated player looks ahead better than a person. The 200 and 500 rows are builds with 180 and 445 shards in things that help in a fight, leaving a little for the maze.
 
-Step 1: groundwork (ship this before Matt beats the wizard, or that win's XP is lost)
-- [x] Record the total XP of each win, keep the best, and add it to the backup code
-- [x] Let the game go past floor 24 in this mode only: zones, monster and trap tables, bosses, prices, a second save. A way in for Claude's testing that the practice link doesn't reveal
-- [x] Add the secrecy rules above to CLAUDE.md
+| Shards | All 8, before the late-floor features | All 8, today | Today, careless (wastes 6 turns in 10) |
+|---|---|---|---|
+| None | 17% | 49% | 16% |
+| 90 | 87% | 99% | 83% |
+| 200 | 95% | 99% | 89% |
+| 500 | 100% | 100% | 100% |
+| All 1230 | 100% | 100% | 100% |
 
-Step 2: the unlock
-- [x] The animation after the victory screen. A win from before this step plays it the next time the title screen opens. A practice win never does
-- [x] The new title screen, with its own music and a second way in, shown only once the mode has something to play (step 3). The animation waits for that too, since it leads there: until then a win looks as it always did, and is remembered
+- Bosses stop being a threat after about 90 shards. Everything you buy after that hardly shows in a fight
+- This fits real runs. Matt has around 200 shards and finds every boss easy, and when he dies it's in the maze. His daughter always dies in the maze too, around floor 15
+- The trader's level-up card (Rare goods, 25 shards) helps the most of what was tested: without it, 200 shards beat all 8 bosses 83% of the time instead of 99%. Fusion makes no difference today, since those builds win anyway
 
-Step 3: floors 25-27, playable from start to finish
-- [x] Last of all, open the mode (`src/unlock.ts`)
-- [x] The spell draft and the level-up screen
-- [x] The zone's look and music, lamp moth and false door
-- [x] The Timekeeper
+### Suggested boss strength
+Matt's targets for beating all 8 bosses on Gaming: about 50% at 200 shards, 75% at 500 and 100% with everything. Whoever finds that too easy moves up to LOCKING IN.
 
-Step 4: floors 28-30
-- [x] The zone's look and music, gargoyle and shifting rune
-- [x] The Sleeper. A run ends after it until step 5 is built
+Health and blows, against today's bosses, before any matching:
 
-Step 5: floors 31-33
-- [x] Hell's look and music, its monster and its trap
-- [x] Satan
+| Floor | 3 | 6 | 9 | 12 | 15 | 18 | 21 | 24 |
+|---|---|---|---|---|---|---|---|---|
+| Chilling | x0.8 | x0.8 | x0.8 | x0.8 | x0.75 | x0.75 | x0.75 | x0.65 |
+| Gaming | x1 | x1.05 | x1.15 | x1.25 | x1.35 | x1.4 | x1.6 | x1.7 |
+| LOCKING IN | x1.3 | x1.35 | x1.45 | x1.55 | x1.65 | x1.7 | x1.9 | x2 |
 
-Step 6: ending and balance
-- [x] The true ending and the starlit heroes
-- [x] Balance with `npm run sim`, all the way from the draft to Satan. First aim, to adjust once Matt has played it: a well-upgraded player wins about 1 run in 4
-- [x] Check that nothing gives the mode away before the unlock
+How often each beats all 8 bosses, simulated the same way (Gaming with 500 runs each):
 
-## Phase 11: Packaging
+| Shards | Chilling, careless | Gaming | LOCKING IN |
+|---|---|---|---|
+| None | 94% | 0% | not run |
+| 90 | 100% | 29% | 3% |
+| 200 | 100% | 49% | 2% |
+| 500 | 100% | 72% | 12% |
+| All 1230 | 100% | 98% | 76% |
+
+- How well you play matters as much as shards. On Gaming, 200 shards win 66% for a sharp player (wastes 1 turn in 10) and 29% for a sloppy one (4 in 10); 500 shards win 87% and 53%
+- These depend a lot on how the simulated player picks its cards: a smarter rule for swapping spells took 200 shards from 51% to 85% against the same bosses. So this is a starting point, to be tuned by playing
+
+### Build-matching
+A boss adjusts a little to your build. The steps above already do most of the work, and 15 to 20% more boss strength can halve your chances, so it stays small:
+- Chilling: up to 10% weaker for a weak build, never stronger than the table
+- Gaming: 5% either way, as long as the targets above still hold with it on
+- LOCKING IN: up to 10% stronger for a strong build, never weaker than the table
+
+How it works:
+- A power score from what helps in a fight: spell ranks, pairs and trios, fused spells, runes, boons, player level, weapon, and the upgrades that count in battle. Spell ranks weigh most. The weights come from the simulator
+- It's compared with what's usual for that floor. Upgrades that only help in the maze don't count
+- Getting stronger always pays: check by simulating that every upgrade still raises your wins on every level
+- Most of the change goes to health and less to blows, so a strong build gets a longer fight rather than sudden deaths
+- Full hearts count, not the hearts you have left, so arriving hurt never helps. The battle potion doesn't count, since you paid for that edge
+- Fixed when the fight starts and saved with it, so a reload can't change it
+
+### In the maze
+No matching here, only the level. The maze is what ends real runs today, so this matters at least as much as the bosses. With tougher bosses on top, watch that Gaming doesn't become too hard overall. First guesses, since the simulator can't judge the maze:
+- Chilling: 2 more hearts, 2 hearts back per floor, twice as long safe after a hit, an ogre costs 1 heart, about a quarter fewer monsters (each pays more, so XP and gold stay the same), and you see 1 step farther, so floors go quickly
+- Gaming: as now
+- LOCKING IN: a heart back only every second floor, more monsters and faster ones, shorter torches. Warnings keep their length on every level, so what you've learned stays true
+
+### Rules around it
+- A run keeps the level it began on. Changing it on the title screen only affects the next new run. Saves from before this count as Gaming
+- Title screen: one button showing the level, which opens a panel with the three and a line on each
+- A shortcut works on the level it was earned on, or an easier one
+- Wins are counted per level, and the backup code carries them
+
+### Steps
+- [x] Teach `npm run sim` to play whole normal runs, and measure where the game stands
+- [x] Check that against real runs: around 200 shards, bosses easy, deaths in the maze
+- [x] Agree on Matt's targets for Gaming
+- [ ] Give the bosses the Gaming row above, the new "as now". This is also the boss half of step 6 in "Late floors worth playing"
+- [ ] The level itself: title screen button and panel, saved with the run, shards, records, backup code, help
+- [ ] Boss strength for Chilling and LOCKING IN
+- [ ] Maze changes for each level
+- [ ] Build-matching: the power score, then its limits
+- [ ] The Waking Dark: its zones on the same climb, the levels there, and the LOCKING IN unlock
+- [ ] Tune by playing
+
+## Packaging
 - [ ] Capacitor wrap for App Store / Play Store
