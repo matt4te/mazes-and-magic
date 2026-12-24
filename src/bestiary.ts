@@ -6,8 +6,9 @@ import { askedCards, practising, store } from './store';
 import type { Kind, Tally } from './tally';
 
 type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'falseDoor' | 'shiftRune' | 'brimstone';
+type Ground = 'violetTorch' | 'ice'; // src/terrain.ts
 type Person = 'trader' | 'outcast' | 'smith' | 'twins' | 'hawker';
-export type MeetKey = Kind | BossKey | Trap | Person | 'champion' | 'vault' | 'arena';
+export type MeetKey = Kind | BossKey | Trap | Ground | Person | 'champion' | 'vault' | 'arena';
 
 /** Lines approved by Matt word for word. `line` is missing for what's kept secret: those cards show only a name. */
 type Meeting = {
@@ -50,6 +51,8 @@ export const MEETINGS: Meeting[] = [
   { key: 'smoke', name: 'Smoke bomb', sprite: 'smokeBomb', text: '#c9c3d6', line: 'The smoke stays all floor. Only a torch sees through it.' },
   { key: 'vents', name: 'Flame vent', sprite: 'ventFire', text: '#ff9a5c', line: 'It glows, then spits fire. Cross right after the fire dies down.' },
   { key: 'mirrors', name: 'Linked mirrors', sprite: 'mirror', text: '#c9d2ff', line: 'Glide into one and you step out of the other.' },
+  { key: 'violetTorch', name: 'Violet torch', sprite: 'violetTorch', text: '#d9a6ff', line: 'It never burns out. Watch its light to see what\'s waiting there.' },
+  { key: 'ice', name: 'Ice', sprite: 'iceFloor', text: '#a9ecf7', line: 'You slide past openings. Swipe before one to turn into it.' },
   { key: 'vault', name: 'Locked vault', sprite: 'vaultShut', text: '#ffd166', line: 'A glowing monster on this floor has the key.' }, // a fake one shows this too, and gives nothing away
   { key: 'arena', name: 'The colosseum', sprite: 'bones', text: '#ff8a80', own: true },
   { key: 'falseDoor', name: 'False door', sprite: 'falseDoorBite', text: DEEP, deep: true },

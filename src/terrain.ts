@@ -1,0 +1,178 @@
+// The terrain of the new mazes: what each zone's floor and walls do. No Phaser here, so `npm run sim -- mazes` can check it.
+// Like the shapes (src/shapes.ts), it's built but not switched on for real runs, and never comes in deep ones.
+import { DEEP_FIRST, ZONE_FLOORS } from './battle';
+import { DELTA, Dir, OPPOSITE } from './maze';
+import { shuffle } from './seed';
+import { newMaze, stepsFrom } from './shapes';
+
+export type Terrain = 'violetTorch' | 'ice';
+type Open = Set<Dir>[][];
+type Random = () => number;
+type Cell = [number, number];
+
+const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', null, null, null, null];
+
+/** What this floor has, if any. */
+export const terrainOn = (level: number): Terrain | null => (newMaze.on && level < DEEP_FIRST ? (ZONES[Math.floor((level - 1) / ZONE_FLOORS)] ?? null) : null);
+
+/** How many violet torches, or patches of ice. */
+export const torchesOn = (level: number) => (level >= 9 ? 4 : 3);
+export const patchesOn = (level: number) => (level >= 11 ? 3 : 2);
+
+// ---- Violet torches ----
+
+export const TORCH_REACH = 2; // walking steps each one lights
+const FROM_START = 6; // steps from where you start, at least, so its light never touches yours as you arrive
+const APART = [10, 8, 6, 5]; // steps between two, at least: the first that can be had. At 5 their lights just miss each other
+const AS_FLIES = 0.7; // and this share of it through the walls, so they're spread over the map
+
+/** The cells whose north wall has a torch: that's the wall whose front you see. `quiet`: cells no torch may light (the exit, people). */
+export function placeTorches(open: Open, count: number, [startX, startY]: Cell, quiet: Cell[], random: Random): Cell[] {
+  const cols = open[0].length;
+  const fromStart = stepsFrom(open, startX, startY).steps;
+  const dark = new Set(quiet.flatMap(([x, y]) => stepsFrom(open, x, y).steps.flatMap((d, at) => (d <= TORCH_REACH ? [at] : []))));
+  const spots: Cell[] = [];
+  open.forEach((row, y) => row.forEach((ways, x) => !ways.has('N') && fromStart[y * cols + x] >= FROM_START && !dark.has(y * cols + x) && spots.push([x, y])));
+  shuffle(spots, random);
+  let best: Cell[] = [];
+  for (const apart of APART) {
+    const made: Cell[] = [];
+    const near = new Set<number>();
+    for (const [x, y] of spots) {
+      if (made.length === count) return made;
+      if (near.has(y * cols + x)) continue;
+      made.push([x, y]);
+      stepsFrom(open, x, y).steps.forEach((d, at) => (d < apart || Math.abs((at % cols) - x) + Math.abs(Math.floor(at / cols) - y) < apart * AS_FLIES) && near.add(at));
+    }
+    if (made.length > best.length) best = made;
+    if (best.length === count) return best;
+  }
+  return best;
+}
+
+/** The cells those torches light, by y * cols + x, and how many steps each is from the nearest. */
+export function litBy(open: Open, torches: Cell[]) {
+  const lit = new Map<number, number>();
+  for (const [x, y] of torches) stepsFrom(open, x, y).steps.forEach((d, at) => d <= TORCH_REACH && d < (lit.get(at) ?? Infinity) && lit.set(at, d));
+  return lit;
+}
+
+// ---- Ice ----
+
+export const ICE_TRIES = 30; // mazes to draw until one has room for all its ice (about 1 in 2 does); then make do with less
+export const RUN_UP = 3; // cells of ice you slide over before an opening, from one side at least, so there's time to swipe
+const SIZE = [8, 14]; // cells in a patch
+const HALL = [3, 11]; // cells in each straight stretch of it
+const OPENINGS = 2; // that you'd slide past, at least
+const ICE_FROM_START = 3; // steps
+const DRAWN = 1500; // patches drawn at random, to choose from
+const PICKS = 40; // ways to choose, when the first patches leave no room for the rest
+
+const AXES: [Dir, Dir][] = [['W', 'E'], ['N', 'S']];
+
+/** The openings you'd slide past in this ice: cells you can cross straight, with a way out at the side. `runUp`: cells of ice before it, from its better side. */
+export function openingsIn(open: Open, ice: Set<number>) {
+  const cols = open[0].length;
+  const found: { at: number; runUp: number }[] = [];
+  for (const at of ice) {
+    const [x, y] = [at % cols, Math.floor(at / cols)];
+    AXES.forEach(([a, b], i) => {
+      const side = AXES[1 - i];
+      if (!open[y][x].has(a) || !open[y][x].has(b) || !side.some((d) => open[y][x].has(d))) return;
+      const run = (d: Dir) => {
+        let [n, cx, cy] = [0, x, y];
+        while (open[cy][cx].has(d) && ice.has((cy + DELTA[d][1]) * cols + cx + DELTA[d][0])) {
+          cx += DELTA[d][0];
+          cy += DELTA[d][1];
+          n++;
+        }
+        return n;
+      };
+      found.push({ at, runUp: Math.max(run(a), run(b)) });
+    });
+  }
+  return found;
+}
+
+/** Patches of ice, each one a few straight stretches that cross. `dry`: cells that never have any (the exit, people). There can be fewer than you ask for: then try another maze, ICE_TRIES times at most. */
+export function placeIce(open: Open, count: number, [startX, startY]: Cell, dry: Cell[], random: Random): Set<number>[] {
+  const cols = open[0].length;
+  const barred = new Set(dry.map(([x, y]) => y * cols + x));
+  stepsFrom(open, startX, startY).steps.forEach((d, at) => d < ICE_FROM_START && barred.add(at));
+  const halls = hallsOf(open, barred);
+  if (!halls.length) return [];
+  const crossing = halls.map((h) => halls.filter((o) => o !== h && o.some((at) => h.includes(at))));
+  const pool = new Map<string, Set<number>>();
+  for (let i = 0; i < DRAWN; i++) {
+    const ice = drawPatch(halls, crossing, random);
+    if (ice.size < SIZE[0] || ice.size > SIZE[1]) continue;
+    const key = [...ice].sort((a, b) => a - b).join();
+    if (pool.has(key)) continue;
+    const openings = openingsIn(open, ice);
+    if (new Set(openings.map((o) => o.at)).size >= OPENINGS && openings.every((o) => o.runUp >= RUN_UP)) pool.set(key, ice);
+  }
+  let best: Set<number>[] = [];
+  const all = [...pool.values()];
+  for (let i = 0; i < PICKS && best.length < count; i++) {
+    const patches: Set<number>[] = [];
+    const near = new Set<number>(); // bare floor all round each one, or two would slide like one
+    for (const patch of shuffle(all, random)) {
+      if (patches.length === count) break;
+      if ([...patch].some((at) => near.has(at))) continue;
+      patches.push(patch);
+      for (const at of patch) {
+        near.add(at);
+        for (const d of open[Math.floor(at / cols)][at % cols]) near.add(at + DELTA[d][1] * cols + DELTA[d][0]);
+      }
+    }
+    if (patches.length > best.length) best = patches;
+  }
+  return best;
+}
+
+// Part of a hall, then parts of others that cross it, until it's big enough. Whether you can play on it is up to placeIce().
+function drawPatch(halls: number[][], crossing: number[][][], random: Random): Set<number> {
+  const any = <T>(list: T[]) => list[Math.floor(random() * list.length)];
+  // Of any size, holding this cell of the hall.
+  const cut = (hall: number[], keep: number) => {
+    const size = Math.min(hall.length, HALL[0] + Math.floor(random() * (HALL[1] - HALL[0] + 1)));
+    const i = hall.indexOf(keep);
+    const from = Math.max(0, i - size + 1);
+    const to = Math.min(i, hall.length - size);
+    const at = from + Math.floor(random() * (to - from + 1));
+    return hall.slice(at, at + size);
+  };
+  const first = any(halls);
+  const ice = new Set(cut(first, any(first)));
+  const used = [first];
+  while (ice.size < SIZE[0]) {
+    const next = used.flatMap((h) => crossing[halls.indexOf(h)]).filter((h) => !used.includes(h) && h.some((at) => ice.has(at)));
+    if (!next.length) break;
+    const hall = any(next);
+    used.push(hall);
+    for (const at of cut(hall, hall.find((c) => ice.has(c))!)) ice.add(at);
+  }
+  return ice;
+}
+
+// Every straight stretch of at least HALL[0] cells that ice may cover.
+function hallsOf(open: Open, barred: Set<number>) {
+  const [cols, rows] = [open[0].length, open.length];
+  const halls: number[][] = [];
+  for (const d of ['E', 'S'] as Dir[]) {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const back = OPPOSITE[d];
+      const free = (cx: number, cy: number) => !barred.has(cy * cols + cx);
+      if (!free(x, y) || (open[y][x].has(back) && free(x + DELTA[back][0], y + DELTA[back][1]))) continue;
+      const hall = [y * cols + x];
+      let [cx, cy] = [x, y];
+      while (open[cy][cx].has(d) && free(cx + DELTA[d][0], cy + DELTA[d][1])) {
+        cx += DELTA[d][0];
+        cy += DELTA[d][1];
+        hall.push(cy * cols + cx);
+      }
+      if (hall.length >= HALL[0]) halls.push(hall);
+    }
+  }
+  return halls;
+}

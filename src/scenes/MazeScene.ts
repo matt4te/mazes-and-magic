@@ -6,6 +6,7 @@ import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf } from '../shapes';
+import { ICE_TRIES, litBy, patchesOn, placeIce, placeTorches, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
 import { cropLight, DungeonArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
@@ -53,6 +54,7 @@ const TOP = 220; // space for the HUD
 const BOTTOM = 190; // space for the spell bar
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
+const ICE_STEP_MS = 130; // and on ice: slower, so there's time to swipe before an opening
 const HOLD_MS = 250; // a finger still down this long after its swipe starts a run, so a slow swipe doesn't
 const RUN_BEAT_MS = 60; // a run's pause at each corner: time to lift your finger
 const RUN_HINT_KEY = 'mm.runHint'; // set once the hint about running has been shown
@@ -88,6 +90,8 @@ const FOG_EDGE = 0.35; // alpha on cells at the very edge of vision
 const FOG_EXPLORED = 0.58; // alpha on cells seen before but out of sight now
 const DEPTH_FOG = 5;
 const DEPTH_HUD = 5.3; // over the fog, whose dark edge reaches past the maze
+const WALL_TORCH_UP = 0.3; // cells above the middle of its cell that a violet torch hangs
+const WALL_TORCH_LIGHT = 2; // cells its glow reaches
 const DEPTH_FX = 5.5; // spell effects show over the fog
 const DEPTH_PLAYER = 6;
 const TWINS_TEXT = '#8ff0e0';
@@ -575,6 +579,9 @@ export class MazeScene extends Phaser.Scene {
   private meeting?: MeetCard; // a first-meeting card is open
   private sprung: MeetKey[] = []; // what has just gone off, for a card about something you couldn't see before
   private terrain = new Map<string, MeetKey>(); // the ground in each cell that has a card of its own: it opens once the cell is in sight
+  private ice = new Set<string>(); // you slide past openings here
+  private wallTorches = new Map<string, Phaser.GameObjects.Image>(); // violet torches, by the cell under each: they hang on its north wall
+  private torchlit = new Map<string, number>(); // the cells they light, and steps from the nearest. You can see what's there, but it isn't in your sight
   private here = 0; // ms played since you arrived
   private kept: Dir | null = null; // the last swipe made mid-glide, or under way as a card opened: it's made as soon as you can move
   private swipes = new SwipeReader();
@@ -820,6 +827,9 @@ export class MazeScene extends Phaser.Scene {
     this.meeting = undefined;
     this.sprung = [];
     this.terrain = new Map();
+    this.ice = new Set();
+    this.wallTorches = new Map();
+    this.torchlit = new Map();
     this.here = 0;
     this.forget();
     this.early = true;
@@ -922,14 +932,14 @@ export class MazeScene extends Phaser.Scene {
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
-    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't.
+    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that has no room for its ice.
     // Everyone gets a spot who was here at first, gone or not, so a reload ends on the same maze and nothing moves.
     let tries = 0;
     do {
       tries++;
       this.generate(tries);
       this.placeExit(tries);
-    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries));
+    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.layIce(tries));
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -975,7 +985,7 @@ export class MazeScene extends Phaser.Scene {
     this.lampText = timer('#ffd98a');
     this.kitText = timer('#b9d977');
 
-    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6));
+    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice);
     makeLightTexture(this);
     const start = this.cellCenter(this.startX, this.startY);
     // The hero's own light; a torch makes it wider and warmer. It and the shadows are made before everything that
@@ -988,6 +998,7 @@ export class MazeScene extends Phaser.Scene {
     const doorLight = this.halo(goal.x, goal.y, 0xffc766);
     this.door = this.add.image(goal.x, goal.y, this.deep ? 'doorLit' : 'door').setScale(this.spriteScale());
     this.halos.push({ of: this.door, light: doorLight, alpha: 0.4 });
+    this.addWallTorches();
     this.addTrader();
     this.addOutcast();
     this.addSmith();
@@ -1209,6 +1220,58 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // ---- Terrain (src/terrain.ts) ----
+
+  // Everyone's cell and the exit: no terrain there, and no torch lights them, so nothing gives them away.
+  private spokenFor() {
+    const all: [number, number][] = [[this.goalX, this.goalY]];
+    for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) if (this.isNpc(x, y)) all.push([x, y]);
+    return all;
+  }
+
+  // Before anything is put on the floor, and once everyone has a place. False if this maze hasn't enough room.
+  private layIce(tries: number) {
+    this.ice.clear();
+    if (terrainOn(this.level) !== 'ice') return true;
+    const patches = placeIce(this.open, patchesOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice(`ice ${tries}`));
+    if (patches.length < patchesOn(this.level) && tries < ICE_TRIES) return false;
+    for (const patch of patches) for (const at of patch) this.ice.add(`${at % this.cols},${Math.floor(at / this.cols)}`);
+    for (const key of this.ice) this.terrain.set(key, 'ice');
+    return true;
+  }
+
+  private addWallTorches() {
+    if (terrainOn(this.level) !== 'violetTorch') return;
+    for (const [x, y] of placeTorches(this.open, torchesOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice('violet torches'))) {
+      const c = this.cellCenter(x, y);
+      const at = c.y - this.cell * WALL_TORCH_UP;
+      const light = this.halo(c.x, at, 0x9a4dff, WALL_TORCH_LIGHT);
+      const img = this.add.image(c.x, at, 'violetTorch').setScale(this.spriteScale());
+      this.halos.push({ of: img, light, alpha: 0.6 });
+      this.tweens.add({ targets: img, scaleX: img.scaleX * 1.1, duration: 210, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 210 });
+      this.wallTorches.set(`${x},${y}`, img);
+      this.terrain.set(`${x},${y}`, 'violetTorch');
+    }
+    this.spreadTorchlight();
+  }
+
+  // Call it again when a wall opens.
+  private spreadTorchlight() {
+    const torches = [...this.wallTorches.keys()].map((key) => key.split(',').map(Number) as [number, number]);
+    this.torchlit = new Map([...litBy(this.open, torches)].map(([at, d]) => [`${at % this.cols},${Math.floor(at / this.cols)}`, d]));
+  }
+
+  // Something broke the wall on side `d` of (x, y), and the torch that hung there.
+  private breakWallTorch(x: number, y: number, d: Dir) {
+    const img = d === 'N' && this.wallTorches.get(`${x},${y}`);
+    if (!img) return;
+    this.wallTorches.delete(`${x},${y}`);
+    this.terrain.delete(`${x},${y}`);
+    this.tweens.killTweensOf(img);
+    this.burst(img.x, img.y, [0xc77dff, 0x7a3fe0, 0xf3e8ff], 8);
+    img.destroy();
+  }
+
   private torchSwipes() {
     return Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0);
   }
@@ -1305,7 +1368,9 @@ export class MazeScene extends Phaser.Scene {
         else if (near && !near.has(`${x},${y}`)) this.explored[y][x] = false;
         const smoky = this.smoke.has(`${x},${y}`);
         // Smoke hides even the cells you've mapped; where you can see into it, it's a haze (thinner by torchlight).
-        const alpha = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
+        const lit = this.torchlit.get(`${x},${y}`); // a violet torch shows you a cell without it being in your sight
+        const mine = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
+        const alpha = smoky || lit === undefined ? mine : Math.min(mine, lit === TORCH_REACH ? FOG_EDGE : 0);
         this.fog.set(x, y, alpha, smoky);
         if (!smoky || d !== undefined) continue;
         // Puffs, placed by cell so they don't jump about as you move.
@@ -1318,10 +1383,10 @@ export class MazeScene extends Phaser.Scene {
     }
     this.sight = dist;
     for (const e of this.enemies) this.showEnemy(e);
-    for (const [key, t] of this.torches) t.setVisible(dist.has(key));
-    for (const [key, w] of this.webs) if (dist.has(key)) w.setVisible(true);
+    for (const [key, t] of this.torches) t.setVisible(dist.has(key) || this.torchlit.has(key));
+    for (const [key, w] of this.webs) if (dist.has(key) || this.torchlit.has(key)) w.setVisible(true);
     for (const [key, o] of this.orbs) {
-      const near = dist.has(key);
+      const near = dist.has(key) || this.torchlit.has(key);
       o.setVisible(near || this.orbsMarked).setDepth(this.orbsMarked && !near ? DEPTH_FX : 0);
       if (this.orbsMarked) o.setAlpha(near ? 1 : 0.6);
     }
@@ -1752,6 +1817,10 @@ export class MazeScene extends Phaser.Scene {
       meet(e.kind);
       if (e.kind === 'gargoyle') this.flashHint('A gargoyle! It moves when you look away', '#ff9a7a', 2600);
     }
+    if (!near && this.inTorchlight(e)) {
+      e.img.setVisible(true).setDepth(DEPTH_ENEMY).setAlpha(1);
+      return;
+    }
     const seen = this.trueSight > 0 || this.watching || e.shown > 0;
     e.img.setVisible(near || seen);
     if (!near && seen) {
@@ -1774,6 +1843,11 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'ghost' && this.steps(e) <= GHOST_GLIMPSE) return true;
     if (e.kind === 'double' && this.steps(e) <= DOUBLE_REACH) return true;
     return this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
+  }
+
+  // A violet torch shows it to you. That's all it does: for spells, cards, sounds and runs it isn't in sight.
+  private inTorchlight(e: Enemy) {
+    return !e.hidden && (this.torchlit.has(`${e.x},${e.y}`) || (e.stepping && this.torchlit.has(`${e.fx},${e.fy}`)));
   }
 
   // Looters (and wandering skeletons) get a little quicker each level.
@@ -3245,11 +3319,11 @@ export class MazeScene extends Phaser.Scene {
 
   private spawnTraps() {
     const { what } = TRAPS.filter((t) => t.from <= this.level).pop()!;
-    // Never near the start, in a dead end, or on the exit, the trader or an item.
+    // Never near the start, in a dead end, or on the exit, the trader, an item or ice.
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(this.startX, this.startY, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key)) continue;
+      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key) || this.ice.has(key)) continue;
       cells.push([x, y]);
     }
     shuffle(cells, this.dice('traps'));
@@ -3551,13 +3625,13 @@ export class MazeScene extends Phaser.Scene {
     const key = `${x},${y}`;
     const [a, b, more] = [...this.open[y][x]];
     if (!b || more || b !== OPPOSITE[a]) return false;
-    return !this.isGoal(x, y) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.brimstone.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
+    return !this.isGoal(x, y) && !this.ice.has(key) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.brimstone.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
   }
 
   private addWeb(x: number, y: number) {
     const c = this.cellCenter(x, y);
     const s = this.spriteScale();
-    const img = this.add.image(c.x, c.y, 'web').setScale(s).setDepth(DEPTH_GROUND).setVisible(this.sight.has(`${x},${y}`));
+    const img = this.add.image(c.x, c.y, 'web').setScale(s).setDepth(DEPTH_GROUND).setVisible(this.sight.has(`${x},${y}`) || this.torchlit.has(`${x},${y}`));
     this.webs.set(`${x},${y}`, img);
     return img;
   }
@@ -3637,7 +3711,8 @@ export class MazeScene extends Phaser.Scene {
           const back = OPPOSITE[dir];
           if (this.open[y][x].has(back) || !this.inBounds(x + DELTA[back][0], y + DELTA[back][1])) continue;
           const line = this.lineFrom(x, y, dir);
-          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.solid(x, y) || this.isGoal(x, y)) continue;
+          if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.solid(x, y) || this.isGoal(x, y) || (back === 'N' && this.wallTorches.has(`${x},${y}`))) continue;
+          if (line.some((c) => this.ice.has(`${c.x},${c.y}`))) continue; // sliding, you couldn't step out of its way
           spots.push({ x, y, dir });
         }
       }
@@ -4117,7 +4192,7 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Where a glide in direction d ends: at a wall, a side opening (junction), a door, a linked mirror, raised spikes, or someone to talk to
+  // Where a glide in direction d ends: at a wall, a side opening (junction, but not on ice), a door, a linked mirror, raised spikes, or someone to talk to
   // (the trader or the Outcast). Everything that decides it is here, except for what you run into on the way. The path begins where you stand.
   private glideFrom(x: number, y: number, d: Dir): Glide {
     const path = [{ x, y }];
@@ -4128,7 +4203,7 @@ export class MazeScene extends Phaser.Scene {
       ({ x, y } = next);
       path.push(next);
       if (this.isDoor(x, y) || this.glasses.has(`${x},${y}`)) break;
-      if ([...this.open[y][x]].some((e) => e !== d && e !== OPPOSITE[d])) break;
+      if (!this.ice.has(`${x},${y}`) && [...this.open[y][x]].some((e) => e !== d && e !== OPPOSITE[d])) break;
     }
     return { path, met: null, spikes: null };
   }
@@ -4138,7 +4213,7 @@ export class MazeScene extends Phaser.Scene {
   private runWay({ d, turned }: Stride): Dir | null {
     const { px, py } = this;
     const here = `${px},${py}`;
-    if (this.spotted || this.smoke.has(here) || turned.has(here)) return null;
+    if (this.spotted || this.smoke.has(here) || this.ice.has(here) || turned.has(here)) return null;
     const ways = [...this.open[py][px]].filter((w) => w !== OPPOSITE[d]);
     if (ways.length !== 1) return null;
     const { path, spikes } = this.glideFrom(px, py, ways[0]);
@@ -4155,14 +4230,14 @@ export class MazeScene extends Phaser.Scene {
 
   // In sight, or on the part of the map you've seen.
   private known(x: number, y: number) {
-    return this.sight.has(`${x},${y}`) || this.explored[y][x];
+    return this.sight.has(`${x},${y}`) || this.explored[y][x] || this.torchlit.has(`${x},${y}`);
   }
 
-  // A trap you know of would get you in this cell. Smoke and a hot vent show through the fog; a web shows once you've had it in sight.
+  // A trap you know of would get you in this cell, or there's ice: you choose for yourself when to slide. Smoke and a hot vent show through the fog; a web shows once you've had it in sight.
   private trapSeen(x: number, y: number, crust: boolean) {
     const key = `${x},${y}`;
     if (this.smoke.has(key) || this.webs.get(key)?.visible || (this.vents.get(key)?.t ?? 0) >= VENT_REST_MS) return true;
-    if (this.known(x, y) && (this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || (!crust && this.brimstone.has(key)))) return true;
+    if (this.known(x, y) && (this.ice.has(key) || this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || (!crust && this.brimstone.has(key)))) return true;
     return this.slits.some((s) => this.known(s.x, s.y) && this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === x && c.y === y));
   }
 
@@ -4203,6 +4278,12 @@ export class MazeScene extends Phaser.Scene {
     this.stride = null;
   }
 
+  // You swiped as you slid over ice, and here's an opening that way. A swipe back waits until you've stopped, and so does an armed spell.
+  private turnsHere(x: number, y: number, d: Dir) {
+    const { kept } = this;
+    return !!kept && !this.armed && kept !== d && kept !== OPPOSITE[d] && this.ice.has(`${x},${y}`) && this.open[y][x].has(kept);
+  }
+
   // Glide that way to where glideFrom() says. `turned`: this is part of a run, which opens no menus and stops short of doors and mirrors.
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
   private slide(d: Dir, turned?: Set<string>) {
@@ -4234,7 +4315,8 @@ export class MazeScene extends Phaser.Scene {
     this.settle();
     this.leanInto(d);
     this.dust(d, 4);
-    play('glide', path.length - 1);
+    const pace = (i: number) => (this.ice.has(`${path[i].cx},${path[i].cy}`) ? ICE_STEP_MS : STEP_MS);
+    play('glide', path.slice(1).reduce((sum, _, i) => sum + pace(i + 1), 0) / STEP_MS);
     this.slideDir = d;
     this.mirror(d);
     let grabbed = false;
@@ -4243,12 +4325,13 @@ export class MazeScene extends Phaser.Scene {
     if (growing) this.briarGlides--;
     const lit = new Set<string>(); // fires started on this glide
     const seen = new Set(this.enemies.filter((e) => this.enemyInSight(e))); // an ogre you couldn't see coming doesn't hurt
-    const finish = (fought: boolean) => {
+    // `turning`: on ice, into the opening you swiped at. update() makes that swipe next, like any other.
+    const finish = (fought: boolean, turning = false) => {
       this.moving = false;
       // Cut short, you're not where you meant to be.
       if (fought) this.forget();
       else this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
-      const hitWall = !fought && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d);
+      const hitWall = !fought && !turning && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d);
       this.land(d, hitWall);
       if (this.done) return;
       if (hitWall) play('bump');
@@ -4286,6 +4369,7 @@ export class MazeScene extends Phaser.Scene {
       }
       this.burnDown(lit);
       if (this.isGoal(this.px, this.py)) this.win();
+      else if (turning) return;
       else if (met && !fought && !turned) this.meet(met);
       else if (!fought) this.hintRun();
     };
@@ -4298,7 +4382,7 @@ export class MazeScene extends Phaser.Scene {
         targets: this.player,
         x: p.x,
         y: p.y,
-        duration: STEP_MS,
+        duration: pace(i),
         onComplete: () => {
           const ogre = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
           if (ogre && this.repels(ogre)) {
@@ -4332,6 +4416,7 @@ export class MazeScene extends Phaser.Scene {
           const held = this.chill > 0; // a ghost caught you mid-glide
           const glass = !e && !held && !this.done && this.glasses.has(`${p.cx},${p.cy}`);
           if (e || held || caught || shifted || this.done || i === path.length - 1) finish(!!e || held || caught || shifted || glass);
+          else if (this.turnsHere(p.cx, p.cy, d)) finish(false, true);
           else step(i + 1);
           if (glass) this.stepThrough();
         },
@@ -4343,8 +4428,8 @@ export class MazeScene extends Phaser.Scene {
   // ---- Light, shadows and idling (looks only) ----
 
   // A pool of light on the floor under something. Make it before the thing it belongs to, so it lies beneath.
-  private halo(x: number, y: number, color: number) {
-    const light = this.add.image(x, y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * 0.95));
+  private halo(x: number, y: number, color: number, reach = 0.95) {
+    const light = this.add.image(x, y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * reach));
     cropLight(light, this.ox, this.oy, this.cols * this.cell, this.rows * this.cell);
     return light;
   }
@@ -4997,11 +5082,14 @@ export class MazeScene extends Phaser.Scene {
       this.open[ny][nx].add(OPPOSITE[d]);
       this.breakSlit(x, y, d);
       this.breakSlit(nx, ny, OPPOSITE[d]);
+      this.breakWallTorch(x, y, d);
+      this.breakWallTorch(nx, ny, OPPOSITE[d]);
       const c = this.cellCenter(x, y);
       const hit = { x: c.x + (DELTA[d][0] * this.cell) / 2, y: c.y + (DELTA[d][1] * this.cell) / 2 };
       this.burst(hit.x, hit.y, [this.theme.capLight, 0xff6b35, 0xfff3a0], 12);
       this.rubble(hit.x, hit.y, d);
     }
+    if (this.wallTorches.size || this.torchlit.size) this.spreadTorchlight();
     this.art.draw();
     this.fog.repaint();
   }

@@ -281,13 +281,14 @@ function freshCanvas(scene: Phaser.Scene, key: string, w: number, h: number) {
 }
 
 const MAZE_KEY = 'dungeon';
+const ICE = { flat: 0x4f8fa8, deep: 0x4785a0, shine: 0x86c6d6, rim: 0x9fdce6 }; // greener than the walls of the Frozen Catacombs, so they stay apart
 
 /** The floor and walls, as one image. A cell with no way in or out is solid stone (only the goblin's hoard has those). Call `draw()` again whenever a wall opens. */
 export class DungeonArt {
   private tex: Phaser.Textures.CanvasTexture;
   private data: ImageData;
 
-  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY) {
+  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY, private ice = new Set<string>()) {
     const w = open[0].length * ART + PAD * 2;
     const h = open.length * ART + PAD * 2;
     this.tex = freshCanvas(scene, key, w, h);
@@ -340,7 +341,26 @@ export class DungeonArt {
             this.set(left + i, top + j, joint ? t.grout : t.tiles[t.checker ? (stone + row) % t.tiles.length : Math.floor(noise(stone, row, seed) * t.tiles.length)]);
           }
         }
-        this.decorate(x, y, left, top);
+        if (this.ice.has(`${x},${y}`)) this.freeze(x, y, left, top);
+        else this.decorate(x, y, left, top);
+      }
+    }
+  }
+
+  // Ice over a cell: smooth and pale, with streaks of light all one way, and a ragged edge where bare floor begins.
+  private freeze(x: number, y: number, left: number, top: number) {
+    const { seed } = this;
+    const bare = (d: Dir) => this.open[y][x].has(d) && !this.ice.has(`${x + DELTA[d][0]},${y + DELTA[d][1]}`);
+    const edge = { N: bare('N'), S: bare('S'), W: bare('W'), E: bare('E') };
+    for (let j = 0; j < ART; j++) {
+      for (let i = 0; i < ART; i++) {
+        const [ax, ay] = [x * ART + i, y * ART + j];
+        const rag = (n: number) => Math.floor(noise(n >> 1, x + y * 40, seed + 9) * 3);
+        const gap = Math.min(edge.W ? i - rag(ay) : 9, edge.E ? ART - 1 - i - rag(ay) : 9, edge.N ? j - rag(ax) : 9, edge.S ? ART - 1 - j - rag(ax) : 9);
+        if (gap < 0) continue;
+        const band = (ax + ay) % 23; // the streaks run on from cell to cell
+        const streak = (band === 0 || band === 1 || band === 4) && noise((ax - ay) >> 3, Math.floor((ax + ay) / 23), seed + 10) < 0.5;
+        this.set(left + i, top + j, gap === 0 ? ICE.rim : streak ? ICE.shine : noise(ax >> 2, ay >> 2, seed + 11) < 0.2 ? ICE.deep : ICE.flat);
       }
     }
   }
