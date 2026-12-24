@@ -15,7 +15,7 @@ import { heroLook } from '../unlock';
 // The run is already paid and recorded, so this only shows things.
 
 const LINES = [
-  'Then the others come up the stairs behind you, blinking. Everyone who ever went in. They want to know what day it is.',
+  'Then the others come up the stairs behind you, blinking. Scars and all, they had followed your lantern down. They want to know what day it is.',
   'By noon the wells have thawed, and somebody rings the bell. Somebody else asks about the old spells, so you sit down and teach them. All of them, this time.',
   'On the hill they put up a stone for the wizard. It says he held the dark shut, alone, for as long as he could.',
   'The next day, the sun rose over these hills. And every morning after.',

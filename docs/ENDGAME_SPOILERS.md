@@ -1,8 +1,6 @@
 # SPOILERS: The Waking Dark
 
-Matt: stop here! This holds what you asked to be surprised by.
-
-Claude: this is the full design behind Phase 10 in `ROADMAP.md`. Don't quote the parts marked secret to Matt, in replies or commit messages, until he has reached them. All numbers are first estimates.
+This is the full design behind Phase 10 in `ROADMAP.md`. Matt has beaten it, so nothing here is secret from him any more. Parts marked secret are still kept from players until they reach them. All numbers are first estimates.
 
 ## Story
 - The Evil Wizard was the lock. The Timekeeper counts down to the Sleeper's waking. The Sleeper lies on the gate of hell: it is the last seal, and beating it opens the gate.
@@ -62,9 +60,9 @@ After Satan, a long climb: hell, the dream, the stars, the hall, and out into th
 Built in step 6:
 - `ClimbScene`, from BattleScene's `showRunEnd()`: 13 seconds up 18 flights, the lowest nine a floor each, past `WATCHERS` in niches. The one place in the game that goes up. `drawShaft()` in `src/shaftArt.ts` paints it, shared with DescentScene.
 - `SunriseScene`: UnlockScene backwards. The crack closes, the black sun slides off, then "Daybreak!", the shards, and on the first win the heroes turn to starlight. Everything was paid and recorded when Satan fell, so both scenes only show things. A tap skips the climb, except the first time.
-- The story ("Late floors worth playing"): `SunriseScene` stops once the sun is back for two lines, `HomeScene` shows the opening's village put right (`paintVale(…, 'home')`) with four more, then SunriseScene starts again with `after` for "Daybreak!", the shards and the starlight. It answers the opening: nobody asked why he took the dawn, everyone who went in comes back out, all the old spells are taught again, and the wizard gets a stone. The last line mirrors the first line of the opening. Lines are told by `tellStory()` in `src/story.ts`, with Skip from the second win.
+- The story ("Late floors worth playing"): `SunriseScene` stops once the sun is back for two lines, `HomeScene` shows the opening's village put right (`paintVale(…, 'home')`) with four more, then SunriseScene starts again with `after` for "Daybreak!", the shards and the starlight. It answers the opening: nobody had time to ask why he took the dawn, the ones who came back with scars had followed you down and come out with you, all the old spells are taught again, and the wizard gets a stone. The last line mirrors the first line of the opening. Lines are told by `tellStory()` in `src/story.ts`, with Skip from the second win.
 - On the way down, `WRITINGS` in `src/battle.ts` holds what the wizard left on the walls, one line a zone (25, 28, 31). DescentScene shows the first two on a longer stair, and InterludeScene the third in the dark after the fall. They hint at the Timekeeper, the Sleeper and the bargain, and say the wizard was offered one too.
-- Matt hasn't read any of these texts. Tell him nothing about them.
+- Matt has beaten the mode, and reviewed all of these texts.
 - Starlight is on (`wearStarlight()`) from that first win. Tapping the chosen portrait changes it (`tapHero()` in TitleScene), for all four heroes at once, and a small star marks that portrait. `starKey()` textures have a bright outline so they can't be mistaken for your double's `glassKey()` ones.
 - `healed()` in `src/unlock.ts` means the mode has been beaten: the dawn hall, the `dawn` music, and no more UnlockScene, even after another normal win.
 

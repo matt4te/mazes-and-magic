@@ -23,12 +23,11 @@ A mobile-first 2D maze game. Matt builds it mostly from his phone, steering Clau
 ## Practice link
 `https://matt4te.github.io/mazes-and-magic/?floor=14` opens the game on any floor from 1 to 24, with random level-ups for that depth, floor-hopping buttons in the pause menu, and a yellow label. Add `&spells=ward,thorns` (up to 6) to hold those spells, at rank 2 or more so trios work, `&goblin` to put the treasure goblin on every floor from 2, `&hoard` for the same with his hoard behind every catch, `&boons` to start with every spell at rank 5 and four boons to pick, `&runesmith` to put the Runesmith on every floor from 10, with gold to spend, `&vault` to put a locked vault on each of those, `&arena` to make each of them the colosseum, `&champion` to put a champion on each (`&champion=split` picks its trick: `fast`, `split` or `shield`), `&strange` to make every floor from 11 a strange one (`&strange=dark` picks which), `&fuse` to put the Twins on every floor from 11 with two pairs they can fuse (`&fuse=shatter` holds that one fused already, any pair's key works), and `&moose` to put Moose on every floor from 13, rescued or not. `&level=chilling` or `&level=locking` picks the difficulty. `src/practice.ts` runs it. Progress goes through `store` (`src/store.ts`), which only writes to memory in practice: never use `localStorage` directly for progress. Give Matt this link for anything deeper than floor 3. Remove it, or hide it, before the App Store.
 
-## Phase 10 is a secret
-Matt wants to be surprised by the endgame. Read `docs/ENDGAME_SPOILERS.md` before touching it, and until he has beaten the Evil Wizard and reached each part himself:
-- Replies, commit messages, `ROADMAP.md` and this file say which step is done, and name nothing beyond what Phase 10 in the roadmap already tells him. Never send him a screenshot of it.
+## Phase 10 is a secret from new players
+Matt has beaten it and read all its texts, so talk about it freely with him, in replies, commit messages, docs and screenshots. `docs/ENDGAME_SPOILERS.md` has the design; read it before touching any of it. In the game it stays hidden:
 - Nothing about it may show before the unlock: not in `src/help.ts` (this overrides the rule below that every mechanic goes in the help), the practice link or its floor buttons, the title screen, or the text of a backup code. In exchange, everything new needs a clear warning you can see in play.
 - Normal runs still end at floor 24 and still say "of 24". In a deep run nothing says how many floors there are.
-- He won't test it, so Claude does, in the preview pane and with `npm run sim`.
+- The practice link can't reach it, so Claude tests it, in the preview pane and with `npm run sim`.
 
 ## Phone workflow (how Matt tests)
 1. Claude makes the change and runs `npm run build` to confirm it compiles.

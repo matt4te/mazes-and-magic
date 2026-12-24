@@ -17,8 +17,8 @@ import { heroLook, wearStarlight } from '../unlock';
 // for the shards. The first time, the heroes turn to starlight too.
 
 const LINES = [
-  'Far below, the gate swings shut. Nothing sleeps on it now, and nothing needs to.',
-  'You think of the writing on the walls. He stole the morning, and never told a soul the reason. Nobody had thought to ask.',
+  'Far below, the gate stays shut. Nothing sleeps on it now, and nothing needs to.',
+  'You think of the writing on the walls. He stole the morning, and never told a soul the reason. Nobody had time to ask.',
 ];
 
 const CRACK_FRAME_MS = 80;

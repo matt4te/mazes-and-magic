@@ -8,17 +8,16 @@ import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
 import { CHIMNEYS, DOORSTEP, LANTERN, LIT_WINDOWS, NEAR_DOOR, paintDoorstep, paintLantern, paintVale, PICTURE_H, VALE_DAY, VALE_DOOR, VALE_NIGHT, VALE_SUN } from '../storyArt';
 import { TITLE_PX } from '../titleArt';
 import { skipButton, storyBox } from '../ui';
-import { healed, heroLook, unlocked } from '../unlock';
+import { healed, heroLook } from '../unlock';
 
 // The story, before every new run: four pictures, a tap to go on, and Skip. The words are in docs/LORE.md.
 // The run is saved before this starts (chooseStart()), so nothing here matters to it.
 
 const LAST_WORDS = {
   first: 'So you take a lantern, and the last four spells anyone remembers. Find the wizard. Bring back the morning.',
-  again: 'The sun went dark, and the wizard has the dawn again. Now you know what he wants it for. Take it anyway.',
   healed: 'So it began, and you know how it ends. But the lantern is still lit, and they always ask you to tell it once more.',
 };
-const lastWords = () => LAST_WORDS[healed() ? 'healed' : unlocked() ? 'again' : 'first'];
+const lastWords = () => LAST_WORDS[healed() ? 'healed' : 'first'];
 
 const HERO_PX = 128;
 const THEFT_MS = 4200; // how long the wizard takes to reach the door
@@ -153,7 +152,7 @@ export class OpeningScene extends Phaser.Scene {
 
   // He crosses the valley with the light trailing behind him, and it gets dark as he goes.
   private theft() {
-    this.words.setText('Then the Evil Wizard stole the dawn. He carried it down into the old dungeon and locked it away, twenty-four floors deep. Nobody thought to ask why.');
+    this.words.setText('Then the Evil Wizard stole the dawn. He carried it down into the old dungeon and locked it away, twenty-four floors deep. Nobody had time to ask why.');
     this.view(VALE_DAY);
     const night = this.view(VALE_NIGHT).setAlpha(0);
     const sun = { x: VALE_SUN.x * TITLE_PX, y: VALE_SUN.y * TITLE_PX };
@@ -192,7 +191,7 @@ export class OpeningScene extends Phaser.Scene {
   }
 
   private longNight() {
-    this.words.setText('It has been night ever since. The wells have frozen, and things with teeth come creeping out of the dungeon. Everyone who went in to stop them is still in there.');
+    this.words.setText('It has been night ever since. The wells have frozen, and things with teeth come creeping out of the dungeon. Everyone who went in to stop them returned with scars.');
     this.view(VALE_NIGHT);
     for (const w of LIT_WINDOWS) this.flicker(this.light(w.x * TITLE_PX, w.y * TITLE_PX, 110, 0xffa040, 0.32));
     for (let i = 0; i < 26; i++) {

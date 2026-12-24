@@ -19,9 +19,9 @@ const DEPTH_TEXT = 5;
 const DEPTH_IRIS = 10;
 
 const LINES = [
-  "You remember what the wizard whispered as he fell. 'You think I stole the light for myself?'",
-  'He dug twenty-four floors and filled them with monsters. You thought they were there to keep you out.',
-  'They were there to keep something in. The dawn was its lullaby. While that light burned in the deep, it slept.',
+  "The wizard's last words play over in your head. 'You think I stole the light for myself?'",
+  'Twenty-four floors, and he filled every one with monsters. You thought they were there to keep you out.',
+  'They were there to keep something nocturnal locked away. The dawn was its lullaby. While that light burned in the deep, it slept.',
   'Now you have carried the light away, and there are stars where the ground should be. Far beneath them, something begins to stir.',
 ];
 

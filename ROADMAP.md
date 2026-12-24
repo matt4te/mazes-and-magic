@@ -427,7 +427,7 @@ Step 5: the story (needs nothing from the steps above, so it can be built any ti
 - [x] Matt reviews the texts in `docs/LORE.md`
 - [x] An opening before each new run that says why you're hunting the wizard: four pictures, in full every time, with a Skip button
 - [x] Longer, better text after you beat the Evil Wizard
-- [x] More story in Phase 10, and a longer ending to it (secret: Matt hasn't seen the words)
+- [x] More story in Phase 10, and a longer ending to it (Matt has reviewed the words)
 
 Step 6: rebalance the bosses (next). Boons, runes, the battle potion and fused spells were all added after the last full pass
 - Matt's call: fused spells were built to be fun in the maze first, and strong fights were left for this step. Keep the maze effects as they are, and tune the fight numbers

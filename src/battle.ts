@@ -377,7 +377,7 @@ export const DEEP_LAST = 33;
 export const WRITINGS: Record<number, string> = {
   25: "On the wall, in the wizard's hand: 'Something down here is counting. I never learned to what.'",
   28: "The same hand, shakier: 'It sleeps across a gate. I gave it the dawn, so it would never wake.'",
-  31: "Burned into the rock, his last words: 'He will offer you a bargain. He offered me one.'",
+  31: "Burned into the rock, the last thing he wrote: 'He will offer you a bargain. He offered me one.'",
 };
 /** The deepest floor of theirs that's finished. */
 export const DEEP_OPEN = 33;
