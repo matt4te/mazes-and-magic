@@ -610,7 +610,7 @@ More heroes, who are lost in the dungeon. You find each one, talk to them, and l
 - The title screen gives no hint of them. The next visit after a rescue, they walk in and take a place among the portraits
 
 Steps
-- [x] New order for the portraits: wizard, Broom Rider, Ember Rogue, Moon Girl
+- [x] New order for the portraits: wizard, Broom Rider, Ember Rogue, Bunny Girl
 - [x] Moose, a Maine coon tabby in a wizard hat, on a floor from 13 to 18 (it was 24), with a practice link
 - [x] His arrival on the title screen, and the rescued heroes in the backup code
 - [x] Wick, a friendly demon, somewhere in Phase 10
@@ -685,12 +685,14 @@ Variety
 | 15 | Magma Wyrm | Dives under the lava, where only burning reaches it, then surfaces weak for 2 turns |
 
 - [ ] Two more Outcast games. Rat race: swipe through a small maze before his rat gets through its own. Fireflies: tap 12 in 15 seconds, but not the wasps. No sliding puzzles: the Binding didn't click
-- [x] Redesign Moon Girl, who looked too much like Sailor Moon: a white rabbit hood, a crescent moon for a bow and a quiver on her back
+- [x] Redesign Bunny Girl (then Moon Girl), who looked too much like Sailor Moon: a white rabbit hood, a crescent moon for a bow and a quiver on her back
 - [x] New looks for the first two, close to the old ones. Broom Rider: highlights, windswept hair and a red scarf. Wizard: highlights, a crooked hat, a red scarf and a blue crystal on his staff
 - [x] A new look for Moose, close to the old one: highlights, a crooked hat, a fluffier chest and a red cape
 - [x] A new look for Gibbz, close to the old one: highlights, a glowing spiral and a gold rim on his shell, a red scarf and a longer beard. The shell he hides in matches
 - [x] A new look for Petra, close to the old one: highlights, a gold edge on her hammer and a tall crown
 - [x] A new look for Wick, close to the old one: highlights, gold on his horns and a red scarf
+- [x] A new look for Ember Rogue, close to the old one: highlights, bigger flames, a glowing edge to his hood, yellow eyes and a darker mask
+- [x] Moon Girl is now called Bunny Girl, with a new look close to the old one: highlights, a bigger moon for her bow, a red scarf and a floppy ear
 - [x] A perk for each hero, with no drawbacks. A run keeps the hero it began with. The chosen hero's perk shows under the portraits, on the Run tab and in the help
 
 | Hero | Perk |
@@ -698,13 +700,13 @@ Variety
 | Wizard | A card reroll to start with, and one more for each boss he beats |
 | Broom Rider | Dodges the first hit in the maze in every zone |
 | Ember Rogue | Starts every floor with a lit torch, and his torches last 10 swipes longer |
-| Moon Girl | Her first spell on each floor is free |
+| Bunny Girl | Her first spell on each floor is free |
 | Petra | Her own rules: 3x weapon damage, spells 5% weaker (it was 10%), and she glides into monsters unhurt |
 | Moose | Rats that see him freeze, and can't hurt or rob him |
 | Wick | The first monster to spot him on each floor takes him for a friend, and wanders off for 8 seconds |
 | Gibbz | His shell takes the first hit in every boss fight |
 
-- [x] Ember Rogue (a he) and Moon Girl have to be earned: he climbs out of the Forge Golem's chest on floor 15, and she hops down a moonbeam after the Lurker on floor 9. Everyone, Matt too, found all their heroes again from the start, once: shards, upgrades, wins and records stayed
+- [x] Ember Rogue (a he) and Bunny Girl have to be earned: he climbs out of the Forge Golem's chest on floor 15, and she hops down a moonbeam after the Lurker on floor 9. Everyone, Matt too, found all their heroes again from the start, once: shards, upgrades, wins and records stayed
 - [x] A short animation on the title screen every time you pick a hero, one for each of the eight
 - [x] Gibbz the turtle: see "Heroes to find"
 - [x] Reminder for Matt: ask his daughter if she wants to design another hero (Petra)

@@ -521,7 +521,7 @@ export class MazeScene extends Phaser.Scene {
   private moose = false; // it's him, and rats are terrified
   private dodged = 0; // the zone the Broom Rider last dodged a hit in
   private dodgeIcon?: Phaser.GameObjects.Image;
-  private freeFirst = false; // Moon Girl hasn't cast anything on this floor yet
+  private freeFirst = false; // Bunny Girl hasn't cast anything on this floor yet
   private befriends = false; // no monster has spotted Wick on this floor yet
   private friendSpot!: FriendSpot; // the floor a lost hero is on
   private friend: Follower | null = null; // null on floors without one, and once they've left
@@ -4790,7 +4790,7 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // The next cast of this spell costs no charge, thanks to its rune or to Moon Girl.
+  // The next cast of this spell costs no charge, thanks to its rune or to Bunny Girl.
   private free(s: Spell) {
     return this.freeFirst || this.halves(s).some((h) => freeCast(this.carved, this.casts, this.castHere.has(this.main(s)), h));
   }
@@ -4800,7 +4800,7 @@ export class MazeScene extends Phaser.Scene {
     const main = this.main(s);
     const halves = this.halves(s); // a fused spell sounds like both, and has the runes of both
     const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.has(main), h));
-    // A rune that would have made it free anyway leaves Moon Girl's own for the next.
+    // A rune that would have made it free anyway leaves Bunny Girl's own for the next.
     const gift = !giver && this.freeFirst;
     if (gift) this.freeFirst = false;
     else if (!giver) this.charges[main]--;

@@ -70,7 +70,7 @@ const INFO: Record<(typeof HEROES)[number], HeroInfo> = {
   wizard: { name: 'Wizard', text: '#d5d5e2', perk: 'Starts with a card reroll, and gains one for each boss he beats.' },
   broomRider: { name: 'Broom Rider', text: '#b3b7ff', perk: 'Dodges the first hit in the maze every 3 floors.' },
   emberRogue: { name: 'Ember Rogue', text: '#ff9a6b', perk: 'Starts every floor with a lit torch, and his torches last 10 swipes longer.' },
-  moonGirl: { name: 'Moon Girl', text: '#ffe9a0', perk: 'Her first spell on each floor is free.' },
+  moonGirl: { name: 'Bunny Girl', text: '#ffe9a0', perk: 'Her first spell on each floor is free.' },
 };
 export const heroInfo = (hero: Hero): HeroInfo => (isFriend(hero) ? friendInfo(hero) : INFO[hero]);
 
