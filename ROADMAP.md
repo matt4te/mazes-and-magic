@@ -699,7 +699,7 @@ Variety
 | Wick | The first monster to spot him on each floor takes him for a friend, and wanders off for 8 seconds |
 | Gibbz | His shell takes the first hit in every boss fight |
 
-- [x] Ember Rogue (a he) and Moon Girl have to be earned: he climbs out of the Forge Golem's chest on floor 15, and she hops down a moonbeam after the Lurker on floor 9. Players who had beaten those bosses keep them
+- [x] Ember Rogue (a he) and Moon Girl have to be earned: he climbs out of the Forge Golem's chest on floor 15, and she hops down a moonbeam after the Lurker on floor 9. Everyone, Matt too, found all their heroes again from the start, once: shards, upgrades, wins and records stayed
 - [x] A short animation on the title screen every time you pick a hero, one for each of the eight
 - [x] Gibbz the turtle: see "Heroes to find"
 - [x] Reminder for Matt: ask his daughter if she wants to design another hero (Petra)

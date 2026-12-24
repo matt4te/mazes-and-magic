@@ -18,6 +18,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { UnlockScene } from './scenes/UnlockScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { startDeepTest } from './deepTest';
+import { resetHeroes } from './heroes';
 import { showPracticeLabel, practiceRun } from './practice';
 import type { Spell } from './spells';
 import { practising } from './store';
@@ -30,6 +31,7 @@ initAudio(() => soundOn() || musicOn());
 initMusic();
 
 await loadFonts();
+resetHeroes();
 
 // Before the game, since it also keeps frames coming in a preview pane that stalls.
 const dev = import.meta.env.DEV ? await import('./devTools') : null;

@@ -5,7 +5,7 @@ import { LAST_FLOOR } from './battle';
 import { cleanKnown, Known, mergeKnown, record } from './bestiary';
 import { Mode } from './difficulty';
 import { Friend, FRIENDS, rescue, rescued } from './friend';
-import { BOSS_HEROES, BossHero, join, joinedHeroes, keep } from './heroes';
+import { BOSS_HEROES, BossHero, join, joinedHeroes } from './heroes';
 import { pagePanel } from './pagePanel';
 import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { store } from './store';
@@ -13,7 +13,7 @@ import { forgetWins } from './unlock';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
-type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; heroes: (Friend | BossHero)[]; known: Known; levels: Partial<Record<Mode, Marks>> };
+type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; team: (Friend | BossHero)[]; known: Known; levels: Partial<Record<Mode, Marks>> };
 // What each difficulty level but Gaming keeps for itself. Gaming's are the plain ones above, except that `wins` counts every level.
 type Marks = { shortcut: number; best: number; wins: number };
 const OTHERS: Mode[] = ['chilling', 'locking'];
@@ -48,7 +48,7 @@ function clean(raw: Record<string, unknown>): Progress {
     ...marks(raw),
     winXp: whole(raw.winXp), // missing from older codes, like the next
     deepWins: whole(raw.deepWins),
-    heroes: [...BOSS_HEROES, ...FRIENDS].filter((f) => Array.isArray(raw.heroes) && raw.heroes.includes(f)),
+    team: [...BOSS_HEROES, ...FRIENDS].filter((f) => Array.isArray(raw.team) && raw.team.includes(f)), // `heroes` in codes from before everyone started over with them, which is left unread on purpose
     known: cleanKnown(raw.known, whole(raw.wins) > 0), // missing from older codes
     levels,
   };
@@ -64,7 +64,7 @@ const current = () =>
     wins: store.get(WINS_KEY),
     winXp: store.get(WIN_XP_KEY),
     deepWins: store.get(DEEP_WINS_KEY),
-    heroes: [...joinedHeroes(), ...rescued()],
+    team: [...joinedHeroes(), ...rescued()],
     known: record(),
     levels: Object.fromEntries(OTHERS.map((mode) => [mode, { shortcut: store.get(modeKey(SHORTCUT_KEY, mode)), best: store.get(modeKey(BEST_KEY, mode)), wins: store.get(modeKey(WINS_KEY, mode)) }])),
   });
@@ -76,9 +76,9 @@ function checksum(text: string) {
 }
 
 export function makeCode(p = current()) {
-  const { deepWins, heroes, ...rest } = p;
+  const { deepWins, team, ...rest } = p;
   // A code that's been unpicked says nothing about a mode, or a hero, you haven't found.
-  const body = btoa(JSON.stringify({ ...rest, ...(deepWins ? { deepWins } : {}), ...(heroes.length ? { heroes } : {}) }));
+  const body = btoa(JSON.stringify({ ...rest, ...(deepWins ? { deepWins } : {}), ...(team.length ? { team } : {}) }));
   return `${HEAD}.${checksum(body)}.${body}`;
 }
 
@@ -95,7 +95,6 @@ export function readCode(text: string): Progress | null {
 }
 
 function restore(p: Progress) {
-  joinedHeroes().forEach(keep); // while the records that say so are still here
   const put = (key: string, value: string | null) => (value === null ? store.remove(key) : store.set(key, value));
   put(SHARDS_KEY, String(p.shards));
   put(OWNED_KEY, JSON.stringify(p.upgrades));
@@ -111,7 +110,7 @@ function restore(p: Progress) {
   }
   put(WIN_XP_KEY, p.winXp ? String(p.winXp) : null);
   put(DEEP_WINS_KEY, p.deepWins ? String(p.deepWins) : null);
-  for (const h of p.heroes) FRIENDS.includes(h as Friend) ? rescue(h as Friend) : join(h as BossHero); // only ever adds, so a code from before a rescue can't lose anyone
+  for (const h of p.team) FRIENDS.includes(h as Friend) ? rescue(h as Friend) : join(h as BossHero); // only ever adds, so a code from before a rescue can't lose anyone
   mergeKnown(p.known, p.wins > 0);
 }
 

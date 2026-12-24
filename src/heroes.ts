@@ -1,7 +1,6 @@
 // Who you can play, and who you've picked. No Phaser here, so a run can remember its hero. Their drawings are in src/sprites.ts.
-import { MODES } from './difficulty';
-import { Friend, FRIENDS, friendInfo, newcomers as newFriends, rescued, welcome, welcomed } from './friend';
-import { bestFloor, wins } from './run'; // which imports this too: only use it inside functions
+import { Friend, FRIENDS, friendInfo, newcomers as newFriends, NOTED_KEY, rescued, RESCUED_KEY, WELCOMED_KEY, welcomed } from './friend';
+import { loadRun } from './run'; // which imports this too: only use it inside functions
 import { askedHero, practising, store } from './store';
 
 export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // in the title screen's order
@@ -26,26 +25,18 @@ const listed = (key: string) => (store.get(key) ?? '').split(',').filter(Boolean
 const list = (key: string, who: string) => !listed(key).includes(who) && store.set(key, [...listed(key), who].join(','));
 
 const JOINED_KEY = 'mm.joined';
-/** Whether they've joined. Your records tell too, for a boss beaten before this was kept. */
-const joined = (h: BossHero) => listed(JOINED_KEY).includes(h) || wins() > 0 || MODES.some((m) => bestFloor(m.key) >= JOINING[h].floor);
+const joined = (h: BossHero) => listed(JOINED_KEY).includes(h);
 export const joinedHeroes = () => BOSS_HEROES.filter(joined);
 export const join = (h: BossHero) => list(JOINED_KEY, h);
-/** For someone you had already: they don't walk in as if they were new. */
-export function keep(h: BossHero) {
-  if (listed(JOINED_KEY).includes(h)) return; // they may still be waiting to walk in
-  join(h);
-  welcome(h);
-}
 
 const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code
 export const introduced = (h: BossHero) => listed(INTRODUCED_KEY).includes(h);
 export const noteIntroduced = (h: BossHero) => list(INTRODUCED_KEY, h);
-/** Call as a boss falls, before anything else is recorded: who joins, if their introduction is still to come. Practice always shows it. */
+/** Call as a boss falls: who joins, if their introduction is still to come. Practice always shows it. */
 export function joinsAfter(floor: number): BossHero | undefined {
   const h = BOSS_HEROES.find((h) => JOINING[h].floor === floor);
   if (!h) return undefined;
-  if (joined(h)) keep(h);
-  else join(h);
+  join(h);
   return practising || !introduced(h) ? h : undefined;
 }
 
@@ -53,7 +44,7 @@ export function joinsAfter(floor: number): BossHero | undefined {
 export const heroes = (): Hero[] => [...firstHeroes(), ...rescued()];
 export const firstHeroes = () => HEROES.filter((h) => !isFound(h) || joined(h as BossHero));
 /** Those the title screen hasn't shown yet. */
-export const newcomers = (): Found[] => [...BOSS_HEROES.filter((h) => listed(JOINED_KEY).includes(h) && !welcomed().includes(h)), ...newFriends()];
+export const newcomers = (): Found[] => [...BOSS_HEROES.filter((h) => joined(h) && !welcomed().includes(h)), ...newFriends()];
 /** What you hear as they walk in. */
 export const nearSound = (h: Found) => (isFriend(h) ? friendInfo(h).sounds.near : JOINING[h].near);
 
@@ -64,8 +55,8 @@ const ASKED = ([...HEROES, 'petra', 'moose', 'gibbz'] as Hero[]).find((h) => h.t
 export function savedHero(): Hero {
   if (ASKED) return ASKED;
   const v = localStorage.getItem(HERO_KEY);
-  // One who hasn't joined can still be playing a run from before they had to: see settleHero().
-  return [...HEROES, ...rescued()].find((h) => h === v) ?? 'wizard';
+  // One who hasn't joined can still be playing a run from before the reset: see settleHero().
+  return [...HEROES, ...rescued(), ...finishing()].find((h) => h === v) ?? 'wizard';
 }
 /** Back to the wizard, if the one picked can't start a new run. */
 export function settleHero() {
@@ -85,5 +76,21 @@ export const heroInfo = (hero: Hero): HeroInfo => (isFriend(hero) ? friendInfo(h
 
 /** Who a run saved before heroes had perks was being played by: whoever was picked, except that Petra couldn't be swapped in or out. */
 export const heroThen = (began: Hero | undefined, picked = savedHero()): Hero => (began === 'petra' ? began : picked !== 'petra' ? picked : (began ?? 'wizard'));
-/** Someone who can go on with their run. A backup code or "forget" can take a lost hero away while it's saved. */
-export const playable = (hero: Hero) => (hero === savedHero() || !isFriend(hero) || rescued().includes(hero) ? hero : savedHero());
+/** Someone who can go on with their run. "Forget" can take a lost hero away while it's saved. */
+export const playable = (hero: Hero) => (hero === savedHero() || !isFriend(hero) || rescued().includes(hero) || finishing().includes(hero) ? hero : savedHero());
+
+// ---- Starting over with the heroes, once for everyone (asked for by Matt on 2026-12-24) ----
+
+const RESET_KEY = 'mm.heroReset'; // how many of these this browser has had
+const RESET = '1';
+const FINISHING_KEY = 'mm.finishing'; // lost heroes who were playing a saved run at the time, and may finish it
+const finishing = () => FRIENDS.filter((f) => listed(FINISHING_KEY).includes(f));
+
+/** Call before the game starts. Everyone but the first two has to be found again; shards, upgrades, wins, records and saved runs stay. */
+export function resetHeroes() {
+  if (store.get(RESET_KEY) === RESET) return;
+  const playing = [loadRun(), loadRun(true)].flatMap((run) => (run ? [run.hero] : [])); // before anyone is gone, or the run would change hands
+  store.set(FINISHING_KEY, playing.filter(isFriend).join(','));
+  for (const key of [JOINED_KEY, INTRODUCED_KEY, RESCUED_KEY, WELCOMED_KEY, NOTED_KEY, 'mm.shown']) store.remove(key);
+  store.set(RESET_KEY, RESET);
+}

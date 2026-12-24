@@ -122,7 +122,7 @@ export const RESCUED_KEY = 'mm.rescued'; // who you've led out, for good
 export const rescued = () => FRIENDS.filter((f) => (store.get(RESCUED_KEY) ?? '').split(',').includes(f));
 export const rescue = (who: Friend) => store.set(RESCUED_KEY, FRIENDS.filter((f) => f === who || rescued().includes(f)).join(','));
 
-const WELCOMED_KEY = 'mm.welcomed'; // who has already walked in on the title screen. Not in the backup code: a new device may as well show it again
+export const WELCOMED_KEY = 'mm.welcomed'; // who has already walked in on the title screen. Not in the backup code: a new device may as well show it again
 export const welcomed = () => (store.get(WELCOMED_KEY) ?? '').split(',');
 /** The rescued heroes the title screen hasn't shown yet. */
 export const newcomers = () => rescued().filter((f) => !welcomed().includes(f));
@@ -146,7 +146,7 @@ export function friendFor(level: number, was: Partial<FriendSpot> | undefined, d
   return { who, floor: from > to ? 0 : from + Math.floor(Math.random() * (to - from + 1)) };
 }
 
-const NOTED_KEY = 'mm.noted'; // whose note you've read. Not in the backup code either
+export const NOTED_KEY = 'mm.noted'; // whose note you've read. Not in the backup code either
 /** How this hero plays, if you haven't been told yet. */
 export function unreadNote(who: string) {
   const f = FRIENDS.find((f) => f === who);
