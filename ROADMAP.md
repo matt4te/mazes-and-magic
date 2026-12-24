@@ -700,7 +700,7 @@ Variety
 | Gibbz | His shell takes the first hit in every boss fight |
 
 - [x] Ember Rogue (a he) and Moon Girl have to be earned: he climbs out of the Forge Golem's chest on floor 15, and she hops down a moonbeam after the Lurker on floor 9. Players who had beaten those bosses keep them
-- [x] A short animation on the title screen the first time you pick each found hero
+- [x] A short animation on the title screen every time you pick a hero, one for each of the eight
 - [x] Gibbz the turtle: see "Heroes to find"
 - [x] Reminder for Matt: ask his daughter if she wants to design another hero (Petra)
 

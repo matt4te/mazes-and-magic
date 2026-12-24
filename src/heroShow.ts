@@ -1,7 +1,7 @@
-// What each found hero does on the title screen the first time you pick them: a couple of seconds in the archway, once.
+// What each hero does on the title screen when you pick them: a couple of seconds in the archway.
 import Phaser from 'phaser';
 import { Act } from './act';
-import type { Found } from './heroes';
+import type { Hero } from './heroes';
 import { shake } from './juice';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
@@ -12,7 +12,61 @@ const UNDER = -1.5; // behind the hero, over the hall and whoever crosses it
 const FIRE = [0xff6b35, 0xffb347, 0xffe27a];
 
 // Each returns how long it takes. `plain`: not in starlight, which only has the usual drawing.
-const SHOWS: Record<Found, (s: Stage) => number> = {
+const SHOWS: Record<Hero, (s: Stage) => number> = {
+  // Lifts his staff, and brings it down in a ring of magic.
+  wizard({ act, hero, x, y, scale }) {
+    const foot = y + (SPRITE_SIZE / 2) * scale;
+    const [tipX, tipY] = [x + 6.5 * scale, y - 7.5 * scale]; // the light on his staff
+    const lift = 44;
+    const magic = [0xc77dff, 0x7bdff2, 0xfff3a0];
+    act.tween({ targets: hero, y: y - lift, delay: 120, duration: 380, ease: 'Cubic.easeOut' });
+    const glow = act.light(tipX, tipY - lift, 150, 0xfff3a0, 0, 3);
+    act.tween({ targets: glow, alpha: 0.95, delay: 250, duration: 550, ease: 'Sine.easeIn' });
+    act.at(250, () => play('charge'));
+    // Sparks gather at the tip.
+    for (let i = 0; i < 14; i++) {
+      const a = (Math.PI * 2 * i) / 14;
+      const spark = act.add(act.scene.add.rectangle(tipX + Math.cos(a) * 170, tipY - lift + Math.sin(a) * 170, 11, 11, magic[i % 3]).setAlpha(0), 3);
+      act.tween({ targets: spark, x: tipX, y: tipY - lift, alpha: { from: 1, to: 0.3 }, delay: 300 + i * 25, duration: 330, ease: 'Sine.easeIn', onComplete: () => spark.setVisible(false) });
+    }
+    act.tween({ targets: hero, y, delay: 960, duration: 110, ease: 'Quad.easeIn' });
+    act.at(1070, () => {
+      play('staff');
+      glow.setPosition(tipX, tipY);
+      act.tween({ targets: glow, alpha: 0, duration: 600 });
+      act.burst(tipX, tipY, magic, 24, 230);
+      for (const [i, color] of magic.entries()) {
+        const ring = act.add(act.scene.add.ellipse(x, foot, 150, 40).setStrokeStyle(8, color).setAlpha(0));
+        act.tween({ targets: ring, scale: 3, alpha: { from: 1, to: 0 }, delay: i * 110, duration: 520, ease: 'Cubic.easeOut' });
+      }
+    });
+    return 1850;
+  },
+  // Off she goes, out of one side of the hall and back in at the other.
+  broomRider({ act, hero, x, y }) {
+    const trail = (from: number, to: number) => {
+      for (let ms = from; ms < to; ms += 45) {
+        act.at(ms, () => {
+          const spark = act.add(act.scene.add.star(hero.x - 80, hero.y + 45, 4, 5, 14, ms % 2 ? 0xb3b7ff : 0xffd166), 1);
+          act.tween({ targets: spark, y: spark.y + 50, alpha: 0, angle: 120, duration: 500 });
+        });
+      }
+    };
+    act.tween({ targets: hero, x: x - 34, angle: -10, delay: 80, duration: 240, ease: 'Sine.easeOut' });
+    act.at(330, () => play('lunge'));
+    act.tween({ targets: hero, x: 860, y: y - 190, angle: -24, delay: 330, duration: 430, ease: 'Quad.easeIn' });
+    act.at(850, () => {
+      play('lunge');
+      hero.setPosition(-130, y - 230).setAngle(20);
+      act.tween({ targets: hero, x, duration: 620, ease: 'Sine.easeOut' });
+      act.tween({ targets: hero, y, angle: 0, duration: 620, ease: 'Back.easeOut' });
+    });
+    trail(340, 760);
+    trail(860, 1450);
+    act.at(1480, () => play('shimmer'));
+    act.tween({ targets: hero, y: y - 26, delay: 1500, duration: 160, yoyo: true, ease: 'Quad.easeOut' });
+    return 1900;
+  },
   // Slams her hammer.
   petra({ act, hero, x, y, scale, plain }) {
     const foot = y + (SPRITE_SIZE / 2) * scale;
@@ -139,7 +193,7 @@ const SHOWS: Record<Found, (s: Stage) => number> = {
   },
 };
 
-type Show = { hero: Phaser.GameObjects.Image; who: Found; x: number; y: number; scale: number; look: string; torches: { x: number; y: number }[]; depth: number; onDone: () => void };
+type Show = { hero: Phaser.GameObjects.Image; who: Hero; x: number; y: number; scale: number; look: string; torches: { x: number; y: number }[]; depth: number; onDone: () => void };
 
 /** Plays it, with the title screen's own hero as the actor. Returns how to cut it short, which leaves the hero standing there and doesn't call `onDone`. */
 export function showHero(scene: Phaser.Scene, { hero, who, x, y, scale, look, torches, depth, onDone }: Show) {

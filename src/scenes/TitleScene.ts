@@ -3,7 +3,7 @@ import { bossName, bossOn } from '../battle';
 import { readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
 import { helpPages } from '../help';
-import { Found, heroInfo, nearSound, newcomers, noteShown, settleHero, unshown } from '../heroes';
+import { Found, heroInfo, nearSound, newcomers, settleHero } from '../heroes';
 import { showHero } from '../heroShow';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
@@ -60,7 +60,7 @@ export class TitleScene extends Phaser.Scene {
   private bounce?: Phaser.Tweens.Tween;
   private help?: Phaser.GameObjects.Container;
   private noting = false; // a hero's note is open
-  private showing?: () => void; // cuts short what a found hero does the first time you pick them
+  private showing?: () => void; // cuts short what a hero does when you pick them
   private onPick = () => {};
   private star?: Phaser.GameObjects.Star; // on the chosen hero, once they have a second look
 
@@ -172,6 +172,10 @@ export class TitleScene extends Phaser.Scene {
       if (run) start(run, boss ? 'BattleScene' : 'MazeScene');
       else fresh();
     };
+    // Picking a hero mustn't hold you up, unless there's a note to read first.
+    const begin = () => {
+      if (!this.showing || !this.endShow()) go();
+    };
     const enterRift = () => {
       if (started || choosing || this.help) return;
       this.cutShow();
@@ -235,7 +239,7 @@ export class TitleScene extends Phaser.Scene {
       if (this.help || this.noting) return;
       const hero = over.find((o) => o.getData('hero'));
       if (hero) this.tapHero(hero.getData('hero') as Hero);
-      else if (!over.length) this.showing ? this.endShow() : go();
+      else if (!over.length) begin();
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (this.noting) return;
@@ -245,11 +249,10 @@ export class TitleScene extends Phaser.Scene {
       }
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
-      else if (this.showing) this.endShow();
       else if (e.key === 'ArrowDown' && unlocked()) enterRift();
       else if (e.key === 'ArrowUp') this.tapHero(savedHero());
       else if (e.key === 'h' || e.key === '?') this.openHelp();
-      else go();
+      else begin();
     });
 
     this.time.addEvent({ delay: WALKER_EVERY_MS, loop: true, callback: () => this.spawnWalker() });
@@ -302,7 +305,7 @@ export class TitleScene extends Phaser.Scene {
 
   // Tapping the hero you've already chosen puts starlight on, or takes it off, once you've earned it.
   private tapHero(h: Hero) {
-    if (h === savedHero() && healed() && !unshown(h) && !this.showing) {
+    if (h === savedHero() && healed()) {
       wearStarlight(!starlit());
       play(starlit() ? 'lampBack' : 'tap');
       for (const [key, { face }] of this.picks) face.setTexture(heroLook(key));
@@ -310,12 +313,10 @@ export class TitleScene extends Phaser.Scene {
     this.pick(h);
   }
 
-  // The first time, a found hero shows what they're like, and then the note says how they play.
+  // They show what they're like, and then the note says how they play, if you haven't read it.
   private pick(h: Hero) {
     this.cutShow();
     this.select(h);
-    if (!unshown(h)) return this.tellNote(h);
-    noteShown(h);
     this.bounce?.stop();
     const torches = unlocked() && !healed() ? TORCH_SPOTS.slice(0, 1) : TORCH_SPOTS;
     this.showing = showHero(this, { hero: this.hero, who: h, x: W / 2, y: HERO_Y, scale: HERO_SCALE, look: heroLook(h), torches, depth: DEPTH_SPARKLE, onDone: () => this.endShow() });
@@ -329,9 +330,11 @@ export class TitleScene extends Phaser.Scene {
     this.breathe();
   }
 
+  // Whether a note opened.
   private endShow() {
     this.cutShow();
     this.tellNote(savedHero());
+    return this.noting;
   }
 
   private breathe() {
@@ -529,6 +532,7 @@ export class TitleScene extends Phaser.Scene {
 
   private openHelp(page = 0) {
     if (this.help) return;
+    this.cutShow();
     const parts: Phaser.GameObjects.GameObject[] = [];
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setInteractive();
     dim.on('pointerup', () => this.closeHelp());

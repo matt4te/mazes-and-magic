@@ -37,7 +37,7 @@ export function keep(h: BossHero) {
   welcome(h);
 }
 
-const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Like the next one, not in the backup code
+const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code
 export const introduced = (h: BossHero) => listed(INTRODUCED_KEY).includes(h);
 export const noteIntroduced = (h: BossHero) => list(INTRODUCED_KEY, h);
 /** Call as a boss falls, before anything else is recorded: who joins, if their introduction is still to come. Practice always shows it. */
@@ -48,10 +48,6 @@ export function joinsAfter(floor: number): BossHero | undefined {
   else join(h);
   return practising || !introduced(h) ? h : undefined;
 }
-
-const SHOWN_KEY = 'mm.shown'; // who has done their bit on the title screen (src/heroShow.ts)
-export const unshown = (h: Hero): h is Found => isFound(h) && !listed(SHOWN_KEY).includes(h);
-export const noteShown = (h: Found) => list(SHOWN_KEY, h);
 
 /** Everyone you can play, in the title screen's order: those above who have joined, then the lost heroes you've rescued. */
 export const heroes = (): Hero[] => [...firstHeroes(), ...rescued()];
