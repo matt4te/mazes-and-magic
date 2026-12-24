@@ -619,12 +619,12 @@ Steps
 Picked by Matt from the review on 2026-12-24. Each one gets scoped with him before it's built. No rebalancing after each feature: one pass at the end, from his run logs.
 
 Foundations
-- [ ] Run log. The last 100 runs, kept quietly on the phone (not practice), with a "Copy log" button on the run history page (in Settings), to paste to Claude. For each run: difficulty, hero, upgrades, spells, floors, bosses, gold, swipes, time, every heart lost (what took it and where) and what ended it
+- [x] Run log. The last 100 runs, kept quietly on the phone (not practice), with a "Copy log" button on the run history page (in Settings), to paste to Claude. For each run: difficulty, hero, upgrades, spells, floors, bosses, gold, swipes, time, every heart lost (what took it and where) and what ended it
 - [ ] Seeds: one number for each floor decides its maze, monsters, items and traps, so it can be made again. Closing and reopening the app gives the same maze (it used to give a new one). The daily dungeon needs it
 - [ ] Auto-pause: leaving the app opens the pause menu in the maze. Timed games (the Outcast's, Orbit, the hoard) stop behind a cover that hides the board, with a 3-second countdown when you come back
 - [x] Settings: replaces the difficulty button on the title screen. Holds difficulty, run history, backup, music, sound and screen shake
-- [ ] End screen: says what killed you, and a "Run details" button opens a page with your build, time, swipes, kills, gold, hearts lost and to what, and one highlight
-- [ ] Run history: totals at the top (runs, wins, deepest floor, deadliest monster, most used spell), then the runs. A tap opens the same details page
+- [x] End screen: says what killed you, and a "Run details" button opens a page with your build, time, swipes, kills, gold, hearts lost and to what, and one highlight
+- [x] Run history: totals at the top (runs, wins, deepest floor, deadliest monster, most used spell), then the runs. A tap opens the same details page
 - [ ] First-meeting cards: the game stops for a picture, a name and one line, the first time you see each monster, trap, person and boss. Everyone sees them all once, Matt too. Secret things show only a name, and a false door gets its card once it bites. Also starts the count of what you've met and killed, for the bestiary and feats
 
 The maze

@@ -24,7 +24,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },
   { icon: { dot: 0x4fd69c }, label: 'Difficulty', color: '#7ff0bf', text: 'Pick a level in Settings, on the title screen. A run keeps the one it began on. Chilling gives you 2 more hearts, 2 back for each floor, more time after a hit and a longer view, with fewer monsters, weaker bosses, ogres that cost 1 heart, and three quarters of the shards.' },
   { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
-  { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on.' },
+  { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on. Settings has a history of your last 100 runs.' },
   { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music, sound and screen shake on or off in Settings or in the pause menu. An iPhone\'s silent switch mutes music and sound.' },
 ], [
   { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random, most often one that\'s empty. Tap a spell to use it. "Your build" in the pause menu says what each does.' },

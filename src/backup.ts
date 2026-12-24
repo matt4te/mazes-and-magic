@@ -4,6 +4,7 @@
 import { LAST_FLOOR } from './battle';
 import { Mode } from './difficulty';
 import { Friend, FRIENDS, rescue, rescued } from './friend';
+import { pagePanel } from './pagePanel';
 import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { store } from './store';
 import { forgetWins } from './unlock';
@@ -115,56 +116,25 @@ const summary = (p: Progress) => {
 
 // ---- The panel ----
 
-// Real page elements, because phones only offer copy and paste on those.
-const BUTTON = 'flex:1;padding:14px 8px;font:bold 17px sans-serif;color:#e9d8ff;background:#2a2140;border:2px solid #9a78dc;border-radius:4px';
-const BOX = 'box-sizing:border-box;width:100%;height:84px;padding:8px;font:16px monospace;color:#e9d8ff;background:#0b0813;border:2px solid #6a5c8c;border-radius:4px;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text'; // under 16px, iPhones zoom in on it
-
 /** Opens the backup panel over the game. `onClose` says whether progress was replaced. */
 export function openBackup(onClose: (restored: boolean) => void) {
-  const shade = document.createElement('div');
-  shade.style.cssText = 'position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(7,5,13,.88);touch-action:auto';
-  const panel = document.createElement('div');
-  panel.style.cssText = 'box-sizing:border-box;width:min(92vw,430px);max-height:94vh;overflow:auto;padding:18px;background:#1d1630;border:3px solid #d9a94a;border-radius:6px;font:16px/1.4 sans-serif;color:#cbbbe8';
-  shade.append(panel);
-
-  const add = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text = '', to: HTMLElement = panel) => {
-    const el = document.createElement(tag);
-    el.style.cssText = css;
-    el.textContent = text;
-    to.append(el);
-    return el;
-  };
-  const row = () => add('div', 'display:flex;gap:10px;margin-top:10px');
-
-  add('div', 'font:bold 24px sans-serif;color:#ffd166;margin-bottom:6px', 'Backup code');
+  const { add, row, button, box, copyBox, ...panel } = pagePanel('Backup code');
   add('div', 'margin-bottom:10px', `Holds what you have now: ${summary(current())}. Keep it somewhere safe, like your notes. It doesn't include a run in progress, or your run history.`);
-  const mine = add('textarea', BOX);
-  mine.readOnly = true;
-  mine.value = makeCode();
-  const copy = add('button', BUTTON, 'Copy code', row());
-  copy.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(mine.value);
-      copy.textContent = 'Copied!';
-    } catch {
-      mine.select();
-      copy.textContent = document.execCommand('copy') ? 'Copied!' : 'Press and hold the code to copy it';
-    }
-  };
+  copyBox(makeCode(), 'Copy code');
 
   add('div', 'font:bold 19px sans-serif;color:#ffd166;margin:20px 0 6px', 'Restore from a code');
-  const theirs = add('textarea', BOX);
+  const theirs = box();
   theirs.placeholder = 'Paste a code here';
   theirs.autocapitalize = 'off';
   theirs.spellcheck = false;
   const note = add('div', 'min-height:44px;margin-top:8px');
   const buttons = row();
-  const use = add('button', BUTTON, 'Restore', buttons);
+  const use = button('Restore', buttons);
   const close = (restored: boolean) => {
-    shade.remove();
+    panel.close();
     onClose(restored);
   };
-  add('button', BUTTON, 'Close', buttons).onclick = () => close(false);
+  button('Close', buttons).onclick = () => close(false);
 
   // Restoring replaces what's here, so it shows both and takes a second tap.
   let sure = false;
@@ -204,5 +174,5 @@ export function openBackup(onClose: (restored: boolean) => void) {
     restore(found);
     close(true);
   };
-  document.body.append(shade);
+  panel.open();
 }

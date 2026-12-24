@@ -1,10 +1,13 @@
 // The screen that ends a run, won or lost: what it earned, and your shards growing by that much.
 import Phaser from 'phaser';
 import { modeInfo } from './difficulty';
-import { Earnings, SHARDS_BET, shardRates, shardsBase, shardsEarned } from './run';
+import { entryOf } from './history';
+import { openDetails } from './historyPage';
+import { Carry, SHARDS_BET, shardRates, shardsBase, shardsEarned } from './run';
 import { practiceRun, quitToTitle } from './practice';
 import { practising } from './store';
 import { play } from './sound';
+import { savedHero } from './sprites';
 import { chooseStart } from './startRun';
 import { VAULT_SHARDS } from './vault';
 import { bankedShards, canBuyAny } from './upgrades';
@@ -14,7 +17,7 @@ type RunEnd = {
   title: string;
   color: string;
   line: string;
-  run: Earnings; // already paid by endRun()
+  run: Carry & { level?: number }; // already paid by endRun()
   depth: number;
   low?: boolean; // the victory screen draws its own picture and title above this
   unpaid?: boolean; // the run isn't really over, so endRun() hasn't been called
@@ -30,23 +33,26 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   const text = (x: number, y: number, msg: string, size: number, tint: string, originX = 0.5) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint, align: 'center', wordWrap: { width: 640 } }).setOrigin(originX, 0.5);
   const row = (y: number, label: string, n: number) => [text(110, y, label, full ? 26 : 30, '#e9d8ff', 0), text(610, y, n < 0 ? `−${-n}` : `+${n}`, full ? 28 : 32, SHARD_TEXT, 1).setFontStyle('bold')];
-  const button = (y: number, label: string, onTap: () => void, trim = VIOLET) => {
-    const bg = frame(scene, 360, y, 420, 100, trim, STONE).press();
+  const button = (y: number, label: string, onTap: () => void, trim = VIOLET, x = 360, w = 420) => {
+    const bg = frame(scene, x, y, w, 100, trim, STONE).press();
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (p.getDistance() > 30) return; // the end of a swipe, not a tap
       play('tap');
       onTap();
     });
-    return [bg, scene.add.text(360, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '44px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5)];
+    return [bg, scene.add.text(x, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: w < 420 ? '38px' : '44px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5)];
   };
 
+  // A run that isn't really over has none, but then `detour` always steps in first.
+  const details = run.log.end && entryOf(run, run.log.end, earned, savedHero());
   const leave = (go: () => void, quitting = false) => () => {
     if (!detour?.(quitting)) go();
   };
   const realButtons = () => [
     // Not after a deep run: a normal run may be waiting, and this would write over it.
     ...(run.deep ? [] : button(820, 'New run', leave(() => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('OpeningScene', { run: next }) })))),
-    ...button(940, 'Upgrades', leave(() => scene.scene.start('BoardScene')), canBuyAny() ? GOLD : VIOLET), // gold: you can afford one
+    ...button(940, 'Upgrades', leave(() => scene.scene.start('BoardScene')), canBuyAny() ? GOLD : VIOLET, 195, 310), // gold: you can afford one
+    ...button(940, 'Run details', details ? () => openDetails(scene, { entry: details, depth: depth + 5 }) : leave(() => {}), VIOLET, 525, 310),
     ...button(1060, 'Quit to title', leave(() => scene.scene.start('TitleScene'), true)),
   ];
 

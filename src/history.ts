@@ -158,7 +158,7 @@ export function highlight(e: Entry): string {
   if (best >= 3) return `${best} floors in a row without losing a heart`;
   if (log.wind) return `Second wind saved you on floor ${log.wind}`;
   const quick = log.fights.filter((f) => f.won).sort((a, b) => a.turns - b.turns)[0];
-  if (quick) return `Beat ${killer(quick.boss).replace(/^The/, 'the')} in ${quick.turns} turns`;
+  if (quick) return `Beat ${killer(quick.boss).replace(/^The/, 'the')} in ${quick.turns} turn${quick.turns === 1 ? '' : 's'}`;
   const kills = killCount(e);
   return kills ? `Took ${kills} monster${kills === 1 ? '' : 's'} down with you` : 'It was over before it began';
 }
