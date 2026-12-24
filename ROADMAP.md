@@ -628,14 +628,14 @@ Foundations
 - [x] First-meeting cards: the game stops for a picture, a name and one line, the first time you see each monster, trap, person and boss, even mid-glide. Everyone sees them all once, Matt too. Phase 10's show only a name, and a false door gets its card once it bites. No cards for items, strange floors, webs, the colosseum (it has its own page) or the lost heroes. A swipe under way is kept, and nothing can hurt you for 0.7s after a card. Also counts what you've met and killed for good (`mm.known`, in the backup code), filled in from the run log, for the bestiary and feats
 
 The maze
-- [ ] Snappier swipes: move as soon as the swipe is clear, not when the finger lifts, and remember one swipe made mid-glide. A hit forgets it
-- [ ] Corridor run: keep the finger down to follow the corridor. Stops at junctions, people, visible traps, or a monster coming into view. Lifting stops at the next corner. Each corner still counts as a swipe for torches and spells. Aimed spells never run on
+- [x] Snappier swipes: you move as soon as the swipe is clear, not when the finger lifts, and one swipe made mid-glide is remembered. A hit, a menu, or a glide that's cut short forgets it. Turning without lifting is another swipe. Arrow keys do the same
+- [x] Corridor run: keep the finger down to follow the corridor. Stops at junctions, people (without opening anything), traps you've seen, doors and mirrors, and never runs with a monster in view. Lifting stops at the next corner. Each corner still counts as a swipe for torches and spells. Aimed spells never run on
 - [ ] Loops: none on floor 1, then 1 or 2, rising to 4 on the biggest floors. They never use up a dead end, which traders, vaults, exits and catching the treasure goblin need. Simulated at full size, the shortest way to the exit drops from 112 swipes to 79 with 2 loops and 62 with 4
 - [ ] Varied starts: anywhere along the outer edge, not in the middle, so the exit can still be far away
 - [ ] A shape and terrain for each zone (below). Every floor is checked, so terrain can never trap you or block the exit
 - Ice: patches of pale blue floor where you slide past openings, until a wall or the end of the ice. A swipe made while sliding turns you at the next opening that way. Slower than a normal glide, with openings a few cells in, so there's time to swipe. Monsters aren't affected, and hitting one ends the slide
 - Violet torches light the few cells around them, even through the fog
-- The maze changes ship all together. The Waking Dark gets loops and varied starts, but no new terrain
+- Snappier swipes and Corridor run shipped first, by themselves, since they're controls. The maze changes below them ship all together. The Waking Dark gets loops and varied starts, but no new terrain
 - To watch in the run logs: long halls make goblins, rogues and wall arrows more dangerous, since they need straight lines
 
 | Floors | Zone | Shape | Terrain |

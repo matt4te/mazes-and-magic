@@ -18,7 +18,7 @@ export type HelpLine = { icon: HelpIcon; label: string; color: string; text: str
 
 // Eighteen pages (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), because each must fit the screen.
 export const HELP: HelpLine[][] = [[
-  { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall.' },
+  { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
   { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for 15 swipes, even through smoke.' },
   { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },

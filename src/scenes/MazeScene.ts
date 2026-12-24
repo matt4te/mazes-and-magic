@@ -24,7 +24,8 @@ import { openVault } from '../vaultMenu';
 import { ARENA_HEARTS, arenaSpells } from '../arena';
 import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
-import { practising } from '../store';
+import { practising, store } from '../store';
+import { SWIPE, SwipeReader } from '../swipe';
 import { markPlayed } from '../games';
 import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
@@ -50,6 +51,10 @@ const TOP = 220; // space for the HUD
 const BOTTOM = 190; // space for the spell bar
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
+const HOLD_MS = 250; // a finger still down this long after its swipe starts a run, so a slow swipe doesn't
+const RUN_BEAT_MS = 60; // a run's pause at each corner: time to lift your finger
+const RUN_HINT_KEY = 'mm.runHint'; // set once the hint about running has been shown
+const RUN_HINT_SWIPES = 3; // on floor 1, before that hint
 const VISION = 3; // walking steps you can see
 const DARK_VISION = 2; // on a pitch dark floor, whatever your upgrades
 const DARK_MEMORY = 5; // walking steps from you at which you forget its cells
@@ -388,6 +393,10 @@ const DEPTH_GROUND = 0.6; // fire and brambles
 const HEX_TINT = 0xb49cff;
 const HEX_WARN_MS = 1500; // the tint flickers this long before a hex ends
 
+type Hold = { ms: number; down: () => boolean };
+type Stride = { d: Dir; beat: number; turned: Set<string> }; // turned: the corners this run has been round
+type Glide = { path: { x: number; y: number }[]; met: { x: number; y: number } | null; spikes: { x: number; y: number } | null };
+
 export class MazeScene extends Phaser.Scene {
   private level = 1;
   private cols = 7;
@@ -542,7 +551,14 @@ export class MazeScene extends Phaser.Scene {
   private sprung: MeetKey[] = []; // what has just gone off, for a card about something you couldn't see before
   private terrain = new Map<string, MeetKey>(); // the ground in each cell that has a card of its own: it opens once the cell is in sight
   private here = 0; // ms played since you arrived
-  private kept: Dir | null = null; // a swipe that was under way as a card opened: it's made once the card closes
+  private kept: Dir | null = null; // the last swipe made mid-glide, or under way as a card opened: it's made as soon as you can move
+  private swipes = new SwipeReader();
+  private hold: Hold | null = null; // what made your last swipe is still down, so you'll run on
+  private stride: Stride | null = null; // how your last glide ended, if a run can go on from there
+  private spotted = false; // a danger has been in view since that glide began
+  private keysDown = new Set<string>();
+  private spentFinger: Phaser.Input.Pointer | null = null; // it swiped, and was still down as a menu opened: lifting it mustn't press anything
+  private spentTime = 0; // when that finger went down
   private early = true; // the finger on the screen went down before the card could be closed
   private frozenAt = 0; // when setFrozen() stopped the clock
   private seenKinds = new Set<Kind>(); // new monsters met on this floor, noted for the title screen
@@ -775,8 +791,13 @@ export class MazeScene extends Phaser.Scene {
     this.sprung = [];
     this.terrain = new Map();
     this.here = 0;
-    this.kept = null;
+    this.forget();
     this.early = true;
+    this.swipes = new SwipeReader();
+    this.spotted = false;
+    this.keysDown = new Set();
+    this.spentFinger = null;
+    this.input.enabled = true;
     this.facing = null;
     this.runes = new Map();
     this.trail = [[0, 0]];
@@ -979,17 +1000,20 @@ export class MazeScene extends Phaser.Scene {
     if (this.picks + this.slotPicks > 0) this.openCards();
 
     this.input.on('pointerdown', () => (this.early = !this.meeting?.lit));
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (this.paused && !this.meeting) return;
-      const dx = p.upX - p.downX;
-      const dy = p.upY - p.downY;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
-      const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N';
-      if (!this.meeting) this.swipe(d);
-      else if (this.early) this.kept = d;
+    const read = (p: Phaser.Input.Pointer, lifted: boolean) => {
+      const d = this.swipes.read(p, lifted);
+      const { downTime } = p;
+      if (d) this.onSwipe(d, () => p.isDown && p.downTime === downTime);
+    };
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.isDown) read(p, false);
     });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => read(p, true)); // a flick too quick to have been seen moving
+    this.input.keyboard?.on('keyup', (e: KeyboardEvent) => this.keysDown.delete(e.key));
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       const map: Record<string, Dir> = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E' };
+      if (map[e.key] && e.repeat) return; // still the same press
+      this.keysDown.add(e.key);
       if (this.choosing) return;
       if (this.meeting) {
         if (map[e.key]) this.kept = this.meeting.lit ? this.kept : map[e.key];
@@ -1007,7 +1031,7 @@ export class MazeScene extends Phaser.Scene {
       }
       const spell = this.spells[Number(e.key) - 1];
       if (spell) this.tapSpell(spell.key);
-      if (map[e.key]) this.swipe(map[e.key]);
+      if (map[e.key]) this.onSwipe(map[e.key], () => this.keysDown.has(e.key));
     });
   }
 
@@ -1049,6 +1073,10 @@ export class MazeScene extends Phaser.Scene {
     this.showShelter();
     this.drawShadows(time);
     this.meeting?.tick(time);
+    if (this.spentFinger && !(this.spentFinger.isDown && this.spentFinger.downTime === this.spentTime)) {
+      this.spentFinger = null;
+      this.input.enabled = true;
+    }
     if (this.paused || this.done) return;
     const ms = Math.min(delta, 100); // a frame after a long nap isn't time played
     this.log.ms += ms;
@@ -1060,10 +1088,13 @@ export class MazeScene extends Phaser.Scene {
     }
     this.here += ms;
     if (this.here >= MEET_FROM_MS && this.greet()) return;
-    if (this.kept && !this.moving) {
+    if (this.hold) this.hold.ms += ms;
+    this.spotted ||= this.dangerInView();
+    if (!this.moving && !this.recalling) {
       const d = this.kept;
       this.kept = null;
-      this.swipe(d);
+      if (d) this.swipe(d);
+      else this.runOn(ms);
     }
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
@@ -1377,7 +1408,15 @@ export class MazeScene extends Phaser.Scene {
     }
     this.paused = on;
     this.recalling = false;
-    if (on) this.kept = null;
+    if (on) {
+      this.forget();
+      const p = this.input.activePointer;
+      if (p.isDown && this.swipes.swiped(p)) {
+        this.spentFinger = p;
+        this.spentTime = p.downTime;
+        this.input.enabled = false;
+      }
+    }
     if (on) this.tweens.pauseAll();
     else this.tweens.resumeAll();
     this.time.paused = on;
@@ -1431,8 +1470,11 @@ export class MazeScene extends Phaser.Scene {
     const all = this.strangers();
     this.sprung = [];
     if (!all.length) return false;
-    const { recalling } = this;
+    const { recalling, kept } = this;
     this.setFrozen(true);
+    this.kept = kept; // a card swallows nothing, but a run ends here
+    this.spentFinger = null; // it can still finish a swipe, and a card only closes for a new tap
+    this.input.enabled = true;
     this.meeting = openMeetings(this, all, DEPTH_MENU, () => {
       this.meeting = undefined;
       const { kept } = this;
@@ -2155,6 +2197,7 @@ export class MazeScene extends Phaser.Scene {
     this.mageWait = Infinity;
     const c = this.cellCenter(x, y);
     play('shimmer');
+    this.spotted = true;
     const ring = this.add.circle(c.x, c.y, this.cell * 0.7, 0xff7b29, 0.25).setStrokeStyle(4, 0xffcf4a).setDepth(DEPTH_FX);
     this.tweens.add({ targets: ring, scale: 0.35, alpha: { from: 0.2, to: 1 }, duration: MAGE_SHIMMER_MS, onComplete: () => ring.destroy() });
     this.time.delayedCall(MAGE_SHIMMER_MS, () => {
@@ -2887,6 +2930,7 @@ export class MazeScene extends Phaser.Scene {
   private haunt(e: Enemy) {
     const safe = this.time.now < this.shelterUntil; // the Shelter rune
     if (!safe && this.wardLeft > 0 && paired(this.spells, 'bristle')) {
+      this.forget();
       this.block(e);
       return;
     }
@@ -2896,6 +2940,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.killTweensOf(img);
     img.setVisible(true).setDepth(DEPTH_FX);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.8, y: img.y - this.cell * 0.6, duration: 600, onComplete: () => img.destroy() });
+    this.forget();
     if (safe || this.block()) return;
     play('haunt');
     this.freezePlayer();
@@ -2918,6 +2963,7 @@ export class MazeScene extends Phaser.Scene {
 
   // A moth reached you: it dashes off with your light, and your torch goes out. A ward burns it instead, but it isn't worth a shield.
   private stealLight(e: Enemy) {
+    this.forget();
     if (this.time.now < this.shelterUntil) {
       this.killEnemy(e);
       return;
@@ -2960,7 +3006,7 @@ export class MazeScene extends Phaser.Scene {
 
   // No moves, spells or items until it wears off or something hits you.
   private freezePlayer() {
-    this.kept = null;
+    this.forget();
     this.chill = CHILL_MS * chillTimes(this.boons);
     this.player.setTint(0x9cc4ff);
     const size = this.cell * 0.9;
@@ -3249,6 +3295,7 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.killTweensOf(img);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 2.4, angle: 120, duration: 450, onComplete: () => img.destroy() });
     if (this.stepSure(() => {})) return false;
+    this.forget();
     // Nothing moves that anyone or anything is standing on, or hangs from.
     const held = new Set([...this.glasses, ...this.webs, ...this.torches, ...this.orbs, ...this.spikes, ...this.vents, ...this.runes, ...this.fakes, ...this.brimstone].map(([k]) => k));
     for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, { x: this.smithX, y: this.smithY }, { x: this.twinsX, y: this.twinsY }, { x: this.vaultX, y: this.vaultY }, ...(this.friend ? [this.friend] : []), ...(this.keyDrop ? [this.keyDrop] : []), ...this.slits]) held.add(`${c.x},${c.y}`);
@@ -3432,6 +3479,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.done) return false;
     if (!this.footing) {
       if (!disarm || this.kit <= 0) return false;
+      this.hold = null; // a trap went off, even if it did nothing: no running on
       this.kit--;
       disarm();
       play('disarm');
@@ -3441,6 +3489,7 @@ export class MazeScene extends Phaser.Scene {
       return true;
     }
     this.footing = false;
+    this.hold = null;
     play('block');
     this.floatText(this.player.x, this.player.y, 'Sure-footed!', '#ffd166');
     const icon = this.bootsIcon;
@@ -3456,6 +3505,7 @@ export class MazeScene extends Phaser.Scene {
     const c = this.cellCenter(x, y);
     this.burst(c.x, c.y, [0xe9edf5, 0xaab2c4], 8);
     if (this.stepSure()) return false;
+    this.forget();
     const near = this.walkDistances(x, y, SPIDER_REACH, true);
     const coming = this.enemies.filter((e) => e.kind === 'spider' && !e.dead && e.hexed <= 0 && e.frozen <= 0 && near.has(`${e.x},${e.y}`));
     for (const e of coming) {
@@ -3814,8 +3864,8 @@ export class MazeScene extends Phaser.Scene {
   private hurt(how: Cause, n = 1, by?: Enemy) {
     if (this.done || this.time.now < this.invulnUntil) return;
     this.thawPlayer();
+    this.forget();
     if (this.block(by)) return;
-    this.kept = null;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -3933,41 +3983,110 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Glide straight in direction d until a wall, a side opening (junction), the goal, raised spikes, a web, a linked mirror, or someone to talk to (the trader or the Outcast).
+  // Where a glide in direction d ends: at a wall, a side opening (junction), a door, a linked mirror, raised spikes, or someone to talk to
+  // (the trader or the Outcast). Everything that decides it is here, except for what you run into on the way. The path begins where you stand.
+  private glideFrom(x: number, y: number, d: Dir): Glide {
+    const path = [{ x, y }];
+    while (this.open[y][x].has(d)) {
+      const next = { x: x + DELTA[d][0], y: y + DELTA[d][1] };
+      if (this.isNpc(next.x, next.y)) return { path, met: next, spikes: null };
+      if (this.spiked(next.x, next.y)) return { path, met: null, spikes: next };
+      ({ x, y } = next);
+      path.push(next);
+      if (this.isDoor(x, y) || this.glasses.has(`${x},${y}`)) break;
+      if ([...this.open[y][x]].some((e) => e !== d && e !== OPPOSITE[d])) break;
+    }
+    return { path, met: null, spikes: null };
+  }
+
+  // Where a run goes from here, or null if it stops: this is the only place that decides. It only goes by what you can see too, so where
+  // it stops gives nothing away, and a false door counts as a door. Coming back to a corner stops it, so it always ends.
+  private runWay({ d, turned }: Stride): Dir | null {
+    const { px, py } = this;
+    const here = `${px},${py}`;
+    if (this.spotted || this.smoke.has(here) || turned.has(here)) return null;
+    const ways = [...this.open[py][px]].filter((w) => w !== OPPOSITE[d]);
+    if (ways.length !== 1) return null;
+    const { path, spikes } = this.glideFrom(px, py, ways[0]);
+    if (path.length === 1 || (spikes && this.known(spikes.x, spikes.y))) return null;
+    const crust = this.brimstone.has(here); // already on it: better to go on than to stand there
+    for (const { x, y } of path.slice(1)) if (this.trapSeen(x, y, crust) || (this.endsRun(x, y) && this.known(x, y)) || (this.isGoal(x, y) && this.exitMarked)) return null;
+    return ways[0];
+  }
+
+  // Doors and mirrors take you somewhere else, so a run never goes in.
+  private endsRun(x: number, y: number) {
+    return this.isDoor(x, y) || this.glasses.has(`${x},${y}`);
+  }
+
+  // In sight, or on the part of the map you've seen.
+  private known(x: number, y: number) {
+    return this.sight.has(`${x},${y}`) || this.explored[y][x];
+  }
+
+  // A trap you know of would get you in this cell. Smoke and a hot vent show through the fog; a web shows once you've had it in sight.
+  private trapSeen(x: number, y: number, crust: boolean) {
+    const key = `${x},${y}`;
+    if (this.smoke.has(key) || this.webs.get(key)?.visible || (this.vents.get(key)?.t ?? 0) >= VENT_REST_MS) return true;
+    if (this.known(x, y) && (this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || (!crust && this.brimstone.has(key)))) return true;
+    return this.slits.some((s) => this.known(s.x, s.y) && this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === x && c.y === y));
+  }
+
+  // A monster you can see, or something thrown at you. The glow of a stolen light, far off in the fog, isn't one.
+  private dangerInView() {
+    return (
+      this.enemies.some((e) => !e.dead && !e.banished && this.enemyInSight(e) && (!e.lamp || this.sight.has(`${e.x},${e.y}`))) ||
+      this.daggers.some(({ img }) => this.sight.has(`${Math.floor((img.x - this.ox) / this.cell)},${Math.floor((img.y - this.oy) / this.cell)}`))
+    );
+  }
+
+  // Keep the finger down and you follow the corridor by yourself, a glide at a time, each one a swipe like any other.
+  private runOn(ms: number) {
+    const { hold, stride } = this;
+    if (!hold?.down()) this.hold = null;
+    if (!this.hold || !stride || this.chill > 0) return;
+    stride.beat -= ms;
+    if (stride.beat > 0 || this.hold.ms < HOLD_MS) return;
+    const d = this.runWay(stride);
+    this.stride = null;
+    if (!d) return;
+    if (this.level === 1) store.set(RUN_HINT_KEY, '1'); // you've found out
+    this.facing = d;
+    this.slide(d, stride.turned.add(`${this.px},${this.py}`));
+  }
+
+  // New players wouldn't guess it. Once ever.
+  private hintRun() {
+    if (this.level !== 1 || this.floorLog.swipes < RUN_HINT_SWIPES || this.hintTimer || store.get(RUN_HINT_KEY)) return;
+    store.set(RUN_HINT_KEY, '1');
+    this.flashHint('Keep your finger down to run', '#ffd166', 3200);
+  }
+
+  // Drops the swipe you made ahead of time, and ends a run until your next one.
+  private forget() {
+    this.kept = null;
+    this.hold = null;
+    this.stride = null;
+  }
+
+  // Glide that way to where glideFrom() says. `turned`: this is part of a run, which opens no menus and stops short of doors and mirrors.
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
-  private slide(d: Dir) {
+  private slide(d: Dir, turned?: Set<string>) {
     if (this.paused || this.moving || this.done) return;
     if (!this.open[this.py][this.px].has(d)) {
       play('bump');
       this.bumpWall(d);
       return;
     }
-    let x = this.px;
-    let y = this.py;
-    const path: { x: number; y: number; cx: number; cy: number }[] = [{ x: 0, y: 0, cx: x, cy: y }];
-    let met: { x: number; y: number } | null = null;
-    let metSpikes = false;
-    while (this.open[y][x].has(d)) {
-      if (this.isNpc(x + DELTA[d][0], y + DELTA[d][1])) {
-        met = { x: x + DELTA[d][0], y: y + DELTA[d][1] };
-        break;
-      }
-      if (this.spiked(x + DELTA[d][0], y + DELTA[d][1])) {
-        metSpikes = true;
-        break;
-      }
-      x += DELTA[d][0];
-      y += DELTA[d][1];
-      path.push({ ...this.cellCenter(x, y), cx: x, cy: y });
-      if (this.isDoor(x, y) || this.glasses.has(`${x},${y}`)) break;
-      const exits = this.open[y][x];
-      const sideExit = [...exits].some((e) => e !== d && e !== OPPOSITE[d]);
-      if (sideExit) break;
-    }
+    const { path: cells, met, spikes } = this.glideFrom(this.px, this.py, d);
+    const last = cells[cells.length - 1];
+    if (turned && this.endsRun(last.x, last.y)) cells.pop();
+    const path = cells.map(({ x, y }) => ({ ...this.cellCenter(x, y), cx: x, cy: y }));
     if (d === 'W') this.player.setFlipX(true);
     if (d === 'E') this.player.setFlipX(false);
+    if (path.length === 1 && turned) return;
     if (path.length === 1) {
-      if (metSpikes) {
+      if (spikes) {
         this.flashHint('Spikes! They sink after a few seconds', '#cfd6dd');
         return;
       }
@@ -3975,6 +4094,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     this.moving = true;
+    this.spotted = false;
     this.log.swipes++;
     this.floorLog.swipes++;
     this.settle();
@@ -3991,6 +4111,9 @@ export class MazeScene extends Phaser.Scene {
     const seen = new Set(this.enemies.filter((e) => this.enemyInSight(e))); // an ogre you couldn't see coming doesn't hurt
     const finish = (fought: boolean) => {
       this.moving = false;
+      // Cut short, you're not where you meant to be.
+      if (fought) this.forget();
+      else this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
       const hitWall = !fought && !this.isGoal(this.px, this.py) && !this.open[this.py][this.px].has(d);
       this.land(d, hitWall);
       if (this.done) return;
@@ -4029,12 +4152,14 @@ export class MazeScene extends Phaser.Scene {
       }
       this.burnDown(lit);
       if (this.isGoal(this.px, this.py)) this.win();
-      else if (met && !fought) this.meet(met);
+      else if (met && !fought && !turned) this.meet(met);
+      else if (!fought) this.hintRun();
     };
     // path[0] is where you start; step through the rest one cell at a time. Vision follows you as you glide.
     const step = (i: number) => {
       const p = path[i];
-      this.afterimage(this.player.x, this.player.y);
+      if (turned) this.afterimage(this.player.x, this.player.y, 0.4, 420);
+      else this.afterimage(this.player.x, this.player.y);
       this.tweens.add({
         targets: this.player,
         x: p.x,
@@ -4268,17 +4393,30 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private isTap(p: Phaser.Input.Pointer) {
-    return Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) < 30;
+    return !this.swipes.swiped(p) && Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) < SWIPE;
   }
 
   private inBounds(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.cols && y < this.rows;
   }
 
+  // You swiped, or pressed an arrow. It's made at once, or as soon as you've stopped; the latest wins. `down` says whether the finger or key still is.
+  private onSwipe(d: Dir, down: () => boolean) {
+    if (this.meeting) {
+      if (this.early) this.kept = d;
+      return;
+    }
+    if (this.paused || this.done || this.chill > 0) return;
+    this.hold = { ms: 0, down };
+    if (this.moving || this.recalling) this.kept = d;
+    else this.swipe(d);
+  }
+
   // A swipe casts the armed spell that way, otherwise it moves you.
   private swipe(d: Dir) {
     if (this.paused || this.moving || this.done || this.chill > 0) return;
     this.facing = d;
+    this.stride = null;
     if (this.pickingOrb) {
       this.stopPicking();
       this.refreshSpellBar();
@@ -4288,6 +4426,7 @@ export class MazeScene extends Phaser.Scene {
       this.slide(d);
       return;
     }
+    this.hold = null; // one swipe, one cast
     const had = this.spends;
     if (s === 'blast') this.castBlast(d);
     else if (s === 'blink') this.castBlink(d);
@@ -4410,6 +4549,7 @@ export class MazeScene extends Phaser.Scene {
     // True Sight's strike is paid for too.
     if (this.judging && this.fusionOn(s) === 'trueSight') {
       this.armed = this.armed === s ? null : s;
+      this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
       this.refreshSpellBar();
       return;
@@ -4431,6 +4571,7 @@ export class MazeScene extends Phaser.Scene {
     const fusion = this.fusionOn(s);
     if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning') {
       this.armed = this.armed === s ? null : s;
+      this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
     } else if (fusion) {
       this.armed = null;
@@ -5429,6 +5570,7 @@ export class MazeScene extends Phaser.Scene {
     const m = this.mark!;
     if (this.moving) {
       this.recalling = true;
+      this.forget();
       return;
     }
     const { x, y } = m;
@@ -6801,6 +6943,7 @@ export class MazeScene extends Phaser.Scene {
     else if (this.spellsFull()) this.flashHint('Spells full', '#8f7cb3');
     else if (!wasPicking) {
       this.pickingOrb = true;
+      this.forget();
       this.hintTimer?.remove();
       this.hintTimer = undefined;
     }
