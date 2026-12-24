@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { heroLook, meet } from '../unlock';
+import { isNew, MeetKey, noteMet } from '../bestiary';
+import { MeetCard, Met, openMeetings } from '../meetCard';
 import { Friend, friendFor, friendInfo, friendOf, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
@@ -270,6 +272,9 @@ const MIRROR_GRACE_MS = 700; // nothing can hurt you for this long after you ste
 const SMOKE_REACH = 3; // walking steps the smoke spreads
 const SMOKE = 0x3b3649;
 const SMOKE_PUFF = 0x4a445b;
+const MEET_GRACE_MS = 700; // nothing can hurt you for this long after a first-meeting card
+const MEET_FROM_MS = 450; // the floor has opened by then, so a card doesn't come up over the dark
+const DOOR_CARD_MS = 260; // a false door shows its teeth first
 const INVULN_MS = 1000; // after a hit, no further hearts lost for this long
 const ENEMY_SAFE = 5; // enemies spawn at least this many walking steps from the start
 const GOBLIN_SIGHT = 4; // cells, straight down a corridor
@@ -533,6 +538,13 @@ export class MazeScene extends Phaser.Scene {
   private bombs = new Set<string>(); // unseen smoke bombs
   private doubleMet = false; // likewise for your double
   private fakes = new Map<string, Phaser.GameObjects.Image>(); // false doors
+  private meeting?: MeetCard; // a first-meeting card is open
+  private sprung: MeetKey[] = []; // what has just gone off, for a card about something you couldn't see before
+  private terrain = new Map<string, MeetKey>(); // the ground in each cell that has a card of its own: it opens once the cell is in sight
+  private here = 0; // ms played since you arrived
+  private kept: Dir | null = null; // a swipe that was under way as a card opened: it's made once the card closes
+  private early = true; // the finger on the screen went down before the card could be closed
+  private frozenAt = 0; // when setFrozen() stopped the clock
   private seenKinds = new Set<Kind>(); // new monsters met on this floor, noted for the title screen
   private facing: Dir | null = null; // the way you last swiped
   private runes = new Map<string, Phaser.GameObjects.Image>(); // shifting runes
@@ -759,6 +771,12 @@ export class MazeScene extends Phaser.Scene {
     this.doubleMet = false;
     this.fakes = new Map();
     this.seenKinds = new Set();
+    this.meeting = undefined;
+    this.sprung = [];
+    this.terrain = new Map();
+    this.here = 0;
+    this.kept = null;
+    this.early = true;
     this.facing = null;
     this.runes = new Map();
     this.trail = [[0, 0]];
@@ -960,16 +978,24 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
 
+    this.input.on('pointerdown', () => (this.early = !this.meeting?.lit));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (this.paused) return;
+      if (this.paused && !this.meeting) return;
       const dx = p.upX - p.downX;
       const dy = p.upY - p.downY;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
-      this.swipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N');
+      const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N';
+      if (!this.meeting) this.swipe(d);
+      else if (this.early) this.kept = d;
     });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       const map: Record<string, Dir> = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E' };
       if (this.choosing) return;
+      if (this.meeting) {
+        if (map[e.key]) this.kept = this.meeting.lit ? this.kept : map[e.key];
+        else if (['Escape', 'Enter', ' '].includes(e.key)) this.meeting.tap();
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         if (this.shopOpen) this.closeShop();
         else if (this.closeSmith) this.closeSmith();
@@ -1022,6 +1048,7 @@ export class MazeScene extends Phaser.Scene {
     this.shieldBubble.setPosition(this.player.x, this.player.y);
     this.showShelter();
     this.drawShadows(time);
+    this.meeting?.tick(time);
     if (this.paused || this.done) return;
     const ms = Math.min(delta, 100); // a frame after a long nap isn't time played
     this.log.ms += ms;
@@ -1030,6 +1057,13 @@ export class MazeScene extends Phaser.Scene {
     if (this.portalDue) {
       this.enterHoard();
       return;
+    }
+    this.here += ms;
+    if (this.here >= MEET_FROM_MS && this.greet()) return;
+    if (this.kept && !this.moving) {
+      const d = this.kept;
+      this.kept = null;
+      this.swipe(d);
     }
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
@@ -1216,7 +1250,7 @@ export class MazeScene extends Phaser.Scene {
     const traderNear = dist.has(`${this.traderX},${this.traderY}`);
     if (traderNear && !this.traderSeen) {
       this.traderSeen = true;
-      if (this.spellUi.size) this.flashHint('A trader! Glide into him to shop', '#ffd166');
+      if (this.spellUi.size && !isNew('trader')) this.flashHint('A trader! Glide into him to shop', '#ffd166');
     }
     if (traderNear && !this.traderMet) {
       this.traderMet = true;
@@ -1228,7 +1262,7 @@ export class MazeScene extends Phaser.Scene {
       const near = dist.has(`${this.smithX},${this.smithY}`);
       if (near && !this.smithSeen) {
         this.smithSeen = true;
-        if (this.spellUi.size) this.flashHint('The Runesmith! Glide into him', '#ffb066');
+        if (this.spellUi.size && !isNew('smith')) this.flashHint('The Runesmith! Glide into him', '#ffb066');
       }
       this.smith.setVisible(this.smithSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
@@ -1236,7 +1270,7 @@ export class MazeScene extends Phaser.Scene {
       const near = dist.has(`${this.twinsX},${this.twinsY}`);
       if (near && !this.twinsSeen) {
         this.twinsSeen = true;
-        if (this.spellUi.size) this.flashHint('The Twins! Glide into them', TWINS_TEXT);
+        if (this.spellUi.size && !isNew('twins')) this.flashHint('The Twins! Glide into them', TWINS_TEXT);
       }
       this.twins.setVisible(this.twinsSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
@@ -1245,7 +1279,7 @@ export class MazeScene extends Phaser.Scene {
       if (near && !this.vaultSeen) {
         this.vaultSeen = true;
         if (this.vaultSpot.fake && !this.vaultSpot.beaten) play('cheer');
-        if (this.spellUi.size) this.flashHint(this.hasKey ? 'The vault! Glide into it' : 'A locked vault! A glowing monster has the key', KEY_COLOR, 2600);
+        if (this.spellUi.size && !isNew('vault')) this.flashHint(this.hasKey ? 'The vault! Glide into it' : 'A locked vault! A glowing monster has the key', KEY_COLOR, 2600);
       }
       this.vault.setVisible(this.vaultSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
@@ -1253,7 +1287,7 @@ export class MazeScene extends Phaser.Scene {
       const near = dist.has(`${s.x},${s.y}`);
       if (near && !s.seen) {
         s.seen = true;
-        if (this.spellUi.size) this.flashHint('A goblin stall! Glide into it', strangeInfo('market').text);
+        if (this.spellUi.size && !isNew('hawker')) this.flashHint('A goblin stall! Glide into it', strangeInfo('market').text);
       }
       for (const o of [s.img, s.icon]) o?.setVisible(s.seen && !(s.sold && o === s.icon)).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
@@ -1262,7 +1296,7 @@ export class MazeScene extends Phaser.Scene {
     const outcastNear = dist.has(`${this.outcastX},${this.outcastY}`);
     if (outcastNear && !this.outcastSeen) {
       this.outcastSeen = true;
-      if (this.spellUi.size) this.flashHint('A stranger in rags... Glide into him', '#d9a6ff');
+      if (this.spellUi.size && !isNew('outcast')) this.flashHint('A stranger in rags... Glide into him', '#d9a6ff');
     }
     this.outcast.setVisible(this.outcastSeen).setAlpha(outcastNear ? 1 : 0.6).setDepth(outcastNear ? DEPTH_TRADER : DEPTH_FX);
   }
@@ -1330,11 +1364,84 @@ export class MazeScene extends Phaser.Scene {
 
   // Stops input, enemies, tweens and the clock (pause menu and shop).
   private setFrozen(on: boolean) {
+    // The clock's `now` runs on even while it's paused, so whatever ends at a set time is moved along with it.
+    if (on && !this.paused) this.frozenAt = this.time.now;
+    else if (!on && this.paused) {
+      const gone = this.time.now - this.frozenAt;
+      this.invulnUntil += gone;
+      this.shelterUntil += gone;
+      for (const e of this.enemies) {
+        e.spared += gone;
+        e.runs += gone;
+      }
+    }
     this.paused = on;
     this.recalling = false;
+    if (on) this.kept = null;
     if (on) this.tweens.pauseAll();
     else this.tweens.resumeAll();
     this.time.paused = on;
+  }
+
+  // ---- First meetings (src/bestiary.ts) ----
+
+  // Whatever is in your sight for the first time ever, nearest first. Being shown through the fog doesn't count, except for a rogue
+  // or a wizard about to strike from just past your light.
+  private strangers(): Met[] {
+    const found = new Map<MeetKey, Met & { far: number }>();
+    const add = (key: MeetKey, x: number, y: number, look: Partial<Met> = {}) => {
+      const far = this.sight.get(`${x},${y}`) ?? Infinity;
+      if (far < (found.get(key)?.far ?? Infinity) || !found.has(key)) found.set(key, { key, far, ...look });
+    };
+    for (const key of this.sprung) if (isNew(key)) add(key, this.px, this.py);
+    for (const e of this.enemies) {
+      if (e.dead || e.hidden) continue;
+      const clear = this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
+      if (!clear && !(e.kind === 'rogue' && e.hunt) && e.kind !== 'mage') continue;
+      if (isNew(e.kind)) add(e.kind, e.x, e.y);
+      if (e.champ && isNew('champion')) add('champion', e.x, e.y, { sprite: e.kind, glow: trickInfo(e.champ).color });
+    }
+    const spots: [MeetKey, Iterable<string>][] = [
+      ['spikes', this.spikes.keys()],
+      ['arrows', this.slits.map((s) => `${s.x},${s.y}`)],
+      ['vents', this.vents.keys()],
+      ['mirrors', this.glasses.keys()],
+      ['shiftRune', this.runes.keys()],
+      ['brimstone', this.brimstone.keys()],
+      ['trader', [`${this.traderX},${this.traderY}`]],
+      ['smith', this.smith ? [`${this.smithX},${this.smithY}`] : []],
+      ['twins', this.twins ? [`${this.twinsX},${this.twinsY}`] : []],
+      ['outcast', this.outcast ? [`${this.outcastX},${this.outcastY}`] : []],
+      ['vault', this.vault ? [`${this.vaultX},${this.vaultY}`] : []],
+      ['hawker', this.stalls.map((s) => `${s.x},${s.y}`)],
+    ];
+    for (const [key, cells] of spots) {
+      if (!isNew(key)) continue;
+      for (const cell of cells) if (this.sight.has(cell)) add(key, ...(cell.split(',').map(Number) as [number, number]));
+    }
+    if (this.terrain.size) for (const cell of this.sight.keys()) {
+      const key = this.terrain.get(cell);
+      if (key && isNew(key)) add(key, ...(cell.split(',').map(Number) as [number, number]));
+    }
+    return [...found.values()].sort((a, b) => a.far - b.far);
+  }
+
+  // Stops everything where it is, even in the middle of a glide, for a card about each. True if there was any.
+  private greet() {
+    const all = this.strangers();
+    this.sprung = [];
+    if (!all.length) return false;
+    const { recalling } = this;
+    this.setFrozen(true);
+    this.meeting = openMeetings(this, all, DEPTH_MENU, () => {
+      this.meeting = undefined;
+      const { kept } = this;
+      this.setFrozen(false);
+      this.kept = kept;
+      this.recalling = recalling;
+      this.invulnUntil = Math.max(this.invulnUntil, this.time.now + MEET_GRACE_MS);
+    });
+    return true;
   }
 
   private resume() {
@@ -1754,7 +1861,7 @@ export class MazeScene extends Phaser.Scene {
       // From here on he counts as used up in the save, so a reload can't give the chase another try.
       this.treasure.here = this.saved.treasure.here = false;
       this.save();
-      this.flashHint('A treasure goblin! Catch him!', '#ffd166', 2400);
+      if (!isNew('treasure')) this.flashHint('A treasure goblin! Catch him!', '#ffd166', 2400);
     }
     if (seen) this.treasureLost = 0;
     if (e.frozen > 0 || e.stunned > 0 || e.banished) return;
@@ -1895,7 +2002,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.kingMet || !this.enemyInSight(e) || !this.spellUi.size) return;
     this.kingMet = true;
     this.cue(e, 'squeal');
-    this.flashHint(`The rat king! Hit him ${KING_LIVES} times`, strangeInfo('rats').text, 2600);
+    if (!isNew('ratKing')) this.flashHint(`The rat king! Hit him ${KING_LIVES} times`, strangeInfo('rats').text, 2600);
   }
 
   // Something hit him, but not for the last time: he shakes off ice, calls more rats and runs. For a moment after that nothing counts.
@@ -2106,7 +2213,7 @@ export class MazeScene extends Phaser.Scene {
       if (e.kind !== 'double' || e.frozen > 0 || e.hexed > 0 || e.rising > 0 || e.banished || this.steps(e) > DOUBLE_REACH) continue;
       e.glide = MIRRORED[d];
       e.glided = 0;
-      if (this.doubleMet) continue;
+      if (this.doubleMet || isNew('double')) continue;
       this.doubleMet = true;
       this.flashHint('Your double! It mirrors every glide', '#c9d2ff');
     }
@@ -2853,6 +2960,7 @@ export class MazeScene extends Phaser.Scene {
 
   // No moves, spells or items until it wears off or something hits you.
   private freezePlayer() {
+    this.kept = null;
     this.chill = CHILL_MS * chillTimes(this.boons);
     this.player.setTint(0x9cc4ff);
     const size = this.cell * 0.9;
@@ -3084,6 +3192,7 @@ export class MazeScene extends Phaser.Scene {
       this.burst(img.x, img.y, [0x8a8496, 0x3d3850, 0xffb347], 14);
       this.tweens.add({ targets: img, alpha: 0, y: img.y + this.cell * 0.4, scaleY: s * 0.2, duration: 260, ease: 'Cubic.easeIn', onComplete: () => img.destroy() });
     });
+    this.time.delayedCall(DOOR_CARD_MS, () => this.sprung.push('falseDoor'));
     if (this.stepSure(() => {})) return;
     this.flashHint('A false door! Its flames hung upside down', '#ffb347', 2600);
     this.hurt('falseDoor');
@@ -3448,7 +3557,8 @@ export class MazeScene extends Phaser.Scene {
       this.tweens.add({ targets: puff, scale: 1.5, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => puff.destroy() });
     }
     shake(this, 140, 0.006);
-    this.flashHint(this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
+    this.sprung.push('smoke');
+    if (!isNew('smoke')) this.flashHint(this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
   }
 
   // What you can see from (cx, cy). Without a torch you see one step while in smoke, and only the near edge of it from outside.
@@ -3705,6 +3815,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.done || this.time.now < this.invulnUntil) return;
     this.thawPlayer();
     if (this.block(by)) return;
+    this.kept = null;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -6445,6 +6556,7 @@ export class MazeScene extends Phaser.Scene {
     this.keyUi?.destroy();
     this.keyUi = undefined;
     spot.shut = true;
+    noteMet('arena');
     const undo = countHit(this.log, 'arena', this.level, Math.min(ARENA_HEARTS, this.hearts - 1));
     this.saved.hearts = Math.max(1, before - ARENA_HEARTS);
     this.saveVault();

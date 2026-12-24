@@ -1,5 +1,6 @@
 // Whether the Phase 10 mode is open to the player, and whether they've seen it open (docs/ENDGAME_SPOILERS.md).
 import type { Theme } from './music';
+import { forgetDeep } from './bestiary';
 import { forgetFriend } from './friend';
 import { deepWins, forgetWinRecords, wins } from './run';
 import { Hero, savedHero, starKey } from './sprites';
@@ -40,6 +41,7 @@ export const heroLook = (hero: Hero = savedHero()) => (starlit() ? starKey(hero)
 /** Forgets every win and all that winning opened, so it can all be earned and seen again. A backup code from before brings it back. */
 export function forgetWins() {
   forgetWinRecords();
+  forgetDeep(); // after it, since that ends a run, which counts its kills
   store.remove(SEEN_KEY);
   store.remove(MET_KEY);
   localStorage.removeItem(STARLIT_KEY);

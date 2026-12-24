@@ -2,6 +2,7 @@
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
+import { countRun } from './bestiary';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { friendFor, FriendSpot } from './friend';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
@@ -178,6 +179,7 @@ export function endRun(c: Carry & { level?: number }, end: End) {
   addShards(shards);
   store.remove(saveKey(c.deep));
   c.log.end = end;
+  countRun(c.log);
   logRun(entryOf(c, end, shards, heroPlayed()));
 }
 

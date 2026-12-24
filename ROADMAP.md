@@ -625,7 +625,7 @@ Foundations
 - [x] Settings: replaces the difficulty button on the title screen. Holds difficulty, run history, backup, music, sound and screen shake
 - [x] End screen: says what killed you, and a "Run details" button opens a page with your build, time, swipes, kills, gold, hearts lost and to what, and one highlight
 - [x] Run history: totals at the top (runs, wins, deepest floor, deadliest monster, most used spell), then the runs. A tap opens the same details page
-- [ ] First-meeting cards: the game stops for a picture, a name and one line, the first time you see each monster, trap, person and boss. Everyone sees them all once, Matt too. Secret things show only a name, and a false door gets its card once it bites. Also starts the count of what you've met and killed, for the bestiary and feats
+- [x] First-meeting cards: the game stops for a picture, a name and one line, the first time you see each monster, trap, person and boss, even mid-glide. Everyone sees them all once, Matt too. Phase 10's show only a name, and a false door gets its card once it bites. No cards for items, strange floors, webs, the colosseum (it has its own page) or the lost heroes. A swipe under way is kept, and nothing can hurt you for 0.7s after a card. Also counts what you've met and killed for good (`mm.known`, in the backup code), filled in from the run log, for the bestiary and feats
 
 The maze
 - [ ] Snappier swipes: move as soon as the swipe is clear, not when the finger lifts, and remember one swipe made mid-glide. A hit forgets it

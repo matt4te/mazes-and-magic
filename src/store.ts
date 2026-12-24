@@ -18,6 +18,7 @@ export const askedChampion = practising ? params.get('champion') : null; // &cha
 export const askedStrange = practising ? params.get('strange') : null; // &strange: every floor from 11 is a strange one; &strange=dark picks which (src/strange.ts)
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 
+export const askedCards = practising && params.has('cards'); // &cards: nothing has been met yet, so every first-meeting card shows once more (src/bestiary.ts)
 export const askedMoose = practising && params.has('moose'); // &moose: Moose waits on every floor from 13 (src/friend.ts)
 export const askedMode = practising ? params.get('level') : null; // &level=chilling or locking: the difficulty (src/difficulty.ts)
 export const askedSeed = practising && /^\d{1,10}$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) : 0; // &seed=1234567890: that exact floor, with the difficulty and everyone it had (src/seed.ts). Only for the floor in the link

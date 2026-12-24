@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
+import { isNew } from '../bestiary';
+import { MeetCard, openMeetings } from '../meetCard';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
@@ -72,6 +74,7 @@ export class BattleScene extends Phaser.Scene {
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
   private pauseMenu!: Phaser.GameObjects.Container;
   private dealing?: Phaser.GameObjects.Container; // Satan's offer, over the buttons until you answer it
+  private meeting?: MeetCard; // a first-meeting card is open
   private closeBuild?: () => void; // set while "Your build" is open over the pause menu
 
   constructor(key = 'BattleScene') {
@@ -141,6 +144,7 @@ export class BattleScene extends Phaser.Scene {
     this.greed = 0;
     this.closeBuild = undefined;
     this.dealing = undefined;
+    this.meeting = undefined;
     this.clock = [];
     this.buttons = [];
   }
@@ -151,7 +155,9 @@ export class BattleScene extends Phaser.Scene {
     clearStop(this);
     this.cameras.main.fadeIn(500, 60, 0, 10);
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.closeBuild) this.closeBuild();
+      if (this.meeting) {
+        if (['Escape', 'Enter', ' '].includes(e.key)) this.meeting.tap();
+      } else if (e.key === 'Escape' && this.closeBuild) this.closeBuild();
       else if (e.key === 'Escape') this.setPaused(!this.pauseMenu?.visible);
       else if (this.dealing) return;
       else if (e.key === '0') this.act('staff');
@@ -235,13 +241,29 @@ export class BattleScene extends Phaser.Scene {
         play(this.voice());
         shake(this, 180, 0.008);
         this.breathe();
-        if (b.deal) this.offer();
-        else if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
-        else this.yourTurn(false);
-        if (fresh && b.potion > 0) this.drink();
+        this.greet(() => {
+          if (b.deal) this.offer();
+          else if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
+          else this.yourTurn(false);
+          if (fresh && b.potion > 0) this.drink();
+        });
       },
     });
     this.busy = true;
+  }
+
+  // The first time you face a boss, a card about him comes before your first turn. The colosseum's fighters have none.
+  private greet(go: () => void) {
+    const b = this.b!;
+    const key = b.boss as BossKey;
+    if (b.arena || !isNew(key)) {
+      go();
+      return;
+    }
+    this.meeting = openMeetings(this, [{ key }], DEPTH_MENU, () => {
+      this.meeting = undefined;
+      go();
+    });
   }
 
   // Boss sprites are drawn at twice the size of a maze monster's.
@@ -563,8 +585,9 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
-  update(_time: number, delta: number) {
-    if (this.b && !this.ended && !this.pauseMenu.visible) this.run.log.ms += Math.min(delta, 100);
+  update(time: number, delta: number) {
+    this.meeting?.tick(time);
+    if (this.b && !this.meeting && !this.ended && !this.pauseMenu.visible) this.run.log.ms += Math.min(delta, 100);
   }
 
   private act(action: Action) {

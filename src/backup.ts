@@ -2,6 +2,7 @@
 // Progress lives only in this browser, so this is the way to keep it safe, or to carry it to another device.
 // A code holds a version, a checksum (so half a code is refused) and the values below. Keep reading old versions.
 import { LAST_FLOOR } from './battle';
+import { cleanKnown, Known, mergeKnown, record } from './bestiary';
 import { Mode } from './difficulty';
 import { Friend, FRIENDS, rescue, rescued } from './friend';
 import { pagePanel } from './pagePanel';
@@ -11,7 +12,7 @@ import { forgetWins } from './unlock';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
-type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; heroes: Friend[]; levels: Partial<Record<Mode, Marks>> };
+type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; heroes: Friend[]; known: Known; levels: Partial<Record<Mode, Marks>> };
 // What each difficulty level but Gaming keeps for itself. Gaming's are the plain ones above, except that `wins` counts every level.
 type Marks = { shortcut: number; best: number; wins: number };
 const OTHERS: Mode[] = ['chilling', 'locking'];
@@ -47,6 +48,7 @@ function clean(raw: Record<string, unknown>): Progress {
     winXp: whole(raw.winXp), // missing from older codes, like the next
     deepWins: whole(raw.deepWins),
     heroes: FRIENDS.filter((f) => Array.isArray(raw.heroes) && raw.heroes.includes(f)),
+    known: cleanKnown(raw.known, whole(raw.wins) > 0), // missing from older codes
     levels,
   };
 }
@@ -62,6 +64,7 @@ const current = () =>
     winXp: store.get(WIN_XP_KEY),
     deepWins: store.get(DEEP_WINS_KEY),
     heroes: rescued(),
+    known: record(),
     levels: Object.fromEntries(OTHERS.map((mode) => [mode, { shortcut: store.get(modeKey(SHORTCUT_KEY, mode)), best: store.get(modeKey(BEST_KEY, mode)), wins: store.get(modeKey(WINS_KEY, mode)) }])),
   });
 
@@ -107,6 +110,7 @@ function restore(p: Progress) {
   put(WIN_XP_KEY, p.winXp ? String(p.winXp) : null);
   put(DEEP_WINS_KEY, p.deepWins ? String(p.deepWins) : null);
   p.heroes.forEach(rescue); // only ever adds, so a code from before a rescue can't lose anyone
+  mergeKnown(p.known, p.wins > 0);
 }
 
 const summary = (p: Progress) => {
