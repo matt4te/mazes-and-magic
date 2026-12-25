@@ -683,13 +683,13 @@ Early floors
 - The Waking Dark gets relics (one picked with the draft, done) and cursed chests (done), but no fork
 
 Variety
-- [ ] Alternate bosses, starting with three. Each can only turn up once you've beaten the usual boss there, and then it's a coin flip. The Evil Wizard takes the shapes of the bosses you met on that run
+- [x] Alternate bosses, starting with three. Each can only turn up once you've beaten the usual boss there in an earlier run, and then it's a coin flip. The Evil Wizard takes the shapes of the bosses you met on that run
 
 | Floor | Boss | Trick |
 |---|---|---|
-| 9 | Candle Monk | Lights a candle each turn, and four mean a huge blow. Every hit you land snuffs one |
-| 12 | Frost Queen | Do the same thing twice in a row and she freezes it for 3 turns |
-| 15 | Magma Wyrm | Dives under the lava, where only burning reaches it, then surfaces weak for 2 turns |
+| 9 | Candle Monk | Lights a candle each turn, two when he chants, and four mean a huge blow. Every hit you land snuffs one, until all four burn |
+| 12 | Frost Queen | Do the same thing again within 2 turns and she freezes it for 3 turns. A frozen weapon still hits for half |
+| 15 | Magma Wyrm | Dives under the lava for 2 turns, where only burning reaches him, then erupts and is weak for 2 turns |
 
 - [ ] Two more Outcast games. Rat race: swipe through a small maze before his rat gets through its own. Fireflies: tap 12 in 15 seconds, but not the wasps. No sliding puzzles: the Binding didn't click
 - [x] Redesign Bunny Girl (then Moon Girl), who looked too much like Sailor Moon: a white rabbit hood, a crescent moon for a bow and a quiver on her back

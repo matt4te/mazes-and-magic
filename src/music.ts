@@ -232,7 +232,7 @@ function mazeScore(depth: number): Score {
 
 // ---- Bosses: one driving theme in E minor, pitched differently for each ----
 
-const BOSS_SHIFT: Record<BossKey | 'arena', number> = { arena: 4, goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6, satan: -5 };
+const BOSS_SHIFT: Record<BossKey | 'arena', number> = { arena: 4, goblinKing: 0, spiderQueen: 2, lurker: -2, skeletonWarrior: 3, forgeGolem: -3, wraith: 1, mirrorWitch: 5, wizard: -4, timekeeper: -1, sleeper: -6, satan: -5, candleMonk: -1, frostQueen: 4, magmaWyrm: -2 };
 const BASS = [0, 0, 12, 0, 0, 12, 0, 1];
 const MARCH: { root: number; tune: (number | null)[] }[] = [
   { root: 40, tune: [76, _, _, 79, _, _, 78, _] },
@@ -265,6 +265,9 @@ function bossScore(boss: BossKey | 'arena'): Score {
       if (boss === 'arena' && (at === 4 || at === 6 || at === 7)) noise(o, { f: 1500, type: 'bandpass', q: 1.2, len: 0.07, vol: 0.5 }); // the crowd claps along
       if (boss === 'timekeeper' && at % 2 === 0) noise(o, { f: at % 4 ? 2600 : 3600, type: 'bandpass', q: 9, len: 0.03, vol: 0.45 }); // tick, tock
       if (boss === 'sleeper' && i % 16 === 0) noise(o, { f: 180, to: 520, type: 'bandpass', q: 1.5, len: 3.4, vol: 0.4, attack: 1.7 }); // one long breath
+      if (boss === 'candleMonk' && i % 32 === 0) for (const f of [bar.root + shift, bar.root + shift + 7, bar.root + shift + 12]) tone(o, { f: hz(f + 12), type: 'triangle', len: 3.2, vol: 0.05 }); // monks, humming
+      if (boss === 'frostQueen' && at % 2 === 1) tone(o, { f: hz(bar.root + BASS[at] + shift + 48), type: 'sine', len: 0.25, vol: 0.03 }); // icicles
+      if (boss === 'magmaWyrm' && i % 16 === 8) noise(o, { f: 90, to: 320, type: 'bandpass', q: 1, len: 1.4, vol: 0.4, attack: 0.7 }); // the lava heaves
       if (boss === 'satan' && at % 4 === 2) for (const f of [233, 349, 622]) tone(o, { f, type: 'triangle', len: 0.3, vol: 0.05 }); // a hammer on iron
       if (at === 0) pad(o, bar.root + 19 + shift, 1.9, 0.04);
       if (at % 4 === 0) tone(o, { f: 170, to: 50, type: 'triangle', len: 0.15, vol: 0.22 });

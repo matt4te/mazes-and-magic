@@ -15,7 +15,7 @@ import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
 import { killer } from '../history';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
-import { bossOn, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
+import { bossOn, foeOf, Foes, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
 import { addXp, applyCard, arrive, Carry, endRun, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
 import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, RUNES, Runes, runeTargets, SHELTER_MS, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
@@ -35,6 +35,7 @@ import { markPlayed } from '../games';
 import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
+import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
@@ -481,6 +482,7 @@ export class MazeScene extends Phaser.Scene {
   private floorLog!: FloorTally; // this floor's part of it
   private deep = false; // see Carry
   private seed!: SeedSpot; // this floor's number
+  private foes!: Foes; // the alternate bosses of this run
   private guests!: Guests; // who the number says was here at first, and who may have left since
   private held = new Set<string>(); // while the floor is made: cells of monsters that are gone for good, kept free so nothing else moves
   private star: Enemy | null = null; // the monster the champion is, or was
@@ -830,6 +832,7 @@ export class MazeScene extends Phaser.Scene {
     this.seed = cleanSeed(data.seed);
     if (this.seed.floor !== this.level) this.seed = this.rollSeed(this.seed);
     this.guests = guestsIn(this.seed.n);
+    this.foes = rollFoe(data.foes ?? {}, this.level, this.dice('boss'));
     this.held = new Set();
     this.star = null;
     this.kingMet = false;
@@ -949,6 +952,7 @@ export class MazeScene extends Phaser.Scene {
       champion: { ...this.champion },
       strange: { ...this.strange },
       fork: { ...this.fork },
+      foes: { ...this.foes },
       seed: { ...this.seed },
       perks: { ...this.perks },
       wind: this.wind,
@@ -8161,7 +8165,7 @@ export class MazeScene extends Phaser.Scene {
     if (boss) {
       // The door leads to the boss; the floor only counts once it's beaten.
       run.atBoss = true;
-      this.hintText.setText(`${named(this.level)} awaits...${this.leftBehind()}`).setColor('#ff8a80');
+      this.hintText.setText(`${named(foeOf(run)!)} awaits...${this.leftBehind()}`).setColor('#ff8a80');
     } else {
       recordFloor(run);
       run.hearts = heartsAfter(run, run.level);

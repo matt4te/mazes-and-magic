@@ -527,6 +527,34 @@ export const SOUNDS = {
     }
     noise(o, { f: 200, to: 1400, type: 'bandpass', q: 0.8, at: 0.8, len: 0.7, vol: 0.5, attack: 0.3 });
   },
+  // A low hum in fifths, and a candle catching.
+  candleMonk: (o) => {
+    for (const f of [98, 147, 196]) tone(o, { f, to: f * 0.97, type: 'sawtooth', len: 1, vol: 0.13 });
+    noise(o, { f: 500, to: 3000, type: 'bandpass', q: 1, at: 0.65, len: 0.35, vol: 0.5, attack: 0.08 });
+  },
+  // A cold little laugh, and ice creaking after it.
+  frostQueen: (o) => {
+    [1175, 1047, 1175, 880].forEach((f, i) => tone(o, { f, to: f * 0.92, type: 'triangle', at: i * 0.12, len: 0.12, vol: 0.2 }));
+    noise(o, { f: 5200, to: 1800, type: 'bandpass', q: 3, at: 0.45, len: 0.55, vol: 0.5, attack: 0.2 });
+    tone(o, { f: 2349, to: 1760, type: 'sine', at: 0.5, len: 0.5, vol: 0.08 });
+  },
+  // Rock grinding, then a roar with bubbles in it.
+  magmaWyrm: (o) => {
+    tone(o, { f: 60, to: 150, type: 'sawtooth', len: 0.4, vol: 0.3 });
+    for (const f of [150, 159]) tone(o, { f, to: f * 0.4, type: 'sawtooth', at: 0.35, len: 0.8, vol: 0.2 });
+    noise(o, { f: 400, to: 1300, type: 'bandpass', q: 0.9, at: 0.3, len: 0.8, vol: 0.8, attack: 0.15 });
+    for (let i = 0; i < 4; i++) tone(o, { f: 190 * vary(), to: 330, type: 'sine', at: 0.9 + i * 0.09, len: 0.08, vol: 0.2 });
+  },
+  candle: (o) => noise(o, { f: 700, to: 3400, type: 'bandpass', q: 1.2, len: 0.22, vol: 0.45, attack: 0.05 }),
+  snuff: (o) => {
+    noise(o, { f: 5000, to: 1500, type: 'highpass', len: 0.22, vol: 0.25 });
+    tone(o, { f: 440, to: 220, type: 'sine', len: 0.1, vol: 0.12 });
+  },
+  // Into the lava, or something hitting it.
+  splash: (o) => {
+    noise(o, { f: 900, to: 200, type: 'bandpass', q: 0.8, len: 0.45, vol: 0.8 });
+    for (let i = 0; i < 3; i++) tone(o, { f: 160 * vary(), to: 290, type: 'sine', at: 0.15 + i * 0.1, len: 0.09, vol: 0.2 });
+  },
   // He holds out his hand: a sweet chord with one wrong note in it.
   bargain: (o) => run(o, [294, 370, 440, 622], 0.11, { type: 'triangle', len: 0.7, vol: 0.15 }),
   // The deal is struck: a stamp, and a chain pulled tight.

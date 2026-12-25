@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, bossOn, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
 import { BossHero, joinsAfter, noteIntroduced } from '../heroes';
 import { introduce } from '../introduce';
 import { isNew } from '../bestiary';
@@ -46,10 +46,13 @@ const BOSS_SCALE = 9;
 const MONSTER_SCALE = 15; // for the colosseum's, which are drawn smaller
 const UNSEEN_ALPHA = 0.3;
 const VENOM = 0xa8f05a;
+const FROST = 0xa9ecf7;
+const FROST_TEXT = '#a9ecf7';
+const DEEP = 170; // how far down the Magma Wyrm goes
 const FORM_TINT = 0xe6b8ff; // the Evil Wizard's magic shows through every shape he takes
 
 type Bar = { title: Phaser.GameObjects.Text; fill: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text; status: Phaser.GameObjects.Text; width: number; max: number; shown: number };
-type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: Phaser.GameObjects.Text; desc: Phaser.GameObjects.Text };
+type ActionButton = { action: Action; box: Phaser.GameObjects.Container; wait: Phaser.GameObjects.Text; desc: Phaser.GameObjects.Text; bg: Frame; color: number };
 
 export class BattleScene extends Phaser.Scene {
   protected run!: Run;
@@ -67,6 +70,9 @@ export class BattleScene extends Phaser.Scene {
   private formBar!: Phaser.GameObjects.Rectangle; // what's left of the Evil Wizard's form
   private formLeft = 0;
   private awake = false; // whether the Sleeper on screen has its eyes open, which the rules can be a step ahead of
+  private candles: Phaser.GameObjects.Image[] = []; // the Candle Monk's
+  private lava!: Phaser.GameObjects.Container; // what shows of the Magma Wyrm while he's under
+  private sunk = false; // he is, on screen, which the rules can be a step ahead of
   private bossBar!: Bar;
   private heroBar!: Bar;
   private intentBox!: Frame;
@@ -98,7 +104,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   protected place(): HallKey {
-    return bossOn(this.run.level) ?? 'goblinKing';
+    return foeOf(this.run) ?? 'goblinKing';
   }
 
   protected opening(fresh: boolean) {
@@ -152,6 +158,8 @@ export class BattleScene extends Phaser.Scene {
     this.dealing = undefined;
     this.meeting = undefined;
     this.clock = [];
+    this.candles = [];
+    this.sunk = false;
     this.buttons = [];
   }
 
@@ -215,6 +223,14 @@ export class BattleScene extends Phaser.Scene {
     this.looks = shape(b);
     this.boss = this.add.image(BOSS_X, BOSS_Y, BOSSES[this.looks].sprite).setScale(this.foeScale());
     this.plainBoss();
+    this.candles = Array.from({ length: CANDLES }, (_, i) => this.add.image(BOSS_X + (i - (CANDLES - 1) / 2) * 100, BOSS_Y + 152, 'candleOut').setScale(4));
+    this.showCandles(b.candles);
+    const pool = this.add.ellipse(0, 0, 340, 74, 0xff7a2a).setStrokeStyle(7, 0xffe27a);
+    const fin = this.add.image(-60, -38, 'wyrmFin').setScale(6);
+    this.lava = this.add.container(BOSS_X, BOSS_Y + 130, [pool, fin]).setVisible(false);
+    this.tweens.add({ targets: fin, x: 60, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: pool, scaleX: 1.05, scaleY: 0.92, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (submerged(b)) this.setSunk(true);
     this.hero = this.add.image(HERO_X, HERO_Y, heroLook()).setScale(224 / SPRITE_SIZE);
     this.decoy = this.add.image(HERO_X + 118, HERO_Y + 36, heroLook()).setScale(150 / SPRITE_SIZE).setTint(0xf0d79a).setAlpha(0.9).setVisible(b.decoy > 0);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
@@ -279,6 +295,35 @@ export class BattleScene extends Phaser.Scene {
 
   private breathe() {
     this.tweens.add({ targets: this.boss, scaleY: this.foeScale() * 0.967, duration: sleeps(this.b!) ? 1700 : 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  // The row of candles at the Candle Monk's feet, for him or the Evil Wizard in his shape.
+  private showCandles(lit: number) {
+    const shown = !!BOSSES[this.looks].candles;
+    this.candles.forEach((c, i) => {
+      const key = i < lit ? 'candleLit' : 'candleOut';
+      if (shown && c.visible && c.texture.key !== key) this.burst(c.x, c.y - 20, key === 'candleLit' ? 0xffb347 : 0x8a8490, 7);
+      c.setVisible(shown).setTexture(key);
+    });
+  }
+
+  private setSunk(on: boolean) {
+    this.sunk = on;
+    this.lava.setVisible(on);
+    this.boss.setAlpha(on ? 0 : 1);
+  }
+
+  // The Magma Wyrm bursts out of the lava.
+  private async surface() {
+    if (!this.sunk) return;
+    this.setSunk(false);
+    play('splash');
+    play('magmaWyrm');
+    this.burst(BOSS_X, BOSS_Y + 110, 0xff8a2a, 34);
+    this.ring(BOSS_X, BOSS_Y + 60, 0xffe27a);
+    shake(this, 320, 0.013);
+    this.boss.setPosition(BOSS_X, BOSS_Y + DEEP);
+    await this.tween({ targets: this.boss, y: BOSS_Y, duration: 300, ease: 'Back.easeOut' });
   }
 
   // The Evil Wizard, in a shape that isn't his own.
@@ -395,7 +440,9 @@ export class BattleScene extends Phaser.Scene {
     this.burst(BOSS_X, BOSS_Y, 0xc77dff, 26);
     this.ring(BOSS_X, BOSS_Y, 0xff6ad8);
     await this.tween({ targets: this.boss, scaleX: 0, x: BOSS_X, y: BOSS_Y, alpha: 1, duration: 220, ease: 'Cubic.easeIn' });
+    this.setSunk(false);
     this.looks = to;
+    this.showCandles(this.b!.candles);
     this.boss.setTexture(BOSSES[to].sprite);
     this.plainBoss();
     await this.tween({ targets: this.boss, scaleX: BOSS_SCALE, duration: 320, ease: 'Back.easeOut' });
@@ -437,7 +484,7 @@ export class BattleScene extends Phaser.Scene {
       const desc = this.label(-w / 2 + 18, 21, info, 21, '#e9d8ff').setOrigin(0, 0.5);
       const wait = this.label(w / 2 - 16, -20, '', 22, '#ffd166').setOrigin(1, 0.5);
       const mark = action === 'staff' ? [] : [action, this.known(action)?.with].flatMap((s) => (s && this.b!.runes[s]) ?? []).map((rune, i) => this.add.image(-w / 2 + 14 + i * 24, -h / 2 + 12, runeInfo(rune).icon).setScale(1.7));
-      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait, ...mark]), wait, desc });
+      this.buttons.push({ action, box: this.add.container(x, y, [bg, icon, title, desc, wait, ...mark]), wait, desc, bg, color });
     };
     spells.forEach((k, i) => {
       const { key } = k;
@@ -516,14 +563,14 @@ export class BattleScene extends Phaser.Scene {
     const hint = knownOf(this.run.spells, 'reveal') ? 'Reveal would expose it' : 'Watch for the moment he vanishes';
     this.intentName.setText(shown ? `Next: ${move.name}` : 'Next: ???');
     this.intentInfo
-      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : move.venom ? ', then venom' : move.stirs ? ', and it stirs' : ' to you'}` : moveInfo(b))
+      .setText(!shown ? hint : n > 0 ? `${n} damage${move.locks ? ', locks a spell' : move.venom ? ', then venom' : move.stirs ? ', and it stirs' : move.lights ? ', lights one' : move.snuffs ? ". You can't snuff it" : ' to you'}` : moveInfo(b))
       .setColor(!shown ? '#cbbbe8' : n > 0 ? '#ff8a80' : '#ffd166')
       .setFontSize(shown && n > 0 ? 24 : 21);
     this.intentBox.look({ trim: big ? 0xff3b4e : !shown || n > 0 ? VIOLET : GOLD, heavy: big });
     if (clocked(b)) this.showClock();
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
-    this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
+    this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, !!BOSSES[shape(b)].candles && `Candles ${b.candles}/${CANDLES}`, submerged(b) && 'Under the lava', b.worn > 0 && `Worn out ${b.worn} · Takes x${WORN_HURT}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
     this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
@@ -535,7 +582,7 @@ export class BattleScene extends Phaser.Scene {
     else this.setForm(b.form?.hp ?? 0);
     this.setBar(this.bossBar, b.bossHp);
     this.setBar(this.heroBar, b.hp);
-    for (const { action, box, wait, desc } of this.buttons) {
+    for (const { action, box, wait, desc, bg, color } of this.buttons) {
       desc.setText(this.describe(action));
       const left = action === 'staff' ? 0 : (b.cooldowns[action] ?? 0);
       const sealed = b.sealed.includes(action as Spell);
@@ -544,6 +591,12 @@ export class BattleScene extends Phaser.Scene {
       const echo = action === 'staff' ? undefined : [action, this.known(action)?.with].find((s) => s && b.runes[s] === 'echo');
       if (echo && !wait.text) wait.setText(echoing(b, echo) ? 'Echo next!' : `Echo ${b.casts[echo] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo('echo').text);
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
+      // Frost: what the Frost Queen has frozen, and what she would freeze if you did it now.
+      const iced = b.iced[action] ?? 0;
+      const soon = !iced && ready(b, action) && wouldFreeze(b, action);
+      if (iced) wait.setText(action === 'staff' ? `Half damage, ${iced}` : `Frozen ${iced}`).setColor(FROST_TEXT);
+      else if (soon) wait.setText('Too soon').setColor(FROST_TEXT);
+      bg.look({ trim: iced || soon ? FROST : color });
       box.setAlpha(this.busy ? 0.5 : ready(b, action) ? 1 : 0.4);
     }
   }
@@ -575,6 +628,13 @@ export class BattleScene extends Phaser.Scene {
       const halved = stops ? Math.round(n / 2) : n;
       return kind === 'hit' ? `If copied: hits you for ${halved}` : kind === 'guard' ? `If copied: boss absorbs ${n}` : `If copied: you deal ${n}% less`;
     }
+    if (submerged(b)) {
+      const reach = "Can't reach him down there";
+      if (fused && fused.with !== 'ember' && fused.key !== 'ward' && fused.with !== 'decoy') return "Its hits can't reach him";
+      if (!fused && (action === 'staff' || action === 'blast' || action === 'drain')) return reach;
+      if (action === 'lightning' && !fused) return b.burn.turns > 0 && knownOf(spells, 'ember') ? 'Only the burn reaches him' : reach;
+    }
+    if (action === 'banish' && !fused && (b.move === 'dive' || b.move === 'spit')) return "Would strike while he's under";
     if (action === 'staff') return `${weaponHit(b, playerLevel)} damage, always ready`;
     if (fused) return fused.with === 'freeze' && clocked(b) ? fusedText(b, fused).replace('Stops its move', 'Stops the clock') : fusedText(b, fused);
     if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, hitBonus(b, action)).replace('cancels its move', 'stops the clock');
@@ -589,6 +649,7 @@ export class BattleScene extends Phaser.Scene {
   // See-through while faded, and while out of sight before a backstab.
   private bossAlpha() {
     const b = this.b!;
+    if (this.sunk) return 0;
     return b.bossHp > 0 && (b.faded > 0 || BOSSES[shape(b)].moves[b.move].unseen) ? UNSEEN_ALPHA : 1;
   }
 
@@ -602,6 +663,9 @@ export class BattleScene extends Phaser.Scene {
     else if (soon?.tolls) this.message.setText('He winds the clock. Next turn, everything on it lands at once!');
     else if (prompt && b.awake > 0) this.message.setText(b.awake === 1 ? 'One more blow, then it sleeps. Your move!' : `It's awake for ${b.awake} more blows, and your hits do double!`);
     else if (prompt && b.waking >= WAKE_FULL * 0.6) this.message.setText('It stirs. A big hit will wake it! Your move!');
+    else if (prompt && b.move === 'vigil') this.message.setText('All the candles burn. Block the blow, or dodge it!');
+    else if (prompt && b.move === 'erupt') this.message.setText('He comes up this turn, with a great blow. Your move!');
+    else if (prompt && b.worn > 0) this.message.setText('He is worn out. Hit him hard!');
     else if (prompt) this.message.setText('Your move!');
     this.refresh();
   }
@@ -619,6 +683,11 @@ export class BattleScene extends Phaser.Scene {
       play('deny');
       if (this.b.sealed.includes(action as Spell)) {
         this.message.setText(`You bargained ${this.nameOf(action as Spell)} away for this fight`);
+        return;
+      }
+      const iced = this.b.iced[action] ?? 0;
+      if (iced) {
+        this.message.setText(`${this.nameOf(action as Spell)} is frozen for ${iced} turn${iced === 1 ? '' : 's'}`);
         return;
       }
       const shut = locked(this.b, action);
@@ -652,7 +721,7 @@ export class BattleScene extends Phaser.Scene {
   // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor: the run is won.
   protected reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
-    this.joining = joinsAfter(rest.level, rest.heroesMet);
+    this.joining = rest.foes?.[rest.level] ? undefined : joinsAfter(rest.level, rest.heroesMet); // introductions show the usual boss (src/introduce.ts)
     if (this.joining) rest.heroesMet = [...rest.heroesMet, this.joining];
     recordFloor(rest);
     this.shortcut = earnShortcut(this.run);
@@ -838,6 +907,20 @@ export class BattleScene extends Phaser.Scene {
           await this.bolt(0xb98ad6, e.stirs ? 40 : 26, true);
           break;
         }
+        if (e.dives) {
+          play('splash');
+          this.burst(BOSS_X, BOSS_Y + 120, 0xff8a2a, 22);
+          await this.tween({ targets: this.boss, y: BOSS_Y + DEEP, alpha: 0, duration: 420, ease: 'Cubic.easeIn' });
+          this.setSunk(true);
+          await this.wait(450);
+          break;
+        }
+        if (e.surfaces) await this.surface();
+        else if (e.under) {
+          play('splash');
+          await this.bolt(0xff7a2a, 30, true);
+          break;
+        }
         play(e.attack ? 'lunge' : clocked(this.b!) ? 'tick' : this.bossAlpha() < 1 ? 'vanish' : 'bossWindup');
         if (e.attack) {
           await this.tween({ targets: this.boss, x: HERO_X + 130, y: HERO_Y - 110, alpha: 1, duration: 260, ease: 'Back.easeIn' });
@@ -878,6 +961,39 @@ export class BattleScene extends Phaser.Scene {
         this.burst(BOSS_X, BOSS_Y, 0xff8a2a, 26);
         this.float(BOSS_X, BOSS_Y - 130, 'Cracked!', '#ffb36b', 52);
         await this.wait(700);
+        break;
+      case 'candles':
+        play(e.lit ? 'candle' : 'snuff');
+        this.showCandles(e.n);
+        await this.wait(e.lit ? 320 : 140);
+        break;
+      case 'vigil':
+        this.message.setText('Every candle burns! His great blow is next.');
+        play('bossWindup');
+        this.cameras.main.flash(220, 255, 190, 90);
+        for (const c of this.candles) this.ring(c.x, c.y - 20, 0xffb347);
+        await this.wait(1000);
+        break;
+      case 'froze': {
+        const name = e.action === 'staff' ? WEAPONS[this.b!.weapon].name : this.nameOf(e.action);
+        play('freeze');
+        this.message.setText(e.action === 'staff' ? `Too soon! Your ${name} freezes, and hits half as hard` : `Too soon! ${boss} freezes your ${name}`);
+        this.float(HERO_X, HERO_Y - 60, `${name} frozen`, FROST_TEXT, 40);
+        this.burst(HERO_X, HERO_Y, FROST, 16);
+        await this.wait(900);
+        break;
+      }
+      case 'missed':
+        play('splash');
+        this.burst(BOSS_X, BOSS_Y + 120, 0xff8a2a, 10);
+        this.float(BOSS_X, BOSS_Y + 40, "Can't reach him", '#ffb36b', 38);
+        await this.wait(420);
+        break;
+      case 'worn':
+        await this.surface(); // if he was frozen as he came up
+        this.message.setText(`${boss} is worn out. Hit him now!`);
+        this.float(BOSS_X, BOSS_Y - 60, `Hits x${WORN_HURT}`, '#ffd166', 50);
+        await this.wait(850);
         break;
       case 'bitten':
         play('venom');
@@ -1033,6 +1149,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'won':
         this.message.setText(`${boss} falls!`);
+        await this.surface(); // a burn can end him under the lava
         stopMusic();
         this.tweens.killTweensOf(this.boss);
         // The last blow hangs for a beat, then the boss comes apart.
@@ -1192,7 +1309,7 @@ export class BattleScene extends Phaser.Scene {
     if (next.boons.spoils) lines.push('Spoils: a shield');
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
-    this.showEnd(`${bossName(this.run.level)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);
+    this.showEnd(`${bossName(this.b!.boss as BossKey)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);
   }
 
   // It looks like the end of the run. The next floor is saved already, so closing the game here loses nothing.
@@ -1217,7 +1334,7 @@ export class BattleScene extends Phaser.Scene {
     openRunEnd(this, {
       title: 'Your run is over',
       color: '#ff8a80',
-      line: `${named(this.run.level)} beat you on floor ${this.run.level}`,
+      line: `${named(this.b!.boss as BossKey)} beat you on floor ${this.run.level}`,
       run: this.run,
       depth: DEPTH_MENU,
     });

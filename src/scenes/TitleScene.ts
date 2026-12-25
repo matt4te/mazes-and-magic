@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { bossName, bossOn } from '../battle';
+import { bossName, foeOf } from '../battle';
 import { readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
 import { openHelp } from '../helpPage';
@@ -130,7 +130,7 @@ export class TitleScene extends Phaser.Scene {
       this.markStar();
     }
 
-    const boss = run?.atBoss && bossOn(run.level) ? bossName(run.level) : null;
+    const boss = run?.atBoss && foeOf(run) ? bossName(foeOf(run)!) : null;
     const prompt = this.add.text(360, 1060, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '36px' : '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     // A saved run keeps its own level, so say so when you've picked another since.

@@ -1,10 +1,11 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
-import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
+import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, foeOf, Foes, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { countRun } from './bestiary';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
 import { championFor, ChampionSpot, rollChampion } from './champion';
+import { askedFoes, cleanFoes } from './foes';
 import { forkFor, ForkSpot } from './fork';
 import { friendFor, friendOn, FriendSpot } from './friend';
 import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from './heroes';
@@ -49,6 +50,7 @@ export type Carry = {
   champion: ChampionSpot; // the floor this zone's champion is on, and its trick
   strange: StrangeSpot; // whether this floor has a twist, and which
   fork: ForkSpot; // where the stairs split in this zone, and the doors you're at (src/fork.ts)
+  foes: Foes; // the alternate bosses it has met, by floor, the one behind this floor's door included (src/foes.ts)
   seed: SeedSpot; // the number the floor is made from (src/seed.ts), rolled in MazeScene as you reach it
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
@@ -274,6 +276,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     champion,
     strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor, champion.floor]),
     fork: forkFor(from?.floor ?? 1),
+    foes: askedFoes(),
     seed: noSeed(),
     perks,
     wind: !!perks.wind,
@@ -413,7 +416,7 @@ export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.b
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
   const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
-  return startBattle(run.level, run.hearts, run.playerLevel, { ...fightPerks(run), match: matching(run.level, mode, ZONE_FLOORS, build) });
+  return startBattle(run.level, run.hearts, run.playerLevel, { ...fightPerks(run), foes: run.foes, match: matching(run.level, mode, ZONE_FLOORS, build) });
 }
 
 // Opens the spell slots a boss on this floor earns. Runs saved when bosses stood elsewhere catch up here too.
@@ -559,6 +562,7 @@ export function loadRun(deep = false): Run | null {
       champion,
       strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor, champion.floor]),
       fork: forkFor(level, r.fork, deep),
+      foes: cleanFoes(r.foes),
       seed: cleanSeed(r.seed),
       perks,
       wind: r.wind ?? false,
@@ -588,7 +592,7 @@ export function loadRun(deep = false): Run | null {
       relicTurns: r.relicTurns ?? 0,
       log: cleanTally(r.log, level),
     };
-    const boss = bossOn(run.level);
+    const boss = foeOf(run);
     if (r.atBoss && boss) {
       run.atBoss = true;
       const b = r.battle;

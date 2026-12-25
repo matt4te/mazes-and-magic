@@ -20,6 +20,9 @@ const HALLS: Record<HallKey, Hall> = {
   wizard: { dark: 0x0c0614, brick: 0x3d2450, brickDark: 0x311c42, mortar: 0x180c24, cap: 0x8d6aa6, tiles: [0x33213f, 0x3a2648, 0x2c1c38], grout: 0x170d20, trim: 0xffd166, banner: 0x7a1a5c, light: 0xff6ad8, deep: 0x0a0414 },
   timekeeper: { dark: 0x060816, brick: 0x2f3a78, brickDark: 0x263064, mortar: 0x121835, cap: 0x8f9fd8, tiles: [0x1f2750, 0x252e5c, 0x1b2247], grout: 0x0f1430, trim: 0xffd98a, banner: 0x27357e, light: 0x8fd0ff, deep: 0x070a1e },
   sleeper: { dark: 0x0a1016, brick: 0x3c5a66, brickDark: 0x314b56, mortar: 0x1a2a32, cap: 0xc98fa6, tiles: [0x283b46, 0x2e434f, 0x23343e], grout: 0x16232a, trim: 0xffd3dc, banner: 0x6a4378, light: 0xff9fc0, deep: 0x0e1a24 },
+  candleMonk: { dark: 0x120a0c, brick: 0x6a4238, brickDark: 0x57352e, mortar: 0x2c1916, cap: 0xc79a72, tiles: [0x4a3029, 0x52362e, 0x412a24], grout: 0x251613, trim: 0xffd98a, banner: 0x7a2f2a, light: 0xffc45c, deep: 0x1e0f0e },
+  frostQueen: { dark: 0x081220, brick: 0x3f6f98, brickDark: 0x345d82, mortar: 0x1a3350, cap: 0xc4e8f6, tiles: [0x325878, 0x3a6486, 0x2b4d6b], grout: 0x182f46, trim: 0xe8fbff, banner: 0x2f5fb0, light: 0xa9ecf7, deep: 0x0c1c34 },
+  magmaWyrm: { dark: 0x140807, brick: 0x4a2c2e, brickDark: 0x3c2326, mortar: 0x1e1012, cap: 0x9a5f4c, tiles: [0x33201f, 0x3b2524, 0x2b1a1a], grout: 0x190d0d, trim: 0xffb03a, banner: 0x8a2a1a, light: 0xff6a22, deep: 0x2a0c06 },
   satan: { dark: 0x120406, brick: 0x5e2024, brickDark: 0x4a181d, mortar: 0x22090c, cap: 0xb0685a, tiles: [0x2e171b, 0x361b1f, 0x271317], grout: 0x170a0c, trim: 0xffc25a, banner: 0x8a1420, light: 0xff5a2a, deep: 0x200606 },
 };
 /** The colour of a boss's torchlight. */
@@ -207,6 +210,57 @@ const NOOKS: Record<HallKey, Nook> = {
     }
     return blend(0x16303e, 0x8a5a86, Math.floor(Math.max(0, (y - 45) / 50 + noise(x, y) * 0.06) * 8) / 8);
   },
+  // An altar of candles, tier on tier, with wax run down the front of it.
+  candleMonk: (x, y) => {
+    const dx = x + 0.5 - NOOK.x;
+    for (const [top, wide, shift] of [[98, 33, 0], [84, 26, 4], [70, 17, 0]]) {
+      if (Math.abs(dx) < wide && y >= top && y < top + 14) {
+        const run = 2 + noise(Math.floor(x / 2), top) * 7;
+        return y < top + run ? (y === top ? 0xfff6e0 : 0xdcc79c) : y > top + 12 ? 0x2c1916 : 0x6e4a34;
+      }
+      const at = (((dx + shift + 100) % 8) + 8) % 8;
+      const i = Math.floor((dx + shift + 100) / 8);
+      const tall = 4 + Math.floor(noise(i, top + 3) * 5);
+      if (Math.abs(dx) < wide - 2 && y < top && y >= top - tall - 4) {
+        if (y >= top - tall) return at >= 2 && at < 5 ? (at < 3 ? 0xfff6e0 : 0xd9c7a0) : undefined;
+        const up = top - tall - y; // the flame, 1 to 4
+        if (at >= 3 && at < 4 && up <= 4) return up > 3 ? 0xff8a3a : up > 1 ? 0xfff3a0 : 0xffb347;
+        if (up === 2 && at >= 2 && at < 5) return 0xffb347;
+      }
+    }
+    return undefined;
+  },
+  // Her window: spears of ice above and below, and snow over far mountains.
+  frostQueen: (x, y) => {
+    const dx = x + 0.5 - NOOK.x;
+    const spear = (from: number, seed: number) => {
+      const i = Math.floor((x + from) / 7);
+      const mid = Math.abs((((x + from) % 7) + 7) % 7 - 3);
+      return [(10 + noise(i, seed) * 20) * (1 - mid / 4), (((x + from) % 7) + 7) % 7] as const;
+    };
+    const [down, a] = spear(0, 11);
+    if (y - 46 - Math.abs(dx) * 0.12 < down) return a < 3 ? 0xe8fbff : a < 5 ? 0xa9ecf7 : 0x5fb8e6;
+    const [up, b] = spear(3, 12);
+    if (112 - y < up * 0.8) return b < 3 ? 0xffffff : b < 5 ? 0xa9ecf7 : 0x4f9fd8;
+    if (noise(x, y + 13) < 0.03) return 0xffffff;
+    const peak = 84 + Math.abs((((dx + 60) % 30) + 30) % 30 - 15) * 1.1 - (Math.abs(dx) < 15 ? 8 : 0);
+    if (y > peak) return y < peak + 4 ? 0xdff2fb : 0x3a5f94;
+    return blend(0x16305c, 0x7fc4e8, Math.floor(Math.max(0, (y - 48) / 48 + noise(x, y) * 0.07) * 8) / 8);
+  },
+  // The heart of a volcano: lava falling down black rock into a lake of it.
+  magmaWyrm: (x, y) => {
+    const dx = x + 0.5 - NOOK.x;
+    const heat = (v: number) => (v > 0.75 ? 0xfff0b0 : v > 0.5 ? 0xffb03a : v > 0.25 ? 0xff7a2a : 0xc43a1c);
+    const wave = 94 + Math.sin(x / 5) * 1.6;
+    if (y > wave) return y < wave + 1.5 ? 0xfff0b0 : noise(Math.floor(x / 5), Math.floor(y / 2)) < 0.22 ? 0x5a1c14 : heat(0.85 - (y - wave) / 22 + noise(Math.floor(x / 3), y) * 0.25);
+    for (const [at, wide] of [[-19, 5], [4, 3], [22, 4]]) {
+      const d = Math.abs(dx - at - Math.sin(y / 8 + at) * 1.5);
+      if (d < wide) return heat(0.95 - d / wide * 0.6 + noise(x, Math.floor(y / 3)) * 0.2);
+      if (d < wide + 1.5) return 0x7a2416;
+    }
+    const rock = noise(Math.floor((x + Math.floor(y / 6) * 3) / 7), Math.floor(y / 6));
+    return blend(0x1c0f12, 0x4a2a2a, rock * 0.8 + (y % 6 === 0 ? 0.2 : 0));
+  },
   // His gates, thrown open on a sea of fire, with black spires far off across it.
   satan: (x, y) => {
     const dx = x + 0.5 - NOOK.x;
@@ -286,7 +340,7 @@ export function makeBossHall(scene: Phaser.Scene, boss: HallKey) {
     if (out < 0) {
       const c = NOOKS[boss](x, y, h);
       const back = blend(h.deep, h.light, step(pool(x, y, NOOK.x, 92, 50) * 0.3, x, y));
-      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' || boss === 'mirrorWitch' || boss === 'timekeeper' || boss === 'sleeper' || boss === 'satan' ? c : blend(lit(c, x, y), c, 0.35);
+      return out > -2 ? blend(c ?? back, 0x0b0813, 0.6) : c === undefined ? back : boss === 'wraith' || boss === 'wizard' || boss === 'forgeGolem' || boss === 'mirrorWitch' || boss === 'timekeeper' || boss === 'sleeper' || boss === 'satan' || boss === 'magmaWyrm' || boss === 'frostQueen' ? c : blend(lit(c, x, y), c, 0.35);
     }
     if (out < 5) {
       if (out < 1 || out >= 4) return 0x0b0813;

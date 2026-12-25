@@ -18,7 +18,7 @@
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Mode, modeInfo } from '../src/difficulty';
-import { Action, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
+import { Action, ALTERNATES, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, foeOf, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
 import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, makeHoard } from '../src/hoard';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
@@ -48,6 +48,7 @@ const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
 let SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
 const GUARDS: Action[] = ['ward', 'freeze', 'blink', 'decoy'];
+const FOES = process.env.ALT ? ALTERNATES : {}; // ALT=1: the alternate bosses, on their floors and among the Evil Wizard's shapes
 const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
 
 const MAXED = !!process.env.BOONS;
@@ -133,7 +134,7 @@ function answer(b: Battle, held: Known[], level: number) {
   answerDeal(b, DEAL ? DEAL === 'yes' : after(true) > after(false));
 }
 
-const fight = (floor: number, set: Spell[], perks = {}) => play(startBattle(floor, 3, 1 + levelUps(floor), perks), loadout(set, floor), 1 + levelUps(floor));
+const fight = (floor: number, set: Spell[], perks = {}) => play(startBattle(floor, 3, 1 + levelUps(floor), { ...perks, foes: FOES }), loadout(set, floor), 1 + levelUps(floor));
 
 function play(b: Battle, held: Known[], level: number) {
   for (let turn = 1; turn < 300; turn++) {
@@ -149,7 +150,7 @@ function play(b: Battle, held: Known[], level: number) {
 }
 
 for (let floor = RUNS || ARENA || HOARD || NORMAL || FUSING ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
-  const boss = bossOn(floor);
+  const boss = foeOf({ level: floor, foes: FOES });
   if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
   const rate = (set: () => Spell[], perks: object) => {
@@ -588,7 +589,7 @@ if (NORMAL) {
         cards = 0;
         const build = { spells: c.spells, runes: Object.keys(c.runes).length, level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
         const match = MATCHED ? matching(floor, MODE, ZONE_FLOORS, build) : 1;
-        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL, match });
+        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL, match, foes: FOES });
         const f = play(b, c.spells, level);
         fights.push({ power: power(build), match, turns: f.turn, floor, won: Number(f.won), ranks: c.spells.reduce((sum, k) => sum + k.rank * (k.with ? 2 : 1), 0), held: c.spells.length, pairs: pairsIn(c.spells).length, trios: triosIn(c.spells).length, fused, runes: Object.keys(c.runes).length, sharp: boonSharp(boons), hp: p.hp + boonHp(boons), level, full: p.hearts, short: p.hearts - hearts, weapon: p.weapon, quick: Number(p.quick), wind: Number(p.wind), spent: Number(p.wind && !wind), potion: Number(potion) });
         rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });
@@ -613,7 +614,7 @@ if (NORMAL) {
       const at = all.map((r) => r[i]);
       const mean = (of: (r: (typeof at)[number]) => number) => at.reduce((sum, r) => sum + of(r), 0) / n;
       const floor = (i + 1) * ZONE_FLOORS;
-      console.log(`  F${String(floor).padEnd(2)} ${bossOn(floor)!.padEnd(15)} beaten ${String(Math.round(100 * mean((r) => Number(r.won)))).padStart(3)}%  all so far ${String(Math.round((100 * all.filter((r) => r.slice(0, i + 1).every((x) => x.won)).length) / n)).padStart(3)}%  ${mean((r) => r.turns).toFixed(0).padStart(2)} turns  ranks ${mean((r) => r.ranks).toFixed(1).padStart(4)}  boons ${mean((r) => r.boons).toFixed(1)}  fused ${mean((r) => r.fused).toFixed(1)}  runes ${mean((r) => r.runes).toFixed(1)}  level ${mean((r) => r.level).toFixed(0)}  hearts ${mean((r) => r.hearts).toFixed(1)}  gold left ${mean((r) => r.gold).toFixed(0)}`);
+      console.log(`  F${String(floor).padEnd(2)} ${foeOf({ level: floor, foes: FOES })!.padEnd(15)} beaten ${String(Math.round(100 * mean((r) => Number(r.won)))).padStart(3)}%  all so far ${String(Math.round((100 * all.filter((r) => r.slice(0, i + 1).every((x) => x.won)).length) / n)).padStart(3)}%  ${mean((r) => r.turns).toFixed(0).padStart(2)} turns  ranks ${mean((r) => r.ranks).toFixed(1).padStart(4)}  boons ${mean((r) => r.boons).toFixed(1)}  fused ${mean((r) => r.fused).toFixed(1)}  runes ${mean((r) => r.runes).toFixed(1)}  level ${mean((r) => r.level).toFixed(0)}  hearts ${mean((r) => r.hearts).toFixed(1)}  gold left ${mean((r) => r.gold).toFixed(0)}`);
     }
     const met = [10, 13, 16, 19, 22].map((from) => [from, arenas.filter((a) => a.floor >= from && a.floor < from + ZONE_FLOORS)] as const).filter(([, a]) => a.length);
     if (met.length) console.log(`  colosseum won: ${met.map(([from, a]) => `F${from}+ ${Math.round((100 * a.filter((x) => x.won).length) / a.length)}% of ${a.length}`).join(', ')}`);

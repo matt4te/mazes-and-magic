@@ -1,6 +1,7 @@
 // "How to play" text, opened from the title screen and the pause menus.
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
+import { hasMet } from './bestiary';
 import { CHEST_FROM, CURSES } from './chest';
 import { HOARD_MS, SACK_GOLD } from './hoard';
 import { LAST_FLOOR, POTION_HIT, POTION_TURNS } from './battle';
@@ -213,7 +214,11 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'spiderQueen' }, label: 'Venom', color: '#a8f05a', text: 'The Spider Queen\'s bites leave venom, which costs you health every turn for 3 turns. Each bite adds more and starts the count again. Block or dodge the whole bite and none gets in.' },
           { icon: { sprite: 'forgeGolem' }, label: 'Armor', color: '#ffb36b', text: 'The Forge Golem takes half damage from small hits. One hit of 30 or more cracks his armor for 3 turns: try Banish, or Reveal before Blast. It also opens for 2 turns after his slam, when he vents steam.' },
           { icon: { sprite: 'mirrorWitch' }, label: 'Reflection', color: '#c9d2ff', text: 'The Mirror Witch copies whatever you do on that turn and turns it on you. Your buttons show what each copy would do. Ward, Blink and Hex don\'t hurt you but help her, and Freeze can stop the copy.' },
-          { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
+          // The alternates are a surprise until you've met them.
+          ...(hasMet('candleMonk') ? [{ icon: { sprite: 'candleMonk' }, label: 'Candles', color: '#ffc45c', text: 'The Candle Monk lights a candle each turn, and two when he chants. Every hit you land snuffs one, burns and thorns too. When four burn, his great blow comes next turn and hits can\'t stop it: block it or dodge.' }] : []),
+          ...(hasMet('frostQueen') ? [{ icon: { sprite: 'frostQueen' }, label: 'Frost', color: '#a9ecf7', text: 'If you do something you already did in your last 2 turns, the Frost Queen freezes it for 3 turns. Those buttons say "Too soon". A frozen weapon still swings, for half damage.' }] : []),
+          ...(hasMet('magmaWyrm') ? [{ icon: { sprite: 'magmaWyrm' }, label: 'Lava', color: '#ff8a5a', text: 'The Magma Wyrm dives under the lava for 2 turns, where only burning reaches him. Then he erupts with a big blow and is worn out for 2 turns: your hits do half again as much. Defend while he\'s under, or charge Banish just before he comes up.' }] : []),
+          { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses you met on the way. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
         ],
       },
     ],

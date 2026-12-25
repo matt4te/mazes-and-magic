@@ -27,6 +27,8 @@ const list = (key: string, who: string) => !listed(key).includes(who) && store.s
 const JOINED_KEY = 'mm.joined';
 const joined = (h: BossHero) => listed(JOINED_KEY).includes(h);
 export const joinedHeroes = () => BOSS_HEROES.filter(joined);
+/** Whether someone is still to join once this floor's boss has fallen. */
+export const waitsBehind = (floor: number) => BOSS_HEROES.some((h) => JOINING[h].floor === floor && !joined(h));
 export const join = (h: BossHero) => list(JOINED_KEY, h);
 
 const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code

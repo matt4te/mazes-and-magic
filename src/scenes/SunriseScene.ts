@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { bossName, WEAPONS } from '../battle';
+import { bossName, foeOf, WEAPONS } from '../battle';
 import { confetti, CRACK, DARK_DAWN, DARK_SUN_Y, DOOR, HERO_X, HERO_Y, hopForJoy, paintCrack, paintDawn, setDawn, SUN } from '../dawnArt';
 import { clearStop, shake } from '../juice';
 import { playMusic, stopMusic } from '../music';
@@ -149,7 +149,7 @@ export class SunriseScene extends Phaser.Scene {
     openRunEnd(this, {
       title: '',
       color: '#ffd166',
-      line: `${n <= 1 ? `${bossName(run.level)} is beaten` : `Beaten ${n} times`}  ·  Level ${run.playerLevel}  ·  ${WEAPONS[run.perks.weapon ?? 0].name}`,
+      line: `${n <= 1 ? `${bossName(foeOf(run)!)} is beaten` : `Beaten ${n} times`}  ·  Level ${run.playerLevel}  ·  ${WEAPONS[run.perks.weapon ?? 0].name}`,
       run,
       depth: DEPTH_MENU,
       low: true,

@@ -5,7 +5,8 @@ import { Casts, countCast, ECHO_EVERY, RuneKey, Runes, SHELTER_CUT } from './run
 import { fusionOf } from './fusion';
 import { ComboKey, Known, knownOf, paired, PairKey, Spell, spellInfo, trioed } from './spells';
 
-export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper' | 'satan';
+export type BossKey = 'goblinKing' | 'spiderQueen' | 'lurker' | 'skeletonWarrior' | 'forgeGolem' | 'wraith' | 'mirrorWitch' | 'wizard' | 'timekeeper' | 'sleeper' | 'satan' | AltKey;
+export type AltKey = 'candleMonk' | 'frostQueen' | 'magmaWyrm'; // stand in for the usual boss of a floor (ALTERNATES)
 export type FormKey = Exclude<BossKey, 'wizard' | 'timekeeper' | 'sleeper' | 'satan'>; // the shapes the Evil Wizard can take
 export type ArenaKey = 'goblin' | 'spider' | 'skeleton' | 'ghost' | 'ogre'; // the maze monsters you meet in the colosseum (src/arena.ts)
 export type Fighter = BossKey | ArenaKey;
@@ -26,6 +27,11 @@ type Move = {
   stirs?: number; // it adds this to the Sleeper's own waking bar
   offers?: boolean; // it puts a deal to you (`b.deal`), to answer before your next action
   tolls?: boolean; // everything on the clock lands at once, with this on top
+  lights?: number; // candles it lights, as it ends
+  snuffs?: boolean; // all the candles go out with it
+  under?: boolean; // he's under the lava while this is his next move, and your hits can't reach him
+  dives?: boolean; // he goes under with it
+  surfaces?: boolean; // he comes back up with it, worn out for WORN_TURNS turns
 };
 
 type Boss = {
@@ -40,6 +46,8 @@ type Boss = {
   clocked?: boolean; // its attacks go on a clock (`b.clock`) and land two turns later
   sleeps?: boolean; // your hits wake it (`b.waking`), big ones much faster; awake (`b.awake`), it hits hard and takes more damage
   bargains?: boolean; // he offers deals instead of his great blow, until his last third, when he makes you pay for each one
+  candles?: boolean; // lights candles (`b.candles`), and CANDLES of them mean a huge blow. Each hit you land puts one out
+  freezes?: boolean; // what you do again within REPEAT_TURNS turns freezes (`b.iced`)
   moves: Record<string, Move>;
   next: (move: string) => string;
 };
@@ -54,6 +62,13 @@ const OPEN_TURNS = 2;
 const RISE_HP = 0.3;
 const BRACE_TURNS = 4; // after a full dodge or cancel, Blink and Freeze only halve its attacks for this long
 const BRACED_BLOW = 0.5;
+export const CANDLES = 4; // lit, they bring the Candle Monk's great blow
+const FORM_CANDLES = 2; // already lit as the Evil Wizard takes his shape
+const REPEAT_TURNS = 2; // how far back the Frost Queen remembers what you did
+const ICE_TURNS = 3;
+export const ICED_SWING = 0.5; // a frozen weapon still swings, but this much as hard
+const WORN_TURNS = 2;
+export const WORN_HURT = 1.5; // what your hits are multiplied by after the Magma Wyrm comes up
 
 const coin = () => Math.random() < 0.5;
 
@@ -279,6 +294,60 @@ export const BOSSES: Record<Fighter, Boss> = {
       return move === 'wrath' ? 'claw' : move === 'claw' ? 'lash' : move === 'lash' && coin() ? 'wings' : 'offer';
     },
   },
+  // The alternates, each on the floor of an earlier one (ALTERNATES).
+  candleMonk: {
+    name: 'Candle Monk',
+    hp: 240,
+    sprite: 'candleMonk',
+    intro: '"One flame for each of your sins."',
+    first: 'lash',
+    candles: true,
+    moves: {
+      lash: { name: 'Wax lash', damage: 21, lights: 1 },
+      chant: { name: 'Chant', damage: 0, lights: 2, say: 'chants. Two more flames!', info: 'He will light 2 candles' },
+      vigil: { name: 'Last vigil', damage: 42, snuffs: true },
+    },
+    // takeTurn() puts `vigil` next once all the candles burn.
+    next: (move) => (move === 'lash' ? 'chant' : 'lash'),
+  },
+  frostQueen: {
+    name: 'Frost Queen',
+    hp: 340,
+    sprite: 'frostQueen',
+    intro: '"How dull. You did that already."',
+    first: 'shard',
+    freezes: true,
+    moves: {
+      shard: { name: 'Ice shard', damage: 17 },
+      gust: { name: 'Bitter wind', damage: 12 },
+      windup: { name: 'Calling the storm', damage: 0, windup: true, say: 'calls up a storm. Get ready!', info: 'A big attack is coming' },
+      blizzard: { name: 'Blizzard', damage: 34 },
+    },
+    next: (move) => {
+      if (move === 'shard') return coin() ? 'gust' : 'windup';
+      if (move === 'gust') return 'windup';
+      return move === 'windup' ? 'blizzard' : 'shard';
+    },
+  },
+  magmaWyrm: {
+    name: 'Magma Wyrm',
+    hp: 395,
+    sprite: 'magmaWyrm',
+    intro: '"The fire was mine before the forge was."',
+    first: 'bite',
+    moves: {
+      bite: { name: 'Molten bite', damage: 16 },
+      bite2: { name: 'Molten bite', damage: 16 },
+      dive: { name: 'Diving', damage: 0, windup: true, dives: true, say: 'dives under the lava!', info: 'Only burning will reach him' },
+      spit: { name: 'Lava spit', damage: 12, under: true },
+      erupt: { name: 'Eruption', damage: 41, under: true, surfaces: true },
+    },
+    next: (move) => {
+      if (move === 'dive') return 'spit';
+      if (move === 'spit') return 'erupt';
+      return move === 'erupt' ? 'bite' : move === 'bite' ? 'bite2' : 'dive';
+    },
+  },
   // The colosseum's fighters: maze monsters, each with a version of its trick. Their health and blows grow with the depth (src/arena.ts).
   goblin: {
     name: 'Goblin',
@@ -391,9 +460,15 @@ export const ZONE_FLOORS = 3;
 const DEEP_ORDER: BossKey[] = ['timekeeper', 'sleeper', 'satan'];
 const ORDER: BossKey[] = ['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch', 'wizard', ...DEEP_ORDER];
 export const bossOn = (floor: number): BossKey | null => (floor % ZONE_FLOORS === 0 ? (ORDER[floor / ZONE_FLOORS - 1] ?? null) : null);
-export const bossName = (floor: number) => BOSSES[bossOn(floor)!].name;
+/** Who can take a floor's usual boss's place. src/foes.ts decides when. */
+export const ALTERNATES: Record<number, AltKey> = { 9: 'candleMonk', 12: 'frostQueen', 15: 'magmaWyrm' };
+/** The alternates a run has met, or is about to, by floor. */
+export type Foes = Partial<Record<number, AltKey>>;
+/** The boss at the end of the floor this run is on. Ask this, not bossOn(), for anything about who it is. */
+export const foeOf = (run: { level: number; foes?: Foes }): BossKey | null => (bossOn(run.level) && run.foes?.[run.level]) || bossOn(run.level);
+export const bossName = (boss: BossKey) => BOSSES[boss].name;
 /** The same at the start of a sentence: Satan goes without a "The". */
-export const named = (floor: number) => (BOSSES[bossOn(floor)!].bargains ? '' : 'The ') + bossName(floor);
+export const named = (boss: BossKey) => (BOSSES[boss].bargains ? '' : 'The ') + bossName(boss);
 
 // ---- The Evil Wizard's forms ----
 
@@ -406,14 +481,20 @@ const PLANS: Record<FormKey, string[][]> = {
   forgeGolem: [['punch', 'windup', 'slam']],
   wraith: [['fade', 'wail', 'rend']],
   mirrorWitch: [['reflect', 'windup', 'storm']],
+  candleMonk: [['lash', 'chant', 'lash']], // the great blow cuts in if you let the candles burn
+  frostQueen: [['shard', 'windup', 'blizzard']],
+  magmaWyrm: [['bite', 'dive', 'erupt']],
 };
 const FORM_HP = 90; // damage that breaks a form early
 const FORM_RISE = 0.4; // the share of that the Skeleton Warrior's form gets back, once
 const FORM_BLOW = 64; // every form's heaviest blow
-const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, spiderQueen: 1.5, lurker: 1.33, skeletonWarrior: 1.44, forgeGolem: 1.2, wraith: 1.33, mirrorWitch: 1.4 }; // what its other attacks are multiplied by
+const FORM_GROWTH: Record<FormKey, number> = { goblinKing: 1.75, spiderQueen: 1.5, lurker: 1.33, skeletonWarrior: 1.44, forgeGolem: 1.2, wraith: 1.33, mirrorWitch: 1.4, candleMonk: 1.4, frostQueen: 1.44, magmaWyrm: 1.2 }; // what its other attacks are multiplied by
 
-function shuffledForms(last?: FormKey): FormKey[] {
-  const forms = Object.keys(PLANS) as FormKey[];
+/** The shapes he can take in a run: the bosses you met on it, and the usual ones where you met none. */
+const facesOf = (foes: Foes = {}) => ORDER.slice(0, ORDER.indexOf('wizard')).map((usual, i) => foes[(i + 1) * ZONE_FLOORS] ?? usual) as FormKey[];
+
+function shuffledForms(faces: FormKey[], last?: FormKey): FormKey[] {
+  const forms = [...faces];
   for (let i = forms.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [forms[i], forms[j]] = [forms[j], forms[i]];
@@ -494,7 +575,7 @@ export const POTION_TURNS = 5;
 const potionBonus = (b: Battle, turns = 1) => (b.potion >= turns ? POTION_HIT : 0);
 /** How much harder a spell cast now hits. Banish lands a turn later, by when the potion may have worn off. */
 export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1), b.brawn ? BRAWN_SPELLS : 1);
-const swingBonus = (b: Battle) => forBrawn(potionBonus(b), b.brawn ? BRAWN_WEAPON : 1);
+const swingBonus = (b: Battle) => forBrawn(potionBonus(b), (b.brawn ? BRAWN_WEAPON : 1) * (b.iced.staff ? ICED_SWING : 1));
 /** What your weapon does to the boss now, before any strong hit. */
 export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), swingBonus(b));
 const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns']; // whose power is damage
@@ -628,6 +709,11 @@ export type Battle = {
   swings: number; // its hits since the last strong one
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
   forms: FormKey[]; // the shapes he takes next, in order
+  faces: FormKey[]; // all those he can take in this run
+  candles: number; // lit by the Candle Monk
+  recent: (Action | '')[]; // what you did in your last REPEAT_TURNS turns, for the Frost Queen
+  iced: Partial<Record<Action, number>>; // what she has frozen, and for how many turns more
+  worn: number; // turns the Magma Wyrm takes more damage, after coming up
   clock: string[]; // the Timekeeper's moves that land this turn and next ('' for none); `move` lands the turn after. Fights saved before he existed don't have it
   waking: number; // how near the Sleeper is to waking, up to WAKE_FULL
   awake: number; // its moves left before it sinks back to sleep; 0: asleep
@@ -653,7 +739,7 @@ export type BattleEvent =
   | { type: 'bossHeal'; n: number }
   | { type: 'cracked' }
   | { type: 'heal'; n: number }
-  | { type: 'bossMove'; name: string; attack: boolean; say?: string; tolls?: boolean; stirs?: boolean }
+  | { type: 'bossMove'; name: string; attack: boolean; say?: string; tolls?: boolean; stirs?: boolean; dives?: boolean; under?: boolean; surfaces?: boolean }
   | { type: 'cancelled' }
   | { type: 'braced'; attack: boolean } // Blink or Freeze met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
@@ -661,6 +747,11 @@ export type BattleEvent =
   | { type: 'locked'; spell: Spell }
   | { type: 'bitten'; n: number } // venom got in: you now lose n a turn
   | { type: 'venom'; n: number } // and it does its work
+  | { type: 'candles'; n: number; lit: boolean } // how many burn now, and whether he lit one or you put one out
+  | { type: 'vigil' } // all of them burn: his great blow is next
+  | { type: 'froze'; action: Action }
+  | { type: 'missed'; from: Action } // your hit can't reach him under the lava
+  | { type: 'worn' } // he's up again, and worn out
   | { type: 'rose'; hp: number }
   | { type: 'form'; key: FormKey } // the Evil Wizard takes a shape
   | { type: 'unform'; broken: boolean } // and loses it: you broke it, or its time was up
@@ -690,11 +781,12 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean } = {}): Battle {
-  const boss = bossOn(floor) ?? 'goblinKing';
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean; foes?: Foes } = {}): Battle {
+  const boss = foeOf({ level: floor, foes: perks.foes }) ?? 'goblinKing';
+  const faces = facesOf(perks.foes);
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(), clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(faces), faces, candles: 0, recent: [], iced: {}, worn: 0, clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -808,11 +900,17 @@ export function answerDeal(b: Battle, take: boolean) {
   b.move = BOSSES[b.boss].first;
 }
 
+/** Whether he's under the lava, where only burning reaches him. */
+export const submerged = (b: Battle) => !!BOSSES[shape(b)].moves[b.move].under;
+
+/** Whether the Frost Queen would freeze this if you did it now. */
+export const wouldFreeze = (b: Battle, action: Action) => !!BOSSES[shape(b)].freezes && b.recent.includes(action);
+
 export const locked = (b: Battle, action: Action) => b.lock.turns > 0 && b.lock.spell === action;
 
 export function ready(b: Battle, action: Action) {
   if (action === 'recall' && (b.struck <= 0 || b.hp >= b.maxHp)) return false; // nothing to heal back
-  return action === 'staff' || (!b.cooldowns[action] && !locked(b, action) && !b.sealed.includes(action));
+  return action === 'staff' || (!b.cooldowns[action] && !b.iced[action] && !locked(b, action) && !b.sealed.includes(action));
 }
 
 // Plays one full turn. While Banish is charging, your turn is spent releasing it, whatever `action` says.
@@ -821,7 +919,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   let boss = BOSSES[shape(b)];
   let lastHit: Action = 'staff';
   let down = false; // knocked down or out of a form: he loses this turn's move
+  let under = submerged(b);
   const hitBoss = (n: number, from: Action, useBoost = false, strong = false) => {
+    if (under && from !== 'ember') {
+      events.push({ type: 'missed', from }); // Reveal's bonus is kept for a hit that lands
+      return 0;
+    }
     const boosted = useBoost && b.boost > 0;
     if (boosted) {
       n = Math.round(n * (1 + b.boost / 100));
@@ -834,6 +937,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     const cracks = armored && n >= CRACK_HIT;
     if (armored && !cracks) n = Math.ceil(n / 2);
     if (boss.sleeps && b.awake > 0) n = Math.round(n * AWAKE_HURT);
+    if (b.worn > 0) n = Math.round(n * WORN_HURT);
     const stopped = Math.min(b.glass, n);
     b.glass -= stopped;
     n -= stopped;
@@ -842,6 +946,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     if (b.form) b.form.hp = Math.max(0, b.form.hp - n);
     if (boss.sleeps && b.awake === 0) b.waking = Math.min(WAKE_FULL, b.waking + wakes(n));
     events.push({ type: 'hitBoss', n, from, boosted: boosted || strong, dulled: (armored && !cracks) || stopped > 0, waking: b.waking });
+    if (boss.candles && b.candles > 0 && b.move !== 'vigil') events.push({ type: 'candles', n: --b.candles, lit: false });
     if (cracks) {
       b.cracked = CRACK_TURNS + 1; // this turn's countdown takes one off
       if (b.bossHp > 0) events.push({ type: 'cracked' });
@@ -872,18 +977,22 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   };
   const takeForm = () => {
     const key = b.forms.shift()!;
-    if (!b.forms.length) b.forms = shuffledForms(key);
+    if (!b.forms.length) b.forms = shuffledForms(b.faces, key);
     const plans = PLANS[key];
     const [first, ...plan] = plans[Math.floor(Math.random() * plans.length)];
     b.form = { key, plan, hp: FORM_HP, max: FORM_HP };
     b.move = first;
     b.risen = false;
     b.cracked = b.glass = 0;
+    b.candles = BOSSES[key].candles ? FORM_CANDLES : 0;
+    b.recent = [];
     events.push({ type: 'form', key });
   };
   const dropForm = (broken: boolean) => {
     b.form = null;
-    b.faded = b.exposed = b.cracked = b.glass = 0;
+    b.faded = b.exposed = b.cracked = b.glass = b.candles = 0;
+    b.iced = {};
+    under = false;
     boss = BOSSES[b.boss];
     b.move = boss.first;
     down = broken;
@@ -1036,6 +1145,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   if (over()) return events;
   if (rouse()) down = true;
 
+  // The Frost Queen freezes what she has just seen. Letting a Banish go isn't doing it again.
+  const did: Action | '' = events[0]?.type === 'release' ? '' : action;
+  if (did && wouldFreeze(b, did)) {
+    b.iced = { ...b.iced, [did]: ICE_TURNS + 1 }; // this turn's countdown takes one off
+    events.push({ type: 'froze', action: did });
+  }
+  b.recent = [...b.recent, did].slice(-REPEAT_TURNS);
+
   // The boss's move. Getting back up takes his whole turn, and so does losing a form you broke, or waking.
   if (!down) {
     const move = boss.moves[b.move];
@@ -1047,7 +1164,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       const blow = copy ? (copy.kind === 'hit' ? copy.n : 0) : incoming(b);
       const what = last === 'staff' ? 'attack' : spellInfo(last).name;
       const landing = boss.clocked ? clockFace(b)[0] : null;
-      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : landing ? landing.name : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say, tolls: landing?.tolls, stirs: !!move.stirs });
+      events.push({ type: 'bossMove', name: copy ? `your own ${what}` : landing ? landing.name : move.name, attack: blow > 0, say: copy ? `copies your ${what}!` : move.say, tolls: landing?.tolls, stirs: !!move.stirs, dives: move.dives, under: move.under, surfaces: move.surfaces });
+      if (move.surfaces) under = false; // he's out as the blow lands, so a counter or thorns reach him
       if (copy?.kind === 'guard') b.glass = Math.max(b.glass, copy.n);
       if (copy?.kind === 'curse') b.cursed = { turns: CURSE_TURNS + 1, power: copy.n };
       if (copy && copy.kind !== 'hit') events.push({ type: 'copied', spell: last, kind: copy.kind, n: copy.n });
@@ -1117,7 +1235,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         if (b.hp > 0 && b.thorns.turns > 0) hitBoss(b.thorns.power, 'thorns');
       }
     }
+    if (move.snuffs && b.candles > 0) events.push({ type: 'candles', n: (b.candles = 0), lit: false }); // frozen or not, his vigil is over
     if (over()) return events;
+    if (move.lights && !cancelled) events.push({ type: 'candles', n: (b.candles = Math.min(CANDLES, b.candles + move.lights)), lit: true });
+    if (move.surfaces) {
+      under = false; // even if it was frozen
+      b.worn = WORN_TURNS + 1; // this turn's countdown takes one off
+      events.push({ type: 'worn' });
+    }
     const stuck = cancelled && (move.windup || boss.clocked); // it was cancelled, so he has to start it again (or his clock stood still)
     if (boss.clocked && !cancelled) b.clock = move.tolls ? [...FRESH_CLOCK] : [b.clock[1], b.move];
     if (down) {
@@ -1155,6 +1280,12 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     events.push({ type: 'wroth', deals: b.deals });
   }
   if (b.wroth && b.move === 'offer') b.move = 'gather';
+  // Only now, so a burn can still put the last candle out.
+  if (BOSSES[shape(b)].candles && b.candles >= CANDLES && b.move !== 'vigil') {
+    b.move = 'vigil';
+    if (b.form) b.form.plan = [];
+    events.push({ type: 'vigil' });
+  }
   b.ward = 0;
   if (b.potion > 0) b.potion--;
   if (b.chilled > 0) b.chilled--;
@@ -1166,6 +1297,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   if (b.cursed.turns > 0) b.cursed.turns--;
   if (b.cracked > 0) b.cracked--;
   if (b.faded > 0) b.faded--;
+  if (b.worn > 0) b.worn--;
+  b.iced = Object.fromEntries(Object.entries(b.iced).map(([key, n]) => [key, n - 1] as const).filter(([, n]) => n > 0));
   for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);
   return events;
 }
