@@ -11,6 +11,7 @@ import { RUNES } from './runes';
 import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { RELICS } from './relics';
+import { FORK_FROM } from './fork';
 import { STRANGE } from './strange';
 import { PRIZES } from './vault';
 
@@ -45,6 +46,7 @@ export const HELP: HelpSection[] = [
         lines: () => [
           { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
           { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down, and from floor 2 there can be more than one way to it. Clear all 24 floors to win.' },
+          { icon: { sprite: 'door' }, label: 'Fork in the stairs', color: '#e9d8ff', text: `From floor ${FORK_FROM}, the stairs split once every three floors. Each door hints at what's behind it, and a hint never lies. The door you leave is gone for good. A ladder skips the fork.` },
         ],
       },
       {

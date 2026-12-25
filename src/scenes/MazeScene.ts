@@ -40,6 +40,7 @@ import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_T
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
+import { forkFor, ForkSpot, splitStairs } from '../fork';
 import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { openStall } from '../stall';
 import { Bargain, stockOf, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
@@ -74,6 +75,8 @@ const DARK_TORCHES = 2; // times as many
 const MARKET_GOBLINS = 6; // at the goblin market, and looters make up the rest
 const MARKET_MORE = 2; // monsters more than the floor would have
 const LANTERN_CROWD = 1.5; // monsters on a lantern night, times what the floor would have
+const SILENT_CROWD = 2 / 3; // of the usual number of monsters, on a Silence floor
+const SILENT_PAY = 1 / 2; // and of the gold and XP they pay in all
 const PAYDAY_GOLD = 2; // times what a looter usually drops
 const MARKET_THEFT = 3; // gold a hit costs there, on top of the heart
 const NEST_RATS = 0.6; // rats in the rat king's nest, as a share of the monsters the floor would have
@@ -580,6 +583,7 @@ export class MazeScene extends Phaser.Scene {
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
   private champion!: ChampionSpot; // the floor this zone's champion is on
   private championMet = false;
+  private fork!: ForkSpot; // where the stairs split in this zone
   private strange!: StrangeSpot; // whether this floor has a twist
   private bargains: Bargain[] = []; // bought at the market on this floor
   private stalls: { x: number; y: number; seen: boolean; img?: Phaser.GameObjects.Image; icon?: Phaser.GameObjects.Image }[] = []; // the goblin market's
@@ -820,6 +824,7 @@ export class MazeScene extends Phaser.Scene {
     this.championMet = false;
     this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor, this.friendSpot.floor, this.champion.floor]);
     if (this.strange.kind && this.champion.floor === this.level) this.champion.trick = null; // one big thing at a time
+    this.fork = forkFor(this.level, data.fork, this.deep);
     this.stalls = [];
     this.bargains = [];
     this.seed = cleanSeed(data.seed);
@@ -943,6 +948,7 @@ export class MazeScene extends Phaser.Scene {
       treasure: { ...this.treasure },
       champion: { ...this.champion },
       strange: { ...this.strange },
+      fork: { ...this.fork },
       seed: { ...this.seed },
       perks: { ...this.perks },
       wind: this.wind,
@@ -1934,13 +1940,18 @@ export class MazeScene extends Phaser.Scene {
 
   // How many of each kind this floor has: what SPAWNS says, unless it's a strange floor with monsters of its own.
   private whoLives(): Partial<Record<Kind, number>> {
-    const { who } = SPAWNS.filter((s) => s.from <= this.level).pop()!;
+    const who = this.usualCrowd();
     const usual = Object.values(who).reduce((sum, n) => sum + n, 0);
     if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: 1 };
     if (this.is('market')) return { goblin: MARKET_GOBLINS, looter: usual + MARKET_MORE - MARKET_GOBLINS };
     if (this.is('payday')) return { looter: usual };
     if (this.is('lantern')) return this.moreOf(who, Math.round(usual * LANTERN_CROWD));
+    if (this.is('silence')) return this.moreOf(who, Math.round(usual * SILENT_CROWD));
     return who;
+  }
+
+  private usualCrowd() {
+    return SPAWNS.filter((s) => s.from <= this.level).pop()!.who;
   }
 
   // The same mix of monsters, but this many. What doesn't divide evenly goes to the first kinds in the list, which are the easier ones.
@@ -1968,6 +1979,27 @@ export class MazeScene extends Phaser.Scene {
       if (!heir) continue;
       heir.gold += this.goldOf(kind);
       heir.moreXp += KILL_XP[kind] * this.killPay();
+    }
+  }
+
+  // Silence pays a share of the floor's usual gold and XP. Gold comes in whole coins, so some monsters pay nothing until that's about right.
+  private thinPay() {
+    const usual = Object.entries(this.usualCrowd()) as [Kind, number][];
+    const goal = { gold: 0, xp: 0 };
+    for (const [kind, n] of usual) {
+      goal.gold += n * this.goldOf(kind) * SILENT_PAY;
+      goal.xp += n * KILL_XP[kind] * this.killPay() * SILENT_PAY;
+    }
+    const off = (without?: Enemy) => {
+      const paid = this.enemies.filter((e) => e.gold > 0 && e !== without);
+      const gold = paid.reduce((sum, e) => sum + e.gold, 0);
+      const xp = paid.reduce((sum, e) => sum + KILL_XP[e.kind] * this.killPay() + e.moreXp, 0);
+      return (gold / goal.gold - 1) ** 2 + (xp / goal.xp - 1) ** 2;
+    };
+    for (;;) {
+      const best = this.enemies.filter((e) => e.gold > 0).sort((a, b) => off(a) - off(b))[0];
+      if (!best || off(best) >= off()) return;
+      best.gold = 0;
     }
   }
 
@@ -2009,6 +2041,7 @@ export class MazeScene extends Phaser.Scene {
       const extra = this.enemies.find((e) => e.kind === kind && e !== this.star && e.gold > 0);
       if (extra) extra.gold = 0;
     }
+    if (this.is('silence')) this.thinPay();
   }
 
   // `champ`: the trick, for a champion; `half`: it's what one split into.
@@ -8135,6 +8168,7 @@ export class MazeScene extends Phaser.Scene {
       run.curse = curseAfter(run.curse);
       run.level++;
       run.cleared++;
+      splitStairs(run);
       arrive(run);
       this.hintText.setText(`Floor ${this.level} cleared! +${XP_FLOOR} XP${this.picks > 0 ? ' · Level up!' : ''}${this.leftBehind()}`).setColor('#ffd166');
     }

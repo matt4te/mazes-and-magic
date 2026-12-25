@@ -36,13 +36,14 @@ export const RELIC_FLOORS = [2, 7, 13, 19]; // you pick as you arrive: on floor 
 const OFFERS = 3;
 
 type Where = { level: number; deep: boolean };
+type Fork = { fork?: { doors?: unknown[] } }; // src/fork.ts
 /** Picks a run has had by the time it's on this floor. A `deep` one has a single pick, with its draft. */
 export const relicsBy = ({ level, deep }: Where) => (deep ? 1 : RELIC_FLOORS.filter((f) => f <= level).length);
 /** Picks still waiting. Whoever skips a floor, by a ladder or a shortcut, still gets its pick. */
 export const relicsOwed = (run: Where & RelicState) => Math.max(0, relicsBy(run) - (run.relicTurns ?? 0));
 
 /** The screen to go to for this run's floor. Always ask this rather than starting MazeScene for a new floor or a saved run. */
-export const floorScene = (run: Where & RelicState) => (relicsOwed(run) ? 'RelicScene' : 'MazeScene');
+export const floorScene = (run: Where & RelicState & Fork) => (run.fork?.doors ? 'ForkScene' : relicsOwed(run) ? 'RelicScene' : 'MazeScene');
 
 /** Three you don't have. */
 export const dealRelics = (held: Relic[]): Relic[] =>

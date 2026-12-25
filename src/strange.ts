@@ -3,7 +3,7 @@
 import { LAST_FLOOR } from './battle';
 import { askedStrange } from './store';
 
-export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday';
+export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday' | 'silence';
 
 /** What a stall at the goblin market can sell. */
 export type Bargain = 'heart' | 'shield' | 'scroll' | 'brew' | 'watch' | 'kit';
@@ -20,8 +20,12 @@ export const STRANGE: StrangeInfo[] = [
   { key: 'rats', from: 11, to: LAST_FLOOR, name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
   { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends. They all sell the same three things at half price, picked from what you can use. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
 ];
-export const strangeInfo = (key: Strange) => STRANGE.find((s) => s.key === key)!;
-const isStrange = (key: unknown): key is Strange => STRANGE.some((s) => s.key === key);
+const QUIET = 'So quiet... Few monsters here, and poor ones';
+/** Never rolled, and the help doesn't tell: it's only behind a door where the stairs split (src/fork.ts). */
+const SILENCE: StrangeInfo = { key: 'silence', from: 0, to: 0, name: 'Silence', icon: 'door', text: '#dfe3f5', hint: QUIET, about: QUIET };
+export const strangeInfo = (key: Strange) => [...STRANGE, SILENCE].find((s) => s.key === key)!;
+const isRolled = (key: unknown): key is Strange => STRANGE.some((s) => s.key === key);
+const isStrange = (key: unknown): key is Strange => isRolled(key) || key === 'silence';
 
 const EARLY = 0.33; // on floors 4 to 9 with nothing else going on, which makes about one a run
 const LATE = 0.45; // and from 11 on, about two
@@ -32,12 +36,12 @@ const FIRST = Math.min(...STRANGE.map((s) => s.from));
 
 /** What's strange about this floor: from the save if it's for this floor, or else a new roll. `avoid`: floors with a big thing of their own. */
 export function strangeFor(floor: number, was: StrangeSpot | undefined, avoid: number[]): StrangeSpot {
-  const last = [was?.kind, was?.last].find(isStrange);
+  const last = [was?.kind, was?.last].find(isRolled);
   if (floor < FIRST || floor > LAST_FLOOR) return { floor, kind: null, last }; // never past the last normal floor
-  if (was?.floor === floor) return { ...was, kind: isStrange(was.kind) ? was.kind : null, last: isStrange(was.last) ? was.last : undefined };
-  if (askedStrange !== null) return { floor, ...twist(STRANGE.find((s) => s.key === askedStrange)?.key ?? pick(floor, last)), last };
-  const justHad = was?.floor === floor - 1 && was.kind;
-  return { floor, ...twist(justHad || avoid.includes(floor) || Math.random() >= (floor < LATE_FROM ? EARLY : LATE) ? null : pick(floor, last)), last };
+  if (was?.floor === floor) return { ...was, kind: isStrange(was.kind) ? was.kind : null, last: isRolled(was.last) ? was.last : undefined };
+  if (askedStrange !== null) return { floor, ...twist(STRANGE.find((s) => s.key === askedStrange)?.key ?? rollStrange(floor, last)), last };
+  const justHad = was?.floor === floor - 1 && isRolled(was.kind);
+  return { floor, ...twist(justHad || avoid.includes(floor) || Math.random() >= (floor < LATE_FROM ? EARLY : LATE) ? null : rollStrange(floor, last)), last };
 }
 
 // The stalls offer one of the big things, and two of the others.
@@ -56,7 +60,10 @@ export function stockOf(deal: Bargain[], sold: Bargain[], useful: (b: Bargain) =
   return stock;
 }
 
-function pick(floor: number, last?: Strange): Strange | null {
+/** Whether any of them can be on this floor. */
+export const canBeStrange = (floor: number) => on(floor).length > 0;
+/** One that fits this floor, and not the last one again. */
+export function rollStrange(floor: number, last?: Strange): Strange | null {
   const all = on(floor);
   const others = all.filter((s) => s.key !== last);
   const from = others.length ? others : all;

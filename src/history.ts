@@ -187,6 +187,7 @@ export function logText(runs: Entry[]) {
       `boons: ${pairs(e.boons)}`,
       `relics: ${e.relics?.join(', ') || 'none'}`,
       `cursed chests: ${log.chests?.map((c) => `${c.floor} ${c.prize} for ${c.curse}`).join(', ') || 'none'}`,
+      `forks: ${log.forks?.map((f) => `${f.floor} ${f.took} over ${f.doors.find((d) => d !== f.took)}`).join(', ') || 'none'}`,
       `upgrades: ${pairs(e.perks)}`,
       `casts maze/boss: ${Object.entries(log.casts).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ') || 'none'}`,
       `hearts lost ${heartsLost(e)}: ${log.hits.map((h) => `${h.floor} ${h.by}${h.n > 1 ? ` x${h.n}` : ''}`).join(', ') || 'none'}`,

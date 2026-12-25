@@ -17,6 +17,7 @@ export const askedArena = practising && params.has('arena'); // &arena: the same
 export const askedChest = practising ? params.get('chest') : null; // &chest: a cursed chest on every floor from 3; &chest=eyes picks its curse (eyes, steps, purse or wound)
 export const askedChampion = practising ? params.get('champion') : null; // &champion: one on every floor; &champion=split picks its trick (fast, split or shield)
 export const askedStrange = practising ? params.get('strange') : null; // &strange: every floor from 4 that can be a strange one is (not 10); &strange=dark picks which, on any floor from 4 (src/strange.ts)
+export const askedFork = practising ? params.get('fork') : null; // &fork: the stairs split before every floor from 4 (not after a boss, unless the link opens that floor); &fork=growl,chains picks the doors: growl, gold, chains, light, silence (src/fork.ts)
 export const askedRelics = practising ? (params.get('relics') ?? '') : ''; // &relics=ram,magnet: hold these (src/relics.ts)
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 

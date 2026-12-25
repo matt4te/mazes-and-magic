@@ -1,6 +1,7 @@
 // What a run counts as it goes, for the run log (src/history.ts). It lives in `Carry` as `log`, and everything shares the one object:
 // unlike the rest of the save it's never rolled back, so a floor played twice counts twice.
 import type { BossKey } from './battle';
+import type { ForkTally } from './fork';
 import type { Spell } from './spells';
 
 export type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure' | 'ratKing';
@@ -23,13 +24,14 @@ export type Tally = {
   floors: FloorTally[];
   fights: Fight[];
   chests: Chest[]; // cursed ones you took from
+  forks: ForkTally[]; // where the stairs split: the doors, and the one you took
   replays: number; // times a floor was started over, by leaving in the middle of it
   wind: number; // the floor Second wind saved you on; 0: it didn't
   partial?: number; // the floor counting began on, for a run from before there was a log
   end?: End; // set as the run ends
 };
 
-export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
+export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], forks: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
 
 /** The tally in a save, or a partial one from this floor on if it has none. */
 export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tally {

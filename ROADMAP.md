@@ -679,7 +679,7 @@ Early floors
 | Moth lantern | Torches last twice as long, but ghosts see you from farther |
 
 - [x] Cursed chests: three a run on floors 3 to 22, at least three floors apart, in dead ends. The prize and the curse are both shown before you decide, and you can leave and come back. One curse at a time, lifted once you've cleared three floors. Prizes: a relic (the rarest), a spell rank, or full hearts and a shield. Curses: Dim eyes (see 1 step less), Loud steps (monsters notice you from 2 cells farther), Marked purse (everything costs double, never with a relic), Open wound (no heart for clearing a floor). The Waking Dark has one a run
-- [ ] Fork in the stairs, once a zone: two doors, each with a hint that always means the same. "Something growls" is a champion, "It smells of gold" the treasure goblin, "Chains rattle" a cursed chest, "A strange light" a strange floor, "Silence" fewer monsters and less pay
+- [x] Fork in the stairs, once a zone: two doors, each with a hint that always means the same. "Something growls" is a champion, "It smells of gold" the treasure goblin, "Chains rattle" a cursed chest, "A strange light" a strange floor, "Silence" fewer monsters and less pay. From floor 4, leading to the 2nd or 3rd floor of the zone. Doors move what was coming rather than add to it, and what you leave is gone
 - The Waking Dark gets relics (one picked with the draft, done) and cursed chests (done), but no fork
 
 Variety

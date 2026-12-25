@@ -5,6 +5,7 @@ import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, b
 import { countRun } from './bestiary';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
 import { championFor, ChampionSpot, rollChampion } from './champion';
+import { forkFor, ForkSpot } from './fork';
 import { friendFor, friendOn, FriendSpot } from './friend';
 import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from './heroes';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
@@ -47,6 +48,7 @@ export type Carry = {
   treasure: TreasureSpot; // whether the treasure goblin is on this floor
   champion: ChampionSpot; // the floor this zone's champion is on, and its trick
   strange: StrangeSpot; // whether this floor has a twist, and which
+  fork: ForkSpot; // where the stairs split in this zone, and the doors you're at (src/fork.ts)
   seed: SeedSpot; // the number the floor is made from (src/seed.ts), rolled in MazeScene as you reach it
   perks: Perks; // the permanent upgrades you owned when this run began
   wind: boolean; // Second wind is still to be used
@@ -271,6 +273,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     treasure: rollTreasure(from?.floor ?? 1),
     champion,
     strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor, champion.floor]),
+    fork: forkFor(from?.floor ?? 1),
     seed: noSeed(),
     perks,
     wind: !!perks.wind,
@@ -383,7 +386,7 @@ export function newDeepRun(spells: Known[]): Run {
   const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, gold for the prices down there, and the difficulty level you've picked
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
-  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), deep: true };
+  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), fork: forkFor(DEEP_FIRST, undefined, true), deep: true };
 }
 
 /** Puts a run on the exact floor this number makes: everyone it had is there, and nobody else. Its difficulty is up to newRun(). */
@@ -555,6 +558,7 @@ export function loadRun(deep = false): Run | null {
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       champion,
       strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor, champion.floor]),
+      fork: forkFor(level, r.fork, deep),
       seed: cleanSeed(r.seed),
       perks,
       wind: r.wind ?? false,
