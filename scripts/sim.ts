@@ -32,7 +32,6 @@ import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fusable, fuse, FUSIONS, twinsDone, twinsFor } from '../src/fusion';
 import { matching, power } from '../src/power';
-import { CHAMPION_FROM } from '../src/champion';
 import { smithPrice } from '../src/runes';
 import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
 
@@ -541,7 +540,7 @@ if (NORMAL) {
         loot(zone);
         if (NEW && floor >= 10 && Math.random() < 0.3) gold += 20;
       }
-      if (NEW && floor >= CHAMPION_FROM && Math.random() < FIND / 3) loot(zone);
+      if (NEW && Math.random() < FIND / 3) loot(zone);
       smith = smithFor(floor, smith, 0);
       vault = vaultFor(floor, vault, [smith.floor]);
       if (NEW && vault.floor === floor && Math.random() < FIND) {

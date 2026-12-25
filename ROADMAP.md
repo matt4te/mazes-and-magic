@@ -664,7 +664,7 @@ The maze
 | 22-24 | Wizard's Sanctum | Different each floor | A mix of the four above |
 
 Early floors
-- [ ] Champions: one in every zone, from floor 1 on, with the same prizes as now. Tricks arrive one at a time: splits from the start, shielded from floor 4, fast from 7
+- [x] Champions: one in every zone, from floor 1 on, with the same prizes as now. Tricks arrive one at a time: splits from the start, shielded from floor 4, fast from 7
 - [ ] Early strange floors, about one a run on floors 4 to 9. Lantern night (new): no fog, half again as many monsters. Payday (new): only looters, each with double gold. The goblin market from floor 7. Pitch dark and the Rat king stay at 11 and deeper
 - [ ] Relics: passive items for the run that change how you move and explore, not more boss damage. Pick 1 of 3 on floor 2, then after the bosses on floors 6, 12 and 18. Feats can unlock more later
 

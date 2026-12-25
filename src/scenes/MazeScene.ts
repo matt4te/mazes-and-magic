@@ -179,7 +179,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // near you creeps up, rears and strikes, then crumbles. Stone stops you like a wall. Spells and fire destroy it, arrows don't.
 // Hellhounds (from level 31) pick up your scent where you've walked and follow your very steps, out of sight or not. Their glowing prints
 // show on your trail through the fog. Glide into one and it yelps and runs; the second time it dies. A jump (Blink, Recall, a mirror) breaks the trail.
-// Champions (on one floor in three from level 10) are ordinary monsters, bigger and glowing, with one trick: fast, split in two, or
+// Champions (on one floor in every zone) are ordinary monsters, bigger and glowing, with one trick: fast, split in two, or
 // shielded against the first hit. The last blow pays a prize like the treasure goblin's (src/champion.ts).
 // The rat king (only in his nest, a strange floor) wanders until something hits him, then runs for a while. Three hits kill him. If he walks into you it costs a heart.
 // Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
@@ -549,7 +549,7 @@ export class MazeScene extends Phaser.Scene {
   private keyUi?: Phaser.GameObjects.Image;
   private hoards = 0;
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
-  private champion!: ChampionSpot; // whether a champion is on this floor
+  private champion!: ChampionSpot; // the floor this zone's champion is on
   private championMet = false;
   private strange!: StrangeSpot; // whether this floor has a twist
   private stalls: { key: Bargain; x: number; y: number; seen: boolean; sold: boolean; img?: Phaser.GameObjects.Image; icon?: Phaser.GameObjects.Image }[] = []; // the goblin market's
@@ -768,8 +768,8 @@ export class MazeScene extends Phaser.Scene {
     this.portalDue = false;
     this.champion = championFor(this.level, data.champion);
     this.championMet = false;
-    this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor, this.friendSpot.floor]);
-    if (this.strange.kind) this.champion.trick = null; // one big thing at a time
+    this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor, this.friendSpot.floor, this.champion.floor]);
+    if (this.strange.kind && this.champion.floor === this.level) this.champion.trick = null; // one big thing at a time
     this.stalls = [];
     this.seed = cleanSeed(data.seed);
     if (this.seed.floor !== this.level) this.seed = this.rollSeed(this.seed);
@@ -936,7 +936,7 @@ export class MazeScene extends Phaser.Scene {
       fake: !!this.vaultSpot.fake,
       friend: this.friendSpot.floor === this.level,
       treasure: this.treasure.here,
-      trick: this.champion.trick,
+      trick: this.champion.floor === this.level ? this.champion.trick : null,
       strange: this.strange.kind,
     };
   }
@@ -1893,7 +1893,7 @@ export class MazeScene extends Phaser.Scene {
         this.held.add(`${x},${y}`);
         return;
       }
-      const e = this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + waits() * 900, i === champ ? this.champion.trick : null);
+      const e = this.addEnemy(kind, x, y, kind === 'goblin' ? 0 : 600 + waits() * 900, i === champ && this.champion.floor === this.level ? this.champion.trick : null);
       if (i === champ) this.star = e;
     });
     this.sharePay(gone);

@@ -43,7 +43,7 @@ export type Carry = {
   bets: number; // won against the Outcast this run
   outcast: OutcastSpot;
   treasure: TreasureSpot; // whether the treasure goblin is on this floor
-  champion: ChampionSpot; // whether a champion is on this floor, and its trick
+  champion: ChampionSpot; // the floor this zone's champion is on, and its trick
   strange: StrangeSpot; // whether this floor has a twist, and which
   seed: SeedSpot; // the number the floor is made from (src/seed.ts), rolled in MazeScene as you reach it
   perks: Perks; // the permanent upgrades you owned when this run began
@@ -241,6 +241,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
   const vault = vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]);
   const friend = friendFor(from?.floor ?? 1, undefined);
+  const champion = rollChampion(from?.floor ?? 1);
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
@@ -262,8 +263,8 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     bets: 0,
     outcast,
     treasure: rollTreasure(from?.floor ?? 1),
-    champion: rollChampion(from?.floor ?? 1),
-    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor]),
+    champion,
+    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor, champion.floor]),
     seed: noSeed(),
     perks,
     wind: !!perks.wind,
@@ -508,6 +509,7 @@ export function loadRun(deep = false): Run | null {
     const smith = smithFor(level, r.smith, outcast.floor);
     const vault = vaultFor(level, r.vault, [smith.floor, outcast.floor]);
     const friend = friendFor(r.friend ? level : level + 1, r.friend, deep); // a run from before there was one: not on this floor, whose twist is already rolled
+    const champion = championFor(level, r.champion);
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
@@ -526,8 +528,8 @@ export function loadRun(deep = false): Run | null {
       bets: r.bets ?? 0,
       outcast,
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
-      champion: championFor(level, r.champion),
-      strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor]),
+      champion,
+      strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor, champion.floor]),
       seed: cleanSeed(r.seed),
       perks,
       wind: r.wind ?? false,
