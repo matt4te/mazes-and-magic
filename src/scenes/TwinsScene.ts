@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
-import { FUSIONS, fusable, nearestFusion } from '../fusion';
+import { FUSIONS, fusable, Gift, giftFits, giftRanks, giftSpells, nearestFusion } from '../fusion';
 import { shake } from '../juice';
+import { openLevelUp } from '../levelUp';
 import { ROUNDS } from '../orbit';
 import { playOrbit } from '../orbitPlay';
+import { Runes } from '../runes';
 import { play } from '../sound';
-import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo } from '../spells';
+import { Known, MAX_RANK, PairKey, pairInfo, rankText, Spell, spellInfo } from '../spells';
 import { blend, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { coverWhenAway } from './CoverScene';
 
@@ -16,9 +18,12 @@ export type TwinsVisit = {
   goOn: boolean; // they can still turn up on a later floor
   hearts: number;
   held: Known[];
+  runes: Runes;
+  gifted: boolean; // you've had this visit's gift
   onReady: () => void; // you met them with a pair to fuse, so leaving ends this visit
   onTry: () => void; // from here on, quitting costs the heart
   onLost: () => void;
+  onGift: (gift: Gift) => void;
   startHearts: () => number; // what the save holds, to give back after a win
   onFused: (pair: PairKey, hearts: number) => void;
   onDone: (pair: PairKey | null) => void;
@@ -48,7 +53,10 @@ export class TwinsScene extends Phaser.Scene {
     if (fusable(this.twins.held).length) {
       this.twins.onReady();
       this.offer();
-    } else this.turnAway();
+    } else if (this.twins.gifted) this.turnAway();
+    else if (giftRanks(this.twins.held).length) this.giveRank();
+    else if (giftSpells(this.twins.held).length) this.giveSpell();
+    else this.turnAway();
   }
 
   private clear(shade: number) {
@@ -70,6 +78,72 @@ export class TwinsScene extends Phaser.Scene {
     } else this.text(360, 620, `They fuse the two spells of a pair, once both are rank ${MAX_RANK}. You hold no pair yet.`, 30, '#e9d8ff');
     this.text(360, 812, this.twins.goOn ? 'They\'ll wait for you further down' : 'This is as deep as they go', 26, TEAL_TEXT);
     this.button(935, 'Leave', () => this.leave(null));
+  }
+
+  // Nothing to fuse, but they haven't given you anything this visit: a rank for a spell of a pair you hold.
+  private giveRank() {
+    this.clear(0.8);
+    const { held } = this.twins;
+    const ranks = giftRanks(held);
+    const height = 448 + ranks.length * 112;
+    const top = 640 - height / 2;
+    this.card('"Not yet two that can be one..."\n"...but we can bring them closer."', height);
+    this.text(360, top + 265, 'Pick a spell. It gains a rank, for free', 32, '#e9d8ff').setFontStyle('bold');
+    ranks.forEach((s, i) => {
+      const y = top + 360 + i * 112;
+      const { name, color, text } = spellInfo(s);
+      const { rank } = held.find((k) => k.key === s)!;
+      const pairs = FUSIONS.filter((f) => [f.key, f.with].includes(s) && [f.key, f.with].every((h) => held.some((k) => k.key === h && !k.with)));
+      const bg = frame(this, 360, y, 600, 102, color, STONE).press();
+      this.add.image(115, y, iconKey(s)).setScale(4);
+      const line = (x: number, dy: number, msg: string, size: number, tint: string) => this.add.text(x, y + dy, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color: tint });
+      const title = line(165, -26, name, 32, text).setFontStyle('bold').setOrigin(0, 0.5);
+      line(title.x + title.width + 16, -24, pairs.map((f) => pairInfo(f.pair).name).join(', '), 22, TEAL_TEXT).setOrigin(0, 0.5);
+      line(640, -26, `Rank ${rank} to ${rank + 1}`, 26, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5);
+      line(165, 18, rankText(s, rank + 1), 22, '#cbbbe8').setOrigin(0, 0.5).setWordWrapWidth(475).setLineSpacing(-2);
+      this.onTap(bg, () => this.give({ spell: s }));
+    });
+    this.button(top + height - 75, 'Not now', () => this.leave(null));
+  }
+
+  // You hold no pair: a new spell that makes one. Your slots are always full by now, so it takes another's place.
+  private giveSpell() {
+    this.clear(0.8);
+    const { held, runes } = this.twins;
+    const cards = Phaser.Utils.Array.Shuffle(giftSpells(held)).slice(0, 3).map((spell) => ({ kind: 'new' as const, spell }));
+    openLevelUp(this, {
+      cards,
+      held,
+      runes,
+      picks: 1,
+      depth: 1,
+      rerolls: 0,
+      onReroll: () => {},
+      title: 'A gift',
+      sub: 'The Twins offer a spell that makes a pair with yours.\nIt keeps the rank of the one it replaces',
+      gift: (spell, replace) => giftFits(held, spell, replace),
+      onPick: (card, replace) => (card?.kind === 'new' && replace ? this.give({ spell: card.spell, replace }) : this.leave(null)),
+    });
+  }
+
+  // Saved at once, so a reload can't bring it back.
+  private give(gift: Gift) {
+    this.twins.onGift(gift);
+    const { held, goOn } = this.twins;
+    const was = held.find((k) => k.key === (gift.replace ?? gift.spell))!;
+    const now = held.map((k) => (k === was ? { key: gift.spell, rank: gift.replace ? k.rank : k.rank + 1 } : k));
+    const { rank } = now.find((k) => k.key === gift.spell)!;
+    const [ready] = fusable(now);
+    const { name, text } = spellInfo(gift.spell);
+    this.clear(0.8);
+    this.card(ready ? '"Two spells, both perfected..."\n"...and here we are."' : `"This will come in handy..."\n"...${goOn ? 'if we meet deeper in the maze!' : 'with what waits below!'}"`);
+    const icon = this.add.image(360, 570, iconKey(gift.spell)).setScale(0);
+    this.tweens.add({ targets: icon, scale: 9, duration: 420, ease: 'Back.easeOut' });
+    this.text(360, 690, name, 40, text).setFontStyle('bold');
+    this.text(360, 742, gift.replace ? `New, at rank ${rank}, instead of ${spellInfo(gift.replace).name}` : `Now rank ${rank}`, 28, '#ffd166');
+    this.text(360, 815, ready ? `Glide into them again to fuse ${pairInfo(ready.pair).name}` : goOn ? 'They\'ll wait for you further down' : 'This is as deep as they go', 26, TEAL_TEXT);
+    play('levelUp');
+    this.button(935, 'Continue', () => this.leave(null), GOLD);
   }
 
   private offer() {
@@ -202,11 +276,12 @@ export class TwinsScene extends Phaser.Scene {
   }
 
   // The panel, with them and what they say.
-  private card(quote: string) {
-    frame(this, 360, 640, 660, 820, TEAL, PANEL);
-    this.add.image(140, 345, 'twins').setScale(8);
-    this.add.text(230, 300, 'The Twins', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '48px', color: TEAL_TEXT }).setOrigin(0, 0.5);
-    this.add.text(230, 375, quote, { fontFamily: READ_FONT, fontSize: '26px', color: '#e9d8ff' }).setOrigin(0, 0.5);
+  private card(quote: string, height = 820) {
+    const y = 755 - height / 2; // the middle of their picture
+    frame(this, 360, 640, 660, height, TEAL, PANEL);
+    this.add.image(140, y, 'twins').setScale(8);
+    this.add.text(230, y - 45, 'The Twins', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '48px', color: TEAL_TEXT }).setOrigin(0, 0.5);
+    this.add.text(230, y + 30, quote, { fontFamily: READ_FONT, fontSize: '26px', color: '#e9d8ff' }).setOrigin(0, 0.5);
   }
 
   private css(color: number) {

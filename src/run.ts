@@ -9,7 +9,7 @@ import { askedFoes, cleanFoes } from './foes';
 import { forkFor, ForkSpot } from './fork';
 import { friendFor, friendOn, FriendSpot } from './friend';
 import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from './heroes';
-import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
+import { cleanKnown, Gift, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
@@ -489,7 +489,24 @@ function takeBoon(c: Carry, key: BoonKey, on = boonTargets(key, c)[0]) {
   } else if (key === 'charge' && on) c.charges[on] = Math.max(c.charges[on], Math.min(holdsUpTo(c, on), c.charges[on] + BOON_CHARGES));
 }
 
-// Takes a card (null: skipped) and deals the next ones. A swapped-in spell takes the old one's place, charges and Deep well, but its rune is lost.
+// The new spell takes the old one's place, charges and Deep well, but its rune is lost.
+function swapSpell(c: Carry, spell: Spell, replace: Spell, rank: number) {
+  c.spells = c.spells.map((k) => (k.key === replace ? { key: spell, rank } : k));
+  if (c.well === replace) c.well = spell;
+  loseRune(c, replace);
+  c.charges[spell] = Math.min(c.charges[replace], holdsUpTo(c, spell));
+  c.charges[replace] = 0;
+}
+
+/** What the Twins give you when you've nothing to fuse. A new spell keeps the rank of the one it replaces. */
+export function takeGift(c: Carry, { spell, replace }: Gift) {
+  const old = c.spells.find((k) => k.key === (replace ?? spell));
+  if (old && replace) swapSpell(c, spell, replace, old.rank);
+  else if (old) c.spells = c.spells.map((k) => (k === old ? { ...k, rank: Math.min(MAX_RANK, k.rank + 1) } : k));
+  c.twins = { ...c.twins, gifted: true };
+}
+
+// Takes a card (null: skipped) and deals the next ones.
 // `replace`: the spell it replaces or, for a boon that asks, the one it goes to.
 export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
   if (card?.kind === 'add') {
@@ -499,15 +516,7 @@ export function applyCard(c: Carry, card: Card | null, replace?: Spell) {
   } else {
     if (card?.kind === 'boon') takeBoon(c, card.boon, replace);
     else if (card?.kind === 'upgrade') c.spells.find((k) => k.key === card.spell)!.rank++;
-    else if (card) {
-      const i = c.spells.findIndex((k) => k.key === replace);
-      const rank = arrivalRank(c.spells[i].rank);
-      c.spells[i] = { key: card.spell, rank };
-      if (c.well === replace) c.well = card.spell;
-      loseRune(c, replace!);
-      c.charges[card.spell] = Math.min(c.charges[replace!], holdsUpTo(c, card.spell));
-      c.charges[replace!] = 0;
-    }
+    else if (card) swapSpell(c, card.spell, replace!, arrivalRank(c.spells.find((k) => k.key === replace)!.rank));
     c.picks--;
   }
   nextCards(c);

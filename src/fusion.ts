@@ -2,7 +2,7 @@
 // This says what each fusion is, who can have it, and which floors the Twins are on. No Phaser here. What the spells do is in MazeScene
 // (look for `fused(`) and takeTurn() in src/battle.ts; the Twins' talk is TwinsScene, and their game src/orbit.ts.
 import type { Carry } from './run';
-import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo } from './spells';
+import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo, SPELLS } from './spells';
 import { askedFuse } from './store';
 
 // `key` is the spell the button goes on being (its charges, runes and cooldown), `with` the one that goes into it.
@@ -48,6 +48,25 @@ export function nearestFusion(held: Known[]) {
   return all.sort((a, b) => a.needs - b.needs)[0] ?? null;
 }
 
+// ---- Their gift, once a visit, when you've nothing to fuse ----
+
+/** `replace`: the spell a new one takes the place of, at the same rank. Without it, `spell` gains a rank. */
+export type Gift = { spell: Spell; replace?: Spell };
+
+/** The spells they'd raise a rank: those of the pairs you could fuse one day, nearest to it first. */
+export function giftRanks(held: Known[]) {
+  const pairs = FUSIONS.map((f) => [f.key, f.with].map((s) => whole(held, s))).filter((two): two is Known[] => two.every((k) => k));
+  const sum = (two: Known[]) => two[0].rank + two[1].rank;
+  const all = pairs.sort((a, b) => sum(b) - sum(a)).flatMap((two) => two.sort((a, b) => a.rank - b.rank));
+  return [...new Set(all)].filter((k) => k.rank < MAX_RANK).map((k) => k.key);
+}
+
+/** Whether swapping `replace` for `spell` leaves you a pair they could fuse. */
+export const giftFits = (held: Known[], spell: Spell, replace: Spell) => !!whole(held, replace) && !!nearestFusion(held.map((k) => (k.key === replace ? { key: spell, rank: k.rank } : k)));
+
+/** Without such a pair: the new spells that would make one. */
+export const giftSpells = (held: Known[]) => (nearestFusion(held) ? [] : SPELLS.map((s) => s.key).filter((s) => !held.some((k) => k.key === s || k.with === s) && held.some((k) => giftFits(held, s, k.key))));
+
 type Magic = Pick<Carry, 'spells' | 'charges' | 'runes' | 'casts' | 'well' | 'slotPicks'>;
 
 /** Makes two spells one, and opens the slot that frees. It keeps the fuller one's charges, and the runes and Deep well of both. */
@@ -74,8 +93,8 @@ export const cleanKnown = (k: Known): Known => ({ key: k.key, rank: Math.min(MAX
 // ---- Where they are ----
 
 /** `visit`: how many of theirs are over. `floor`: where they are next (0: nowhere). `from`: the first floor the next visit can be on.
- * `turned`: you had a pair ready, met them and haven't fused it. Leave like that and the visit is over. */
-export type TwinsSpot = { visit: number; floor: number; from: number; turned?: boolean };
+ * `turned`: you had a pair ready, met them and haven't fused it. Leave like that and the visit is over. `gifted`: they've given you this visit's gift. */
+export type TwinsSpot = { visit: number; floor: number; from: number; turned?: boolean; gifted?: boolean };
 
 const VISITS = [11, 16]; // the first floor of each
 const LAST = 23; // later than this a new spell has no time to grow
@@ -86,20 +105,21 @@ const SPREAD = 3; // they turn up on one of this many floors, and stay until you
 /** The spot for this floor. If they were on an earlier one and you had nothing to fuse, or never met them, they come along to this one.
  * `avoid`: floors with somebody else on them. */
 export function twinsFor(level: number, was: TwinsSpot | undefined, avoid: number[], deep = false): TwinsSpot {
-  let { visit, floor, from, turned } = was ?? { visit: 0, floor: 0, from: 0 };
-  if (askedFuse !== null && !deep) return level < VISITS[0] || from > level ? { visit, floor: 0, from } : { visit, floor: level, from };
+  let { visit, floor, from, turned, gifted } = was ?? { visit: 0, floor: 0, from: 0 };
+  if (askedFuse !== null && !deep) return level < VISITS[0] || from > level ? { visit, floor: 0, from } : { visit, floor: level, from, gifted: floor === level && gifted }; // a gift on every floor
   if (floor && floor < level && turned) {
     visit++;
     from = level;
     floor = 0;
+    gifted = false;
   }
   const visits = deep ? DEEP_VISITS : VISITS;
   if (visit >= visits.length) return { visit, floor: 0, from };
   if (!floor) floor = Math.max(from, visits[visit]) + Math.floor(Math.random() * SPREAD);
   if (floor < level) floor = level;
   while (avoid.includes(floor)) floor++;
-  if (floor > (deep ? DEEP_LAST_VISIT : LAST)) return { visit, floor: 0, from: floor };
-  return { visit, floor, from, turned: floor === was?.floor && turned };
+  if (floor > (deep ? DEEP_LAST_VISIT : LAST)) return { visit, floor: 0, from: floor, gifted };
+  return { visit, floor, from, turned: floor === was?.floor && turned, gifted };
 }
 
 /** Whether they can still turn up after this floor. */

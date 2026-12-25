@@ -8,7 +8,7 @@
 // `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
 // `npm run sim -- mazes [mazes] [floors]` checks the new mazes (src/shapes.ts), so many for each floor, and compares them with the old ones. `mazes 300 1-9` does only those floors: run a few ranges side by side.
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
-// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card and FUSE=0 the Twins. MODE=chilling or locking plays another difficulty level.
+// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card FUSE=0 the Twins and GIFT=0 only their gifts. MODE=chilling or locking plays another difficulty level.
 // HERO=gibbz plays `normal` or `run` as that hero.
 // MATCH=0 stops bosses from adjusting to the build, HAS=weapon:2,wind:0 changes what the players own, WHO=anyone draws random upgrades for each run, and OUT=file.json saves every fight with its build.
 // `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
@@ -30,7 +30,7 @@ import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fusable, fuse, FUSIONS, twinsDone, twinsFor } from '../src/fusion';
+import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, twinsDone, twinsFor } from '../src/fusion';
 import { matching, power } from '../src/power';
 import { smithPrice } from '../src/runes';
 import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
@@ -216,6 +216,7 @@ const DRAFT = 6;
 const WIN_XP = Number(process.env.XP ?? 1080); // what the win that opens the mode is worth: level 18, as `normal` runs end
 const VAULTS = process.env.VAULTS !== '0';
 const TRADER_TO = 30; // he isn't on the last floors
+const GIFTS = process.env.GIFT !== '0'; // GIFT=0: the Twins give nothing when there's nothing to fuse
 const AIM = process.env.AIM !== '0'; // brings a pair to rank 5 first, for the Twins. AIM=0 spreads ranks evenly
 
 const HITS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
@@ -261,6 +262,20 @@ function buyRune(c: { runes: Runes; casts: Casts }, offers: RuneKey[], held: Kno
     const on = suits[rune].find((s) => runeTargets(rune, held, c.runes).includes(s) && !c.runes[s]);
     if (on) return carve(c, rune, on);
   }
+}
+
+// What the Twins give when there's nothing to fuse: a rank for the pair nearest to it, or else a new spell for the weakest that can go.
+function gift(c: { spells: Known[]; runes: Runes }, worth: (key: Spell) => number) {
+  const [up] = giftRanks(c.spells);
+  if (up) c.spells.find((k) => k.key === up)!.rank++;
+  else {
+    const [best] = giftSpells(c.spells).map((key) => [worth(key), key] as const).sort((x, y) => y[0] - x[0]);
+    if (!best) return false;
+    const [old] = c.spells.filter((k) => giftFits(c.spells, best[1], k.key)).sort((a, b) => a.rank - b.rank);
+    c.spells[c.spells.indexOf(old)] = { key: best[1], rank: old.rank };
+    delete c.runes[old.key];
+  }
+  return true;
 }
 
 function poisson(mean: number) {
@@ -348,6 +363,7 @@ function deepRun(p: Player) {
     const potion = NEW && trader && !!bossOn(floor) && pay(8);
     if (trader && hearts < p.hearts && pay(heart)) hearts++;
     twins = twinsFor(floor, twins, [smith.floor, vault.floor], true);
+    if (FUSES && GIFTS && twins.floor === floor && !twins.gifted && !fusable(c.spells).length && Math.random() < 0.9) twins.gifted = gift(c, () => Math.random());
     if (FUSES && twins.floor === floor && fusable(c.spells).length && Math.random() < 0.9) {
       fuse(c, pick(fusable(c.spells)).pair);
       twins = twinsDone(floor, twins);
@@ -571,6 +587,7 @@ if (NORMAL) {
       const potion = NEW && floor >= 10 && !!bossOn(floor) && pay(8);
       if (hearts < p.hearts && pay(heart)) hearts++;
       twins = twinsFor(floor, twins, [smith.floor, vault.floor]);
+      if (FUSES && GIFTS && twins.floor === floor && !twins.gifted && !fusable(c.spells).length && Math.random() < 0.9) twins.gifted = gift(c, worth);
       if (FUSES && twins.floor === floor && fusable(c.spells).length && Math.random() < 0.9) {
         fuse(c, pick(fusable(c.spells)).pair);
         twins = twinsDone(floor, twins);

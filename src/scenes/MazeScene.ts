@@ -17,7 +17,7 @@ import { killer } from '../history';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossOn, foeOf, Foes, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
-import { addXp, applyCard, arrive, Carry, endRun, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
+import { addXp, applyCard, arrive, Carry, endRun, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, takeGift, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
 import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, RUNES, Runes, runeTargets, SHELTER_MS, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
 import { fuse, fusionInfo, fusionOf, lookOf, twinsDone, twinsFor, twinsGoOn, TwinsSpot } from '../fusion';
 import type { TwinsVisit } from './TwinsScene';
@@ -7051,6 +7051,8 @@ export class MazeScene extends Phaser.Scene {
       goOn: twinsGoOn(this.level, this.deep),
       hearts: this.hearts,
       held: this.spells.map((k) => ({ ...k })),
+      runes: { ...this.carved },
+      gifted: !!this.twinsSpot.gifted,
       onReady: () => {
         this.twinsSpot.turned = this.saved.twins.turned = true;
         this.save();
@@ -7076,10 +7078,19 @@ export class MazeScene extends Phaser.Scene {
         nextCards(this.saved);
         this.save();
       },
+      onGift: (gift) => {
+        const c = this.carry();
+        for (const run of [c, this.saved]) takeGift(run, gift);
+        ({ spells: this.spells, charges: this.charges, runes: this.carved, casts: this.casts, well: this.well, twins: this.twinsSpot } = c);
+        this.save();
+        if (gift.replace) this.forgetCasts([gift.replace]);
+        this.buildSpellButtons();
+      },
       startHearts: () => this.saved.hearts,
       onDone: (pair) => {
         if (!pair) return;
-        this.forgetHalves(pair);
+        const { key, with: joined } = fusionInfo(pair);
+        this.forgetCasts([key, joined]);
         this.buildSpellButtons();
         this.twinsLeave();
         this.cards = [...this.saved.cards];
@@ -7091,11 +7102,10 @@ export class MazeScene extends Phaser.Scene {
     this.scene.pause();
   }
 
-  // What the two spells had going on by themselves, which the new button couldn't finish.
-  private forgetHalves(pair: PairKey) {
+  // What spells that lost their button had going on, which nothing could finish.
+  private forgetCasts(gone: Spell[]) {
     this.armed = null;
-    const { key, with: joined } = fusionInfo(pair);
-    if (key === 'recall' || joined === 'recall') {
+    if (gone.includes('recall')) {
       this.mark?.img.destroy();
       this.mark = null;
       this.recalling = false;

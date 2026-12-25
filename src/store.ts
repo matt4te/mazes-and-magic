@@ -28,7 +28,7 @@ export const askedFriend = practising ? (['petra', 'moose', 'gibbz'].find((f) =>
 export const askedHero = practising ? params.get('hero') : null; // &hero=petra: who you play, rescued or not (src/heroes.ts)
 export const askedMode = practising ? params.get('level') : null; // &level=chilling or locking: the difficulty (src/difficulty.ts)
 export const askedSeed = practising && /^\d{1,10}$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) : 0; // &seed=1234567890: that exact floor, with the difficulty and everyone it had (src/seed.ts). Only for the floor in the link
-export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the Twins are on every floor from 11, and you hold a pair they can fuse; &fuse=shatter: you hold that fused spell already
+export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the Twins are on every floor from 11, and you hold a pair they can fuse; &fuse=shatter: you hold that fused spell already; &fuse=gift or new: nothing to fuse, so they give a rank or a new spell
 
 const memory = new Map<string, string | null>(); // null: deleted
 

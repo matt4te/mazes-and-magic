@@ -18,14 +18,16 @@ type Options = {
   runes?: Runes; // lost with the spell that has one
   rerolls: number; // left this run
   onReroll: () => void;
-  title?: string; // instead of 'New spell slot!'
+  title?: string; // instead of 'New spell slot!' or 'Level up!'
   sub?: string;
+  gift?: (spell: Spell, replace: Spell) => boolean; // a new spell from the Twins: it keeps the old one's rank, and this says which it may replace
 };
 
 // It closes itself before calling onPick or onReroll.
 export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   const boons = opts.cards.flatMap((c) => (c.kind === 'boon' ? [c] : []));
+  const arrives = (rank: number) => (opts.gift ? rank : arrivalRank(rank));
   const spellCards = opts.cards.flatMap((c) => (c.kind === 'boon' ? [] : [c]));
 
   const show = (parts: Phaser.GameObjects.GameObject[]) => {
@@ -121,7 +123,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   };
 
   const showCards = () => {
-    const parts: Phaser.GameObjects.GameObject[] = boons.length ? heading('New spell', 'Swap one of yours for it, instead of a boon') : opts.cards[0]?.kind === 'add' ? heading(opts.title ?? 'New spell slot!', opts.sub ?? 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
+    const parts: Phaser.GameObjects.GameObject[] = boons.length ? heading('New spell', 'Swap one of yours for it, instead of a boon') : opts.title ? heading(opts.title, opts.sub ?? '') : opts.cards[0]?.kind === 'add' ? heading('New spell slot!', 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
     spellCards.forEach((card, i) => {
       const sp = spellInfo(card.spell);
       const y = 425 + i * 246;
@@ -151,12 +153,12 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     const sp = spellInfo(card.spell);
     const parts: Phaser.GameObjects.GameObject[] = heading(`Learn ${sp.name}`, 'Which spell does it replace?');
     // A fused spell is yours for good.
-    opts.held.filter((k) => !k.with).forEach((k, i) => {
+    opts.held.filter((k) => !k.with && (opts.gift?.(card.spell, k.key) ?? true)).forEach((k, i) => {
       const old = spellInfo(k.key);
       const rune = opts.runes?.[k.key];
       const y = 390 + i * (opts.held.length > 4 ? 120 : 160);
       // What this choice does to your trios and pairs: the ones it makes, or else the ones it breaks.
-      const after = combosIn(opts.held.map((h) => (h === k ? { key: card.spell, rank: arrivalRank(h.rank) } : h)));
+      const after = combosIn(opts.held.map((h) => (h === k ? { key: card.spell, rank: arrives(h.rank) } : h)));
       const now = combosIn(opts.held);
       const makes = after.filter((p) => !now.includes(p));
       const ends = now.filter((p) => !after.includes(p));
@@ -165,7 +167,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         scene.add.image(100, y, iconKey(k.key)).setScale(4),
         text(150, y - 22, old.name, 32, old.text).setFontStyle('bold'),
         rune ? text(640, y - 22, `Loses its ${runeInfo(rune).name} rune`, 25, '#ff8a80').setFontStyle('bold').setOrigin(1, 0.5) : text(640, y - 22, `Rank ${k.rank}`, 26, '#cbbbe8').setOrigin(1, 0.5),
-        text(150, y + 24, `Arrives at rank ${arrivalRank(k.rank)}`, 26, '#cbbbe8'),
+        text(150, y + 24, `Arrives at rank ${arrives(k.rank)}`, 26, '#cbbbe8'),
         ...(ends.length ? [text(640, y + 24, `Ends ${ends[0].name}`, 24, '#ff8a80').setOrigin(1, 0.5)] : makes.length ? [text(640, y + 24, `Makes ${makes[0].name}`, 24, '#ffd166').setOrigin(1, 0.5)] : []),
       );
     });
