@@ -69,6 +69,8 @@ const DARK_PAY = 2; // times the usual gold and XP for a kill there
 const DARK_TORCHES = 2; // times as many
 const MARKET_GOBLINS = 6; // at the goblin market, and looters make up the rest
 const MARKET_MORE = 2; // monsters more than the floor would have
+const LANTERN_CROWD = 1.5; // monsters on a lantern night, times what the floor would have
+const PAYDAY_GOLD = 2; // times what a looter usually drops
 const MARKET_THEFT = 3; // gold a hit costs there, on top of the heart
 const NEST_RATS = 0.6; // rats in the rat king's nest, as a share of the monsters the floor would have
 const KING_LIVES = 3; // hits he takes
@@ -794,7 +796,7 @@ export class MazeScene extends Phaser.Scene {
     this.armed = null;
     this.orbs = new Map();
     this.spellUi = new Map();
-    this.exitMarked = false;
+    this.exitMarked = this.is('lantern');
     this.hintTimer = undefined;
     this.paused = false;
     this.closeBuild = undefined;
@@ -1237,6 +1239,7 @@ export class MazeScene extends Phaser.Scene {
 
   // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
   private spawnTorches() {
+    if (this.is('lantern')) return; // there's no fog to light up
     const count = Math.max(Math.min(1 + Math.floor(this.level / 3), 3), Math.round((this.cols * this.rows) / TORCH_CELLS)) * (this.is('dark') ? DARK_TORCHES : 1);
     const fromStart = this.walkDistances(this.startX, this.startY, Infinity);
     const cells: [number, number][] = [];
@@ -1458,6 +1461,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private addWallTorches() {
+    if (this.is('lantern')) this.spreadTorchlight();
     if (!terrainOn(this.level, this.seed.n).includes('violetTorch')) return;
     for (const [x, y] of placeTorches(this.open, torchesOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice('violet torches'))) {
       const c = this.cellCenter(x, y);
@@ -1474,6 +1478,10 @@ export class MazeScene extends Phaser.Scene {
 
   // Call it again when a wall opens.
   private spreadTorchlight() {
+    if (this.is('lantern')) {
+      this.torchlit = new Map(this.open.flatMap((row, y) => row.map((_, x) => [`${x},${y}`, 0] as const)));
+      return;
+    }
     const torches = [...this.wallTorches.keys()].map((key) => key.split(',').map(Number) as [number, number]);
     this.torchlit = new Map([...litBy(this.open, torches)].map(([at, d]) => [`${at % this.cols},${Math.floor(at / this.cols)}`, d]));
   }
@@ -1575,6 +1583,7 @@ export class MazeScene extends Phaser.Scene {
   private updateFog(cx: number, cy: number) {
     const vision = this.vision();
     const dist = this.look(cx, cy);
+    if (this.is('lantern')) this.traderSeen = this.smithSeen = this.twinsSeen = this.vaultSeen = this.outcastSeen = true;
     const near = this.is('dark') ? this.walkDistances(cx, cy, Math.max(DARK_MEMORY, vision)) : null; // all you remember in the dark
     const c = this.cell;
     const g = this.puffs.clear();
@@ -1607,7 +1616,7 @@ export class MazeScene extends Phaser.Scene {
       o.setVisible(near || this.orbsMarked).setDepth(this.orbsMarked && !near ? DEPTH_FX : 0);
       if (this.orbsMarked) o.setAlpha(near ? 1 : 0.6);
     }
-    const doorSeen = dist.has(`${this.goalX},${this.goalY}`);
+    const doorSeen = dist.has(`${this.goalX},${this.goalY}`) || this.is('lantern');
     this.door.setVisible(doorSeen || this.exitMarked).setAlpha(doorSeen ? 1 : 0.6);
     for (const [key, f] of this.fakes) f.setVisible(dist.has(key));
     if (this.traderX < 0) this.traderSeen = false;
@@ -1843,12 +1852,24 @@ export class MazeScene extends Phaser.Scene {
     const usual = Object.values(who).reduce((sum, n) => sum + n, 0);
     if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: 1 };
     if (this.is('market')) return { goblin: MARKET_GOBLINS, looter: usual + MARKET_MORE - MARKET_GOBLINS };
+    if (this.is('payday')) return { looter: usual };
+    if (this.is('lantern')) return this.moreOf(who, Math.round(usual * LANTERN_CROWD));
     return who;
+  }
+
+  // The same mix of monsters, but this many. What doesn't divide evenly goes to the first kinds in the list, which are the easier ones.
+  private moreOf(who: Partial<Record<Kind, number>>, total: number) {
+    const kinds = Object.entries(who) as [Kind, number][];
+    const times = total / kinds.reduce((sum, [, n]) => sum + n, 0);
+    const all: Partial<Record<Kind, number>> = Object.fromEntries(kinds.map(([kind, n]) => [kind, Math.floor(n * times)]));
+    let left = total - Object.values(all).reduce((sum, n) => sum + n, 0);
+    for (const [kind, n] of kinds) if (left > 0 && n * times > all[kind]!) (all[kind]!++, left--);
+    return all;
   }
 
   /** The gold one drops. */
   private goldOf(kind: Kind) {
-    return (['ogre', 'necromancer', 'double', 'mage', 'gargoyle', 'hellhound'].includes(kind) ? 2 : 1) * this.killPay();
+    return (['ogre', 'necromancer', 'double', 'mage', 'gargoyle', 'hellhound'].includes(kind) ? 2 : 1) * this.killPay() * (this.is('payday') ? PAYDAY_GOLD : 1);
   }
 
   // What the monsters missing on an easier level would have paid goes to the ones that are here, to one of the same kind if it can.
@@ -2062,7 +2083,7 @@ export class MazeScene extends Phaser.Scene {
     return this.sight.has(`${e.x},${e.y}`) || (e.stepping && this.sight.has(`${e.fx},${e.fy}`));
   }
 
-  // A violet torch shows it to you. That's all it does: for spells, cards, sounds and runs it isn't in sight.
+  // A violet torch shows it to you, or a lantern night. That's all it does: for spells, cards, sounds and runs it isn't in sight.
   private inTorchlight(e: Enemy) {
     return !e.hidden && (this.torchlit.has(`${e.x},${e.y}`) || (e.stepping && this.torchlit.has(`${e.fx},${e.fy}`)));
   }
@@ -6902,7 +6923,7 @@ export class MazeScene extends Phaser.Scene {
     const f = this.friend;
     if (f) {
       const near = this.sight.has(`${f.x},${f.y}`);
-      if (near && !f.seen) {
+      if ((near || this.is('lantern')) && !f.seen) {
         f.seen = true;
         if (this.spellUi.size) this.flashHint(friendInfo(f.who).sight, friendInfo(f.who).text, 2400);
       }

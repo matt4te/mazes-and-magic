@@ -3,7 +3,7 @@
 import { LAST_FLOOR } from './battle';
 import { askedStrange } from './store';
 
-export type Strange = 'dark' | 'rats' | 'market';
+export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday';
 
 /** What a stall at the goblin market can sell. */
 export type Bargain = 'heart' | 'shield' | 'scroll' | 'brew' | 'watch' | 'kit';
@@ -11,26 +11,33 @@ export type Bargain = 'heart' | 'shield' | 'scroll' | 'brew' | 'watch' | 'kit';
 /** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. `done`: the rat king is dead and has paid, so a reload doesn't bring him back. `deal`: what the goblin market's stalls sell. */
 export type StrangeSpot = { floor: number; kind: Strange | null; last?: Strange; done?: boolean; deal?: Bargain[] };
 
-type StrangeInfo = { key: Strange; name: string; icon: string; text: string; hint: string; about: string };
+/** `from` and `to`: the floors it can be on. */
+type StrangeInfo = { key: Strange; from: number; to: number; name: string; icon: string; text: string; hint: string; about: string };
 export const STRANGE: StrangeInfo[] = [
-  { key: 'dark', name: 'Pitch dark', icon: 'torch', text: '#aebcff', hint: 'You can barely see. Kills pay double here!', about: 'You see only 2 steps, and forget the way behind you. Kills pay double gold and XP, and there are more torches.' },
-  { key: 'rats', name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
-  { key: 'market', name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends, each selling one thing at half price. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
+  { key: 'lantern', from: 4, to: 9, name: 'Lantern night', icon: 'lantern', text: '#ffe29a', hint: 'No fog tonight. Everyone is out!', about: 'There is no fog, so you see the whole floor from the start. But half again as many monsters live here.' },
+  { key: 'payday', from: 4, to: 9, name: 'Payday', icon: 'goldSack', text: '#ffd166', hint: 'Only looters here, with full pockets!', about: 'Only looters live here, and each one drops double gold.' },
+  { key: 'dark', from: 11, to: LAST_FLOOR, name: 'Pitch dark', icon: 'torch', text: '#aebcff', hint: 'You can barely see. Kills pay double here!', about: 'You see only 2 steps, and forget the way behind you. Kills pay double gold and XP, and there are more torches.' },
+  { key: 'rats', from: 11, to: LAST_FLOOR, name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
+  { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends, each selling one thing at half price. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
 ];
 export const strangeInfo = (key: Strange) => STRANGE.find((s) => s.key === key)!;
 const isStrange = (key: unknown): key is Strange => STRANGE.some((s) => s.key === key);
 
-export const STRANGE_FROM = 11;
-const CHANCE = 0.4; // on floors with nothing else going on, which makes about two a run
+const EARLY = 0.33; // on floors 4 to 9 with nothing else going on, which makes about one a run
+const LATE = 0.45; // and from 11 on, about two
+const LATE_FROM = 11;
+/** The ones a floor can have. A link that names one can put it anywhere from floor 4. */
+const on = (floor: number) => STRANGE.filter((s) => floor >= s.from && floor <= s.to);
+const FIRST = Math.min(...STRANGE.map((s) => s.from));
 
 /** What's strange about this floor: from the save if it's for this floor, or else a new roll. `avoid`: floors with a big thing of their own. */
 export function strangeFor(floor: number, was: StrangeSpot | undefined, avoid: number[]): StrangeSpot {
   const last = [was?.kind, was?.last].find(isStrange);
-  if (floor < STRANGE_FROM || floor > LAST_FLOOR) return { floor, kind: null, last }; // never past the last normal floor
+  if (floor < FIRST || floor > LAST_FLOOR) return { floor, kind: null, last }; // never past the last normal floor
   if (was?.floor === floor) return { ...was, kind: isStrange(was.kind) ? was.kind : null, last: isStrange(was.last) ? was.last : undefined };
-  if (askedStrange !== null) return { floor, ...twist(STRANGE.find((s) => s.key === askedStrange)?.key ?? pick(last)), last };
+  if (askedStrange !== null) return { floor, ...twist(STRANGE.find((s) => s.key === askedStrange)?.key ?? pick(floor, last)), last };
   const justHad = was?.floor === floor - 1 && was.kind;
-  return { floor, ...twist(justHad || avoid.includes(floor) || Math.random() >= CHANCE ? null : pick(last)), last };
+  return { floor, ...twist(justHad || avoid.includes(floor) || Math.random() >= (floor < LATE_FROM ? EARLY : LATE) ? null : pick(floor, last)), last };
 }
 
 // One of the big things, and two of the others.
@@ -40,8 +47,9 @@ const shuffled = <T>(list: T[]) => list.map((v) => [Math.random(), v] as const).
 /** What a floor of this kind needs. */
 export const twist = (kind: Strange | null): Pick<StrangeSpot, 'kind' | 'deal'> => (kind === 'market' ? { kind, deal: [...shuffled(BIG).slice(0, 1), ...shuffled(SMALL).slice(0, 2)] } : { kind });
 
-function pick(last?: Strange): Strange {
-  const others = STRANGE.filter((s) => s.key !== last);
-  const from = others.length ? others : STRANGE;
-  return from[Math.floor(Math.random() * from.length)].key;
+function pick(floor: number, last?: Strange): Strange | null {
+  const all = on(floor);
+  const others = all.filter((s) => s.key !== last);
+  const from = others.length ? others : all;
+  return from.length ? from[Math.floor(Math.random() * from.length)].key : null;
 }

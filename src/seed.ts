@@ -15,7 +15,7 @@ export type Guests = { mode: Mode; outcast: boolean; smith: boolean; twins: bool
 const MODES: Mode[] = ['chilling', 'gaming', 'locking']; // room for 4
 const FLAGS = ['outcast', 'smith', 'twins', 'vault', 'fake', 'friend', 'treasure'] as const; // full
 const TRICKS: (Trick | null)[] = [null, 'fast', 'split', 'shield']; // room for 8
-const TWISTS: (Strange | null)[] = [null, 'dark', 'rats', 'market']; // room for 16
+const TWISTS: (Strange | null)[] = [null, 'dark', 'rats', 'market', 'lantern', 'payday']; // room for 16
 const PACKED = 2 ** 16;
 const MOST = Math.floor(1e10 / PACKED); // so a number never has more than 10 digits
 

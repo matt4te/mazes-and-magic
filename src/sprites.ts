@@ -1800,6 +1800,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '.......bB.......',
     ],
   },
+  // Lantern night, and the relic that makes torches last.
+  lantern: {
+    palette: { m: '#8a8a96', M: '#5a5a66', w: '#ffffff', y: '#fff3a0', o: '#ffb347', r: '#ff8a3c' },
+    rows: [
+      '......mmmm......',
+      '.....m....M.....',
+      '.....m....M.....',
+      '......mmMM......',
+      '....mmmmmmMM....',
+      '...mmmmmmmMMM...',
+      '....moooooooM...',
+      '....moyyyyorM...',
+      '....moywwyorM...',
+      '....moywwyorM...',
+      '....moyyyyorM...',
+      '....morooorrM...',
+      '...mmmmmmmMMM...',
+      '...mmmmmmMMMM...',
+      '....MM....MM....',
+      '................',
+    ],
+  },
   // Only for its card: the maze paints its own (src/dungeon.ts).
   iceFloor: {
     finish: 'outline',
