@@ -138,6 +138,8 @@ const PACK = 3; // with Blood Bond fused
 const WILD: Kind[] = ['gargoyle', 'double', 'mage', 'treasure', 'ratKing']; // can't be tamed, and neither can champions
 const SNARE_TIMES = 2; // how much longer the brambles hold it, with Ensnare
 const ROOTED: Kind[] = ['gargoyle', 'ratKing']; // nothing moves these
+const QUAKE_NEAR = 3; // steps it reaches, counted straight through walls
+const QUAKE_FAR = 5; // from rank 5
 const SWAP_CELL_MS = 25; // trading places takes this long for each cell between you
 const GUST_CELL_MS = 45; // it blows over a cell in this long
 const LURE_ARM_MS = 350; // before a fused decoy can go off, so it doesn't on whatever was at your heels
@@ -5378,6 +5380,7 @@ export class MazeScene extends Phaser.Scene {
       if (fusion === 'bristle') this.castBristle();
       else if (fusion === 'siphon') this.castSiphon();
       else if (fusion === 'trueSight') this.castReveal();
+      else if (fusion === 'landslide') this.castLandslide();
       else this.castRecall();
       if (this.spends === had) play('deny');
     } else {
@@ -5391,6 +5394,7 @@ export class MazeScene extends Phaser.Scene {
       else if (s === 'thorns') this.castThorns();
       else if (s === 'decoy') this.castDecoy();
       else if (s === 'recall') this.castRecall();
+      else if (s === 'quake') this.castQuake();
       else this.castHex();
       if (this.spends === had) play('deny');
     }
@@ -6090,28 +6094,43 @@ export class MazeScene extends Phaser.Scene {
         this.layoutTimers();
       }
     }
-    // The farthest land first, so the ones behind run into them.
     const [dx, dy] = DELTA[d];
     const along = (x: number, y: number) => (x - this.px) * dx + (y - this.py) * dy;
     const inLine = (x: number, y: number) => (dx ? y === this.py : x === this.px) && along(x, y) > 0;
-    const flights = targets.map((e) => ({ e, at: inLine(e.x, e.y) ? { x: e.x, y: e.y } : { x: e.fx, y: e.fy } })).sort((a, b) => along(b.at.x, b.at.y) - along(a.at.x, a.at.y));
+    const flights = targets.map((e) => {
+      const at = inLine(e.x, e.y) ? { x: e.x, y: e.y } : { x: e.fx, y: e.fy };
+      return { e, at, d, order: along(at.x, at.y) };
+    });
+    // With Landslide, nothing that was already stunned survives a crash.
+    const doomed = new Set(paired(this.spells, 'landslide') ? this.enemies.filter((e) => e.stunned > 0) : []);
+    if (this.fling(flights, this.power('gust'), doomed, 'gust', GUST_DAZE_MS)) this.floatPair('landslide', this.player);
+  }
+
+  // Sends monsters flying, up to `far` cells each. Traps on the way kill them, and so does crashing into each other, or into a wall at Gust's
+  // rank 5. `doomed` ones die of any crash, ogres too. The rest are dazed for `daze` ms. Says whether any doomed one crashed.
+  private fling(flights: { e: Enemy; at: { x: number; y: number }; d: Dir; order: number }[], far: number, doomed: Set<Enemy>, by: Spell, daze: number) {
+    // The farthest land first, so the ones behind run into them.
+    flights.sort((a, b) => b.order - a.order);
     const falling = new Set<Enemy>(); // won't be in anyone's way
     // Whether it outlives a crash, or (without `crash`) a trap.
-    const sturdy = (e: Enemy, crash = true) => e.guard || e.kind === 'treasure' || e.kind === 'ratKing' || (crash && e.kind === 'ogre' && e.frozen <= 0);
+    const sturdy = (e: Enemy, crash = true) => e.guard || e.kind === 'treasure' || e.kind === 'ratKing' || (crash && e.kind === 'ogre' && e.frozen <= 0 && !doomed.has(e));
+    const smashes = (e: Enemy) => this.rank('gust') >= 5 || doomed.has(e);
+    let crashed = false;
     let left = flights.length;
-    let last = 0;
+    const last = new Map<string, number>(); // when the latest one in each line lands
     const done = () => {
       if (--left <= 0) this.moving = false;
     };
-    for (const { e, at } of flights) {
+    for (const { e, at, d, order } of flights) {
       // Stone and the rat king stand fast.
       if (ROOTED.includes(e.kind)) {
         done();
         continue;
       }
+      const [dx, dy] = DELTA[d];
       let { x, y } = at;
       let end: Peril | 'wall' | Enemy | null = this.trapFor(e, x, y) === 'burn' ? 'burn' : null; // it's blown off a vent or spikes
-      for (let i = 0; !end && i < this.power('gust'); i++) {
+      for (let i = 0; !end && i < far; i++) {
         const [nx, ny] = [x + dx, y + dy];
         if (!this.ways(x, y).has(d) || this.solid(nx, ny) || this.isDoor(nx, ny)) {
           end = 'wall';
@@ -6127,8 +6146,9 @@ export class MazeScene extends Phaser.Scene {
       }
       const trapped = end === 'burn' || end === 'spikes' || end === 'vent';
       const hit = end !== null && typeof end === 'object' ? end : null;
-      if (trapped ? !sturdy(e, false) : (hit || (end === 'wall' && this.rank('gust') >= 5)) && !sturdy(e)) falling.add(e);
+      if (trapped ? !sturdy(e, false) : (hit || (end === 'wall' && smashes(e))) && !sturdy(e)) falling.add(e);
       if (hit && !sturdy(hit)) falling.add(hit);
+      if (!trapped && end && doomed.has(e)) crashed = true;
       e.walk?.stop();
       [e.fx, e.fy] = [at.x, at.y];
       [e.x, e.y] = [x, y];
@@ -6137,10 +6157,11 @@ export class MazeScene extends Phaser.Scene {
       const cells = Math.abs(x - at.x) + Math.abs(y - at.y);
       // One that hits something goes a little further, and bounces back.
       const reach = hit || end === 'wall' ? this.cell * 0.28 : 0;
-      const delay = along(at.x, at.y) * 20;
+      const delay = order * 20;
       // Never before the one ahead of it has landed.
-      const ms = Math.max(cells * GUST_CELL_MS + 60, last - delay + 10);
-      last = delay + ms;
+      const line = `${d} ${dx ? y : x}`;
+      const ms = Math.max(cells * GUST_CELL_MS + 60, (last.get(line) ?? 0) - delay + 10);
+      last.set(line, delay + ms);
       this.tweens.add({
         targets: e.ice ? [e.img, e.ice] : e.img,
         x: c.x + dx * reach,
@@ -6149,12 +6170,13 @@ export class MazeScene extends Phaser.Scene {
         delay,
         ease: 'Quad.easeIn',
         onComplete: () => {
-          this.gustLands(e, end, d);
+          this.flungLands(e, end, d, doomed, by, daze);
           done();
         },
       });
     }
     if (left <= 0) this.moving = false;
+    return crashed;
   }
 
   // What would kill it if a spell put it on this cell.
@@ -6183,8 +6205,8 @@ export class MazeScene extends Phaser.Scene {
     else this.stun(e, ms);
   }
 
-  // One the wind blew arrives: at what kills it, or dazed.
-  private gustLands(e: Enemy, end: Peril | 'wall' | Enemy | null, d: Dir) {
+  // One that was sent flying arrives: at what kills it, or dazed.
+  private flungLands(e: Enemy, end: Peril | 'wall' | Enemy | null, d: Dir, doomed: Set<Enemy>, by: Spell, daze: number) {
     e.stepping = false;
     [e.fx, e.fy] = [e.x, e.y];
     if (e.dead || this.done) return;
@@ -6194,21 +6216,94 @@ export class MazeScene extends Phaser.Scene {
       if (!e.dead) this.tweens.add({ targets: e.ice ? [e.img, e.ice] : e.img, x: c.x, y: c.y, duration: 90, ease: 'Sine.easeOut' });
     };
     if (end === 'burn' || end === 'spikes' || end === 'vent') {
-      this.trapKills(e, end, d, 'gust');
+      this.trapKills(e, end, d, by);
       settle();
       return;
     }
+    const smash = (o: Enemy) => (doomed.has(o) ? this.killEnemy(o, null, by) : this.fell(o, by));
     if (end) {
       play('gustCrash');
       shake(this, 100, 0.006);
       hitStop(this, 40);
       if (end !== 'wall') {
-        if (!end.dead && !end.banished) this.fell(end, 'gust');
-        this.fell(e, 'gust');
-      } else if (this.rank('gust') >= 5) this.fell(e, 'gust');
+        if (!end.dead && !end.banished) smash(end);
+        smash(e);
+      } else if (this.rank('gust') >= 5 || doomed.has(e)) smash(e);
     }
     settle();
-    this.reel(e, GUST_DAZE_MS);
+    this.reel(e, daze);
+  }
+
+  private quakeReach() {
+    return this.rank('quake') >= 5 ? QUAKE_FAR : QUAKE_NEAR;
+  }
+
+  // The ground shakes, and dust rises from every cell it reaches.
+  private rumble(reach: number, color: number) {
+    shake(this, 380, 0.009);
+    for (let y = Math.max(0, this.py - reach); y <= Math.min(this.rows - 1, this.py + reach); y++) {
+      for (let x = Math.max(0, this.px - reach); x <= Math.min(this.cols - 1, this.px + reach); x++) {
+        const far = Math.abs(x - this.px) + Math.abs(y - this.py);
+        if (far > reach) continue;
+        const c = this.cellCenter(x, y);
+        const dust = this.add.rectangle(c.x, c.y, this.cell * 0.9, this.cell * 0.9, color, 0.5).setDepth(DEPTH_FX).setAlpha(0);
+        this.tweens.add({ targets: dust, alpha: { from: 1, to: 0 }, scale: { from: 0.6, to: 1.05 }, duration: 320, delay: far * 55, ease: 'Quad.easeOut', onComplete: () => dust.destroy() });
+      }
+    }
+  }
+
+  // Everything it can shake, seen or not, but not a rogue in hiding or bones that are getting up.
+  private shaken(reach: number) {
+    const near = (x: number, y: number) => Math.abs(x - this.px) + Math.abs(y - this.py) <= reach;
+    return this.enemies.filter((e) => !e.dead && !e.banished && !e.hidden && !e.prey && e.rising <= 0 && (near(e.x, e.y) || (e.stepping && near(e.fx, e.fy))));
+  }
+
+  // Stuns everything near, through walls. It costs a charge even if nothing's there, or it would scan the fog for free.
+  private castQuake() {
+    const reach = this.quakeReach();
+    const caught = this.shaken(reach);
+    this.spend('quake');
+    this.rumble(reach, spellInfo('quake').color);
+    for (const e of caught) this.jolt(e);
+    this.tellShaken(caught.length, 'stunned');
+  }
+
+  private jolt(e: Enemy) {
+    // It stops a fireball too, as ice does.
+    if (e.kind === 'mage') {
+      this.calm(e);
+      e.img.setTexture('mage');
+    }
+    this.reel(e, this.power('quake'));
+    this.burst(e.img.x, e.img.y, [0xb0a040, 0x8d8794, 0xffe14d], 8);
+  }
+
+  private tellShaken(n: number, how: string) {
+    this.flashHint(n ? `${n} monster${n === 1 ? '' : 's'} ${how}` : 'Nothing was near enough', this.lookOf('quake').text);
+  }
+
+  // Fused with Gust: everything near flies away from you until it hits something, and dies of it.
+  private castLandslide() {
+    const reach = this.quakeReach();
+    const caught = this.shaken(reach);
+    const look = this.lookOf('quake');
+    this.spend('quake');
+    this.rumble(reach, look.color);
+    this.floatText(this.player.x, this.player.y - this.cell * 0.4, `${look.name}!`, look.text);
+    this.tellShaken(caught.length, 'caught');
+    if (!caught.length) return;
+    this.moving = true;
+    for (const e of caught) if (ROOTED.includes(e.kind)) this.jolt(e);
+    this.fling(caught.map((e) => ({ e, at: { x: e.x, y: e.y }, d: this.awayFrom(e), order: this.steps(e) })), Infinity, new Set(caught), 'quake', this.power('quake'));
+  }
+
+  // The way that takes it farthest from you: an open one if it can, or else into the wall behind it.
+  private awayFrom(e: Enemy): Dir {
+    const [dx, dy] = [e.x - this.px, e.y - this.py];
+    const flat: Dir[] = dx ? [dx > 0 ? 'E' : 'W'] : [];
+    const tall: Dir[] = dy ? [dy > 0 ? 'S' : 'N'] : [];
+    const ways = Math.abs(dx) >= Math.abs(dy) ? [...flat, ...tall] : [...tall, ...flat];
+    return ways.find((d) => this.ways(e.x, e.y).has(d)) ?? ways[0] ?? 'N';
   }
 
   // You and the first enemy in sight that way trade places. It lands dazed, or dead if you stood somewhere deadly. Rank 5 dazes the rest of the line.

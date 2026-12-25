@@ -629,7 +629,7 @@ export class BattleScene extends Phaser.Scene {
     const b = this.b!;
     const { spells, playerLevel } = this.run;
     const fused = this.known(action)?.with ? this.known(action) : undefined;
-    const stops = action === 'freeze' || action === 'gust' || fused?.with === 'freeze'; // it cancels, or puts off, the move before it can copy anything
+    const stops = action === 'freeze' || action === 'gust' || fused?.with === 'freeze' || fused?.with === 'gust'; // it cancels, or puts off, the move before it can copy anything
     if (copying(b) && (!stops || b.braced > 0)) {
       const { kind, n } = mirrored(b, action, spells, playerLevel);
       const halved = stops ? Math.round(n / 2) : n;
@@ -638,12 +638,12 @@ export class BattleScene extends Phaser.Scene {
     if (submerged(b)) {
       const reach = "Can't reach him down there";
       if (fused && fused.with !== 'ember' && fused.key !== 'ward' && fused.with !== 'decoy') return "Its hits can't reach him";
-      if (!fused && (action === 'staff' || action === 'blast' || action === 'drain')) return reach;
+      if (!fused && (action === 'staff' || action === 'blast' || action === 'drain' || action === 'quake')) return reach;
       if (action === 'lightning' && !fused) return b.burn.turns > 0 && knownOf(spells, 'ember') ? 'Only the burn reaches him' : reach;
     }
     if (action === 'banish' && !fused && (b.move === 'dive' || b.move === 'spit')) return "Would strike while he's under";
     if (action === 'staff') return `${weaponHit(b, playerLevel)} damage, always ready`;
-    if (fused) return fused.with === 'freeze' && clocked(b) ? fusedText(b, fused).replace('Stops its move', 'Stops the clock') : fusedText(b, fused);
+    if (fused) return fused.with === 'freeze' && clocked(b) ? fusedText(b, fused, spells).replace('Stops its move', 'Stops the clock') : fusedText(b, fused, spells);
     if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, hitBonus(b, action)).replace('cancels its move', 'stops the clock');
     const text = pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, hitBonus(b, action));
     return clocked(b) ? text.replace('delays its move', 'stops the clock') : text;
@@ -852,6 +852,7 @@ export class BattleScene extends Phaser.Scene {
         this.float(360, 660, `${name}!`, text, 54);
         if (e.key === 'shatter' || e.key === 'avalanche') play('shatter');
         if (e.key === 'bristle' || e.key === 'ensnare') play('thorns');
+        if (e.key === 'landslide') play('gustCrash');
         if (e.key === 'wildfire') play('burn');
         if (e.key === 'phantom') play('recallBack');
         if (e.key === 'reaper') play('drain');
@@ -1227,7 +1228,8 @@ export class BattleScene extends Phaser.Scene {
       this.burst(HERO_X, HERO_Y, color, 14);
       await this.tween({ targets: ring, scale: { from: action === 'banish' ? 1.6 : 0.4, to: action === 'banish' ? 0.2 : 1.4 }, alpha: { from: 1, to: 0.1 }, duration: 380 });
       ring.destroy();
-    } else if (action !== 'lightning' && action !== 'tame') await this.bolt(color, action === 'blast' ? 26 : 18); // its hits bring their own
+    } else if (action === 'quake') await this.showQuake(color);
+    else if (action !== 'lightning' && action !== 'tame') await this.bolt(color, action === 'blast' ? 26 : 18); // its hits bring their own
     // These two have no hit to show right away.
     if (action === 'ember' || action === 'hex') {
       this.burst(BOSS_X, BOSS_Y, color, 18);
@@ -1249,7 +1251,8 @@ export class BattleScene extends Phaser.Scene {
     await this.tween({ targets: rings, x: HERO_X, scale: { from: 1.5, to: 0.5 }, duration: 260, ease: 'Cubic.easeIn' });
     for (const ring of rings) ring.destroy();
     this.burst(HERO_X, HERO_Y, f.color, 22);
-    if (action !== 'ward' && action !== 'blink' && action !== 'swap') await this.bolt(f.color, 30);
+    if (action === 'quake') await this.showQuake(f.color);
+    else if (action !== 'ward' && action !== 'blink' && action !== 'swap') await this.bolt(f.color, 30);
     if (f.with === 'ember' || f.with === 'hex') this.float(BOSS_X, BOSS_Y - 60, f.with === 'ember' ? 'On fire!' : 'Hexed!', spellInfo(f.with).text, 50);
   }
 
@@ -1280,6 +1283,20 @@ export class BattleScene extends Phaser.Scene {
     play('swap');
     this.burst(HERO_X, HERO_Y, color, 14);
     this.ring(BOSS_X, BOSS_Y, color);
+  }
+
+  // The floor heaves from you to the boss, and rocks jump up along the way.
+  private async showQuake(color: number) {
+    shake(this, 420, 0.01);
+    for (let i = 0; i < 14; i++) {
+      const t = i / 13;
+      const x = HERO_X + (BOSS_X - HERO_X) * t;
+      const y = HERO_Y + 80 + (BOSS_Y + 130 - HERO_Y - 80) * t;
+      const size = 16 + ((i * 7) % 4) * 6;
+      const rock = this.add.rectangle(x, y, size, size, i % 3 ? color : 0x8d8794).setAngle(i * 37).setDepth(DEPTH_FX).setAlpha(0);
+      this.tweens.add({ targets: rock, y: y - 60 - ((i * 5) % 3) * 22, angle: i * 37 + 120, alpha: { from: 1, to: 0.6 }, duration: 170, delay: i * 24, yoyo: true, ease: 'Quad.easeOut', onComplete: () => rock.destroy() });
+    }
+    await this.wait(480);
   }
 
   // Streaks of wind, and the boss leans away from them.
