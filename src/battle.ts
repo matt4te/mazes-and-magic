@@ -525,6 +525,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   decoy: { power: [15, 19, 23, 29, 36], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
   recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
   gust: { power: [8, 10, 13, 16, 20], cooldown: 5, text: (n) => `${n} damage, delays its move` },
+  tame: { power: [8, 10, 13, 16, 20], cooldown: 4, text: (n) => `Bites for ${n} until you're hurt` },
 };
 // Fused spells do what both halves do in one turn, so each has its own numbers here. `cooldown` works like a spell's own, and
 // `power` is the share of both halves' strength it keeps. These keep them about as good as each other (FUSED=1 in scripts/sim.ts).
@@ -537,6 +538,7 @@ export const FUSED: Record<string, { cooldown: number; power: number }> = {
   trueSight: { cooldown: 4, power: 0.7 },
   siphon: { cooldown: 5, power: 0.93 },
   backdraft: { cooldown: 4, power: 1.1 },
+  bloodBond: { cooldown: 4, power: 1 },
 };
 /** How strong a spell you hold is in a fight, on its own or as half of a fused one. */
 function strength(held: Known[], s: Spell) {
@@ -558,6 +560,7 @@ const BRISTLE_BACK = 1; // of what Ward absorbs
 const VANISH_DECOY = 0.15; // of a Decoy, for each dodge
 const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
 const BACKDRAFT_BURN = 1.5; // of Ember's own burn, so fanning it twice adds nothing
+const BOND_HEAL = 0.5; // of each bite
 
 // Each weapon also makes everything your spells do to the boss hit harder.
 const SPELL_BONUS = 0.03;
@@ -581,7 +584,7 @@ export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weap
 const swingBonus = (b: Battle) => forBrawn(potionBonus(b), (b.brawn ? BRAWN_WEAPON : 1) * (b.iced.staff ? ICED_SWING : 1));
 /** What your weapon does to the boss now, before any strong hit. */
 export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), swingBonus(b));
-const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust']; // whose power is damage
+const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust', 'tame']; // whose power is damage
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
 // add up instead: multiplied, they beat the last boss every time.
@@ -612,6 +615,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   }
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
   if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n)} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
+  if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
   if (key === 'blink' && b.braced === 0 && trioed(held, 'phantom')) return `Dodge, hit for ${hit(n)} + 1/5 back`;
   if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${hit(n)}, leave a decoy`;
   if (key === 'recall') {
@@ -644,6 +648,7 @@ export function fusedText(b: Battle, k: Known) {
     case 'trueSight': return `Strikes now for ${hit('reveal') + Math.round(hit('banish') * (1 + (REVEAL_BOOST[k.rank - 1] * TRUE_SIGHT_BOOST) / 100))}`;
     case 'siphon': return `Hex, ${hit('drain')} damage, heals ${Math.round(hit('drain') * SIPHON_HEAL)}`;
     case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust')} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
+    case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame')}`;
     default: return '';
   }
 }
@@ -687,6 +692,7 @@ export type Battle = {
   cooldowns: Partial<Record<Spell, number>>; // turns left; missing or 0 means ready
   ward: number; // damage absorbed this turn
   decoy: number; // damage your decoy can still take for you
+  pet?: number; // what a monster you tamed bites for each turn, until a blow gets through to you. Fights saved before there were any don't have it
   struck: number; // the last hit that got through to you, until Recall heals it back
   dodge: number; // the hit you give back when you dodge; 0: not dodging
   charging: number; // Banish damage that lands on your next turn
@@ -754,6 +760,7 @@ export type BattleEvent =
   | { type: 'braced'; attack: boolean } // Blink, Freeze or Gust met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
   | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
+  | { type: 'petGone' } // a blow got through to you, and your pet ran off
   | { type: 'locked'; spell: Spell }
   | { type: 'bitten'; n: number } // venom got in: you now lose n a turn
   | { type: 'venom'; n: number } // and it does its work
@@ -863,7 +870,7 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
-const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1, gust: 2 };
+const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1, gust: 2, tame: 2 };
 const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.5 }; // Recall's power is a percentage
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
@@ -1065,7 +1072,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     hitBoss(reaps ? reaped(n, b.boost / 100) : n, 'banish', true, reaps);
   };
 
+  // Your pet's bite. With the Blood Bond pair it heals you too.
+  const bite = (n: number, useBoost = false) => {
+    const dealt = hitBoss(n, 'tame', useBoost);
+    if (dealt > 0 && b.hp < b.maxHp && paired(held, 'bloodBond')) healBy(Math.round(dealt * BOND_HEAL));
+  };
+
   // Your action.
+  const pet = b.pet ?? 0; // one that was with you before this turn
   let cancelled = false;
   let blown = false; // it was Gust that stopped its move, which only puts it off
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
@@ -1138,6 +1152,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     }
     else if (action === 'decoy') b.decoy = Math.max(b.decoy, n);
     else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
+    else if (action === 'tame') {
+      if (paired(held, 'bloodBond')) events.push({ type: 'pair', key: 'bloodBond' });
+      bite(n, true);
+      b.pet = n;
+    }
     else b.hex = { turns: HEX_TURNS, power: n };
   };
 
@@ -1164,6 +1183,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       for (const s of halves) if (b.bossHp > 0) work(s);
     }
   }
+  // It bites after you've struck, unless he's under the lava, where it waits for him.
+  if (pet > 0 && b.bossHp > 0 && b.form?.hp !== 0 && !under) bite(pet);
   if (over()) return events;
   if (rouse()) down = true;
 
@@ -1226,6 +1247,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         const saved = lose(through);
         if (through > 0) b.struck = through;
         events.push({ type: 'hitYou', n: through, absorbed, decoyed, shelled });
+        if (through > 0 && b.pet) {
+          b.pet = 0;
+          events.push({ type: 'petGone' });
+        }
         saved();
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });

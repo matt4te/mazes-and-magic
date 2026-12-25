@@ -111,6 +111,7 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
           { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
           { icon: { sprite: 'icon-gust' }, label: 'Gust', color: '#c9f5e5', text: 'Tap, then swipe to blow the enemies you can see 4 cells down the corridor. Fire, spikes, vents and running into each other kill them. The rest are dazed for a moment: glide into them safely. Ogres survive a crash, but it stuns them. Ghosts aren\'t dazed.', indent: true },
+          { icon: { sprite: 'icon-tame' }, label: 'Tame', color: '#eba878', text: 'Tap, then swipe at an enemy and it joins you. It can\'t hurt you, and it kills the next monster that comes within 2 steps, then leaves. The hearts over its head are the kills it has left. It only stuns ogres, and it stays behind when you take the stairs. Champions, gargoyles, wizards, your double, the rat king and the treasure goblin can\'t be tamed.', indent: true },
         ],
       },
       {

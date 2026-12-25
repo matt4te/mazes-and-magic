@@ -36,6 +36,9 @@ const BOSS_X = 515;
 const BOSS_Y = 335;
 const HERO_X = 185;
 const HERO_Y = 575;
+const PET = 'goblin'; // what you tamed on the way
+const PET_X = 62; // behind you
+const PET_Y = 645;
 const BUTTONS_TOP = 828;
 const BUTTONS_H = 440;
 const BIG_STRIKE = 24; // damage to the boss that shakes the screen
@@ -83,6 +86,7 @@ export class BattleScene extends Phaser.Scene {
   private clock: { when: Phaser.GameObjects.Text; hit: Phaser.GameObjects.Text; what: Phaser.GameObjects.Text }[] = []; // the Timekeeper's
   private wardRing!: Phaser.GameObjects.Arc;
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
+  private pet!: Phaser.GameObjects.Image; // at your heels, until a blow gets through to you
   private pauseMenu!: Phaser.GameObjects.Container;
   private dealing?: Phaser.GameObjects.Container; // Satan's offer, over the buttons until you answer it
   private meeting?: MeetCard; // a first-meeting card is open
@@ -233,6 +237,7 @@ export class BattleScene extends Phaser.Scene {
     if (submerged(b)) this.setSunk(true);
     this.hero = this.add.image(HERO_X, HERO_Y, heroLook()).setScale(224 / SPRITE_SIZE);
     this.decoy = this.add.image(HERO_X + 118, HERO_Y + 36, heroLook()).setScale(150 / SPRITE_SIZE).setTint(0xf0d79a).setAlpha(0.9).setVisible(b.decoy > 0);
+    this.pet = this.add.image(PET_X, PET_Y, PET).setScale(118 / SPRITE_SIZE).setVisible((b.pet ?? 0) > 0);
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
     this.bossBar = this.makeBar(24, 128, 320, this.foe, 0xe8384f, bossMaxHp(b), b.bossHp);
@@ -571,9 +576,10 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, !!BOSSES[shape(b)].candles && `Candles ${b.candles}/${CANDLES}`, submerged(b) && 'Under the lava', b.worn > 0 && `Worn out ${b.worn} · Takes x${WORN_HURT}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
-    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.pet && `Pet ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
+    this.pet.setVisible((b.pet ?? 0) > 0);
     if (this.hero.texture.key !== this.heroPose()) {
       this.hero.setTexture(this.heroPose());
       if (this.heroPose() === 'petraLit') this.burst(this.hero.x + 62, this.hero.y - 76, 0xff2f7a, 14);
@@ -867,7 +873,8 @@ export class BattleScene extends Phaser.Scene {
         await this.bolt(0xff5fa2, 34);
         break;
       case 'hitBoss': {
-        const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : e.from === 'ward' ? 'Bristle ' : '';
+        const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : e.from === 'ward' ? 'Bristle ' : e.from === 'tame' ? 'Bite ' : '';
+        if (e.from === 'tame') await this.showBite();
         if (e.from === 'lightning') zap(this, [{ x: HERO_X + 70, y: HERO_Y - 50 }, { x: BOSS_X, y: BOSS_Y }], 9, DEPTH_FX);
         play(e.dulled ? 'clang' : e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
@@ -1123,6 +1130,12 @@ export class BattleScene extends Phaser.Scene {
         this.wardRing.setVisible(false);
         await this.bossReturns();
         break;
+      case 'petGone':
+        this.message.setText('Your pet runs off!');
+        this.burst(this.pet.x, this.pet.y, spellInfo('tame').color, 10);
+        await this.tween({ targets: this.pet, x: -90, duration: 320, ease: 'Quad.easeIn' });
+        this.pet.setVisible(false).setPosition(PET_X, PET_Y);
+        break;
       case 'next':
         this.message.setText(`The ${boss} is down!`);
         this.tweens.killTweensOf(this.boss);
@@ -1213,7 +1226,7 @@ export class BattleScene extends Phaser.Scene {
       this.burst(HERO_X, HERO_Y, color, 14);
       await this.tween({ targets: ring, scale: { from: action === 'banish' ? 1.6 : 0.4, to: action === 'banish' ? 0.2 : 1.4 }, alpha: { from: 1, to: 0.1 }, duration: 380 });
       ring.destroy();
-    } else if (action !== 'lightning') await this.bolt(color, action === 'blast' ? 26 : 18); // its hits bring their own
+    } else if (action !== 'lightning' && action !== 'tame') await this.bolt(color, action === 'blast' ? 26 : 18); // its hits bring their own
     // These two have no hit to show right away.
     if (action === 'ember' || action === 'hex') {
       this.burst(BOSS_X, BOSS_Y, color, 18);
@@ -1250,6 +1263,14 @@ export class BattleScene extends Phaser.Scene {
     const ball = this.add.circle(back ? BOSS_X - 40 : from.x, back ? BOSS_Y + 40 : from.y, size, color).setStrokeStyle(5, 0xffffff, 0.8).setDepth(DEPTH_FX);
     await this.tween({ targets: ball, x: back ? HERO_X : BOSS_X, y: back ? HERO_Y : BOSS_Y, duration: back ? 420 : 230, ease: 'Quad.easeIn' });
     ball.destroy();
+  }
+
+  // Your pet leaps at the boss and trots back while the hit shows.
+  private async showBite() {
+    this.pet.setVisible(true).setPosition(PET_X, PET_Y);
+    play('pounce');
+    await this.tween({ targets: this.pet, x: BOSS_X - 90, y: BOSS_Y + 40, duration: 190, ease: 'Quad.easeIn' });
+    this.tweens.add({ targets: this.pet, x: PET_X, y: PET_Y, duration: 260, ease: 'Sine.easeOut' });
   }
 
   // Streaks of wind, and the boss leans away from them.

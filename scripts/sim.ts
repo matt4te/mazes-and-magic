@@ -77,6 +77,8 @@ const SETS: Record<string, Spell[]> = {
   'Blink+Recall': ['blast', 'ward', 'recall', 'blink', 'ember', 'drain'],
   Gust: ['blast', 'ward', 'gust', 'reveal', 'banish', 'drain'], // no Ember, which would be the pair
   Backdraft: ['blast', 'ward', 'gust', 'ember', 'reveal', 'drain'],
+  Tame: ['blast', 'ward', 'tame', 'reveal', 'ember', 'banish'], // no Drain, which would be the pair
+  'Blood Bond': ['blast', 'ward', 'tame', 'drain', 'reveal', 'ember'],
   Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
   Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
   'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight

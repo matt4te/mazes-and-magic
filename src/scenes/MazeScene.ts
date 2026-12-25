@@ -130,6 +130,12 @@ const STORM_JUMPS = 5; // with Firestorm fused
 const ROLL_REACH = 14; // steps the fire rolls, with Backdraft fused
 const ROLL_CELL_MS = 60;
 const GUST_DAZE_MS = 1500; // what a Gust leaves alive reels this long
+const PET_REACH = 2; // steps within which what you tamed leaps at a monster, from itself or, if it's at your heels, from you
+const PET_HEEL = 3; // steps from you that still count as at your heels
+const PET_LEAP_MS = 150;
+const PET_IDLE_MS = 120; // between looks for a way to you
+const PACK = 3; // with Blood Bond fused
+const WILD: Kind[] = ['gargoyle', 'double', 'mage', 'treasure', 'ratKing']; // can't be tamed, and neither can champions
 const GUST_CELL_MS = 45; // it blows over a cell in this long
 const LURE_ARM_MS = 350; // before a fused decoy can go off, so it doesn't on whatever was at your heels
 const DEPTH_FLY = 80; // coins and sparks on their way to the HUD
@@ -226,6 +232,19 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
 // A lost hero: waiting in a dead end, or on the way out behind you.
 type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; shell: number; hid: boolean; away: number; there: boolean }; // `shell` and `hid` only for one with a shell: ms left in it, and whether he's used it. `wait`, `away` and `there` only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
+// A monster you tamed. It's out of `enemies` from then on, so nothing takes it for one.
+type Pet = {
+  img: Phaser.GameObjects.Image;
+  ring: Phaser.GameObjects.Ellipse; // on the floor under it
+  marks: Phaser.GameObjects.Text; // a heart for each kill it has left
+  x: number;
+  y: number;
+  busy: boolean; // mid-step or mid-leap
+  wait: number;
+  kills: number; // left
+  bond: boolean; // Blood Bond: its first kill hasn't paid yet
+};
+
 type Enemy = {
   kind: Kind;
   x: number; // the cell it occupies (or is stepping into)
@@ -265,6 +284,7 @@ type Enemy = {
   lost: number; // hellhound: ms before it can pick up your scent again
   yelped: boolean; // hellhound: you've run into it once, so the next time kills it
   walk: Phaser.Tweens.Tween | null; // the step it's taking
+  prey?: boolean; // your pet is in the air: held in place until it lands
   banished: boolean; // a Banish bolt is on its way: held in place, and never rises again
   champ: Trick | null; // a champion, and its trick
   half: boolean; // one of the two a champion split into
@@ -695,6 +715,7 @@ export class MazeScene extends Phaser.Scene {
   private sightText!: Phaser.GameObjects.Text;
   private closePage?: () => void; // set while "Your build" or "How to play" is open over the pause menu
   private emberGlides = 0; // glides still to leave fire
+  private pets: Pet[] = []; // what you've tamed, nearest your heels first
   private fires = new Map<string, { img: Phaser.GameObjects.Image; left: number }>(); // left: swipes it still burns
   private thorns = new Map<string, Phaser.GameObjects.Image>();
   private webs = new Map<string, Phaser.GameObjects.Image>(); // hidden until you've had each one in sight
@@ -873,6 +894,7 @@ export class MazeScene extends Phaser.Scene {
     this.emberGlides = 0;
     this.trueSight = 0;
     this.decoy = null;
+    this.pets = [];
     this.mark = null;
     this.recalling = false;
     this.fires = new Map();
@@ -1299,12 +1321,14 @@ export class MazeScene extends Phaser.Scene {
     }
     this.tickBrimstone(delta);
     if (this.done) return;
+    this.tickPets(time, delta);
+    if (this.done) return;
     this.tickFriend(time, delta);
     if (this.paused) return;
     this.tickMage(delta);
     this.tickTreasure(delta);
     for (const e of [...this.enemies]) {
-      if (e.dead || e.banished) continue;
+      if (e.dead || e.banished || e.prey) continue;
       if (!e.stepping && this.burns(e)) {
         this.killEnemy(e, null, this.burnedBy(e.x, e.y));
         continue;
@@ -3625,6 +3649,21 @@ export class MazeScene extends Phaser.Scene {
     return e.kind === 'rogue' && e.windup > 0;
   }
 
+  // What it had of yours, or of the vault's, once it's dead or tamed.
+  private giveBack(e: Enemy) {
+    if (e.loot > 0) {
+      this.gold += e.loot;
+      this.updateGold();
+      play('gold');
+      this.flashHint(`You got your ${e.loot} gold back!`, '#ffd166');
+    }
+    if (this.bearer?.e === e) this.dropKey(e);
+    if (e.lamp) {
+      this.relight();
+      this.flashHint('You have your light back!', '#ffd98a');
+    }
+  }
+
   // `way`: the way you were gliding when you hit it, if you did; the debris flies on that way.
   // `by`: the spell that killed it, if one did, for the Greed rune.
   private killEnemy(e: Enemy, way: Dir | null = null, by?: Spell) {
@@ -3671,19 +3710,9 @@ export class MazeScene extends Phaser.Scene {
       this.gainXp(xp);
       if (this.under('wound')) this.bleed(img);
     }
-    if (e.loot > 0) {
-      this.gold += e.loot;
-      this.updateGold();
-      play('gold');
-      this.flashHint(`You got your ${e.loot} gold back!`, '#ffd166');
-    }
     this.drainHeal(e);
-    if (this.bearer?.e === e) this.dropKey(e);
-    if (e.lamp) {
-      this.relight();
-      this.flashHint('You have your light back!', '#ffd98a');
-      img.setVisible(true);
-    }
+    this.giveBack(e);
+    img.setVisible(true);
     img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 220, onComplete: () => img.destroy() });
     const colors: Record<Kind, number[]> = {
@@ -5179,6 +5208,7 @@ export class MazeScene extends Phaser.Scene {
     else if (s === 'lightning') this.castLightning(d);
     else if (s === 'gust' && this.fused('backdraft')) this.castBackdraft(d);
     else if (s === 'gust') this.castGust(d);
+    else if (s === 'tame') this.castTame(d);
     else this.castBanish(d);
     if (this.spends === had) play('deny');
   }
@@ -5301,7 +5331,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Blast, Blink, Banish, Lightning and Gust arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
+  // Blast, Blink, Banish, Lightning, Gust and Tame arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
     if (this.paused || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
@@ -5331,7 +5361,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const fusion = this.fusionOn(s);
-    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust') {
+    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame') {
       this.armed = this.armed === s ? null : s;
       this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
@@ -6432,6 +6462,178 @@ export class MazeScene extends Phaser.Scene {
   private burnedBy(x: number, y: number): Spell | undefined {
     const key = `${x},${y}`;
     return this.fires.has(key) ? 'ember' : this.thorns.has(key) && this.power('thorns') >= 2 ? 'thorns' : undefined;
+  }
+
+  // The first enemy in sight that way joins you. Fused with Drain, up to three do.
+  private castTame(d: Dir) {
+    const bound = this.fused('bloodBond');
+    const room = (bound ? PACK : 1) - this.pets.length;
+    const look = this.lookOf('tame');
+    if (room <= 0) {
+      this.flashHint(bound ? 'Your pack is still with you' : 'Your pet is still with you', look.text);
+      return;
+    }
+    const line = this.enemiesInLine(d, Infinity).filter((e) => !e.banished);
+    const targets = line.filter((e) => !WILD.includes(e.kind) && !e.champ && !e.half && e.rising <= 0).slice(0, room);
+    if (!targets.length) {
+      this.flashHint(line.length ? 'That one can\'t be tamed' : 'No enemy in sight that way', look.text);
+      return;
+    }
+    this.spend('tame');
+    this.moving = true;
+    let left = targets.length;
+    targets.forEach((e, i) => {
+      e.banished = true; // held in place until the heart gets there
+      for (const t of this.tweens.getTweensOf(e.img)) t.pause();
+      const heart = this.add.text(this.player.x, this.player.y, '♥', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.6)}px`, color: look.text, stroke: '#14101f', strokeThickness: 5 }).setOrigin(0.5).setDepth(DEPTH_FX);
+      this.tweens.add({
+        targets: heart,
+        x: e.img.x,
+        y: e.img.y,
+        duration: 120 + (Math.hypot(e.img.x - heart.x, e.img.y - heart.y) / this.cell) * 35,
+        delay: i * 60,
+        onComplete: () => {
+          heart.destroy();
+          if (!e.dead && !this.done) this.tame(e, bound ? 1 : this.power('tame'), paired(this.spells, 'bloodBond'));
+          if (--left === 0) this.moving = false;
+        },
+      });
+    });
+  }
+
+  // From monster to pet: it leaves `enemies`, with nothing of what it was up to.
+  private tame(e: Enemy, kills: number, bond: boolean) {
+    const { img } = e;
+    e.dead = true; // for whatever still holds on to it
+    this.enemies = this.enemies.filter((o) => o !== e);
+    this.calm(e);
+    e.ice?.destroy();
+    e.ice = null;
+    this.giveBack(e);
+    this.tweens.killTweensOf(img);
+    const s = img.scaleX;
+    img.setTexture(e.kind).setScale(s).setAngle(0).setAlpha(1).clearTint();
+    this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const look = this.lookOf('tame');
+    const ring = this.add.ellipse(img.x, img.y, this.cell * 0.8, this.cell * 0.32, look.color, 0.35).setStrokeStyle(3, look.color);
+    const marks = this.add.text(img.x, img.y, '', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.28)}px`, color: look.text, stroke: '#14101f', strokeThickness: 4 }).setOrigin(1, 0.5);
+    const p: Pet = { img, ring, marks, x: e.x, y: e.y, busy: true, wait: 0, kills, bond };
+    this.pets.push(p);
+    this.burst(img.x, img.y, [look.color, 0xffe9dc], 12);
+    this.dressPet(p);
+    const c = this.cellCenter(e.x, e.y);
+    this.tweens.add({ targets: img, x: c.x, y: c.y, duration: 120, onComplete: () => (p.busy = false) });
+  }
+
+  // Its hearts, and the ring under it. Out of your sight it shows faintly through the fog, as a lost hero does.
+  private dressPet(p: Pet) {
+    const near = this.sight.has(`${p.x},${p.y}`);
+    p.img.setVisible(true).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_ENEMY - 0.05 : DEPTH_FX);
+    p.ring.setPosition(p.img.x, p.img.y + this.cell * 0.36).setDepth(p.img.depth - 0.1).setAlpha(near ? 1 : 0.5);
+    p.marks.setText('♥'.repeat(p.kills)).setPosition(p.img.x + this.cell * 0.5, p.img.y - this.cell * 0.32).setDepth(DEPTH_FX).setAlpha(near ? 1 : 0.6); // in its own corner, off whoever walks ahead
+  }
+
+  // They walk one behind the other at your heels, and leap at the first monster that comes near them or you.
+  private tickPets(time: number, delta: number) {
+    this.pets.forEach((p, i) => {
+      if (p.kills <= 0) return; // on its way out
+      this.stand(p.img, p.busy ? Math.abs(Math.sin(time / 70)) * 1.4 : 0);
+      this.dressPet(p);
+      p.wait -= delta;
+      if (p.busy) return;
+      const prey = this.preyOf(p);
+      if (prey) {
+        this.leap(p, prey);
+        return;
+      }
+      if (p.wait > 0) return;
+      const path = this.walkToYou(p.x, p.y);
+      if (path.length <= i + 1) {
+        p.wait = PET_IDLE_MS;
+        return;
+      }
+      const [x, y] = path[0];
+      if (x !== p.x) p.img.setFlipX(x < p.x);
+      [p.x, p.y] = [x, y];
+      p.busy = true;
+      const c = this.cellCenter(x, y);
+      this.tweens.add({ targets: p.img, x: c.x, y: c.y, duration: path.length > PET_HEEL ? FRIEND_HURRY_MS : FRIEND_STEP_MS, onComplete: () => (p.busy = false) });
+    });
+  }
+
+  // The nearest monster it would leap at. Not at stone, one that's reeling already but wouldn't die of it, or one that can't be hit now.
+  private preyOf(p: Pet) {
+    const near = this.walkDistances(p.x, p.y, PET_HEEL);
+    const heels = near.has(`${this.px},${this.py}`) ? this.walkDistances(this.px, this.py, PET_REACH) : null;
+    const far = (e: Enemy) => {
+      const d = near.get(`${e.x},${e.y}`) ?? Infinity;
+      return d <= PET_REACH ? d : heels?.has(`${e.x},${e.y}`) ? PET_REACH + 1 : Infinity;
+    };
+    const can = (e: Enemy) => !e.dead && !e.banished && !e.prey && !e.hidden && e.rising <= 0 && e.kind !== 'gargoyle' && e.kind !== 'treasure' && this.time.now >= e.spared && !(e.kind === 'ogre' && e.stunned > 0 && e.frozen <= 0);
+    return this.enemies.filter((e) => can(e) && far(e) < Infinity).sort((a, b) => far(a) - far(b))[0];
+  }
+
+  private leap(p: Pet, e: Enemy) {
+    p.busy = true;
+    e.prey = true;
+    for (const t of this.tweens.getTweensOf(e.img)) t.pause();
+    if (e.img.x !== p.img.x) p.img.setFlipX(e.img.x < p.img.x);
+    play('pounce');
+    this.tweens.add({
+      targets: p.img,
+      x: e.img.x,
+      y: e.img.y,
+      duration: PET_LEAP_MS,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        p.busy = false;
+        e.prey = false;
+        if (this.done) return;
+        [p.x, p.y] = [e.x, e.y];
+        if (e.dead) return; // something else got it first
+        const at = { x: e.img.x, y: e.img.y };
+        this.fell(e, 'tame');
+        if (!e.dead && e.frozen <= 0) for (const t of this.tweens.getTweensOf(e.img)) t.resume();
+        p.kills--;
+        if (e.dead && p.bond) {
+          p.bond = false;
+          this.bondHeal(at);
+        }
+        if (p.kills <= 0) this.partFrom(p);
+      },
+    });
+  }
+
+  // Blood Bond: a heart for the first kill of each. Fused, one you have no room for becomes a shield.
+  private bondHeal(from: { x: number; y: number }) {
+    const full = this.hearts >= this.maxHearts;
+    if (full && (this.shield || !this.fused('bloodBond'))) return;
+    if (full) {
+      this.shield = true;
+      this.shieldBubble.setVisible(true).setScale(0.2);
+      this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    } else {
+      this.hearts++;
+      play('heal');
+      this.updateHearts();
+      this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
+    }
+    this.floatText(this.player.x, this.player.y, full ? '+1 shield' : '+1 heart', '#ff8a9a');
+    this.floatPair('bloodBond', from);
+    for (let i = 0; i < 5; i++) {
+      const drop = this.add.circle(from.x, from.y, this.cell * 0.09, 0xd62246).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: drop, x: this.player.x, y: this.player.y, duration: 260, delay: i * 45, onComplete: () => drop.destroy() });
+    }
+  }
+
+  // Its work is done: it goes its own way.
+  private partFrom(p: Pet) {
+    this.pets = this.pets.filter((o) => o !== p);
+    p.ring.destroy();
+    p.marks.destroy();
+    this.tweens.killTweensOf(p.img);
+    this.floatText(p.img.x, p.img.y, '♥', this.lookOf('tame').text);
+    this.tweens.add({ targets: p.img, alpha: 0, y: p.img.y - this.cell * 0.25, duration: 500, delay: 250, ease: 'Sine.easeIn', onComplete: () => p.img.destroy() });
   }
 
   // Everything in sight but looters (which already wander) forgets you and wanders like one, so gliding into it is safe.

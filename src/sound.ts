@@ -271,6 +271,15 @@ export const SOUNDS = {
     noise(o, { f: 1200, to: 200, len: 0.12, vol: 0.4 });
   },
 
+  tame: (o) => { // a whistle, and a purr
+    run(o, [784, 1175, 988], 0.09, { type: 'sine', len: 0.18, vol: 0.2 });
+    tone(o, { f: 95, to: 120, type: 'sawtooth', at: 0.26, len: 0.3, vol: 0.12 });
+  },
+  pounce: (o) => {
+    tone(o, { f: 300, to: 130, type: 'sawtooth', len: 0.16, vol: 0.22 });
+    noise(o, { f: 900, to: 2600, type: 'bandpass', len: 0.12, vol: 0.4 });
+  },
+
   // Warnings. Monsters only make these while you can see them.
   alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
   ghost: (o) => {
