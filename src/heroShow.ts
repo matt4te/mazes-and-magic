@@ -4,7 +4,7 @@ import { Act } from './act';
 import type { Hero } from './heroes';
 import { shake } from './juice';
 import { play } from './sound';
-import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
+import { MoosePose, SPRITE_PAD, SPRITE_SIZE } from './sprites';
 
 type Stage = { act: Act; hero: Phaser.GameObjects.Image; x: number; y: number; scale: number; plain: boolean; torches: { x: number; y: number }[] };
 
@@ -88,21 +88,81 @@ const SHOWS: Record<Hero, (s: Stage) => number> = {
     act.tween({ targets: hero, y: y - 34, delay: 1500, duration: 140, yoyo: true, ease: 'Quad.easeOut' });
     return 1950;
   },
-  // Turns his back on you, then looks round after all.
-  moose({ act, hero, y, scale }) {
-    act.at(250, () => {
-      play('huff');
-      hero.setFlipX(true);
-      act.tween({ targets: hero, y: y - 14, duration: 90, yoyo: true });
+  // Stalks a drifting spark, misses it, and washes as if he'd meant to.
+  moose({ act, hero, x, y, scale }) {
+    const look = hero.texture.key; // his poses are named after it, in starlight too
+    const pose = (ms: number, p?: MoosePose) => act.at(ms, () => hero.setTexture(look + (p ?? '')));
+    const foot = y + (SPRITE_SIZE / 2) * scale;
+    const [hideX, landX] = [x - 220, x - 85];
+
+    // The spark: blue, with a dark edge, or it's lost in the light of the archway. It never stops bobbing.
+    const star = act.add(act.scene.add.star(0, 0, 4, 10, 27, 0x5fe0ff).setStrokeStyle(5, 0x1a1030), 3);
+    const glow = act.light(0, 0, 100, 0x3f8fff, 0.8, 2);
+    const at = { x: x + 170, y: y - 230, bob: 0 };
+    act.tween({ targets: star, angle: 360, duration: 1500, repeat: -1 });
+    act.tween({ targets: at, bob: { from: -9, to: 9 }, duration: 330, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', onUpdate: (_t: unknown, o: { x: number; y: number; bob: number }) => {
+      star.setPosition(o.x, o.y + o.bob);
+      glow.setPosition(o.x, o.y + o.bob);
+    } });
+    const drift = (delay: number, duration: number, toX: number, toY: number, ease = 'Sine.easeInOut') => {
+      act.tween({ targets: at, x: toX, delay, duration, ease });
+      act.tween({ targets: at, y: toY, delay, duration, ease });
+    };
+    drift(0, 1000, landX + 25, y + 25);
+
+    // He creeps in low, one paw at a time, and stops.
+    hero.setX(-90).setTexture(`${look}Crouch`);
+    for (let i = 0; i < 6; i++) {
+      pose(i * 170, i % 2 ? 'Crouch' : 'Creep');
+      act.at(i * 170, () => play('step', 0));
+      act.tween({ targets: hero, x: -90 + ((hideX + 90) * (i + 1)) / 6, delay: i * 170, duration: 130, ease: 'Sine.easeOut' });
+    }
+    // The wiggle, faster and faster.
+    let ms = 1150;
+    for (let i = 0; i < 8; i++) {
+      pose(ms, i % 2 ? 'Crouch' : 'Creep');
+      act.tween({ targets: hero, x: hideX + (i % 2 ? 5 : -7), angle: i % 2 ? 2 : -2, delay: ms, duration: 50 });
+      ms += 100 - i * 6;
+    }
+    // The pounce. The spark is gone before he gets there.
+    const leap = ms + 60;
+    const land = leap + 300;
+    pose(leap, 'Leap');
+    act.at(leap, () => play('lunge'));
+    act.tween({ targets: hero, x: landX, delay: leap, duration: 300 });
+    act.tween({ targets: hero, y: y - 120, angle: -18, delay: leap, duration: 150, ease: 'Quad.easeOut' });
+    act.tween({ targets: hero, y, angle: 30, delay: leap + 150, duration: 150, ease: 'Quad.easeIn' });
+    drift(leap + 170, 260, x + 150, y - 150, 'Cubic.easeOut');
+    // Head over heels, onto his back.
+    pose(land, 'Roll');
+    act.at(land, () => {
+      play('bump');
+      act.burst(landX + 50, foot - 10, [0xcfc8bd, 0x8a8496], 10, 90);
     });
-    act.tween({ targets: hero, scaleY: scale * 0.94, y: y + scale * 0.48, delay: 600, duration: 260, yoyo: true, ease: 'Sine.easeInOut' });
-    act.at(1300, () => {
-      play('meow');
-      hero.setFlipX(false);
-      act.tween({ targets: hero, y: y - 30, scaleX: scale * 0.94, scaleY: scale * 1.06, duration: 150, yoyo: true, ease: 'Quad.easeOut' });
+    act.tween({ targets: hero, x, delay: land, duration: 460, ease: 'Sine.easeOut' });
+    act.tween({ targets: hero, angle: { from: 30, to: 360 }, delay: land, duration: 460, ease: 'Sine.easeOut' });
+    const flop = land + 460;
+    pose(flop, 'Flop');
+    act.at(flop, () => {
+      play('bump');
+      hero.setAngle(0);
     });
-    act.at(1800, () => play('purr'));
-    return 2100;
+    act.tween({ targets: hero, scaleY: scale * 0.88, y: y + scale * 0.96, delay: flop, duration: 80, yoyo: true });
+    // Up again, and washing. Nothing happened.
+    const sit = flop + 400;
+    pose(sit);
+    act.at(sit, () => play('huff'));
+    act.tween({ targets: hero, y: y - 22, delay: sit, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
+    drift(sit, 900, x + 30, y - 135);
+    const wash: MoosePose[] = ['Wash', 'Rub', 'Wash', 'Rub', 'Peek', 'Wash'];
+    let next = sit + 330;
+    for (const p of wash) {
+      pose(next, p);
+      next += p === 'Peek' ? 480 : 160; // a look, to see if you saw
+    }
+    act.at(sit + 330, () => play('purr'));
+    act.tween({ targets: [star, glow], alpha: 0, delay: next - 200, duration: 200 });
+    return next;
   },
   // A shell slides in, and in his own time, there he is.
   gibbz({ act, hero, x, y, plain }) {
