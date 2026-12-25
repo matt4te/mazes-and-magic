@@ -85,6 +85,7 @@ const SETS: Record<string, Spell[]> = {
   Quake: ['blast', 'ward', 'quake', 'reveal', 'ember', 'drain'], // no Gust, which would be the pair
   Landslide: ['blast', 'ward', 'quake', 'gust', 'ember', 'drain'], // holds Backdraft too, from the fifth slot
   Flare: ['blast', 'ward', 'flare', 'freeze', 'ember', 'drain'], // no Reveal, which would be the pair
+  Daybreak: ['blast', 'ward', 'flare', 'reveal', 'ember', 'drain'],
   Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
   Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
   'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight

@@ -55,7 +55,7 @@ export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
 // ---- Pairs ----
 
 // Two spells that do something extra while you hold both, whatever their ranks. `maze` and `battle` say what.
-export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish' | 'aftershock' | 'backdraft' | 'bloodBond' | 'familiar' | 'ensnare' | 'landslide';
+export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish' | 'aftershock' | 'backdraft' | 'bloodBond' | 'familiar' | 'ensnare' | 'landslide' | 'daybreak';
 export type Pair = { key: PairKey; name: string; spells: [Spell, Spell]; text: string; maze: string; battle: string };
 
 export const PAIRS: Pair[] = [
@@ -71,6 +71,7 @@ export const PAIRS: Pair[] = [
   { key: 'familiar', name: 'Familiar', spells: ['swap', 'tame'], text: '#dcb6ff', maze: 'When something would hit you, your pet jumps in the way, takes the hit and leaves', battle: 'A blow that Swap turns doesn\'t scare off your pet' },
   { key: 'ensnare', name: 'Ensnare', spells: ['swap', 'thorns'], text: '#c5f07a', maze: 'Brambles grow where the enemy you trade places with lands, and it stays dazed twice as long', battle: 'What Swap turns back hits 50% harder while Thorns is up' },
   { key: 'landslide', name: 'Landslide', spells: ['quake', 'gust'], text: '#e8dca0', maze: 'Stunned enemies die when Gust blows them into a wall or each other, even ogres', battle: 'While Gust recovers, it counts as two spells for Quake' },
+  { key: 'daybreak', name: 'Daybreak', spells: ['reveal', 'flare'], text: '#ffe27a', maze: 'Reveal also sends a Flare down every corridor around you, and still works once the exit is marked', battle: 'After Reveal, Flare hits as if the boss were at full health' },
 ];
 
 export const pairInfo = (key: PairKey) => PAIRS.find((p) => p.key === key)!;

@@ -141,6 +141,8 @@ const ROOTED: Kind[] = ['gargoyle', 'ratKing']; // nothing moves these
 const QUAKE_NEAR = 3; // steps it reaches, counted straight through walls
 const QUAKE_FAR = 5; // from rank 5
 const FLARE_ASIDE = 3; // steps its light goes into side passages, from rank 5
+const DAWN_REACH = 12; // walking steps Daybreak's light goes when fused, round every bend
+const UNDEAD: Kind[] = ['skeleton', 'ghost', 'necromancer']; // it turns these to dust
 const SWAP_CELL_MS = 25; // trading places takes this long for each cell between you
 const GUST_CELL_MS = 45; // it blows over a cell in this long
 const LURE_ARM_MS = 350; // before a fused decoy can go off, so it doesn't on whatever was at your heels
@@ -5387,6 +5389,7 @@ export class MazeScene extends Phaser.Scene {
       else if (fusion === 'siphon') this.castSiphon();
       else if (fusion === 'trueSight') this.castReveal();
       else if (fusion === 'landslide') this.castLandslide();
+      else if (fusion === 'daybreak') this.castDaybreak();
       else this.castRecall();
       if (this.spends === had) play('deny');
     } else {
@@ -5722,15 +5725,23 @@ export class MazeScene extends Phaser.Scene {
 
   // Mark the exit: the door pulses through the fog, then stays faintly visible for the rest of the floor.
   // Rank 3 shows the trader too, rank 5 every orb.
-  // With the True Sight pair it also shows every enemy for a while, and can be cast again for that.
+  // With the True Sight pair it also shows every enemy for a while, and with Daybreak it sends a Flare every way. It can be cast again for those.
   private castReveal() {
     const sees = paired(this.spells, 'trueSight');
     const fused = this.fused('trueSight');
-    if (this.exitMarked && !fused && (!sees || this.trueSight > 0)) {
-      this.flashHint(sees ? 'You already see everything' : 'The exit is already marked', '#7bdff2');
+    const beams = new Map<string, number>();
+    if (paired(this.spells, 'daybreak')) for (const d of ['N', 'E', 'S', 'W'] as Dir[]) for (const [key, far] of this.shineDown(d)) beams.set(key, Math.min(far, beams.get(key) ?? Infinity));
+    const dawns = !this.litInVain(beams);
+    if (this.exitMarked && !fused && !dawns && (!sees || this.trueSight > 0)) {
+      this.flashHint(beams.size ? 'It\'s lit already, and nobody\'s there' : sees ? 'You already see everything' : 'The exit is already marked', '#7bdff2');
       return;
     }
     this.spend('reveal');
+    if (dawns) {
+      play('flare');
+      this.floatPair('daybreak', { x: this.player.x, y: this.player.y - (sees ? this.cell * 0.6 : 0) }); // over the other pair's name
+      this.tellDazzled(this.shine(beams, spellInfo('flare').color), comboInfo('daybreak'));
+    }
     if (sees) {
       this.trueSight = TRUE_SIGHT_SWIPES;
       this.layoutTimers();
@@ -5742,6 +5753,10 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('Now tap it again and swipe to strike', this.lookOf('banish').text, 2600);
       this.refreshSpellBar();
     }
+    this.markExit();
+  }
+
+  private markExit() {
     if (this.exitMarked) return;
     this.exitMarked = true;
     this.door.setDepth(DEPTH_FX);
@@ -6347,8 +6362,8 @@ export class MazeScene extends Phaser.Scene {
     return [...cells.keys()].every((key) => this.torchlit.has(key)) && !this.litUp(cells).length;
   }
 
-  // Lights these cells for the rest of the floor, and dazzles whatever is in them. Says how many that was.
-  private shine(cells: Map<string, number>, color: number) {
+  // Lights these cells for the rest of the floor, and dazzles whatever is in them, or with `burns` turns the undead to dust. Says how many it caught.
+  private shine(cells: Map<string, number>, color: number, burns = false) {
     const caught = this.litUp(cells);
     for (const [key, far] of cells) {
       this.flared.add(key);
@@ -6357,7 +6372,12 @@ export class MazeScene extends Phaser.Scene {
       this.tweens.add({ targets: flash, alpha: { from: 1, to: 0 }, duration: 420, delay: far * 28, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
     }
     this.spreadTorchlight();
-    for (const e of caught) this.jolt(e, this.power('flare'), [0xffe9a8, 0xffffff, 0xffc04d]);
+    if (burns) for (const e of caught) if (UNDEAD.includes(e.kind)) {
+      if (!e.guard) e.banished = true; // a skeleton doesn't rise from this
+      this.killEnemy(e, null, 'flare');
+      if (e.dead) this.floatText(e.img.x, e.img.y, 'Dust!', this.lookOf('flare').text);
+    }
+    for (const e of caught) if (!e.dead) this.jolt(e, this.power('flare'), [0xffe9a8, 0xffffff, 0xffc04d]);
     this.updateFog(this.px, this.py);
     return caught.length;
   }
@@ -6376,6 +6396,23 @@ export class MazeScene extends Phaser.Scene {
     }
     this.spend('flare');
     this.tellDazzled(this.shine(cells, look.color), look);
+  }
+
+  // Fused with Reveal: the sun comes up. Light goes round every bend near you, and Reveal does all it can.
+  private castDaybreak() {
+    const look = this.lookOf('flare');
+    const cells = this.walkDistances(this.px, this.py, DAWN_REACH, false, true);
+    cells.delete(`${this.px},${this.py}`);
+    if (this.exitMarked && this.litInVain(cells)) {
+      this.flashHint('It\'s lit already, and nobody\'s there', look.text);
+      return;
+    }
+    this.spend('flare');
+    this.floatText(this.player.x, this.player.y - this.cell * 0.4, `${look.name}!`, look.text);
+    this.cameras.main.flash(300, 255, 226, 122);
+    const n = this.shine(cells, look.color, true);
+    this.markExit();
+    this.flashHint(n ? `${n} monster${n === 1 ? '' : 's'} caught in the light` : 'Nothing there to dazzle', look.text);
   }
 
   // You and the first enemy in sight that way trade places. It lands dazed, or dead if you stood somewhere deadly. Rank 5 dazes the rest of the line.

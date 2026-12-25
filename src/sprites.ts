@@ -3501,6 +3501,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-daybreak': {
+    palette: { w: '#fffbe6', y: '#ffe27a', o: '#ff9d3c', b: '#7bdff2', d: '#2f8fb0' },
+    rows: [
+      '................',
+      '.......yy.......',
+      '..y....yy....y..',
+      '...y...yy...y...',
+      '....y......y....',
+      '......oooo......',
+      '.....oyyyyo.....',
+      '.yy.oyywwyyo.yy.',
+      '....oywwwwyo....',
+      '...oyywwwwyyo...',
+      '.bbbbbbbbbbbbbb.',
+      '................',
+      '...bbbbbbbbbb...',
+      '................',
+      '.....dddddd.....',
+      '................',
+    ],
+  },
   'icon-landslide': {
     palette: { s: '#b0a040', l: '#efe2a8', d: '#6b6024', w: '#d9fff1' },
     rows: [

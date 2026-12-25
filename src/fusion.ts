@@ -23,6 +23,7 @@ export const FUSIONS: Fusion[] = [
   { pair: 'familiar', key: 'swap', with: 'tame', color: 0xc79bff, dark: 0x43286b, cast: 'swipe', maze: 'Swipe: you trade places with an enemy and it joins you. It stays for 3 kills, or takes one hit for you. While you have one, the next you trade with is only dazed', battle: 'Sends in your pet and turns part of its next blow' },
   { pair: 'ensnare', key: 'swap', with: 'thorns', color: 0xa6d95a, dark: 0x3b4f1a, cast: 'swipe', maze: 'Swipe: you trade places with an enemy, and killing brambles burst out 2 steps around the spot you left', battle: 'Thorns for 3 turns, and turns part of its next blow, 50% harder' },
   { pair: 'landslide', key: 'quake', with: 'gust', color: 0xd9c98f, dark: 0x524a2a, cast: 'tap', maze: 'Tap: throws every enemy within 5 steps away from you, even behind walls. Whatever they hit kills them, ogres too. Gargoyles and the rat king are only stunned', battle: 'Holds back its move, and hits harder for each spell that\'s recovering' },
+  { pair: 'daybreak', key: 'flare', with: 'reveal', color: 0xffe27a, dark: 0x6b5418, cast: 'tap', maze: 'Tap: light pours round every bend within 12 steps and stays. It dazzles enemies, and turns skeletons, ghosts and necromancers to dust for good. Marks the exit, the trader and every orb', battle: 'Finds the weak spot, then hits as if the boss were at full health' },
 ];
 
 export const isFusion = (key: unknown) => FUSIONS.some((f) => f.pair === key);
