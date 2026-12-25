@@ -2,7 +2,7 @@
 // Like the shapes (src/shapes.ts), it's built but not switched on for real runs, and never comes in deep ones.
 import { DEEP_FIRST, ZONE_FLOORS } from './battle';
 import { DELTA, Dir, OPPOSITE } from './maze';
-import { shuffle } from './seed';
+import { pickFrom, shuffle, stream } from './seed';
 import { newMaze, stepsFrom } from './shapes';
 
 export type Terrain = 'violetTorch' | 'ice' | 'belt' | 'fadeWall' | 'gate';
@@ -12,15 +12,23 @@ type Cell = [number, number];
 
 const ZONES: (Terrain | null)[] = [null, null, 'violetTorch', 'ice', 'belt', 'fadeWall', 'gate', null];
 
-/** What this floor has, if any. */
-export const terrainOn = (level: number): Terrain | null => (newMaze.on && level < DEEP_FIRST ? (ZONES[Math.floor((level - 1) / ZONE_FLOORS)] ?? null) : null);
+const MIXES: Terrain[][] = [['ice', 'belt'], ['ice', 'fadeWall'], ['ice', 'gate'], ['belt', 'fadeWall'], ['belt', 'gate'], ['fadeWall', 'gate']]; // for the Sanctum, in an order old seeds rely on
+const SANCTUM = 22; // its first floor
 
-/** How many violet torches, patches of ice, conveyor belts, fading walls, or pairs of gates. */
+/** What this floor has. `n`: its seed, which picks two kinds in the Sanctum. */
+export function terrainOn(level: number, n: number): Terrain[] {
+  if (!newMaze.on || level >= DEEP_FIRST) return [];
+  if (level >= SANCTUM) return pickFrom(MIXES, stream(`${n} ${level} terrain`));
+  const one = ZONES[Math.floor((level - 1) / ZONE_FLOORS)];
+  return one ? [one] : [];
+}
+
+/** How many violet torches, patches of ice, conveyor belts, fading walls, or pairs of gates. Fewer in the Sanctum, where two kinds share a floor. */
 export const torchesOn = (level: number) => (level >= 9 ? 4 : 3);
-export const patchesOn = (level: number) => (level >= 11 ? 3 : 2);
-export const beltsOn = (level: number) => (level >= 14 ? 4 : 3);
-export const GATE_PAIRS = 2;
-export const fadingOn = (level: number) => (level >= 18 ? 6 : level >= 17 ? 5 : 4);
+export const patchesOn = (level: number) => (level >= SANCTUM ? 2 : level >= 11 ? 3 : 2);
+export const beltsOn = (level: number) => (level >= SANCTUM ? 3 : level >= 14 ? 4 : 3);
+export const gatePairsOn = (level: number) => (level >= SANCTUM ? 1 : 2);
+export const fadingOn = (level: number) => (level >= SANCTUM ? 4 : level >= 18 ? 6 : level >= 17 ? 5 : 4);
 
 // ---- Violet torches ----
 
@@ -62,7 +70,6 @@ export function litBy(open: Open, torches: Cell[]) {
 
 // ---- Ice ----
 
-export const ICE_TRIES = 30; // mazes to draw until one has room for all its ice (about 1 in 2 does); then make do with less
 export const RUN_UP = 3; // cells of ice you slide over before an opening, from one side at least, so there's time to swipe
 const SIZE = [8, 14]; // cells in a patch
 const HALL = [3, 11]; // cells in each straight stretch of it
@@ -97,7 +104,7 @@ export function openingsIn(open: Open, ice: Set<number>) {
   return found;
 }
 
-/** Patches of ice, each one a few straight stretches that cross. `dry`: cells that never have any (the exit, people). There can be fewer than you ask for: then try another maze, ICE_TRIES times at most. */
+/** Patches of ice, each one a few straight stretches that cross. `dry`: cells that never have any (the exit, people). There can be fewer than you ask for: then try another maze, LAY_TRIES times at most. */
 export function placeIce(open: Open, count: number, [startX, startY]: Cell, dry: Cell[], random: Random): Set<number>[] {
   const cols = open[0].length;
   const barred = new Set(dry.map(([x, y]) => y * cols + x));
@@ -182,7 +189,6 @@ function hallsOf(open: Open, barred: Set<number>) {
 
 // ---- Conveyor belts ----
 
-export const BELT_TRIES = 30; // mazes to draw until one has room for all its belts; then make do with less
 export const BELT_SIZE = [3, 6]; // cells in one
 export const BELT_VENTS = 2; // belts a floor that end just before a flame vent, if it has any
 const BELT_FROM_START = 4; // steps
@@ -198,7 +204,7 @@ export type Belt = { cells: { at: number; d: Dir }[]; drop: number; beyond: numb
 const stopsGlides = (ways: Set<Dir>) => ways.size > 2 || (ways.size === 2 && !AXES.some(([a, b]) => ways.has(a) && ways.has(b)));
 
 /** Belts through the corridors, bare floor all round each. `bare`: cells that never have any (the exit, people). `vents`: how many should have room for a vent beyond.
- * There can be fewer than you ask for: then try another maze, BELT_TRIES times at most. */
+ * There can be fewer than you ask for: then try another maze, LAY_TRIES times at most. */
 export function placeBelts(open: Open, count: number, [startX, startY]: Cell, bare: Cell[], vents: number, random: Random): Belt[] {
   const cols = open[0].length;
   const ways = (at: number) => open[Math.floor(at / cols)][at % cols];
@@ -284,7 +290,6 @@ export function placeFading(open: Open, count: number, [startX, startY]: Cell, b
 
 // ---- One-way gates ----
 
-export const GATE_TRIES = 30; // mazes to draw until one has room for all its gates; then make do with less
 const GATES_APART = 5; // cells between two, at least
 
 /** You can go `d` from this cell, but not come back that way. */
@@ -333,4 +338,35 @@ export function placeGates(open: Open, pairs: number, mirrored: boolean, [startX
     if (both.every((g) => free(g) && far(g)) && allConnected(open, [...gates, ...both])) gates.push(...both);
   }
   return gates;
+}
+
+// ---- All of it ----
+
+export const LAY_TRIES = 30; // mazes to draw until one has room for all its terrain (with ice, about 1 in 2 does); then make do with less
+
+export type Laid = { ice: Set<number>[]; belts: Belt[]; gates: Gate[]; walls: ReturnType<typeof placeFading>; short: boolean };
+
+/** Everything but torches, each kind clear of the ones before it. `people`: the exit and everyone's cell. `vents`: belts that should end before one.
+ * `short`: this maze hasn't enough room. */
+export function layTerrain(open: Open, level: number, n: number, mirrored: boolean, start: Cell, people: Cell[], vents: number, dice: (part: string) => Random): Laid {
+  const cols = open[0].length;
+  const kinds = terrainOn(level, n);
+  const taken = [...people];
+  const take = (all: Iterable<number>, round: boolean) => {
+    for (const at of all) {
+      const [x, y] = [at % cols, Math.floor(at / cols)];
+      taken.push([x, y]);
+      if (round) for (const d of open[y][x]) taken.push([x + DELTA[d][0], y + DELTA[d][1]]);
+    }
+  };
+  const ice = kinds.includes('ice') ? placeIce(open, patchesOn(level), start, taken, dice('ice')) : [];
+  // And off the cells beside it too, walls and all: an opening that comes and goes would change where you slide.
+  for (const patch of ice) take(patch, true);
+  const belts = kinds.includes('belt') ? placeBelts(open, beltsOn(level), start, taken, vents, dice('belts')) : [];
+  for (const b of belts) take([...b.cells.map((c) => c.at), b.drop], false);
+  const gates = kinds.includes('gate') ? placeGates(open, gatePairsOn(level), mirrored, start, taken, dice('gates')) : [];
+  for (const { x, y, d } of gates) take([y * cols + x, (y + DELTA[d][1]) * cols + x + DELTA[d][0]], false);
+  const walls = kinds.includes('fadeWall') ? placeFading(open, fadingOn(level), start, taken, dice('fading walls')) : [];
+  const lacks = (kind: Terrain, got: number, want: number) => kinds.includes(kind) && got < want;
+  return { ice, belts, gates, walls, short: lacks('ice', ice.length, patchesOn(level)) || lacks('belt', belts.length, beltsOn(level)) || lacks('gate', gates.length, gatePairsOn(level) * 2) || lacks('fadeWall', walls.length, fadingOn(level)) };
 }

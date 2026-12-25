@@ -6,7 +6,7 @@ import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf } from '../shapes';
-import { Belt, BELT_TRIES, BELT_VENTS, beltsOn, fadingOn, Gate, GATE_PAIRS, GATE_TRIES, ICE_TRIES, litBy, patchesOn, placeBelts, placeFading, placeGates, placeIce, shutBy, placeTorches, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
+import { Belt, BELT_VENTS, Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
 import { BeltArt, cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
@@ -590,6 +590,7 @@ export class MazeScene extends Phaser.Scene {
   private beltArt?: BeltArt;
   private beltRun = 0; // cells they've moved
   private riding: { x: number; y: number; tween: Phaser.Tweens.Tween; off: boolean } | null = null; // a belt is carrying you to this cell. `off`: you've swiped, so you're nearly off it
+  private toFade: Laid['walls'] = []; // where they go
   private fading: Fade[] = [];
   private gates: (Gate & { img?: Phaser.GameObjects.Image })[] = [];
   private shut = new Set<string>(); // the steps those don't let anyone take, as x,y,d
@@ -771,7 +772,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.strange.kind) this.champion.trick = null; // one big thing at a time
     this.stalls = [];
     this.seed = cleanSeed(data.seed);
-    if (this.seed.floor !== this.level) this.seed = this.rollSeed(this.seed.shapes);
+    if (this.seed.floor !== this.level) this.seed = this.rollSeed(this.seed);
     this.guests = guestsIn(this.seed.n);
     this.held = new Set();
     this.star = null;
@@ -846,6 +847,7 @@ export class MazeScene extends Phaser.Scene {
     this.beltArt = undefined;
     this.beltRun = 0;
     this.riding = null;
+    this.toFade = [];
     this.fading = [];
     this.gates = [];
     this.shut = new Set();
@@ -914,13 +916,14 @@ export class MazeScene extends Phaser.Scene {
     };
   }
 
-  // A new number for this floor. In the Sanctum it's one that gives a shape you haven't had there yet.
-  private rollSeed(had: string[] = []): SeedSpot {
+  // A new number for this floor. In the Sanctum it's one that gives a shape and a mix of terrain you haven't had there yet.
+  private rollSeed({ shapes = [], lands = [] }: SeedSpot): SeedSpot {
     const roll = () => makeSeed(this.whosHere());
     let n = roll();
     if (!newMaze.on || !anyShape(this.level)) return { floor: this.level, n };
-    for (let i = 0; i < 100 && had.includes(shapeOf(this.level, n)); i++) n = roll();
-    return { floor: this.level, n, shapes: [...had, shapeOf(this.level, n)] };
+    const land = () => terrainOn(this.level, n).join();
+    for (let i = 0; i < 200 && (shapes.includes(shapeOf(this.level, n)) || lands.includes(land())); i++) n = roll();
+    return { floor: this.level, n, shapes: [...shapes, shapeOf(this.level, n)], lands: [...lands, land()] };
   }
 
   private whosHere(): Guests {
@@ -953,14 +956,14 @@ export class MazeScene extends Phaser.Scene {
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
-    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that has no room for its ice, belts or gates.
+    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that has no room for its terrain.
     // Everyone gets a spot who was here at first, gone or not, so a reload ends on the same maze and nothing moves.
     let tries = 0;
     do {
       tries++;
       this.generate(tries);
       this.placeExit(tries);
-    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.layIce(tries) || !this.layBelts(tries) || !this.layGates(tries));
+    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.layTerrain(tries));
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -1007,7 +1010,7 @@ export class MazeScene extends Phaser.Scene {
     this.kitText = timer('#b9d977');
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice);
-    this.layFading();
+    this.addFading();
     this.addGates();
     const { cols } = this;
     this.beltArt = new BeltArt(this, this.ox, this.oy, this.cell, this.laid.map((b) => b.cells.map(({ at, d }) => ({ x: at % cols, y: Math.floor(at / cols), d }))));
@@ -1264,53 +1267,30 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Before anything is put on the floor, and once everyone has a place. False if this maze hasn't enough room.
-  private layIce(tries: number) {
-    this.ice.clear();
-    if (terrainOn(this.level) !== 'ice') return true;
-    const patches = placeIce(this.open, patchesOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice(`ice ${tries}`));
-    if (patches.length < patchesOn(this.level) && tries < ICE_TRIES) return false;
-    for (const patch of patches) for (const at of patch) this.ice.add(`${at % this.cols},${Math.floor(at / this.cols)}`);
-    for (const key of this.ice) this.terrain.set(key, 'ice');
-    return true;
-  }
-
-  // Likewise.
-  private layBelts(tries: number) {
-    this.laid = [];
-    this.belts.clear();
-    if (terrainOn(this.level) !== 'belt') return true;
-    const count = beltsOn(this.level);
+  private layTerrain(tries: number) {
+    const mirrored = shapeOf(this.level, this.seed.n) === 'mirrored';
     const vents = Math.min(BELT_VENTS, trapsOn(this.level).vents ?? 0);
-    const laid = placeBelts(this.open, count, [this.startX, this.startY], this.spokenFor(), vents, this.dice(`belts ${tries}`));
-    if (laid.length < count && tries < BELT_TRIES) return false;
-    this.laid = laid;
-    for (const { cells } of laid) for (const { at, d } of cells) this.belts.set(this.keyOf(at), d);
-    for (const key of this.belts.keys()) this.terrain.set(key, 'belt');
+    const laid = layTerrain(this.open, this.level, this.seed.n, mirrored, [this.startX, this.startY], this.spokenFor(), vents, (part) => this.dice(`${part} ${tries}`));
+    if (laid.short && tries < LAY_TRIES) return false;
+    const mark = (key: string, kind: MeetKey) => this.terrain.set(key, kind);
+    for (const patch of laid.ice) for (const at of patch) this.ice.add(this.keyOf(at));
+    for (const key of this.ice) mark(key, 'ice');
+    this.laid = laid.belts;
+    for (const { cells } of laid.belts) for (const { at, d } of cells) this.belts.set(this.keyOf(at), d);
+    for (const key of this.belts.keys()) mark(key, 'belt');
+    this.gates = laid.gates;
+    this.shut = shutBy(laid.gates);
+    this.toFade = laid.walls;
+    for (const [all, kind] of [[laid.gates, 'gate'], [laid.walls, 'fadeWall']] as const) for (const { x, y, d } of all) for (const key of [`${x},${y}`, `${x + DELTA[d][0]},${y + DELTA[d][1]}`]) mark(key, kind);
     return true;
   }
 
   // Walls that come and go. The maze's own art leaves them out, so it needn't be painted again each time.
-  private layFading() {
-    if (terrainOn(this.level) !== 'fadeWall') return;
+  private addFading() {
+    if (!this.toFade.length) return;
     const beats = this.dice('fading beats');
-    for (const { x, y, d } of placeFading(this.open, fadingOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice('fading walls'))) {
-      this.fading.push({ x, y, d, t: beats() * FADE_MS * 2, img: fadeWallArt(this, this.ox, this.oy, this.cell, x, y, d) });
-      for (const key of [`${x},${y}`, `${x + DELTA[d][0]},${y + DELTA[d][1]}`]) this.terrain.set(key, 'fadeWall');
-    }
+    for (const { x, y, d } of this.toFade) this.fading.push({ x, y, d, t: beats() * FADE_MS * 2, img: fadeWallArt(this, this.ox, this.oy, this.cell, x, y, d) });
     this.paintMaze();
-  }
-
-  // Before anything is put on the floor, like ice.
-  private layGates(tries: number) {
-    this.gates = [];
-    if (terrainOn(this.level) !== 'gate') return true;
-    const mirrored = shapeOf(this.level, this.seed.n) === 'mirrored';
-    const gates = placeGates(this.open, GATE_PAIRS, mirrored, [this.startX, this.startY], this.spokenFor(), this.dice(`gates ${tries}`));
-    if (gates.length < GATE_PAIRS * 2 && tries < GATE_TRIES) return false;
-    this.gates = gates;
-    this.shut = shutBy(gates);
-    for (const { x, y, d } of gates) for (const key of [`${x},${y}`, `${x + DELTA[d][0]},${y + DELTA[d][1]}`]) this.terrain.set(key, 'gate');
-    return true;
   }
 
   private addGates() {
@@ -1478,7 +1458,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private addWallTorches() {
-    if (terrainOn(this.level) !== 'violetTorch') return;
+    if (!terrainOn(this.level, this.seed.n).includes('violetTorch')) return;
     for (const [x, y] of placeTorches(this.open, torchesOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice('violet torches'))) {
       const c = this.cellCenter(x, y);
       const at = c.y - this.cell * WALL_TORCH_UP;
@@ -2103,7 +2083,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'skeleton' && e.hunt) return SKELETON_HUNT_MS;
     if (e.kind === 'spider' && e.hunt) return SPIDER_RUSH_MS;
     if (e.kind === 'ogre') return OGRE_STEP_MS;
-    if (e.kind === 'double' && e.hexed <= 0) return DOUBLE_STEP_MS;
+    if (e.kind === 'double' && e.hexed <= 0) return this.ice.has(`${e.x},${e.y}`) ? (DOUBLE_STEP_MS * ICE_STEP_MS) / STEP_MS : DOUBLE_STEP_MS;
     if (e.kind === 'necromancer') return e.hunt ? NECRO_RUN_MS : NECRO_WALK_MS;
     if (e.kind === 'moth' && e.hexed <= 0) return e.flit > 0 ? MOTH_FLIT_MS : e.lamp ? MOTH_FLEE_MS : e.hunt && this.torchLeft > 0 ? MOTH_LIT_MS : MOTH_MS;
     if (e.kind === 'gargoyle' && e.hexed <= 0) return GARGOYLE_STEP_MS;
@@ -2833,7 +2813,7 @@ export class MazeScene extends Phaser.Scene {
     const d = e.glide;
     const x = e.x + DELTA[d][0];
     const y = e.y + DELTA[d][1];
-    const sideExit = [...this.ways(e.x, e.y)].some((o) => o !== d && o !== OPPOSITE[d]);
+    const sideExit = !this.ice.has(`${e.x},${e.y}`) && [...this.ways(e.x, e.y)].some((o) => o !== d && o !== OPPOSITE[d]);
     if ((e.glided > 0 && sideExit) || !this.ways(e.x, e.y).has(d) || this.solid(x, y) || this.enemyAt(x, y)) {
       e.glide = null;
       return;
