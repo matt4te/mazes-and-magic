@@ -16,6 +16,7 @@ export const askedVault = practising && params.has('vault'); // &vault: a locked
 export const askedArena = practising && params.has('arena'); // &arena: the same, but every one is the colosseum
 export const askedChampion = practising ? params.get('champion') : null; // &champion: one on every floor; &champion=split picks its trick (fast, split or shield)
 export const askedStrange = practising ? params.get('strange') : null; // &strange: every floor from 4 that can be a strange one is (not 10); &strange=dark picks which, on any floor from 4 (src/strange.ts)
+export const askedRelics = practising ? (params.get('relics') ?? '') : ''; // &relics=ram,magnet: hold these (src/relics.ts)
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 
 export const askedCards = practising && params.has('cards'); // &cards: nothing has been met yet, so every first-meeting card shows once more (src/bestiary.ts)

@@ -4,6 +4,7 @@
 import Phaser from 'phaser';
 import { DEEP_FIRST, DEEP_LAST, ZONE_FLOORS } from './battle';
 import { DRAFT_SPELLS, draftRanks, loadRun, newDeepRun, Run, seatGuests } from './run';
+import { dealRelics, floorScene, takeRelic } from './relics';
 import { guestsIn } from './seed';
 import { newMaze } from './shapes';
 import { Known, MAX_RANK, Spell, SPELLS } from './spells';
@@ -17,6 +18,7 @@ function testRun(floor: number, keys: Spell[], seed: number): Run {
     if (!open.length) break;
     (Phaser.Utils.Array.GetRandom(open) as Known).rank++;
   }
+  if (floor > DEEP_FIRST) takeRelic(run, dealRelics([])[0]); // on the first floor you pick it yourself
   run.level = Phaser.Math.Clamp(floor, DEEP_FIRST, DEEP_LAST);
   run.cleared = run.level - DEEP_FIRST;
   run.beaten = Math.floor(run.cleared / ZONE_FLOORS);
@@ -32,6 +34,6 @@ export function startDeepTest(game: Phaser.Game, floor?: number, keys: Spell[] =
   newMaze.on = shaped;
   const run = (floor === undefined && loadRun(true)) || testRun(floor ?? DEEP_FIRST, keys, seed);
   for (const s of game.scene.getScenes(true)) game.scene.stop(s);
-  game.scene.start(run.atBoss ? 'BattleScene' : 'MazeScene', run);
+  game.scene.start(run.atBoss ? 'BattleScene' : floorScene(run), run);
   return run;
 }

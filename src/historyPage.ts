@@ -1,6 +1,7 @@
 // Run history, opened from Settings: totals, then your runs, newest first. A tap on one opens its details, which the end screen opens too.
 import Phaser from 'phaser';
 import { BOONS } from './boons';
+import { RELICS } from './relics';
 import { modeInfo } from './difficulty';
 import { fusionOf, lookOf } from './fusion';
 import { CAUSES, duration, Entry, heartsLost, highlight, killCount, killer, loggedRuns, logText, LOG_RUNS, totals } from './history';
@@ -100,7 +101,9 @@ function buildRows(e: Entry): Row[] {
     return { icons: [u.icons?.[n - 1] ?? u.icon], trim: GOLD, name: u.names?.[n - 1] ?? u.name, color: GOLD_TEXT, right: u.costs.length > 1 ? `${n} of ${u.costs.length}` : undefined, lines: [{ msg: upgradeNow(u, n), color: NOTE }] };
   });
   if (upgrades.length) upgrades[0].header = 'Upgrades';
-  return [...spells, ...boons, ...upgrades];
+  const relics = RELICS.filter((r) => e.relics?.includes(r.key)).map((r): Row => ({ icons: [r.icon], trim: r.color, name: r.name, color: r.text, lines: [{ msg: r.about, color: NOTE }] }));
+  if (relics.length) relics[0].header = 'Relics';
+  return [...spells, ...relics, ...boons, ...upgrades];
 }
 
 export const openDetails = (scene: Phaser.Scene, { entry, depth, onClose = () => {} }: { entry: Entry; depth: number; onClose?: () => void }) =>

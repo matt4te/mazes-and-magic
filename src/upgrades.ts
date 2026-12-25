@@ -1,5 +1,6 @@
 // Permanent upgrades, bought with shards and shared by every hero. No drawing here: BoardScene shows them.
 // A run keeps its own copy of what you owned when it began (`perks` in Carry), so buying never changes a run in progress.
+import { GLASS_HEARTS, Relic } from './relics';
 import { Mode, modeInfo } from './difficulty';
 import { WEAPONS, ZONE_FLOORS } from './battle';
 import { store } from './store';
@@ -70,8 +71,8 @@ export const upgradeNow = (u: Upgrade, n: number) => (u.now ?? u.texts)[n - 1];
 
 // ---- What each is worth, given how many times it was bought ----
 
-/** The most hearts you can hold, on this difficulty level. */
-export const maxHearts = (p: Perks, mode: Mode) => 3 + (p.hearts ?? 0) + modeInfo(mode).hearts;
+/** The most hearts you can hold, on this difficulty level and with these relics. */
+export const maxHearts = (p: Perks, mode: Mode, relics: Relic[] = []) => 3 + (p.hearts ?? 0) + modeInfo(mode).hearts + (relics.includes('glass') ? GLASS_HEARTS : 0);
 export const bonusHp = (p: Perks) => 10 * (p.vigor ?? 0);
 export const bagSize = (p: Perks) => 3 + (p.bag ?? 0);
 export const HEART_PRICE = 3; // the trader's, on floors 1 to 3

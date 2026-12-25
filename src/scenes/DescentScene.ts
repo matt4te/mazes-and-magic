@@ -3,6 +3,7 @@ import { WRITINGS } from '../battle';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from '../dungeon';
 import { irisIn, irisOut } from '../juice';
 import { playMusic } from '../music';
+import { floorScene } from '../relics';
 import { Run } from '../run';
 import { drawShaft, INK, LEFT, RISE, SHAFT_BACK, SHAFT_FRONT, SHAFT_W as W, START, STEPS, stepSpot, themesBetween } from '../shaftArt';
 import { play } from '../sound';
@@ -136,6 +137,6 @@ export class DescentScene extends Phaser.Scene {
   private leave(x: number, ms: number) {
     if (this.leaving) return;
     this.leaving = true;
-    irisOut(this, x, LOOK_Y - HERO_PX / 2, ms, DEPTH_IRIS, () => this.scene.start('MazeScene', this.run)).setScrollFactor(0);
+    irisOut(this, x, LOOK_Y - HERO_PX / 2, ms, DEPTH_IRIS, () => this.scene.start(floorScene(this.run), this.run)).setScrollFactor(0);
   }
 }

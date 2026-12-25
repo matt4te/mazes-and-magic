@@ -33,6 +33,7 @@ import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
+import { COIN_GOLD, COMPASS_SWIPES, floorScene, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -438,6 +439,13 @@ export class MazeScene extends Phaser.Scene {
   private enemies: Enemy[] = [];
   private sight = new Map<string, number>(); // cells the player can see right now
   private hearts = 3;
+  private relics: Relic[] = [];
+  private relicTurns = 0;
+  private glided = 0; // cells into this glide, counting the one you're entering
+  private heelUsed = false; // the Spring heel has broken its wall on this floor
+  private heelAt = ''; // the wall you last bumped into, for the second hit
+  private compassLeft = 0; // swipes that the Old compass still points for
+  private needle?: Phaser.GameObjects.Graphics;
   private maxHearts = 3;
   private heartSize = 3; // smaller when there are many
   private mode: Mode = 'gaming'; // the difficulty level: `rules` has what it changes
@@ -682,7 +690,14 @@ export class MazeScene extends Phaser.Scene {
     this.perks = { ...data.perks };
     this.mode = data.mode ?? 'gaming';
     this.rules = modeInfo(this.mode);
-    this.maxHearts = maxHearts(this.perks, this.mode);
+    this.relics = [...(data.relics ?? [])];
+    this.relicTurns = data.relicTurns ?? 0;
+    this.glided = 0;
+    this.heelUsed = false;
+    this.heelAt = '';
+    this.compassLeft = this.relics.includes('compass') ? COMPASS_SWIPES : 0;
+    this.needle = undefined;
+    this.maxHearts = maxHearts(this.perks, this.mode, this.relics);
     this.hearts = data.hearts ?? this.maxHearts;
     this.wind = data.wind ?? false;
     this.boons = { ...data.boons };
@@ -914,6 +929,9 @@ export class MazeScene extends Phaser.Scene {
       start: this.startFloor,
       mode: this.mode,
       deep: this.deep,
+      relics: [...this.relics],
+      relicDeal: [],
+      relicTurns: this.relicTurns,
       log: this.log,
     };
   }
@@ -1194,6 +1212,7 @@ export class MazeScene extends Phaser.Scene {
     this.beltArt?.turn(this.beltRun);
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
+    this.tickNeedle(time);
     this.tickKey(time);
     this.tickChampion(time);
     this.tickEmbers(delta);
@@ -1498,7 +1517,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private torchSwipes() {
-    return Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0);
+    return (Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0)) * (this.relics.includes('moth') ? MOTH_TORCH : 1);
   }
 
   // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
@@ -1709,7 +1728,10 @@ export class MazeScene extends Phaser.Scene {
     });
     // Practice has buttons to hop between floors where a real run has the note about saving.
     const hop = (x: number, to: number) => {
-      const button = this.makeButton(x, 1110, 202, 100, to < this.level ? `‹ Floor ${to}` : `Floor ${to} ›`, 30, () => this.scene.restart(practiceRun(to)));
+      const button = this.makeButton(x, 1110, 202, 100, to < this.level ? `‹ Floor ${to}` : `Floor ${to} ›`, 30, () => {
+        const run = practiceRun(to);
+        this.scene.start(floorScene(run), run);
+      });
       (button.getAt(1) as Phaser.GameObjects.Text).setFontFamily(READ_FONT).setLetterSpacing(0);
       return button;
     };
@@ -2187,7 +2209,7 @@ export class MazeScene extends Phaser.Scene {
       if (!e.dir && !e.hunt) return;
     } else if (e.kind === 'skeleton' || e.kind === 'ogre') {
       // While it can see you it keeps updating where you are; once it reaches that spot without seeing you, it gives up.
-      const seen = this.seesPlayer(e, SKELETON_SIGHT);
+      const seen = this.seesPlayer(e, this.notices(e, SKELETON_SIGHT));
       if (seen) {
         if (!e.hunt) {
           this.floatText(e.img.x, e.img.y, '!', '#ff4d4d');
@@ -2207,7 +2229,7 @@ export class MazeScene extends Phaser.Scene {
       if (this.seesPlayer(e, SPIDER_SIGHT)) e.hunt = this.quarry();
       else if (e.x === e.hunt.x && e.y === e.hunt.y) e.hunt = null;
     } else if (e.kind === 'necromancer') {
-      if (this.seesPlayer(e, NECRO_SIGHT)) {
+      if (this.seesPlayer(e, this.notices(e, NECRO_SIGHT))) {
         if (!e.hunt) {
           this.floatText(e.img.x, e.img.y, '!', '#d9a6ff');
           this.cue(e, 'alert');
@@ -2218,13 +2240,13 @@ export class MazeScene extends Phaser.Scene {
     } else if (e.kind === 'moth') {
       // With your light it keeps away from you. Without, it comes to it, unless another has it already.
       const { x, y } = e.lamp ? { x: this.px, y: this.py } : this.quarry();
-      const near = (!this.lampThief || e.lamp) && (e.flit > 0 || this.walkDistances(x, y, e.lamp ? MOTH_SAFE - 1 : MOTH_SENSE).has(`${e.x},${e.y}`));
+      const near = (!this.lampThief || e.lamp) && (e.flit > 0 || this.walkDistances(x, y, e.lamp ? MOTH_SAFE - 1 : this.notices(e, MOTH_SENSE)).has(`${e.x},${e.y}`));
       if (near && !e.hunt && !e.lamp && e.img.visible) this.cue(e, 'alert');
       e.hunt = near ? { x, y } : null;
     } else if (e.kind === 'ghost') {
       // It leaves you be while you're frozen.
       const { x, y } = this.quarry();
-      const near = this.chill <= 0 && Math.abs(e.x - x) + Math.abs(e.y - y) <= GHOST_SIGHT;
+      const near = this.chill <= 0 && Math.abs(e.x - x) + Math.abs(e.y - y) <= this.notices(e, GHOST_SIGHT);
       if (near && !e.hunt && e.img.visible) {
         this.floatText(e.img.x, e.img.y, '!', '#bfefff');
         this.cue(e, 'ghost');
@@ -2256,9 +2278,9 @@ export class MazeScene extends Phaser.Scene {
   // Whether this one has just noticed Wick. Not those that only follow webs, light or your moves, run from you, or never look.
   private spotsWick(e: Enemy) {
     if (this.decoy || e.hexed > 0 || e.stunned > 0 || e.rising > 0) return false;
-    if (e.kind === 'ghost') return this.chill <= 0 && Math.abs(e.x - this.px) + Math.abs(e.y - this.py) <= GHOST_SIGHT;
+    if (e.kind === 'ghost') return this.chill <= 0 && Math.abs(e.x - this.px) + Math.abs(e.y - this.py) <= this.notices(e, GHOST_SIGHT);
     const reach = { goblin: GOBLIN_SIGHT, skeleton: SKELETON_SIGHT, ogre: SKELETON_SIGHT, rogue: ROGUE_SIGHT, mage: MAGE_FAR + 1, hellhound: SKELETON_SIGHT }[e.kind as string];
-    return !!reach && !!this.seesPlayer(e, reach);
+    return !!reach && !!this.seesPlayer(e, this.notices(e, reach));
   }
 
   // The first to spot Wick on each floor takes him for one of its own, and wanders off as if hexed.
@@ -2766,7 +2788,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Looks for the nearest place you've walked. There, it has your scent, from the last time you came by.
   private sniff(e: Enemy) {
-    const near = this.walkDistances(e.x, e.y, HOUND_NOSE, true);
+    const near = this.walkDistances(e.x, e.y, this.notices(e, HOUND_NOSE), true);
     let at = -1;
     let best = Infinity;
     // Your steps since you left a decoy don't count while it stands.
@@ -2882,7 +2904,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const you = this.quarry();
-    const near = this.walkDistances(you.x, you.y, GARGOYLE_SENSE).has(`${e.x},${e.y}`);
+    const near = this.walkDistances(you.x, you.y, this.notices(e, GARGOYLE_SENSE)).has(`${e.x},${e.y}`);
     e.hunt = near ? you : e.x === e.home.x && e.y === e.home.y ? null : { ...e.home };
     e.wait -= delta;
     if (!e.hunt || e.wait > 0) return;
@@ -2927,7 +2949,7 @@ export class MazeScene extends Phaser.Scene {
       e.wait = ROGUE_GAP_MS;
       return;
     }
-    const seen = this.seesPlayer(e, ROGUE_SIGHT);
+    const seen = this.seesPlayer(e, this.notices(e, ROGUE_SIGHT));
     if (!seen) {
       if (e.hunt) {
         e.hunt = null;
@@ -3060,8 +3082,14 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'rogue') e.img.setTexture('rogue');
   }
 
+  // How near you have to be before it notices you, with the relics that change that. Once it's after you, it sees as far as ever.
+  private notices(e: Enemy, range: number) {
+    const after = e.hunt || (e.kind === 'goblin' && e.dir);
+    return range + (e.kind === 'ghost' && this.relics.includes('moth') ? MOTH_REACH : 0) - (this.relics.includes('shoes') && !after ? QUIET : 0);
+  }
+
   private goblinSees(e: Enemy) {
-    return this.seesPlayer(e, GOBLIN_SIGHT);
+    return this.seesPlayer(e, this.notices(e, GOBLIN_SIGHT));
   }
 
   // Where monsters think you are: at your decoy, while it stands. Use it for anything that makes one look for you.
@@ -3231,6 +3259,14 @@ export class MazeScene extends Phaser.Scene {
       this.catchTreasure(e);
       return;
     }
+    if (this.rams(e)) {
+      this.killEnemy(e, this.slideDir);
+      play('smash');
+      hitStop(this, 60);
+      shake(this, 140, 0.008);
+      this.floatText(e.img.x, e.img.y, 'Rammed!', relicInfo('ram').text);
+      return;
+    }
     if (e.guard) {
       this.hitGuard(e, playerMoving);
       return;
@@ -3264,6 +3300,11 @@ export class MazeScene extends Phaser.Scene {
     const had = this.hearts;
     this.hurt(e.kind);
     if (this.is('market') && this.hearts < had && !this.done) this.robbed();
+  }
+
+  // A long enough glide with the Ram's horn goes through anything but the rat king and a shield.
+  private rams(e: Enemy) {
+    return this.relics.includes('ram') && this.moving && this.glided >= RAM_CELLS && !e.guard && e.kind !== 'ratKing' && e.kind !== 'treasure';
   }
 
   // An ogre, a gargoyle, the rat king, a champion with its shield up, or a hellhound the first time: you bounce off rather than kill it.
@@ -3559,7 +3600,8 @@ export class MazeScene extends Phaser.Scene {
     }
     // Banish is for good. Skeletons rise by themselves, so a necromancer has nothing to add.
     if (e.kind === 'necromancer') return;
-    if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+    if (e.kind === 'skeleton' && this.relics.includes('dust')) this.burst(img.x, img.y, [0xb7b2c4, 0xdfe3f5], 8);
+    else if (e.kind === 'skeleton' && !e.banished) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
     else if (!e.banished && e.kind !== 'gargoyle') this.raiseDead(e); // rubble was never alive
     if (e.champ) this.fellChampion(e); // what rises again is an ordinary one
   }
@@ -4304,7 +4346,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.moose && how === 'rat') return;
     this.thawPlayer();
     this.forget();
-    if (this.block(by) || this.dodge()) return;
+    if (this.block(by) || this.dodge() || this.payOff()) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -4324,6 +4366,22 @@ export class MazeScene extends Phaser.Scene {
     if (big) this.burst(this.player.x, this.player.y, [0xff3b3b, 0xff8a80, 0xffffff], 18);
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
     if (this.hearts <= 0) this.gameOver(how);
+  }
+
+  // The Miser's coin: gold instead of hearts, however many the hit would cost. Saved at once, like a heart.
+  private payOff() {
+    if (!this.relics.includes('coin') || this.gold < COIN_GOLD) return false;
+    this.gold -= COIN_GOLD;
+    this.saved.gold = Math.max(0, this.saved.gold - COIN_GOLD);
+    this.save();
+    play('snatch');
+    this.updateGold();
+    pop(this, this.goldIcon, 1.4);
+    this.invulnUntil = this.time.now + this.safeMs();
+    this.burst(this.player.x, this.player.y, TREASURE_COLORS, 14);
+    this.floatText(this.player.x, this.player.y, `-${COIN_GOLD} gold`, relicInfo('coin').text);
+    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
+    return true;
   }
 
   // The blow that would end the run leaves you on one heart instead, once. hurt() saves it.
@@ -4549,6 +4607,7 @@ export class MazeScene extends Phaser.Scene {
   private slide(d: Dir, turned?: Set<string>) {
     if (this.paused || this.moving || this.done) return;
     if (!this.ways(this.px, this.py).has(d)) {
+      if (this.springs(d)) return;
       play('bump');
       this.bumpWall(d);
       if (this.open[this.py][this.px].has(d)) this.flashHint('This gate only opens from the other side', '#8ff0c8');
@@ -4572,6 +4631,7 @@ export class MazeScene extends Phaser.Scene {
       this.meet(met); // already standing next to him
       return;
     }
+    this.heelAt = '';
     this.moving = true;
     this.spotted = false;
     this.log.swipes++;
@@ -4592,6 +4652,8 @@ export class MazeScene extends Phaser.Scene {
     // `turning`: on ice, into the opening you swiped at. update() makes that swipe next, like any other.
     const finish = (fought: boolean, turning = false) => {
       this.moving = false;
+      this.glided = 0;
+      if (this.compassLeft > 0) this.compassLeft--;
       // Cut short, you're not where you meant to be.
       if (fought) this.forget();
       else this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
@@ -4640,6 +4702,7 @@ export class MazeScene extends Phaser.Scene {
     // path[0] is where you start; step through the rest one cell at a time. Vision follows you as you glide.
     const step = (i: number) => {
       const p = path[i];
+      this.glided = i;
       this.swing(path[i - 1].cx, path[i - 1].cy, d, () => play('gate'));
       if (turned) this.afterimage(this.player.x, this.player.y, 0.4, 420);
       else this.afterimage(this.player.x, this.player.y);
@@ -4650,7 +4713,7 @@ export class MazeScene extends Phaser.Scene {
         duration: pace(i),
         onComplete: () => {
           const ogre = this.enemyMeeting(p.cx, p.cy, path[i - 1].cx, path[i - 1].cy);
-          if (ogre && this.repels(ogre)) {
+          if (ogre && this.repels(ogre) && !this.rams(ogre)) {
             // You never reach its cell, so nothing there happens and no spikes spring behind you.
             this.bounceTo(path[i - 1].cx, path[i - 1].cy, () => finish(true));
             this.bumpOgre(ogre, seen.has(ogre) && ogre.dir === OPPOSITE[d]);
@@ -4670,6 +4733,7 @@ export class MazeScene extends Phaser.Scene {
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
           this.takeOrb(`${p.cx},${p.cy}`);
           this.takeKey();
+          if (this.pull(p.cx, p.cy)) grabbed = true;
           this.tripBomb(p.cx, p.cy);
           const shifted = this.tripRune(p.cx, p.cy);
           this.updateFog(p.cx, p.cy);
@@ -4815,6 +4879,44 @@ export class MazeScene extends Phaser.Scene {
     this.nudge = this.tweens.add({ targets: this.player, x: x + DELTA[d][0] * this.cell * 0.12, y: y + DELTA[d][1] * this.cell * 0.12, duration: 45, yoyo: true, ease: 'Sine.easeOut' });
   }
 
+  // The Spring heel: the second swipe in a row into the same wall breaks it, once a floor. Never the outer wall, nor a gate.
+  private springs(d: Dir) {
+    const [x, y] = [this.px, this.py];
+    if (!this.relics.includes('heel') || this.heelUsed || this.open[y][x].has(d) || !this.inBounds(x + DELTA[d][0], y + DELTA[d][1])) return false;
+    const { text } = relicInfo('heel');
+    this.bumpWall(d);
+    if (this.heelAt !== `${x},${y},${d}`) {
+      this.heelAt = `${x},${y},${d}`;
+      play('bump');
+      this.flashHint('Again, and this wall breaks', text);
+      return true;
+    }
+    this.heelUsed = true;
+    this.breakWalls([{ x, y, d }]);
+    hitStop(this, 40);
+    shake(this, 140, 0.008);
+    this.updateFog(x, y);
+    this.flashHint('Spring heel! Ready again on the next floor', text, 2000);
+    return true;
+  }
+
+  // The Old compass: a small needle beside you, pointing straight at the exit.
+  private tickNeedle(time: number) {
+    if (this.compassLeft <= 0 || this.done) {
+      this.needle?.destroy();
+      this.needle = undefined;
+      return;
+    }
+    const g = (this.needle ??= this.add.graphics().setDepth(DEPTH_PLAYER + 0.5));
+    const to = this.cellCenter(this.goalX, this.goalY);
+    const angle = Math.atan2(to.y - this.player.y, to.x - this.player.x);
+    const c = this.cell;
+    g.clear().setPosition(this.player.x + Math.cos(angle) * c * 0.95, this.player.y + Math.sin(angle) * c * 0.95).setRotation(angle);
+    g.setAlpha(0.8 + Math.sin(time / 200) * 0.2);
+    g.fillStyle(0x14101f, 1).fillTriangle(-c * 0.3, -c * 0.28, -c * 0.3, c * 0.28, c * 0.42, 0);
+    g.fillStyle(relicInfo('compass').color, 1).fillTriangle(-c * 0.22, -c * 0.17, -c * 0.22, c * 0.17, c * 0.28, 0);
+  }
+
   // Ends a bump early, so a quick next move starts from the middle of the cell.
   private settle() {
     if (!this.nudge?.isPlaying()) return;
@@ -4945,7 +5047,7 @@ export class MazeScene extends Phaser.Scene {
     }
     shuffle(cells, this.dice('orbs'));
     const s = this.spriteScale();
-    for (const [x, y] of cells.slice(0, count)) {
+    for (const [x, y] of cells.slice(0, this.relics.includes('twin') ? Math.ceil(count / 2) : count)) {
       const c = this.cellCenter(x, y);
       const light = this.halo(c.x, c.y, 0xb06bff);
       const o = this.add.image(c.x, c.y, 'orb').setScale(s);
@@ -4964,16 +5066,23 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('Spells full', '#8f7cb3');
       return;
     }
-    const sp = Phaser.Utils.Array.GetRandom(open.flatMap((o) => Array(o.weight * (this.charges[o.key] === 0 ? EMPTY_PULL : 1)).fill(o) as typeof open)) as (typeof open)[number];
+    const draw = (from: typeof open) => Phaser.Utils.Array.GetRandom(from.flatMap((o) => Array(o.weight * (this.charges[o.key] === 0 ? EMPTY_PULL : 1)).fill(o) as typeof open)) as (typeof open)[number];
+    const sp = draw(open);
+    // With the Twin orb a second spell gets one too, if another has room.
+    const rest = this.relics.includes('twin') ? open.filter((k) => k.key !== sp.key) : [];
+    const other = rest.length ? draw(rest) : null;
     this.charges[sp.key]++;
+    if (other) this.charges[other.key]++;
     play('orb');
     this.orbs.delete(key);
     this.tweens.killTweensOf(o);
     this.tweens.add({ targets: o, alpha: 0, scale: o.scale * 1.5, duration: 240, onComplete: () => o.destroy() });
     this.burst(o.x, o.y, [sp.color, 0xf3e8ff], 8);
     this.floatText(o.x, o.y, `+1 ${sp.name}`, sp.text);
+    if (other) this.floatText(o.x, o.y - this.cell * 0.4, `+1 ${other.name}`, other.text);
     this.refreshSpellBar();
     this.chargeSparks(o.x, o.y, sp.key);
+    if (other) this.chargeSparks(o.x, o.y, other.key);
   }
 
   // Sparks that fly to the spell's button, which swells as they land.
@@ -6154,6 +6263,7 @@ export class MazeScene extends Phaser.Scene {
     this.takeTorch(`${x},${y}`);
     this.takeOrb(`${x},${y}`);
     this.takeKey();
+    this.pull(x, y);
     this.tripBomb(x, y);
     this.tripRune(x, y);
     this.updateFog(x, y);
@@ -7302,9 +7412,37 @@ export class MazeScene extends Phaser.Scene {
     if (this.keyDrop) this.flashHint('It dropped the golden key! Glide over it', KEY_COLOR, 2600);
   }
 
-  private takeKey() {
+  // The Magnet stone brings you what lies near, but never through a wall. Orbs you have no use for stay put, and so do torches while
+  // yours burns, or it would waste them. True if it brought a torch.
+  private pull(x: number, y: number) {
+    if (!this.relics.includes('magnet') || this.done) return false;
+    let torch = false;
+    const fly = (img: Phaser.GameObjects.Image) => {
+      const { x: fromX, y: fromY, texture, scale } = img;
+      img.setVisible(false);
+      const it = this.add.image(fromX, fromY, texture.key).setScale(scale).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: it, x: this.player.x, y: this.player.y, scale: scale * 0.5, duration: 170, ease: 'Cubic.easeIn', onComplete: () => it.destroy() });
+    };
+    for (const key of this.walkDistances(x, y, PULL).keys()) {
+      const orb = this.orbs.get(key);
+      if (orb && this.spells.some((k) => this.charges[k.key] < this.cap(k.key))) {
+        this.takeOrb(key);
+        fly(orb);
+      }
+      const light = this.torches.get(key);
+      if (light && this.torchLeft <= 0 && this.takeTorch(key)) {
+        torch = true;
+        fly(light);
+      }
+      if (this.keyDrop && key === `${this.keyDrop.x},${this.keyDrop.y}`) this.takeKey(true);
+    }
+    return torch;
+  }
+
+  // `pulled`: the Magnet stone brought it, so you needn't stand on it.
+  private takeKey(pulled = false) {
     const k = this.keyDrop;
-    if (!k || k.x !== this.px || k.y !== this.py || this.done) return;
+    if (!k || (!pulled && (k.x !== this.px || k.y !== this.py)) || this.done) return;
     this.keyDrop = null;
     this.hasKey = true;
     k.glow.destroy();

@@ -9,6 +9,7 @@ import { firstHeroes, heroInfo } from './heroes';
 import { RUNES } from './runes';
 import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
+import { RELICS } from './relics';
 import { STRANGE } from './strange';
 import { PRIZES } from './vault';
 
@@ -18,7 +19,7 @@ export type HelpIcon =
 
 export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
 
-// Eighteen pages here (basics, spells on two, pairs, trios, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), and one or two of heroes after them, because each must fit the screen.
+// Nineteen pages here (basics, spells on two, pairs, trios, relics, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), and one or two of heroes after them, because each must fit the screen.
 export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
   { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
@@ -52,6 +53,9 @@ export const HELP: HelpLine[][] = [[
 ], [
   { icon: { sprite: 'orb' }, label: 'Spell trios', color: '#ffd166', text: `Three spells that do something big together. Hold all three at rank ${TRIO_RANK} or higher and it always works. Each trio includes a pair, which keeps working too. "Your build" in the pause menu shows which spells you still need.` },
   ...TRIOS.map((t): HelpLine => ({ icon: { sprite: `icon-${t.spells[0]}` }, label: `${t.name}: ${t.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: t.text, text: `${t.maze}. Boss fights: ${t.battle}.`, indent: true })),
+], [
+  { icon: { sprite: 'relic-compass' }, label: 'Relics', color: '#ffd166', text: 'Pick one of three as you reach floor 2, and again after the bosses on floors 6, 12 and 18. They work by themselves for the rest of the run. "Your build" in the pause menu shows the ones you have.' },
+  ...RELICS.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.about}.`, indent: true })),
 ], [
   { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
   { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'From floor 2. Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },

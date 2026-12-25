@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { clearStop, irisIn, irisOut } from '../juice';
 import { cutMusic, playMusic } from '../music';
+import { floorScene } from '../relics';
 import type { Run } from '../run';
 import { play } from '../sound';
 import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
@@ -257,6 +258,6 @@ export class OpeningScene extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     const [x, y] = this.page === 3 ? [NEAR_DOOR.x * TITLE_PX, NEAR_DOOR.base * TITLE_PX - 60] : [360, 420];
-    irisOut(this, x, y, ms, DEPTH_IRIS, () => this.scene.start('MazeScene', this.run));
+    irisOut(this, x, y, ms, DEPTH_IRIS, () => this.scene.start(floorScene(this.run), this.run));
   }
 }

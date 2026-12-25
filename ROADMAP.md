@@ -666,7 +666,7 @@ The maze
 Early floors
 - [x] Champions: one in every zone, from floor 1 on, with the same prizes as now. Tricks arrive one at a time: splits from the start, shielded from floor 4, fast from 7
 - [x] Early strange floors, about one a run on floors 4 to 9. Lantern night (new): no fog, half again as many monsters. Payday (new): only looters, each with double gold. The goblin market from floor 7. Pitch dark and the Rat king stay at 11 and deeper
-- [ ] Relics: passive items for the run that change how you move and explore, not more boss damage. Pick 1 of 3 on floor 2, then after the bosses on floors 6, 12 and 18. Feats can unlock more later
+- [x] Relics: passive items for the run that change how you move and explore, not more boss damage. Pick 1 of 3 on floor 2, then after the bosses on floors 6, 12 and 18. Feats can unlock more later
 
 | Relic | What it does |
 |---|---|
@@ -683,7 +683,7 @@ Early floors
 
 - [ ] Cursed chests: about three a run from floor 3, in dead ends. The prize and the curse are both shown before you decide. One curse at a time, lifted after you clear three floors. Prizes: a relic, a spell rank, or full hearts and a shield. Curses: see 1 step less, monsters notice you from farther, trader prices double, or no heart for clearing a floor
 - [ ] Fork in the stairs, once a zone: two doors, each with a hint that always means the same. "Something growls" is a champion, "It smells of gold" the treasure goblin, "Chains rattle" a cursed chest, "A strange light" a strange floor, "Silence" fewer monsters and less pay
-- The Waking Dark gets relics (one picked with the draft) and cursed chests, but no fork
+- The Waking Dark gets relics (one picked with the draft, done) and cursed chests, but no fork
 
 Variety
 - [ ] Alternate bosses, starting with three. Each can only turn up once you've beaten the usual boss there, and then it's a coin flip. The Evil Wizard takes the shapes of the bosses you met on that run

@@ -3,7 +3,8 @@ import { battleText } from '../battle';
 import { modeInfo } from '../difficulty';
 import { openLevelUp } from '../levelUp';
 import { playMusic } from '../music';
-import { chosenMode, DRAFT_SPELLS, Draft, drafted, draftRanks, draftSpell, finishDraft, openDraft, rerollDraft } from '../run';
+import { chosenMode, DRAFT_SPELLS, Draft, drafted, draftRanks, draftRelic, draftSpell, finishDraft, openDraft, rerollDraft } from '../run';
+import { openRelics } from '../relicMenu';
 import { play } from '../sound';
 import { combosIn, Known, MAX_RANK, rankText, spellInfo, triosWaiting } from '../spells';
 import { makeSpriteTextures } from '../sprites';
@@ -12,7 +13,7 @@ import { blend, DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE,
 import { titleMusic } from '../unlock';
 import type { Descent } from './DescentScene';
 
-// Where a `deep` run begins (docs/ENDGAME_SPOILERS.md): draft your spells one at a time, then spend all your ranks on them at once.
+// Where a `deep` run begins (docs/ENDGAME_SPOILERS.md): draft your spells one at a time, then a relic, then spend all your ranks on them at once.
 // The draft is saved after every pick. The ranks aren't, until you confirm them.
 
 const SKY = 'draft-sky';
@@ -44,6 +45,7 @@ export class DraftScene extends Phaser.Scene {
 
   private next() {
     if (this.draft.spells.length < DRAFT_SPELLS) this.pickSpell();
+    else if (!this.draft.relic) this.pickRelic();
     else this.spendRanks(drafted(this.draft), draftRanks());
   }
 
@@ -95,6 +97,20 @@ export class DraftScene extends Phaser.Scene {
       return [frame(this, x, 1178, 68, 68, key ? spellInfo(key).color : DULL, PANEL), ...(key ? [this.add.image(x, 1178, iconKey(key)).setScale(3)] : [])];
     }).flat();
     this.page = this.add.container(0, 0, [...parts, ...this.button(360, 1244, 300, 56, 'Quit to title', 30, this.quit)]).setDepth(DEPTH_UI);
+  }
+
+  private pickRelic() {
+    this.page?.destroy();
+    openRelics(this, {
+      deal: this.draft.relics,
+      sub: 'It stays with you for the whole run',
+      depth: DEPTH_CARDS,
+      onPick: (key) => {
+        draftRelic(this.draft, key);
+        this.next();
+      },
+    });
+    this.page = this.add.container(0, 0, this.button(360, 1244, 300, 56, 'Quit to title', 30, this.quit)).setDepth(DEPTH_UI);
   }
 
   // One screen for all of it: plus and minus on every spell, and nothing is final until you go.

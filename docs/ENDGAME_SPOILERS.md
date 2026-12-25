@@ -22,6 +22,7 @@ The same hall, split open: starlight through the cracked floor, a darker title t
 Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()` in TitleScene, `RIFT` in `src/titleArt.ts`) and the `waking` music. Still to do: each later zone's step adds its monsters to the walkers, once met (`meet()` in `src/unlock.ts`, called from `showEnemy()`; the moth, the gargoyle and the hellhound are in); the dawn-lit hall came with the true ending (`hallState()` in `src/unlock.ts`).
 
 ## Starting a run
+- After the six spells, pick one relic of three (`src/relics.ts`). It's the only one a deep run gets.
 - Draft six spells, one at a time, from three cards each (`rollSlotCards()` is close). Pair finder and rerolls work here.
 - They start at rank 1. The best win's XP sets `playerLevel` (by `xpNeeded()`), and each level gained is one rank to spend, on one screen with a plus button per spell. About 16 to spend, out of 24 needed to max all six. Undo until confirmed.
 - XP of a win = everything behind its `playerLevel` and `xp`, plus the 25 the wizard himself is worth, since `reward()` returns before paying it. Levels granted by a shortcut count.

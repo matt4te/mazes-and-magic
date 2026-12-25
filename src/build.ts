@@ -1,6 +1,7 @@
 // "Your build": the page both pause menus open, with your spells, your pairs and trios, and the rest of your run.
 import Phaser from 'phaser';
 import { battleText, BRAWN_SPELLS, forBrawn, LAST_FLOOR, spellBonus } from './battle';
+import { RELICS } from './relics';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { fusionOf, lookOf } from './fusion';
 import { modeInfo } from './difficulty';
@@ -129,7 +130,9 @@ function runRows(run: Run, wind: boolean): Row[] {
   if (!active.length) active.push({ name: 'None yet', color: NOTE, lines: [{ msg: 'Shards buy upgrades on the title screen.', color: NOTE }] });
   active[0].header = 'Upgrades in this run';
   if (later.length) later[0].header = 'From your next run';
-  return [progress, hero, ...boons, ...active, ...later];
+  const relics = RELICS.filter((r) => run.relics.includes(r.key)).map((r): Row => ({ icons: [r.icon], trim: r.color, name: r.name, color: r.text, lines: [{ msg: r.about, color: NOTE }] }));
+  if (relics.length) relics[0].header = 'Relics';
+  return [progress, hero, ...relics, ...boons, ...active, ...later];
 }
 
 type Options = {

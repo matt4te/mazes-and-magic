@@ -3,6 +3,7 @@ import { WRITINGS } from '../battle';
 import { confetti, CRACK, HERO_X, HERO_Y, hopForJoy, paintCrack, setDawn } from '../dawnArt';
 import { clearStop, shake } from '../juice';
 import { cutMusic, playMusic } from '../music';
+import { floorScene } from '../relics';
 import type { Run } from '../run';
 import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
@@ -145,7 +146,7 @@ export class InterludeScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH_END + 1)
       .setAlpha(0);
-    this.tweens.add({ targets: words, alpha: 1, duration: 400, hold: FALL_MS, yoyo: true, onComplete: () => this.scene.start('MazeScene', this.next) });
+    this.tweens.add({ targets: words, alpha: 1, duration: 400, hold: FALL_MS, yoyo: true, onComplete: () => this.scene.start(floorScene(this.next), this.next) });
   }
 
   // Sparks and tongues of fire, climbing the screen.

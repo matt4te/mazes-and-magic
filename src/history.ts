@@ -1,6 +1,7 @@
 // The run log: your last runs, kept on this device and nowhere else (not in the backup code). endRun() adds each one, never in practice.
 import { BOSSES } from './battle';
 import type { Boons } from './boons';
+import type { Relic } from './relics';
 import { Mode, modeInfo } from './difficulty';
 import type { Carry } from './run';
 import type { Runes } from './runes';
@@ -29,6 +30,7 @@ export type Entry = {
   spells: Known[];
   runes: Runes;
   boons: Boons;
+  relics?: Relic[]; // missing in runs from before there were any
   end: End;
   log: Tally;
 };
@@ -53,6 +55,7 @@ export const entryOf = (c: Ended, end: End, shards: number, hero: string): Entry
   spells: c.spells,
   runes: c.runes,
   boons: c.boons,
+  relics: c.relics,
   end,
   log: c.log,
 });
@@ -182,6 +185,7 @@ export function logText(runs: Entry[]) {
       `spells: ${e.spells.map((k) => `${k.key}${k.with ? `+${k.with}` : ''} ${k.rank}`).join(', ')}`,
       `runes: ${pairs(e.runes)}`,
       `boons: ${pairs(e.boons)}`,
+      `relics: ${e.relics?.join(', ') || 'none'}`,
       `upgrades: ${pairs(e.perks)}`,
       `casts maze/boss: ${Object.entries(log.casts).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ') || 'none'}`,
       `hearts lost ${heartsLost(e)}: ${log.hits.map((h) => `${h.floor} ${h.by}${h.n > 1 ? ` x${h.n}` : ''}`).join(', ') || 'none'}`,

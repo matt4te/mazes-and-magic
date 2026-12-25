@@ -8,6 +8,7 @@ import { showHero } from '../heroShow';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
+import { floorScene } from '../relics';
 import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, Run, shardsEarned, winsOn } from '../run';
 import { chooseDeep, chooseStart } from '../startRun';
 import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
@@ -169,7 +170,7 @@ export class TitleScene extends Phaser.Scene {
     const go = () => {
       if (choosing) return;
       if (run) rejoin(run);
-      if (run) start(run, boss ? 'BattleScene' : 'MazeScene');
+      if (run) start(run, boss ? 'BattleScene' : floorScene(run));
       else fresh();
     };
     // Picking a hero mustn't hold you up, unless there's a note to read first.
@@ -186,7 +187,7 @@ export class TitleScene extends Phaser.Scene {
       chooseDeep(this, {
         run: deep,
         depth: DEPTH_HELP,
-        onContinue: () => (rejoin(deep), start(deep, deep.atBoss ? 'BattleScene' : 'MazeScene', RIFT_SPOT)),
+        onContinue: () => (rejoin(deep), start(deep, deep.atBoss ? 'BattleScene' : floorScene(deep), RIFT_SPOT)),
         onNew: () => {
           endRun(deep, { how: 'left' }); // it still pays its shards
           start({}, 'DraftScene', RIFT_SPOT);

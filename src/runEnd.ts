@@ -5,12 +5,19 @@ import { entryOf } from './history';
 import { openDetails } from './historyPage';
 import { Carry, SHARDS_BET, shardRates, shardsBase, shardsEarned } from './run';
 import { practiceRun, quitToTitle } from './practice';
+import { floorScene } from './relics';
 import { practising } from './store';
 import { play } from './sound';
 import { chooseStart } from './startRun';
 import { VAULT_SHARDS } from './vault';
 import { bankedShards, canBuyAny } from './upgrades';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+
+// Practice only: the same floor once more.
+function again(scene: Phaser.Scene) {
+  const run = practiceRun();
+  scene.scene.start(floorScene(run), run);
+}
 
 type RunEnd = {
   title: string;
@@ -79,7 +86,7 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
       gem,
       total,
       ...(practising
-        ? [...button(820, 'Try again', () => scene.scene.start('MazeScene', practiceRun())), ...button(940, 'Leave practice', () => quitToTitle(scene))]
+        ? [...button(820, 'Try again', () => again(scene)), ...button(940, 'Leave practice', () => quitToTitle(scene))]
         : realButtons()),
     ])
     .setDepth(depth)

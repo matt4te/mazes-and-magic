@@ -10,6 +10,7 @@ import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
+import { cleanRelics, dealRelics, Relic, RelicState, takeRelic } from './relics';
 import { dropDeepRuns, entryOf, logRun } from './history';
 import { matching } from './power';
 import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
@@ -66,7 +67,7 @@ export type Carry = {
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
   log: Tally; // what it has counted so far, for the run log: one object that every copy of the run shares
-};
+} & RelicState; // and its relics (src/relics.ts)
 export type Run = { level: number; atBoss?: boolean; battle?: Battle } & Carry; // atBoss: the floor is cleared and its boss is next
 
 // The Outcast waits on one floor in every six, with one game. `played`: you took his bet, so he's gone.
@@ -285,6 +286,9 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     start: from?.floor ?? 1,
     mode,
     deep: false,
+    relics: [],
+    relicDeal: [],
+    relicTurns: 0,
     log: newTally(),
   };
 }
@@ -299,7 +303,7 @@ const USUAL_WIN_XP = 940; // what a win is worth, for one from before its XP was
 const deepXp = () => bestWinXp() || USUAL_WIN_XP;
 
 /** The spells picked so far and the cards on offer. Saved after every pick, so closing the app can't deal new ones. */
-export type Draft = { spells: Spell[]; cards: SpellCard[]; rerolls: number };
+export type Draft = { spells: Spell[]; cards: SpellCard[]; rerolls: number; relics: Relic[]; relic: Relic | null }; // `relics`: the ones on offer once the spells are picked, and `relic` the one you took
 const DRAFT_KEY = 'mm.draft';
 export const drafted = (d: Draft): Known[] => d.spells.map((key) => ({ key, rank: 1 }));
 
@@ -313,14 +317,18 @@ export function openDraft(): Draft {
     const spells = d?.spells.filter((key, i, all) => isSpell(key) && all.indexOf(key) === i).slice(0, DRAFT_SPELLS);
     if (d && spells) {
       const cards = d.cards.filter((c) => c.kind === 'add' && isSpell(c.spell) && !spells.includes(c.spell));
-      const draft: Draft = { spells, cards, rerolls: Math.max(0, Math.floor(Number(d.rerolls)) || 0) };
+      const draft: Draft = { spells, cards, rerolls: Math.max(0, Math.floor(Number(d.rerolls)) || 0), relics: cleanRelics(d.relics), relic: cleanRelics([d.relic])[0] ?? null };
       if (!cards.length) dealDraft(draft);
+      if (!draft.relics.length) {
+        draft.relics = dealRelics([]);
+        saveDraft(draft);
+      }
       return draft;
     }
   } catch {
     // It can't be read, so start again.
   }
-  const draft: Draft = { spells: [], cards: [], rerolls: rerollsOf(ownedPerks()) };
+  const draft: Draft = { spells: [], cards: [], rerolls: rerollsOf(ownedPerks()), relics: dealRelics([]), relic: null };
   dealDraft(draft);
   saveDraft(draft);
   return draft;
@@ -329,6 +337,11 @@ export function openDraft(): Draft {
 export function draftSpell(d: Draft, key: Spell) {
   d.spells.push(key);
   dealDraft(d);
+  saveDraft(d);
+}
+
+export function draftRelic(d: Draft, key: Relic) {
+  d.relic = key;
   saveDraft(d);
 }
 
@@ -350,6 +363,7 @@ export const draftRanks = () => Math.min(MOST_RANKS, draftLevels());
 export function finishDraft(d: Draft, spells: Known[]): Run {
   const run = newDeepRun(spells);
   run.rerolls += d.rerolls - rerollsOf(run.perks); // the draft and the run share them, but the Wizard's own waits for the run
+  if (d.relic) takeRelic(run, d.relic);
   saveRun(run);
   store.remove(DRAFT_KEY);
   return run;
@@ -385,7 +399,7 @@ export function seatGuests(run: Run, n: number) {
 export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz' });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
-  const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
+  const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
   return startBattle(run.level, run.hearts, run.playerLevel, { ...fightPerks(run), match: matching(run.level, mode, ZONE_FLOORS, build) });
 }
 
@@ -405,8 +419,8 @@ export function bossSpoils(c: Carry) {
   else if (c.bag.length < bagSize(c.perks)) c.bag = [...c.bag, 'shield'];
 }
 
-/** Hearts back for clearing `floor`, by the level you play on. */
-export const heartsAfter = (c: Carry, floor: number) => Math.min(maxHearts(c.perks, c.mode), c.hearts + modeInfo(c.mode).heal(floor));
+/** Hearts back for clearing `floor`, by the level you play on. With the Glass heart only bosses give any. */
+export const heartsAfter = (c: Carry, floor: number) => Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts + (c.relics.includes('glass') && !bossOn(floor) ? 0 : modeInfo(c.mode).heal(floor)));
 
 /** What the Head start boon does as you reach a new floor. Call it once, on the run about to be saved for that floor. */
 export function arrive(c: Carry) {
@@ -432,7 +446,7 @@ export function addXp(c: Carry, n: number) {
 const bossesAhead = (c: Carry) => Math.floor((c.start - 1) / ZONE_FLOORS) + c.beaten < lastFloor(c.deep) / ZONE_FLOORS - 1;
 
 // Boons, once no spell can rank up. The new spells you could swap for are dealt with them, so looking at those can't reroll either.
-const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks, c.mode), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
+const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks, c.mode, c.relics), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
 
 // Deals the cards for the next choice waiting, if there is one. Hearts and charges must be up to date, since boons depend on them.
 export function nextCards(c: Carry) {
@@ -451,7 +465,7 @@ export function rerollCards(c: Carry) {
 function takeBoon(c: Carry, key: BoonKey, on = boonTargets(key, c)[0]) {
   c.boons = { ...c.boons, [key]: (c.boons[key] ?? 0) + 1 };
   if (key === 'well') c.well = on;
-  else if (key === 'heart') c.hearts = Math.min(maxHearts(c.perks, c.mode), c.hearts + 1);
+  else if (key === 'heart') c.hearts = Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts + 1);
   else if (key === 'gold') {
     c.gold += BOON_GOLD;
     c.log.gold += BOON_GOLD;
@@ -503,7 +517,8 @@ export function loadRun(deep = false): Run | null {
     const level = Math.max(deep ? DEEP_FIRST : 1, Math.min(lastFloor(deep), r.level!)); // runs used to go deeper
     const perks = cleanPerks(r.perks);
     const mode = isMode(r.mode) ? r.mode : 'gaming';
-    const most = maxHearts(perks, mode);
+    const relics = cleanRelics(r.relics);
+    const most = maxHearts(perks, mode, relics);
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
     const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
     const smith = smithFor(level, r.smith, outcast.floor);
@@ -550,6 +565,9 @@ export function loadRun(deep = false): Run | null {
       start: r.start ?? 1,
       mode,
       deep,
+      relics, // a run from before there were any gets all the picks it has missed (relicsOwed())
+      relicDeal: cleanRelics(r.relicDeal).filter((key) => !relics.includes(key)),
+      relicTurns: r.relicTurns ?? 0,
       log: cleanTally(r.log, level),
     };
     const boss = bossOn(run.level);
