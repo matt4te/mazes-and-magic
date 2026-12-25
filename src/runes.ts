@@ -71,11 +71,11 @@ export function cleanRunes(raw: unknown, held: Known[]): Runes {
 export type SmithSpot = { floor: number; deal: RuneKey[] };
 
 // He's on one floor of each stretch.
-const STRETCHES = [
-  { from: 10, to: 14, price: 25 },
-  { from: 15, to: 19, price: 30 },
-  { from: 20, to: 23, price: 35 },
-  // `deep` runs only.
+const STRETCHES: { from: number; to: number; price?: number }[] = [
+  { from: 10, to: 14 },
+  { from: 15, to: 19 },
+  { from: 20, to: 23 },
+  // `deep` runs only, with prices of their own.
   { from: 25, to: 27, price: 30 },
   { from: 28, to: 30, price: 35 },
   { from: 31, to: 33, price: 40 },
@@ -83,7 +83,9 @@ const STRETCHES = [
 const ASKED_FROM = STRETCHES[0].from; // for &runesmith on the practice link
 const stretch = (floor: number) => STRETCHES.findIndex((s) => floor >= s.from && floor <= s.to);
 
-export const smithPrice = (floor: number) => STRETCHES[stretch(floor)]?.price ?? STRETCHES[STRETCHES.length - 1].price;
+const PRICES = [15, 25, 40]; // your first rune of the run, the second, and any after that
+/** `bought`: how many he has sold you this run. */
+export const smithPrice = (floor: number, bought: number) => STRETCHES[stretch(floor)]?.price ?? PRICES[Math.min(bought, PRICES.length - 1)];
 
 function shuffled<T>(from: T[]) {
   const a = [...from];

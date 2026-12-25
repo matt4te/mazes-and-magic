@@ -25,7 +25,7 @@ import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
 import { allConnected, BELT_SIZE, BELT_VENTS, beltsOn, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, patchesOn, placeTorches, RUN_UP, shutBy, terrainOn, torchesOn } from '../src/terrain';
-import { VAULT_GOLD, vaultFor } from '../src/vault';
+import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
@@ -343,7 +343,7 @@ function deepRun(p: Player) {
     const heart = 3 + Math.floor((floor - 1) / ZONE_FLOORS);
     if (trader && hearts === 1 && pay(heart)) hearts++;
     if (trader && p.trade && TRADES && Math.random() < 0.9 && pay(10)) levelUp(1);
-    if (NEW && smith.floor === floor && pay(smithPrice(floor))) buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
+    if (NEW && smith.floor === floor && pay(smithPrice(floor, 0))) buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
     const potion = NEW && trader && !!bossOn(floor) && pay(8);
     if (trader && hearts < p.hearts && pay(heart)) hearts++;
     twins = twinsFor(floor, twins, [smith.floor, vault.floor], true);
@@ -475,7 +475,7 @@ if (NORMAL) {
     const c = { spells: START_SPELLS.map((k) => ({ ...k })) as Known[], charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null as Spell | null, slotPicks: 0 };
     const boons: Boons = {};
     let { hearts, wind } = p;
-    let [xp, gold, cards, level, fused] = [0, 0, p.study, 1, 0];
+    let [xp, gold, cards, level, fused, bought] = [0, 0, p.study, 1, 0, 0];
     const dodge = { zone: 0 };
     let rerolls = HERO === 'wizard' ? 1 : 0;
     let smith: ReturnType<typeof smithFor> | undefined;
@@ -551,7 +551,7 @@ if (NORMAL) {
           prizes = won ? ARENA_PRIZES : 0;
           if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
         }
-        const shown = vault.deal.filter((key) => key !== 'heal' || hearts < p.hearts).slice(0, 3) as string[];
+        const shown = vault.deal.filter((key) => holds(key, floor) && (key !== 'heal' || hearts < p.hearts)).slice(0, 3) as string[];
         for (const key of [...new Set([...(hearts <= p.hearts - 2 ? ['heal'] : []), 'rune', 'level', 'gold', 'heal'])].filter((k) => shown.includes(k)).slice(0, prizes)) {
           if (key === 'heal') hearts = p.hearts;
           else if (key === 'level') cards++;
@@ -563,7 +563,10 @@ if (NORMAL) {
       const heart = 3 + zone;
       if (hearts === 1 && pay(heart)) hearts++;
       if (p.trade && TRADES && Math.random() < 0.9 && pay(10)) cards++;
-      if (NEW && smith.floor === floor && pay(smithPrice(floor))) buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
+      if (NEW && smith.floor === floor && pay(smithPrice(floor, bought))) {
+        bought++;
+        buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
+      }
       const potion = NEW && floor >= 10 && !!bossOn(floor) && pay(8);
       if (hearts < p.hearts && pay(heart)) hearts++;
       twins = twinsFor(floor, twins, [smith.floor, vault.floor]);

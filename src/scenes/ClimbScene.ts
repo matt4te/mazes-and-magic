@@ -7,17 +7,18 @@ import { drawShaft, FLIGHT, INK, LEFT, nicheSpot, SHAFT_BACK, SHAFT_FRONT, START
 import { play } from '../sound';
 import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
 import { noise, TITLE_PX } from '../titleArt';
-import { READ_FONT } from '../ui';
+import { READ_FONT, skipButton } from '../ui';
 import { heroLook } from '../unlock';
 
 // The true ending of a deep run (docs/ENDGAME_SPOILERS.md), first half: out of floor 33 and all the way back up, past
 // everything you beat. The only climb in the game. SunriseScene follows. The run is already paid and recorded, so this
-// only shows things. A tap skips it, except the first time.
+// only shows things. Each line waits for a tap before the next, and from the second win there's a Skip button.
 
 const FLIGHTS = 18;
 const DEEP_FLIGHTS = 9; // the lowest ones, a floor each; the rest go by faster
 const WAIT_MS = 1500; // at the bottom, while the gate shuts
 const CLIMB_MS = 11500;
+const READ_MS = 500; // taps count from here, once a line is up
 const HERO_PX = 96;
 const LOOK_Y = 640; // where on the screen the hero stays
 
@@ -120,7 +121,21 @@ export class ClimbScene extends Phaser.Scene {
     const caption = this.label(1120, '', 38, '#fff4d6').setAlpha(0);
     const walk = { at: FLIGHTS * STEPS };
     let heard = walk.at;
+    const hint = this.label(1210, 'Tap to go on', 28, '#cbbbe8').setAlpha(0);
     let said = -1;
+    // The climb goes on while you read, and stops where the next line is due until you've tapped.
+    let shownAt = 0;
+    let read = true;
+    let onRead: (() => void) | undefined;
+    const tap = () => {
+      if (read || performance.now() - shownAt < READ_MS) return;
+      read = true;
+      hint.setAlpha(0);
+      play('tap');
+      const then = onRead;
+      onRead = undefined;
+      then?.();
+    };
     const place = () => {
       const { x, y, back } = stepSpot(walk.at, FLIGHTS);
       hero
@@ -136,8 +151,14 @@ export class ClimbScene extends Phaser.Scene {
       const flight = walk.at / STEPS;
       floor.setText(`Floor ${floorAt(flight)}`);
       const say = CAPTIONS.filter((c) => flight <= c.from).length - 1;
-      if (say !== said) {
+      if (say !== said && !read) {
+        climb?.pause();
+        onRead = () => climb?.resume();
+      } else if (say !== said) {
         said = say;
+        read = false;
+        shownAt = performance.now();
+        this.time.delayedCall(READ_MS, () => !read && hint.setAlpha(1));
         this.tweens.killTweensOf(caption);
         caption.setText(CAPTIONS[say].msg).setAlpha(0);
         this.tweens.add({ targets: caption, alpha: 1, duration: 300 });
@@ -148,13 +169,14 @@ export class ClimbScene extends Phaser.Scene {
         play('step', step / (FLIGHTS * STEPS));
       }
     };
+    let climb: Phaser.Tweens.Tween | undefined;
     place();
     irisIn(this, hero.x, LOOK_Y - HERO_PX / 2, 500, DEPTH_IRIS).setScrollFactor(0);
     this.time.delayedCall(350, () => {
       play('quake', 1.1);
       shake(this, 1000, 0.007);
     });
-    this.tweens.add({
+    climb = this.tweens.add({
       targets: walk,
       at: 0,
       duration: CLIMB_MS,
@@ -163,15 +185,17 @@ export class ClimbScene extends Phaser.Scene {
       onUpdate: place,
       onComplete: () => {
         // Out through the door.
-        this.tweens.add({ targets: hero, scale: hero.scale * 0.72, alpha: 0.2, y: hero.y - 10, duration: 450, ease: 'Sine.easeIn' });
-        this.leave(hero.x, 700);
+        const go = () => {
+          this.tweens.add({ targets: hero, scale: hero.scale * 0.72, alpha: 0.2, y: hero.y - 10, duration: 450, ease: 'Sine.easeIn' });
+          this.leave(hero.x, 700);
+        };
+        if (read) go();
+        else onRead = go;
       },
     });
-    if (deepWins() > 1) {
-      const opened = performance.now();
-      this.input.on('pointerup', (p: Phaser.Input.Pointer) => p.downTime >= opened && this.leave(hero.x, 160));
-      this.input.keyboard?.on('keydown', () => this.leave(hero.x, 160));
-    }
+    this.input.on('pointerup', (_: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => !over.length && tap());
+    this.input.keyboard?.on('keydown', tap);
+    if (deepWins() > 1) skipButton(this, DEPTH_TEXT + 1, () => this.leave(hero.x, 160));
   }
 
   private label(y: number, msg: string, size: number, color: string) {

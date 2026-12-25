@@ -14,9 +14,7 @@ import { READ_FONT } from '../ui';
 // Deep runs only, after the boss of floor FALSE_END: a victory just like VictoryScene's, until it burns away and drops the hero a floor deeper.
 // `next` is that floor's run, already saved, so closing the game at any point here carries on from it. Nothing here is paid or recorded.
 
-const TURN_MS = 6500; // when it goes wrong by itself. Any button sets it off sooner
-
-const FALL_MS = 3000;
+const READ_MS = 700; // taps count from here, once the last words are up
 
 const DEPTH_FIRE = 1; // over the view, under the hero and headings
 const DEPTH_FRONT = 6; // over them, under the shard count
@@ -73,7 +71,6 @@ export class InterludeScene extends Phaser.Scene {
         },
       });
     });
-    this.time.delayedCall(TURN_MS, burn);
   }
 
   private burnDown({ glow, glowing, shadow, hero, title, line }: ReturnType<typeof setDawn>, bits: Phaser.GameObjects.Rectangle[], menu?: Phaser.GameObjects.Container) {
@@ -146,7 +143,20 @@ export class InterludeScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH_END + 1)
       .setAlpha(0);
-    this.tweens.add({ targets: words, alpha: 1, duration: 400, hold: FALL_MS, yoyo: true, onComplete: () => this.scene.start(floorScene(this.next), this.next) });
+    const hint = this.add.text(360, 1236, 'Tap to go on', { fontFamily: READ_FONT, fontSize: '28px', color: '#cbbbe8' }).setOrigin(0.5).setDepth(DEPTH_END + 1).setAlpha(0);
+    this.tweens.add({ targets: words, alpha: 1, duration: 400 });
+    this.time.delayedCall(READ_MS, () => {
+      hint.setAlpha(1);
+      let going = false;
+      const go = () => {
+        if (going) return;
+        going = true;
+        play('tap');
+        this.tweens.add({ targets: [words, hint], alpha: 0, duration: 400, onComplete: () => this.scene.start(floorScene(this.next), this.next) });
+      };
+      this.input.on('pointerup', go);
+      this.input.keyboard?.on('keydown', go);
+    });
   }
 
   // Sparks and tongues of fire, climbing the screen.

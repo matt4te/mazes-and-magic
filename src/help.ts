@@ -103,7 +103,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 6 for each boss you beat and 5 for each bet you won. Vaults can add more. Spend them on upgrades, which you keep for good. "Backup" in Settings gives you a code to keep them safe.' },
   { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
 ], [
-  { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 25 gold or more. It lasts for the rest of the run.' },
+  { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 15 gold. The second costs 25, and any after that 40. It lasts for the rest of the run.' },
   { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A new rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
   ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
 ], [
@@ -116,7 +116,7 @@ export const HELP: HelpLine[][] = [[
 ], [
   { icon: { sprite: 'vaultShut' }, label: 'The locked vault', color: '#ffd166', text: 'On one floor in every three from floor 10. It stands in a dead end behind golden bars, and no spell opens it. You need its key.' },
   { icon: { sprite: 'key' }, label: 'The golden key', color: '#ffd166', text: 'A monster on that floor carries it, and glows gold. However it dies, the key drops where it fell and shines through the fog. Glide over it, then glide into the vault. The key only works on that floor.' },
-  { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one.' },
+  { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one. There\'s no gold in them before floor 16.' },
   ...PRIZES.map((p): HelpLine => ({ icon: { sprite: p.icon }, label: p.name, color: p.text, text: `${p.about}.`, indent: true })),
   { icon: { sprite: 'bones' }, label: 'The colosseum', color: '#ff8a80', text: `About one vault in three is a trap. Look for bones by the door, and listen for a faint cheer. Inside you fight 3 to 5 monsters in a row, as in a boss fight, with only ${ARENA_SPELLS} of your spells. Win and you take two treasures. Lose and it costs 2 hearts, but never your last one. Battle potions and Second wind don't work there.` },
 ], [
@@ -126,7 +126,7 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'door' }, label: 'Strange floors', color: '#ffd166', text: 'From floor 4, about three floors a run have a twist, named as you arrive. The pause menu reminds you what it does.' },
   ...STRANGE.map((s): HelpLine => ({ icon: { sprite: s.icon }, label: s.name, color: s.text, text: `${s.to < LAST_FLOOR ? `Floors ${s.from} to ${s.to}` : `From floor ${s.from}`}. ${s.about}`, indent: true })),
 ], [
-  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick. On Gaming, they go a little easier on a weak build.' },
+  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick. On Gaming, they get up to 10% weaker or stronger to match your build.' },
   { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },
   { icon: { sprite: 'orb' }, label: 'Spells in a fight', color: '#c77dff', text: 'Every spell has a battle effect, shown on its button. They need no charges, but most take a few turns to recover.' },
   { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons, which also make your spells hit harder.' },

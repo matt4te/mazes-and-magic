@@ -32,10 +32,13 @@ export const join = (h: BossHero) => list(JOINED_KEY, h);
 const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code
 export const introduced = (h: BossHero) => listed(INTRODUCED_KEY).includes(h);
 export const noteIntroduced = (h: BossHero) => list(INTRODUCED_KEY, h);
-/** Call as a boss falls: who joins, if their introduction is still to come. Practice always shows it. */
-export function joinsAfter(floor: number): BossHero | undefined {
+const MOST_MET = 2;
+/** Whether a run that has met these new heroes has room to meet this one. */
+export const roomFor = (h: Found, met: Found[]) => met.length < MOST_MET || met.includes(h);
+/** Call as a boss falls: who joins, if their introduction is still to come. Practice always shows it. Someone there's no room for waits for another run. */
+export function joinsAfter(floor: number, met: Found[]): BossHero | undefined {
   const h = BOSS_HEROES.find((h) => JOINING[h].floor === floor);
-  if (!h) return undefined;
+  if (!h || !roomFor(h, met)) return undefined;
   join(h);
   return practising || !introduced(h) ? h : undefined;
 }

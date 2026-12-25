@@ -23,6 +23,9 @@ const FAKES = 1 / 3; // how many of them are the colosseum
 const EVERY = askedVault || askedArena; // a practice link that puts one on every floor
 const OFFERS = 3; // prizes you get to choose from
 export const VAULT_GOLD = 25;
+const GOLD_FROM = 16; // before this there's too little to spend it on
+/** Whether a vault on this floor can hold this. */
+export const holds = (key: PrizeKey, floor: number) => key !== 'gold' || floor >= GOLD_FROM;
 export const VAULT_SHARDS = 5;
 
 type Prize = { key: PrizeKey; name: string; icon: string; color: number; text: string; about: string };
@@ -65,6 +68,6 @@ type Needs = { hearts: number; maxHearts: number; shield: boolean; spells: Known
 /** What it shows you: only prizes you can use. */
 export const vaultOffers = (spot: VaultSpot, you: Needs) =>
   spot.deal
-    .filter((key) => !spot.taken.includes(key))
+    .filter((key) => !spot.taken.includes(key) && holds(key, spot.floor))
     .filter((key) => (key === 'heal' ? you.hearts < you.maxHearts || !you.shield : key !== 'rune' || RUNES.some((r) => runeTargets(r.key, you.spells, you.runes).length > 0)))
     .slice(0, OFFERS - spot.taken.length);

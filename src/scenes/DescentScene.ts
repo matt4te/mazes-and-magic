@@ -13,9 +13,9 @@ import { READ_FONT } from '../ui';
 import { heroLook } from '../unlock';
 
 // Between floors: the hero goes down a spiral stair (or a ladder) while the stone changes to the next floor's.
-// The run is saved before this starts, so nothing here matters to it, and a tap skips it.
+// The run is saved before this starts, so nothing here matters to it, and a tap skips it. With something to read, it waits for that tap.
 
-export type Descent = { run: Run; by?: 'ladder' | 'boss'; note?: string }; // note: a line to read on the way down
+export type Descent = { run: Run; by?: 'ladder' | 'boss'; note?: string; wait?: boolean }; // note: a line to read on the way down. wait: it matters, so stay until a tap
 
 const HERO_PX = 96;
 const LOOK_Y = 600; // where on the screen the hero stays
@@ -27,6 +27,7 @@ const FLIGHT_MS = 640;
 const OPEN_MS = 180;
 const CLOSE_MS = 260;
 const SKIP_MS = 120;
+const READ_MS = 500; // with something to read, taps count from here
 
 const DEPTH_BEHIND = 1;
 const DEPTH_FRONT = 2;
@@ -38,16 +39,18 @@ export class DescentScene extends Phaser.Scene {
   private run!: Run;
   private by?: 'ladder' | 'boss';
   private note = '';
+  private wait = false;
   private leaving = false;
 
   constructor() {
     super('DescentScene');
   }
 
-  init({ run, by, note }: Descent) {
+  init({ run, by, note, wait }: Descent) {
     this.run = run;
     this.by = by;
     this.note = note ?? '';
+    this.wait = !!wait;
     this.leaving = false;
   }
 
@@ -98,18 +101,20 @@ export class DescentScene extends Phaser.Scene {
     place();
     this.tweens.add({ targets: walk, at: steps, duration: flights * FLIGHT_MS, delay: OPEN_MS / 2, ease: 'Linear', onUpdate: place });
     // Closes on where the last step ends: every walk has an even number of flights, so back on the left.
-    this.time.delayedCall(OPEN_MS / 2 + flights * FLIGHT_MS - CLOSE_MS, () => this.leave(this.by === 'ladder' ? hero.x : LEFT * TITLE_PX, CLOSE_MS));
+    const waits = this.wait || !!writing;
+    if (waits) this.time.delayedCall(READ_MS, () => this.label(1236, 'Tap to go on', 28, '#cbbbe8'));
+    else this.time.delayedCall(OPEN_MS / 2 + flights * FLIGHT_MS - CLOSE_MS, () => this.leave(this.by === 'ladder' ? hero.x : LEFT * TITLE_PX, CLOSE_MS));
 
     this.showDepth(flights * FLIGHT_MS);
     if (writing) this.label(1090, writing, 36, '#cfdcff');
     else if (this.note) this.label(1130, this.note, 34, '#ffd166');
     irisIn(this, hero.x, LOOK_Y - HERO_PX / 2, OPEN_MS, DEPTH_IRIS).setScrollFactor(0);
 
-    const opened = performance.now();
+    const opened = performance.now() + (waits ? READ_MS : 0);
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (p.downTime >= opened) this.leave(hero.x, SKIP_MS); // not the end of a swipe that began in the maze
     });
-    this.input.keyboard?.on('keydown', () => this.leave(hero.x, SKIP_MS));
+    this.input.keyboard?.on('keydown', () => performance.now() >= opened && this.leave(hero.x, SKIP_MS));
   }
 
   private label(y: number, msg: string, size: number, color: string) {

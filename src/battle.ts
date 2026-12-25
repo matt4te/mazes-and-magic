@@ -588,7 +588,7 @@ export const staffDamage = (playerLevel: number, weapon = 0) => Math.min(11, 5 +
 
 export type Battle = {
   mode: Mode; // the difficulty level, for the boss's strength
-  match: number; // multiplies the boss's health, and its blows by a third as much: below 1 for a weak build (src/power.ts)
+  match: number; // multiplies the boss's health, and its blows by a third as much: below 1 for a weak build, above it for a strong one (src/power.ts)
   boss: Fighter;
   floor: number;
   bossHp: number;

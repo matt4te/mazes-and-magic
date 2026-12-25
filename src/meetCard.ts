@@ -94,3 +94,43 @@ export function openMeetings(scene: Phaser.Scene, all: Met[], depth: number, onC
     tap: () => lit && next(),
   };
 }
+
+/** Messages to read before you play on, one under the other. Works like the cards above, but nothing counts as met. */
+export function openNotice(scene: Phaser.Scene, lines: { msg: string; color: string }[], depth: number, onClose: () => void): MeetCard {
+  let since = -1;
+  let lit = false;
+  let pressed = false;
+  const shade = scene.add.rectangle(360, 640, 720, 1280, 0x07050d, 0.6).setInteractive(); // swallows taps
+  const texts = lines.map(({ msg, color }) => scene.add.text(360, 0, msg, { fontFamily: READ_FONT, fontSize: '34px', color, align: 'center', lineSpacing: 8, wordWrap: { width: 570 } }).setOrigin(0.5, 0));
+  const gap = 34;
+  const height = texts.reduce((sum, t) => sum + t.height + gap, 0) + 126;
+  let y = 610 - height / 2 + 50;
+  for (const t of texts) {
+    t.setY(y);
+    y += t.height + gap;
+  }
+  const more = scene.add.text(360, 610 + height / 2 - 44, 'Tap to continue', { fontFamily: READ_FONT, fontSize: '26px', color: '#cbbbe8' }).setOrigin(0.5).setAlpha(0.25);
+  const card = scene.add.container(0, 0, [shade, frame(scene, 360, 610, 640, height, GOLD, PANEL), ...texts, more]).setDepth(depth);
+  const close = () => {
+    play('tap');
+    card.destroy();
+    onClose();
+  };
+  shade.on('pointerdown', () => (pressed = lit));
+  shade.on('pointerup', (p: Phaser.Input.Pointer) => {
+    if (pressed && p.getDistance() < TAP) close();
+    pressed = false;
+  });
+  return {
+    get lit() {
+      return lit;
+    },
+    tick(time) {
+      if (since < 0) since = time;
+      if (lit || time - since < READ_MS) return;
+      lit = true;
+      more.setAlpha(1);
+    },
+    tap: () => lit && close(),
+  };
+}

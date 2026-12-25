@@ -67,7 +67,7 @@ export const MEETINGS: Meeting[] = [
   { key: 'outcast', name: 'The Outcast', sprite: 'outcast', text: '#d9a6ff', line: 'Glide into him to bet a heart on a game. Win, and he pays in shards.' },
   { key: 'smith', name: 'The Runesmith', sprite: 'smith', text: '#ffb066', line: 'Glide into him to buy a rune for one of your spells.' },
   { key: 'twins', name: 'The Twins', sprite: 'twins', text: '#8ff0e0', line: 'Bring them both spells of a pair at rank 5, and they fuse them into one.' },
-  { key: 'hawker', name: 'Goblin stall', sprite: 'hawker', text: '#a5f58c', line: 'It sells one thing, at half price. Glide into it to look.' },
+  { key: 'hawker', name: 'Goblin stall', sprite: 'hawker', text: '#a5f58c', line: 'It sells a few things, at half price. Glide into it to look.' },
   // Bosses
   { key: 'goblinKing', name: 'Goblin King', sprite: 'goblinKing', text: BOSS, line: 'When he winds up, save a spell for the big blow that follows.' },
   { key: 'spiderQueen', name: 'Spider Queen', sprite: 'spiderQueen', text: BOSS, line: 'Her bites leave venom that hurts every turn. Block the whole bite to stop it.' },

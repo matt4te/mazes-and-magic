@@ -1,7 +1,7 @@
 // The lost heroes: which floor each waits on, and every word they say (approved by Matt). Lead one back to the stairs you came in by, or keep up
 // with one who leads you to the exit, and they join the portraits on the title screen. No Phaser here; how they follow you is in MazeScene, and their talk in src/friendMenu.ts.
 import { DEEP_FIRST, DEEP_LAST, LAST_FLOOR } from './battle';
-import { askedFriend, store } from './store';
+import { askedFriend, practising, store } from './store';
 
 export type Friend = 'petra' | 'moose' | 'gibbz' | 'wick'; // also the key of their sprite, and of the hero they become
 export const FRIENDS: Friend[] = ['petra', 'moose', 'gibbz', 'wick']; // the order they're found in, and stand in on the title screen
@@ -140,6 +140,9 @@ export function friendFor(level: number, was: Partial<FriendSpot> | undefined, d
   const next = deep ? 'wick' : (FRIENDS.find((f) => f !== 'wick' && !rescued().includes(f)) ?? 'moose');
   const who = was ? (was.who ?? (deep ? 'wick' : 'moose')) : next; // saves from when there was only Moose don't say
   if (rescued().includes(who)) return { who, floor: 0 };
+  // A save from before the order was set, or from before the heroes started over, can hold one whose turn it isn't. Not on this floor, which is already made.
+  const skipped = was && !deep && !practising && who !== next && Number(was.floor) >= level;
+  if (skipped) return friendFor(level + 1, undefined);
   if (was) return { who, floor: Math.max(0, Math.floor(Number(was.floor)) || 0) };
   const [first, to] = FLOORS[who];
   const from = Math.max(level, first);

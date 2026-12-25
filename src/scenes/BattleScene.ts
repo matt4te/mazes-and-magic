@@ -646,7 +646,8 @@ export class BattleScene extends Phaser.Scene {
   // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor: the run is won.
   protected reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
-    this.joining = joinsAfter(rest.level);
+    this.joining = joinsAfter(rest.level, rest.heroesMet);
+    if (this.joining) rest.heroesMet = [...rest.heroesMet, this.joining];
     recordFloor(rest);
     this.shortcut = earnShortcut(this.run);
     this.run.cleared++;

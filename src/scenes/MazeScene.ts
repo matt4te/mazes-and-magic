@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { heroLook, meet } from '../unlock';
 import { isNew, MeetKey, noteMet } from '../bestiary';
-import { MeetCard, Met, openMeetings } from '../meetCard';
+import { MeetCard, Met, openMeetings, openNotice } from '../meetCard';
 import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
@@ -41,14 +41,14 @@ import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGE
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { openStall } from '../stall';
-import { Bargain, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
+import { Bargain, stockOf, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { hoardOpens } from '../hoard';
 import { Cause, countCastIn, countHit, FloorTally, Kind, newTally, startFloor } from '../tally';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
-import { heroInfo } from '../heroes';
+import { Found, heroInfo, roomFor } from '../heroes';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -153,12 +153,16 @@ const SCROLL = { key: 'scroll' as const, name: 'Level-up card', price: 10, text:
 // Sold from floor SPECIALS_FROM on, on their own tab, one of each per floor. They work as soon as they're bought, so they take no bag space:
 // the potion waits for the next boss, the other two last for this floor.
 type Special = 'brew' | 'watch' | 'kit';
+const STALLS = 3; // at the goblin market
 const KIT_USES = 3;
 const SPECIALS: { key: Special; name: string; price: number; text: string; desc: string; bought: string; sold: string }[] = [
   { key: 'brew', name: 'Battle potion', price: 8, text: '#ffb066', desc: `Next boss: +${Math.round(POTION_HIT * 100)}% hits, ${POTION_TURNS} turns`, bought: 'You\'ll drink it as the next boss fight starts', sold: 'You already have one for the next boss' },
   { key: 'watch', name: 'Watcher\'s scroll', price: 5, text: '#7bdff2', desc: 'See all monsters here', bought: 'Every monster on this floor shows itself', sold: 'You can already see every monster here' },
   { key: 'kit', name: 'Trap kit', price: 6, text: '#b9d977', desc: `Disarms ${KIT_USES} traps here`, bought: `Your next ${KIT_USES} traps won't go off, and spikes stay down`, sold: '"One kit a floor, young one."' },
 ];
+const SPECIALS_COLOR = 0x4fe0a0; // their tab, which flashes until you open it
+const SPECIALS_TEXT = '#7dffc4';
+const FLASH_MS = 400;
 type Ware = Item | 'scroll' | Special;
 const isSpecial = (key: Ware): key is Special => SPECIALS.some((s) => s.key === key);
 const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows it
@@ -536,6 +540,7 @@ export class MazeScene extends Phaser.Scene {
   private midFloor = false; // you're picking the spell for the slot a fusion freed, in the middle of a floor
   private briarGlides = 0; // glides still to leave brambles, with Bristle fused
   private judging = false; // True Sight, fused: its strike is still to come
+  private runesBought = 0; // from the Runesmith, this run
   private smithDone = false; // he has carved you one on this floor
   private closeSmith?: () => void; // set while his menu is open
   private hero!: Hero; // who this run belongs to
@@ -568,12 +573,15 @@ export class MazeScene extends Phaser.Scene {
   private keyDrop: { x: number; y: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image } | null = null; // the key on the floor
   private hasKey = false;
   private keyUi?: Phaser.GameObjects.Image;
+  private heroesMet: Found[] = []; // on this run
+  private arrivals: { msg: string; color: string }[] = []; // to read as the floor starts
   private hoards = 0;
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
   private champion!: ChampionSpot; // the floor this zone's champion is on
   private championMet = false;
   private strange!: StrangeSpot; // whether this floor has a twist
-  private stalls: { key: Bargain; x: number; y: number; seen: boolean; sold: boolean; img?: Phaser.GameObjects.Image; icon?: Phaser.GameObjects.Image }[] = []; // the goblin market's
+  private bargains: Bargain[] = []; // bought at the market on this floor
+  private stalls: { x: number; y: number; seen: boolean; img?: Phaser.GameObjects.Image; icon?: Phaser.GameObjects.Image }[] = []; // the goblin market's
   private kingMet = false;
   private hoard = 0; // gold the rats took to their king, and how much of it the save lost
   private hoardSaved = 0;
@@ -584,6 +592,7 @@ export class MazeScene extends Phaser.Scene {
   private shopGold!: Phaser.GameObjects.Text;
   private shopMsg!: Phaser.GameObjects.Text;
   private shopTab: 'goods' | 'specials' = 'goods';
+  private specialsSeen = false; // you've opened that tab on this floor, so it stops flashing
   private shopTabs?: Phaser.GameObjects.Container; // none until he has specials
   private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
   private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; price: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
@@ -725,6 +734,7 @@ export class MazeScene extends Phaser.Scene {
     this.kit = 0;
     this.kitSold = false;
     this.shopTab = 'goods';
+    this.specialsSeen = false;
     this.shopTabs = undefined;
     this.startFloor = data.start ?? 1;
     this.deep = data.deep ?? false;
@@ -774,6 +784,9 @@ export class MazeScene extends Phaser.Scene {
     this.freeFirst = this.hero === 'moonGirl';
     this.befriends = this.hero === 'wick';
     this.friendSpot = friendFor(this.level, data.friend, this.deep);
+    this.heroesMet = [...(data.heroesMet ?? [])];
+    if (!roomFor(this.friendSpot.who, this.heroesMet)) this.friendSpot.floor = 0; // you've met enough heroes on this run
+    this.arrivals = [];
     this.friend = this.stairs = null;
     this.friendX = this.friendY = -1;
     this.closeTalk = undefined;
@@ -793,6 +806,7 @@ export class MazeScene extends Phaser.Scene {
     this.smith = null;
     this.smithX = this.smithY = -1;
     this.smithSeen = this.smithDone = false;
+    this.runesBought = data.runesBought ?? 0;
     this.closeSmith = undefined;
     this.carved = { ...data.runes };
     this.casts = { ...data.casts };
@@ -806,6 +820,7 @@ export class MazeScene extends Phaser.Scene {
     this.strange = strangeFor(this.level, data.strange, [this.smithSpot.floor, this.vaultSpot.floor, this.friendSpot.floor, this.champion.floor]);
     if (this.strange.kind && this.champion.floor === this.level) this.champion.trick = null; // one big thing at a time
     this.stalls = [];
+    this.bargains = [];
     this.seed = cleanSeed(data.seed);
     if (this.seed.floor !== this.level) this.seed = this.rollSeed(this.seed);
     this.guests = guestsIn(this.seed.n);
@@ -938,12 +953,14 @@ export class MazeScene extends Phaser.Scene {
       runes: { ...this.carved },
       casts: { ...this.casts },
       smith: { ...this.smithSpot },
+      runesBought: this.runesBought,
       twins: { ...this.twinsSpot },
       vault: { ...this.vaultSpot, taken: [...this.vaultSpot.taken] },
       chest: { ...this.chestSpot },
       curse: this.curse && { ...this.curse },
       hoards: this.hoards,
       friend: { ...this.friendSpot },
+      heroesMet: [...this.heroesMet],
       hero: this.hero,
       dodged: this.dodged,
       start: this.startFloor,
@@ -1101,29 +1118,30 @@ export class MazeScene extends Phaser.Scene {
     // Opens from the hero. Level-up cards pause it, so the floor waits in the dark until they're picked.
     irisIn(this, start.x, start.y, 420, DEPTH_IRIS);
     this.showBanner();
-    if (this.traderX < 0 && themeStarts(this.level)) this.flashHint('No trader dares to come down here', '#ff9a7a', 3200);
+    if (this.traderX < 0 && themeStarts(this.level)) this.arrivals.push({ msg: 'No trader dares to come down here', color: '#ff9a7a' });
     if (this.smith) {
       play('hammer');
-      this.flashHint('You hear a hammer ringing on this floor...', runeInfo('greed').text, 3200);
+      this.arrivals.push({ msg: 'You hear a hammer ringing on this floor...', color: runeInfo('greed').text });
     }
     if (this.twins) {
       play('twins');
-      this.flashHint('Two voices finish each other\'s sentences...', TWINS_TEXT, 3200);
+      this.arrivals.push({ msg: 'Two voices finish each other\'s sentences...', color: TWINS_TEXT });
     }
     if (this.strange.kind) {
       const { hint, text } = strangeInfo(this.strange.kind);
-      this.flashHint(this.strange.done ? 'The king is dead. Only his rats are left' : hint, text, 4000);
+      this.arrivals.push({ msg: this.strange.done ? 'The king is dead. Only his rats are left' : hint, color: text });
     }
     if (this.friend) {
       const { arrive, text, sounds } = friendInfo(this.friend.who);
       play(sounds.near);
-      this.flashHint(arrive, text, 3600);
+      this.arrivals.push({ msg: arrive, color: text });
     }
     if (this.lifted) {
       play('lifted');
-      this.flashHint('The curse is lifted!', '#7ff0bf', 3200);
+      this.arrivals.push({ msg: 'The curse is lifted!', color: '#7ff0bf' });
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
+    else this.announce();
 
     this.input.on('pointerdown', () => (this.early = !this.meeting?.lit));
     const read = (p: Phaser.Input.Pointer, lifted: boolean) => {
@@ -1158,6 +1176,17 @@ export class MazeScene extends Phaser.Scene {
       const spell = this.spells[Number(e.key) - 1];
       if (spell) this.tapSpell(spell.key);
       if (map[e.key]) this.onSwipe(map[e.key], () => this.keysDown.has(e.key));
+    });
+  }
+
+  // What there is to know about this floor. It waits for a tap, after any level-ups.
+  private announce() {
+    const lines = this.arrivals.splice(0);
+    if (!lines.length) return;
+    this.setFrozen(true);
+    this.meeting = openNotice(this, lines, DEPTH_MENU, () => {
+      this.meeting = undefined;
+      this.setFrozen(false);
     });
   }
 
@@ -1209,6 +1238,7 @@ export class MazeScene extends Phaser.Scene {
     this.showShelter();
     this.drawShadows(time);
     this.meeting?.tick(time);
+    this.flashSpecials(time);
     if (this.spentFinger && !(this.spentFinger.isDown && this.spentFinger.downTime === this.spentTime)) {
       this.spentFinger = null;
       this.input.enabled = true;
@@ -1714,7 +1744,7 @@ export class MazeScene extends Phaser.Scene {
         s.seen = true;
         if (this.spellUi.size && !isNew('hawker')) this.flashHint('A goblin stall! Glide into it', strangeInfo('market').text);
       }
-      for (const o of [s.img, s.icon]) o?.setVisible(s.seen && !(s.sold && o === s.icon)).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
+      for (const o of [s.img, s.icon]) o?.setVisible(s.seen && !(o === s.icon && this.bargains.length && this.soldOut())).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     this.showFriend();
     if (!this.outcast) return;
@@ -4255,6 +4285,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.choosing = false;
     this.setFrozen(false);
+    this.announce();
   }
 
   // After a fusion. It goes into the save by itself, since the rest of the floor so far mustn't. Level-ups wait for the next floor, as usual.
@@ -6385,7 +6416,7 @@ export class MazeScene extends Phaser.Scene {
 
   private meet(at: { x: number; y: number } | null) {
     const stall = at && this.stalls.find((s) => s.x === at.x && s.y === at.y);
-    if (stall) this.visitStall(stall);
+    if (stall) this.visitStall();
     else if (at && at.x === this.outcastX && at.y === this.outcastY) this.openBet();
     else if (at && at.x === this.smithX && at.y === this.smithY) this.talkToSmith();
     else if (at && at.x === this.twinsX && at.y === this.twinsY) this.meetTwins();
@@ -6455,6 +6486,7 @@ export class MazeScene extends Phaser.Scene {
 
   private showTab(tab: 'goods' | 'specials') {
     this.shopTab = tab;
+    if (tab === 'specials') this.specialsSeen = true;
     this.showRows();
     this.refreshShop(tab === 'specials' ? '"One of each per floor. No bag needed."' : '"Gold for goods, young one."', '#e9d8ff');
   }
@@ -6466,9 +6498,18 @@ export class MazeScene extends Phaser.Scene {
     this.shopTabs?.list.forEach((c, i) => {
       const [bg, text] = (c as Phaser.GameObjects.Container).list as [Frame, Phaser.GameObjects.Text];
       const on = (i === 1) === (this.shopTab === 'specials');
-      bg.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL });
-      text.setColor(on ? '#ffd166' : '#8f7cb3');
+      bg.look({ trim: on ? GOLD : i ? SPECIALS_COLOR : DULL, fill: on ? STONE : PANEL });
+      text.setColor(on ? '#ffd166' : i ? SPECIALS_TEXT : '#8f7cb3');
     });
+  }
+
+  // The Specials tab flashes until you've opened it. The shop stops all tweens, so update() calls this.
+  private flashSpecials(time: number) {
+    if (!this.shopOpen || this.specialsSeen || !this.shopTabs?.visible) return;
+    const [bg, text] = (this.shopTabs.list[1] as Phaser.GameObjects.Container).list as [Frame, Phaser.GameObjects.Text];
+    const lit = Math.floor(time / FLASH_MS) % 2 === 0;
+    bg.look({ trim: lit ? 0xffffff : SPECIALS_COLOR, fill: lit ? SPECIALS_COLOR : PANEL });
+    text.setColor(lit ? '#14101f' : SPECIALS_TEXT);
   }
 
   private openShop(greeting = this.level >= SPECIALS_FROM ? '"You\'ve come far. See my specials!"' : '"Gold for goods, young one."') {
@@ -6556,10 +6597,10 @@ export class MazeScene extends Phaser.Scene {
   // Like placeOutcast(): true once every stall has a dead end, or if this floor has none.
   private placeStalls(tries: number) {
     this.stalls = [];
-    for (const key of this.is('market') ? (this.strange.deal ?? []) : []) {
+    for (let i = 0; this.is('market') && i < STALLS; i++) {
       const spot = this.npcSpot(`stall ${this.stalls.length}`, tries);
       if (!spot) return false;
-      this.stalls.push({ key, x: spot[0], y: spot[1], seen: !!this.perks.map, sold: false });
+      this.stalls.push({ x: spot[0], y: spot[1], seen: !!this.perks.map });
     }
     return true;
   }
@@ -6571,33 +6612,52 @@ export class MazeScene extends Phaser.Scene {
       const light = this.halo(c.x, c.y, 0x8fe06a);
       s.img = this.add.image(c.x, c.y, 'hawker').setScale(scale * 1.1).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
       this.halos.push({ of: s.img, light, alpha: 0.5 });
-      // What he sells hangs above him.
-      s.icon = this.add.image(c.x, c.y - this.cell * 0.42, s.key).setScale(scale * 0.6).setDepth(DEPTH_TRADER);
+      // A coin hangs above him.
+      s.icon = this.add.image(c.x, c.y - this.cell * 0.42, 'coin').setScale(scale * 0.6).setDepth(DEPTH_TRADER);
       this.tweens.add({ targets: s.icon, y: c.y - this.cell * 0.5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       s.img.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (!this.isTap(p) || this.paused || this.moving || this.done) return;
-        if (this.beside(s.x, s.y)) this.visitStall(s);
+        if (this.beside(s.x, s.y)) this.visitStall();
         else this.flashHint('Glide into the stall to see what it sells', strangeInfo('market').text);
       });
     }
   }
 
-  private visitStall(s: (typeof this.stalls)[number]) {
+  // What all the stalls sell right now: only things you can use, besides what you've bought.
+  private stock() {
+    const useful: Record<Bargain, boolean> = {
+      heart: this.hearts < this.maxHearts,
+      shield: !this.shield && !this.bag.includes('shield'),
+      scroll: true,
+      brew: !this.hasSpecial('brew'),
+      watch: !this.hasSpecial('watch'),
+      kit: !this.hasSpecial('kit'),
+    };
+    return stockOf(this.strange.deal ?? [], this.bargains, (b) => useful[b]);
+  }
+
+  private soldOut() {
+    return this.stock().every((b) => this.bargains.includes(b));
+  }
+
+  private visitStall() {
     if (this.paused || this.done) return;
-    if (s.sold) {
+    if (this.soldOut()) {
       this.flashHint('"All gone! Come back never."', strangeInfo('market').text);
       return;
     }
-    const ware = [...this.goods(), ...this.rares()].find((w) => w.key === s.key)!;
-    const price = Math.ceil(ware.price / 2);
+    const all = [...this.goods(), ...this.rares()];
+    const wares = this.stock().map((key) => {
+      const ware = all.find((w) => w.key === key)!;
+      return { ...ware, key, price: Math.ceil(ware.price / 2), usual: ware.price };
+    });
     this.setFrozen(true);
     this.closeSmith = openStall(this, {
-      ware,
-      price,
-      usual: ware.price,
+      wares,
+      sold: (key) => this.bargains.includes(key),
       gold: () => this.gold,
       depth: DEPTH_MENU,
-      onBuy: () => this.buyBargain(s, price),
+      onBuy: ({ key, price }) => this.buyBargain(key, price),
       onClose: () => {
         this.closeSmith = undefined;
         this.setFrozen(false);
@@ -6606,17 +6666,16 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Like the trader's goods it isn't saved until you leave the floor: a reload brings back the gold instead.
-  private buyBargain(s: (typeof this.stalls)[number], price: number) {
+  private buyBargain(key: Bargain, price: number) {
     const no = (say: string) => ({ sold: false, say });
-    const { key } = s;
     const special = SPECIALS.find((w) => w.key === key);
     const heals = key === 'heart' && this.hearts < this.maxHearts;
     if (special && this.hasSpecial(special.key)) return no(key === 'kit' ? 'You already had a trap kit on this floor' : special.sold);
     if ((key === 'shield' || (key === 'heart' && !heals)) && this.bag.length >= this.bagSize) return no('Your bag is full. Use something first');
     if (this.gold < price) return no(`You need ${price - this.gold} more gold`);
     this.pay(price);
-    s.sold = true;
-    s.icon?.setVisible(false);
+    this.bargains.push(key);
+    if (this.soldOut()) for (const s of this.stalls) s.icon?.setVisible(false);
     let say = 'Added to your bag';
     if (special) {
       this.takeSpecial(special.key);
@@ -6874,7 +6933,7 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('"One rune a visit. Good hunting."', '#ffb066', 2200);
       return;
     }
-    const price = this.cost(smithPrice(this.level));
+    const price = this.cost(smithPrice(this.level, this.runesBought));
     this.setFrozen(true);
     this.closeSmith = openSmith(this, {
       offers: smithOffers(this.smithSpot, this.spells, this.carved),
@@ -6887,6 +6946,7 @@ export class MazeScene extends Phaser.Scene {
         this.gold -= price;
         this.updateGold();
         this.smithDone = true;
+        this.runesBought++;
         const c = this.carry();
         carve(c, rune, on);
         ({ runes: this.carved, casts: this.casts } = c);
@@ -7096,6 +7156,7 @@ export class MazeScene extends Phaser.Scene {
       const near = this.sight.has(`${f.x},${f.y}`);
       if ((near || this.is('lantern')) && !f.seen) {
         f.seen = true;
+        this.countMet(f.who);
         if (this.spellUi.size) this.flashHint(friendInfo(f.who).sight, friendInfo(f.who).text, 2400);
       }
       const gone = f.following && !!friendInfo(f.who).leads && !f.there && !near && f.away > 0; // too far ahead
@@ -7105,6 +7166,14 @@ export class MazeScene extends Phaser.Scene {
     const near = this.sight.has(`${this.startX},${this.startY}`);
     this.stairs.glow.setDepth(near ? 0 : DEPTH_FX - 0.1);
     this.stairs.img.setAlpha(near ? 1 : 0.7).setDepth(near ? 0 : DEPTH_FX);
+  }
+
+  // Seeing them is meeting them. Saved at once, so a reload can't make room for another.
+  private countMet(who: Found) {
+    if (this.heroesMet.includes(who)) return;
+    this.heroesMet.push(who);
+    this.saved.heroesMet = [...this.heroesMet];
+    this.save();
   }
 
   // The shortest walk from here to you, without the first cell. Round anyone in the way, if it can be done.
@@ -7893,7 +7962,8 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.add({ targets: this.player, scale: this.player.scale * 0.35, y: y + this.cell * 0.12, alpha: 0, delay: 160, duration: 380, ease: 'Sine.easeIn' });
     this.tweens.add({ targets: [this.wardBubble, this.shieldBubble, this.glow], alpha: 0, duration: 200 });
     this.time.delayedCall(400, () => irisOut(this, x, y, 260, DEPTH_IRIS));
-    this.time.delayedCall(680, () => this.scene.start('DescentScene', { run, by: 'ladder', note: this.hintText.text } satisfies Descent));
+    const left = !!this.leftBehind();
+    this.time.delayedCall(680, () => this.scene.start('DescentScene', { run, by: 'ladder', note: this.hintText.text, wait: left } satisfies Descent));
   }
 
   // ---- Bag ----
@@ -8059,7 +8129,6 @@ export class MazeScene extends Phaser.Scene {
       // The door leads to the boss; the floor only counts once it's beaten.
       run.atBoss = true;
       this.hintText.setText(`${named(this.level)} awaits...${this.leftBehind()}`).setColor('#ff8a80');
-      this.cameras.main.fadeOut(900, 60, 0, 10);
     } else {
       recordFloor(run);
       run.hearts = heartsAfter(run, run.level);
@@ -8080,6 +8149,24 @@ export class MazeScene extends Phaser.Scene {
     }
     // Saved now rather than after the delay, so closing the app here doesn't cost you the floor.
     saveRun(run);
-    this.time.delayedCall(boss ? 1000 : 580, () => (boss ? this.scene.start('BattleScene', run) : this.scene.start('DescentScene', { run, note: this.hintText.text } satisfies Descent)));
+    const left = !!this.leftBehind();
+    if (!boss) {
+      this.time.delayedCall(580, () => this.scene.start('DescentScene', { run, note: this.hintText.text, wait: left } satisfies Descent));
+      return;
+    }
+    const enter = () => {
+      this.cameras.main.fadeOut(900, 60, 0, 10);
+      this.time.delayedCall(1000, () => this.scene.start('BattleScene', run));
+    };
+    if (!left) return enter();
+    // Somebody didn't come along: that waits for a tap, since a boss is no time to read.
+    this.time.delayedCall(400, () => {
+      const [awaits, ...rest] = this.hintText.text.split('\n');
+      this.hintText.setText(awaits);
+      this.meeting = openNotice(this, [{ msg: rest.join('\n'), color: friendInfo(f!.who).text }], DEPTH_MENU, () => {
+        this.meeting = undefined;
+        enter();
+      });
+    });
   }
 }

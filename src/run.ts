@@ -6,7 +6,7 @@ import { countRun } from './bestiary';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { friendFor, friendOn, FriendSpot } from './friend';
-import { Hero, heroThen, playable, savedHero, settleHero } from './heroes';
+import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from './heroes';
 import { cleanKnown, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
@@ -58,12 +58,14 @@ export type Carry = {
   runes: Runes; // the Runesmith's, carved on your spells (src/runes.ts)
   casts: Casts; // towards the next free one, for spells with Echo
   smith: SmithSpot; // the floor he's on next, and what he deals there
+  runesBought: number; // from him, this run: each costs more
   twins: TwinsSpot; // the floor the Twins are on next, who fuse two spells into one
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   chest: ChestSpot; // the floor the next cursed chest is on (src/chest.ts)
   curse: Cursed | null; // the one you're under
   hoards: number; // times you took a vault's shards this run
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
+  heroesMet: Found[]; // the new heroes you came across this run, whether or not they joined: two at most (roomFor() in src/heroes.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
   dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet
   start: number; // the floor this run began on: 1, or later by a shortcut
@@ -280,12 +282,14 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     runes: {},
     casts: {},
     smith,
+    runesBought: 0,
     twins: twinsFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor, vault.floor], (from?.floor ?? 1) >= DEEP_FIRST),
     vault,
     chest: chestFor(from?.floor ?? 1),
     curse: null,
     hoards: 0,
     friend,
+    heroesMet: [],
     hero,
     dodged: 0,
     start: from?.floor ?? 1,
@@ -562,12 +566,14 @@ export function loadRun(deep = false): Run | null {
       runes: cleanRunes(r.runes, held),
       casts: { ...r.casts },
       smith,
+      runesBought: r.runesBought ?? Object.keys(r.runes ?? {}).length, // before they were counted: near enough
       twins: twinsFor(level, r.twins, [smith.floor, outcast.floor, vault.floor], deep),
       vault,
       chest: cleanChest(r.chest) ?? chestFor(level + 1), // a run from before there were any: this floor is already made
       curse: cleanCurse(r.curse),
       hoards: r.hoards ?? 0,
       friend,
+      heroesMet: (r.heroesMet ?? []).filter(isFound),
       hero: playable(r.hero!),
       dodged: r.dodged,
       start: r.start ?? 1,

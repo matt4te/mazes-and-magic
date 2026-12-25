@@ -129,11 +129,12 @@ export function openRows(scene: Phaser.Scene, { title: heading, tabs, depth, onC
       }
     });
     if (pages.length > 1) {
-      parts.push(...button(195, 1212, 310, 84, 'Back', 42, close));
-      parts.push(...button(525, 1212, 310, 84, page < pages.length - 1 ? 'More ›' : '‹ First page', 38, () => {
-        page = (page + 1) % pages.length;
+      const turn = (by: number) => () => {
+        page += by;
         draw();
-      }, GOLD));
+      };
+      parts.push(...button(195, 1212, 310, 84, 'Back', 42, page ? turn(-1) : close)); // a page back, or out from the first
+      parts.push(...(page < pages.length - 1 ? button(525, 1212, 310, 84, 'More ›', 38, turn(1), GOLD) : button(525, 1212, 310, 84, 'Close', 42, close)));
     } else parts.push(...button(360, 1212, 420, 84, 'Back', 42, close));
     view = scene.add.container(0, 0, parts).setDepth(depth);
   };

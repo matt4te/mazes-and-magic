@@ -526,7 +526,9 @@ How often each beats all 8 bosses, simulated the same way (Gaming as it is now, 
 - These depend a lot on how the simulated player picks its cards: a smarter rule for swapping spells took 200 shards from 51% to 85% against the same bosses. So this is a starting point, to be tuned by playing
 
 ### Build-matching
-Gaming only, and it only ever helps: a boss has up to 5% less health, and hits up to 1.7% less hard, against a weak build. A strong build gets no penalty. Decided with Matt: Chilling is easy and LOCKING IN is hard enough already.
+Gaming only: a boss has up to 10% less health against a weak build and up to 10% more against a strong one, and its blows change by a third of that. Decided with Matt: Chilling is easy and LOCKING IN is hard enough already. It only ever helped, by up to 5%, until Matt beat every boss on his first try.
+
+Since then, simulated wins against all 8 bosses are 54% at 180 shards, 71% at 445 (84% before) and 95% with everything. Each upgrade tried still raised them: from 55%, a better weapon gives 63%, and a heart or more health 64%.
 
 How it works (`src/power.ts`):
 - A power score from what helps in a fight: spell ranks, pairs, fused spells, runes, player level, weapon, health, Quick cast and the Sharp boon. The weights come from about 80,000 simulated fights. A fusion is worth about 4 ranks. Trios hardly matter against bosses, so they don't count
@@ -723,6 +725,17 @@ Variety
 
 Last
 - [ ] Balance pass over everything above, from the run logs
+
+## Fixes from Matt's playthrough
+- [x] The Runesmith's prices go by runes bought: 15, 25, then 40
+- [x] Build-matching goes both ways on Gaming, up to 10%
+- [x] Two new heroes met in a run at most, and an old save can't bring a lost hero before his turn
+- [x] Back on "Your build" goes to the page before
+- [x] No gold in vaults before floor 16
+- [x] The trader's Specials tab flashes in bright green
+- [x] Every goblin stall sells the same three things, picked from what you can use
+- [x] Messages as a floor starts, leaving someone behind and the endgame's story wait for a tap
+- [ ] Check boss strength against Matt's next run logs
 
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.

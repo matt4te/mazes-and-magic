@@ -8,7 +8,7 @@ export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday';
 /** What a stall at the goblin market can sell. */
 export type Bargain = 'heart' | 'shield' | 'scroll' | 'brew' | 'watch' | 'kit';
 
-/** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. `done`: the rat king is dead and has paid, so a reload doesn't bring him back. `deal`: what the goblin market's stalls sell. */
+/** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. `done`: the rat king is dead and has paid, so a reload doesn't bring him back. `deal`: everything the goblin market could sell, in the order it's offered. */
 export type StrangeSpot = { floor: number; kind: Strange | null; last?: Strange; done?: boolean; deal?: Bargain[] };
 
 /** `from` and `to`: the floors it can be on. */
@@ -18,7 +18,7 @@ export const STRANGE: StrangeInfo[] = [
   { key: 'payday', from: 4, to: 9, name: 'Payday', icon: 'goldSack', text: '#ffd166', hint: 'Only looters here, with full pockets!', about: 'Only looters live here, and each one drops double gold.' },
   { key: 'dark', from: 11, to: LAST_FLOOR, name: 'Pitch dark', icon: 'torch', text: '#aebcff', hint: 'You can barely see. Kills pay double here!', about: 'You see only 2 steps, and forget the way behind you. Kills pay double gold and XP, and there are more torches.' },
   { key: 'rats', from: 11, to: LAST_FLOOR, name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
-  { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends, each selling one thing at half price. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
+  { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends. They all sell the same three things at half price, picked from what you can use. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
 ];
 export const strangeInfo = (key: Strange) => STRANGE.find((s) => s.key === key)!;
 const isStrange = (key: unknown): key is Strange => STRANGE.some((s) => s.key === key);
@@ -40,12 +40,21 @@ export function strangeFor(floor: number, was: StrangeSpot | undefined, avoid: n
   return { floor, ...twist(justHad || avoid.includes(floor) || Math.random() >= (floor < LATE_FROM ? EARLY : LATE) ? null : pick(floor, last)), last };
 }
 
-// One of the big things, and two of the others.
+// The stalls offer one of the big things, and two of the others.
 const BIG: Bargain[] = ['scroll', 'brew'];
 const SMALL: Bargain[] = ['heart', 'shield', 'watch', 'kit'];
 const shuffled = <T>(list: T[]) => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
 /** What a floor of this kind needs. */
-export const twist = (kind: Strange | null): Pick<StrangeSpot, 'kind' | 'deal'> => (kind === 'market' ? { kind, deal: [...shuffled(BIG).slice(0, 1), ...shuffled(SMALL).slice(0, 2)] } : { kind });
+export const twist = (kind: Strange | null): Pick<StrangeSpot, 'kind' | 'deal'> => (kind === 'market' ? { kind, deal: [...shuffled(BIG), ...shuffled(SMALL)] } : { kind });
+
+const STOCK = 3;
+/** What the stalls have now: all you've bought, then what you can use, up to three things. A save from before they looked at you has only three in its deal. */
+export function stockOf(deal: Bargain[], sold: Bargain[], useful: (b: Bargain) => boolean): Bargain[] {
+  const stock = [...sold];
+  const rest = [...new Set([...deal, ...BIG, ...SMALL])].filter((b) => !sold.includes(b) && useful(b));
+  for (const b of rest) if (stock.length < STOCK && !(BIG.includes(b) && stock.some((s) => BIG.includes(s)))) stock.push(b);
+  return stock;
+}
 
 function pick(floor: number, last?: Strange): Strange | null {
   const all = on(floor);
