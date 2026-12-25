@@ -3,6 +3,7 @@ import { heroLook, meet } from '../unlock';
 import { isNew, MeetKey, noteMet } from '../bestiary';
 import { MeetCard, Met, openMeetings, openNotice } from '../meetCard';
 import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
+import { openDown } from '../downMenu';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, loopsOn, mazeSize, shapedMaze, shapeOf } from '../shapes';
@@ -3314,7 +3315,7 @@ export class MazeScene extends Phaser.Scene {
     const free = [...this.ways(e.x, e.y)].filter((d) => {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      return !this.enemyAt(x, y) && !this.solid(x, y) && !this.vents.has(`${x},${y}`) && !(e.kind === 'treasure' && (this.deadly(x, y) || this.givesSlip(e, d)));
+      return !this.enemyAt(x, y) && !this.solid(x, y) && !this.vents.has(`${x},${y}`) && !(e.kind === 'treasure' && (this.deadly(x, y) || this.isDoor(x, y) || this.givesSlip(e, d)));
     });
     const forward = free.filter((d) => !e.dir || d !== OPPOSITE[e.dir]);
     const pick = forward.length ? forward : free;
@@ -3372,7 +3373,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // A necromancer runs whichever way takes it farthest from you, without thinking ahead, so a dead end traps it.
-  // So does the treasure goblin, but he keeps out of fire.
+  // So does the treasure goblin, but he keeps out of fire, and out of doors: catching him in the exit would take you off the floor.
   private fleeStep(e: Enemy): Dir | 'wait' {
     const you = e.lamp ? { x: this.px, y: this.py } : this.quarry();
     const dist = this.walkDistances(you.x, you.y, Infinity);
@@ -3382,7 +3383,7 @@ export class MazeScene extends Phaser.Scene {
     for (const d of this.ways(e.x, e.y)) {
       const x = e.x + DELTA[d][0];
       const y = e.y + DELTA[d][1];
-      if (far(x, y) <= most || this.solid(x, y) || this.enemyAt(x, y) || (e.kind === 'treasure' && (this.deadly(x, y) || this.givesSlip(e, d)))) continue;
+      if (far(x, y) <= most || this.solid(x, y) || this.enemyAt(x, y) || (e.kind === 'treasure' && (this.deadly(x, y) || this.isDoor(x, y) || this.givesSlip(e, d)))) continue;
       best = d;
       most = far(x, y);
     }
@@ -4763,7 +4764,7 @@ export class MazeScene extends Phaser.Scene {
     return this.isDoor(x, y) || this.facesDoor(x, y, d) || this.awaited(x, y) || this.glasses.has(`${x},${y}`) || (!this.ice.has(`${x},${y}`) && [...this.ways(x, y)].some((e) => e !== d && e !== OPPOSITE[d]));
   }
 
-  // The next cell that way is a door. You stop in front of it, so only a swipe of its own takes you in. False ones too, or it would give them away.
+  // The next cell that way is a door. You stop in front of it, and a swipe of its own asks whether to go in. False ones too, or it would give them away.
   private facesDoor(x: number, y: number, d: Dir) {
     return this.ways(x, y).has(d) && this.isDoor(x + DELTA[d][0], y + DELTA[d][1]);
   }
@@ -4853,7 +4854,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Glide that way to where glideFrom() says. `turned`: this is part of a run, which opens no menus and stops short of doors and mirrors.
   // Enemies move, so contact is checked cell by cell: hitting one kills it and ends the slide there.
-  // `sure`: you've said you'd leave somebody behind.
+  // `sure`: you've said you want to go through the door.
   private slide(d: Dir, turned?: Set<string>, sure = false) {
     if (this.paused || this.moving || this.done) return;
     if (!this.ways(this.px, this.py).has(d)) {
@@ -4864,7 +4865,10 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     // A false door asks as well, or not asking would give it away.
-    if (!sure && this.facesDoor(this.px, this.py, d) && this.askToLeave('door', () => this.slide(d, turned, true))) return;
+    if (!sure && this.facesDoor(this.px, this.py, d)) {
+      this.askAtDoor(() => this.slide(d, turned, true));
+      return;
+    }
     const planned = this.glideFrom(this.px, this.py, d);
     let { met } = planned;
     const { path: cells, spikes } = planned;
@@ -4908,7 +4912,7 @@ export class MazeScene extends Phaser.Scene {
       if (this.compassLeft > 0) this.compassLeft--;
       // Cut short, you're not where you meant to be.
       if (fought) this.forget();
-      // Nor does a swipe you made on the way take you through a door: that takes one made in front of it.
+      // Nor does a swipe you made on the way bring up the question at a door: that takes one made in front of it.
       // Or past the entrance, when somebody is to leave by it.
       if (this.kept === d && (this.facesDoor(this.px, this.py, d) || this.awaited(this.px, this.py))) this.kept = null;
       if (!fought) this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
@@ -8905,6 +8909,22 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
+  // Nobody goes through a door by accident: it always asks, and only a tap answers. Whoever you'd leave behind asks instead.
+  private askAtDoor(go: () => void, stay?: () => void) {
+    if (this.askToLeave('door', go, stay)) return;
+    const end = (then?: () => void) => () => {
+      this.closeTalk = undefined;
+      this.setFrozen(false);
+      then?.();
+    };
+    this.setFrozen(true);
+    const close = openDown(this, { depth: DEPTH_MENU, onGo: end(go), onStay: end(stay) });
+    this.closeTalk = () => {
+      close();
+      end(stay)();
+    };
+  }
+
   // A spell put you in the doorway, so nobody asked on the way in. If you stay, you step back out in front of the door.
   private landAtExit() {
     const back = () => {
@@ -8916,7 +8936,7 @@ export class MazeScene extends Phaser.Scene {
         this.arriveAt(x, y);
       });
     };
-    if (!this.askToLeave('door', () => this.win(), back)) this.win();
+    this.askAtDoor(() => this.win(), back);
   }
 
   // A line for the way down, when you leave a floor with somebody behind you.
