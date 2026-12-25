@@ -135,7 +135,7 @@ function runRows(run: Run, wind: boolean): Row[] {
   if (relics.length) relics[0].header = 'Relics';
   const { curse } = run;
   const info = curse && curse.left > 0 && curseInfo(curse.key);
-  const cursed: Row[] = info ? [{ header: 'Curse', icons: [info.icon], trim: info.color, name: info.name, color: info.text, right: floorsLeft(curse.left), lines: [{ msg: info.about, color: NOTE }] }] : [];
+  const cursed: Row[] = info ? [{ header: 'Curse', icons: [info.icon], trim: info.color, name: info.name, color: info.text, right: floorsLeft(curse.left), lines: [{ msg: info.bad, color: NOTE }, { msg: info.good, color: GOLD_TEXT }] }] : [];
   return [progress, hero, ...cursed, ...relics, ...boons, ...active, ...later];
 }
 

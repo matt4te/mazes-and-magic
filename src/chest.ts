@@ -7,10 +7,11 @@ import { Known, MAX_RANK, Spell, SPELLS } from './spells';
 import { askedChest } from './store';
 
 export type Curse = 'eyes' | 'steps' | 'purse' | 'wound';
-/** The one you're under. `left`: floors still to clear. At 0 it's over, and the next floor says so. */
-export type Cursed = { key: Curse; left: number };
-export type ChestPrize = { kind: 'relic'; relic: Relic } | { kind: 'rank'; spell: Spell } | { kind: 'heal' };
-export type ChestDeal = { prize: ChestPrize; curse: Curse };
+/** The one you're under. `left`: floors still to clear. At 0 it's over, and the next floor says so. `kills`: towards an Open wound's next charge. */
+export type Cursed = { key: Curse; left: number; kills?: number };
+export type ChestPrize = { kind: 'relic'; relic: Relic } | { kind: 'ranks'; spell: Spell };
+/** You take one of the prizes, and the curse with it. */
+export type ChestDeal = { prizes: ChestPrize[]; curse: Curse };
 /** The floor in this stretch with a chest (0: none). `shown`: what it offered when you opened it, saved so that nothing changes it. */
 export type ChestSpot = { floor: number; taken: boolean; shown?: ChestDeal };
 
@@ -19,15 +20,21 @@ export const DIM = 1; // steps less that you see
 export const LOUD = 2; // cells farther that monsters notice you from
 export const PURSE = 2; // times the usual price
 export const CHEST_FROM = 3;
-const RELIC_ODDS = 0.25; // a relic lasts all run, so it's the rarest prize
+export const RANKS = 2; // that a spell goes up
+const PRIZES = 2; // on offer
+// What's good about each curse.
+export const LOUD_GOLD = 2; // times the gold from a kill
+export const DIM_XP = 2; // times the XP from a kill
+export const WOUND_KILLS = 4; // for a spell charge
+export const PURSE_TORCH = 2; // times as long that torches last
 const NO_PURSE_FROM = 29; // too few people left to buy from until the curse is gone
 
-type CurseInfo = { key: Curse; name: string; icon: string; color: number; text: string; about: string };
+type CurseInfo = { key: Curse; name: string; icon: string; color: number; text: string; bad: string; good: string };
 export const CURSES: CurseInfo[] = [
-  { key: 'eyes', name: 'Dim eyes', icon: 'curse-eyes', color: 0x8f6fd0, text: '#c4a8ff', about: `You see ${DIM} step less` },
-  { key: 'steps', name: 'Loud steps', icon: 'curse-steps', color: 0xd99a2b, text: '#ffc65c', about: `Monsters notice you from ${LOUD} cells farther` },
-  { key: 'purse', name: 'Marked purse', icon: 'curse-purse', color: 0x6abf4b, text: '#a5f58c', about: 'Everything you buy costs double' },
-  { key: 'wound', name: 'Open wound', icon: 'curse-wound', color: 0xe8384f, text: '#ff8a9a', about: 'Clearing a floor gives no hearts back' },
+  { key: 'eyes', name: 'Dim eyes', icon: 'curse-eyes', color: 0x8f6fd0, text: '#c4a8ff', bad: `You see ${DIM} step less`, good: 'Kills give double XP' },
+  { key: 'steps', name: 'Loud steps', icon: 'curse-steps', color: 0xd99a2b, text: '#ffc65c', bad: `Monsters notice you from ${LOUD} cells farther`, good: 'Kills pay double gold' },
+  { key: 'purse', name: 'Marked purse', icon: 'curse-purse', color: 0x6abf4b, text: '#a5f58c', bad: 'Everything you buy costs double', good: 'Each floor starts with a lit torch, and torches last twice as long' },
+  { key: 'wound', name: 'Open wound', icon: 'curse-wound', color: 0xe8384f, text: '#ff8a9a', bad: 'Clearing a floor gives no hearts back', good: `Every ${WOUND_KILLS}th kill charges a spell` },
 ];
 export const curseInfo = (key: Curse) => CURSES.find((c) => c.key === key)!;
 const isCurse = (key: unknown): key is Curse => CURSES.some((c) => c.key === key);
@@ -52,9 +59,11 @@ export function chestFor(level: number, was?: ChestSpot): ChestSpot {
   return { floor: first + Math.floor(Math.random() * (to - first + 1)), taken: false };
 }
 
+// One from when chests held a single prize is dealt again.
+const cleanDeal = (raw?: ChestDeal) => (raw && isCurse(raw.curse) && Array.isArray(raw.prizes) && raw.prizes.length ? { shown: raw } : {});
 /** What a save says of it. */
-export const cleanChest = (raw: Partial<ChestSpot> | undefined): ChestSpot | undefined => (raw && Number.isInteger(raw.floor) ? { floor: raw.floor!, taken: !!raw.taken, ...(raw.shown && isCurse(raw.shown.curse) ? { shown: raw.shown } : {}) } : undefined);
-export const cleanCurse = (raw: Partial<Cursed> | null | undefined): Cursed | null => (raw && isCurse(raw.key) && Number.isInteger(raw.left) && raw.left! >= 0 ? { key: raw.key, left: Math.min(CURSE_FLOORS, raw.left!) } : null);
+export const cleanChest = (raw: Partial<ChestSpot> | undefined): ChestSpot | undefined => (raw && Number.isInteger(raw.floor) ? { floor: raw.floor!, taken: !!raw.taken, ...cleanDeal(raw.shown) } : undefined);
+export const cleanCurse = (raw: Partial<Cursed> | null | undefined): Cursed | null => (raw && isCurse(raw.key) && Number.isInteger(raw.left) && raw.left! >= 0 ? { key: raw.key, left: Math.min(CURSE_FLOORS, raw.left!), kills: raw.kills ?? 0 } : null);
 
 // ---- The curse you're under ----
 
@@ -64,35 +73,30 @@ export const curseAfter = (curse?: Cursed | null): Cursed | null => (curse && cu
 
 // ---- What's inside ----
 
-type You = { hearts: number; maxHearts: number; shield: boolean; spells: Known[]; relics: Relic[]; floor: number; strange: string | null };
+type You = { spells: Known[]; relics: Relic[]; floor: number; strange: string | null };
 
 /** Whether you could still use it. */
 export function fits(prize: ChestPrize, you: You) {
   if (prize.kind === 'relic') return !you.relics.includes(prize.relic);
-  if (prize.kind === 'rank') return you.spells.some((k) => k.key === prize.spell && k.rank < MAX_RANK);
-  return you.hearts < you.maxHearts || !you.shield;
+  return you.spells.some((k) => k.key === prize.spell && k.rank + RANKS <= MAX_RANK);
 }
 
-// Never one that costs you nothing next to what you hold, or next to the prize.
-function bites(curse: Curse, prize: ChestPrize, you: You) {
-  const has = (key: Relic) => you.relics.includes(key) || (prize.kind === 'relic' && prize.relic === key);
+// Never one that costs you nothing next to what you hold, or next to a prize.
+function bites(curse: Curse, prizes: ChestPrize[], you: You) {
+  const has = (key: Relic) => you.relics.includes(key) || prizes.some((p) => p.kind === 'relic' && p.relic === key);
   if (curse === 'eyes') return you.strange !== 'dark' && you.strange !== 'lantern';
   if (curse === 'steps') return !has('shoes');
-  if (curse === 'purse') return prize.kind !== 'relic' && you.floor < NO_PURSE_FROM;
+  if (curse === 'purse') return you.floor < NO_PURSE_FROM;
   return !has('glass');
 }
 
-/** One prize you can use and one curse, the same for the same `dice`. */
+/** A relic and two ranks for a spell, or two of one kind if you can't use the other, and one curse. The same for the same `dice`. */
 export function dealChest(you: You, dice: () => number): ChestDeal {
   // Everything is rolled before looking at you, so the rest stays the same whatever you hold.
-  const relicFirst = dice() < RELIC_ODDS;
-  const others: ChestPrize['kind'][] = dice() < 0.5 ? ['rank', 'heal'] : ['heal', 'rank'];
-  const relics = shuffle(RELICS.map((r) => r.key), dice);
-  const spells = shuffle(SPELLS.map((s) => s.key), dice);
+  const relics = shuffle(RELICS.map((r) => r.key), dice).map((relic): ChestPrize => ({ kind: 'relic', relic })).filter((p) => fits(p, you));
+  const spells = shuffle(SPELLS.map((s) => s.key), dice).map((spell): ChestPrize => ({ kind: 'ranks', spell })).filter((p) => fits(p, you));
   const curses = shuffle(CURSES.map((c) => c.key), dice);
-  const all = (kind: ChestPrize['kind']): ChestPrize[] => (kind === 'relic' ? relics.map((relic) => ({ kind, relic })) : kind === 'rank' ? spells.map((spell) => ({ kind, spell })) : [{ kind }]);
-  const kinds: ChestPrize['kind'][] = relicFirst ? ['relic', ...others] : [...others, 'relic'];
-  const prize = kinds.flatMap(all).find((p) => fits(p, you)) ?? { kind: 'heal' };
-  const curse = isCurse(askedChest) ? askedChest : (curses.find((c) => bites(c, prize, you)) ?? 'eyes');
-  return { prize, curse };
+  const prizes = [...relics.slice(0, 1), ...spells.slice(0, 1), ...relics.slice(1), ...spells.slice(1)].slice(0, PRIZES);
+  const curse = isCurse(askedChest) ? askedChest : (curses.find((c) => bites(c, prizes, you)) ?? 'eyes');
+  return { prizes, curse };
 }

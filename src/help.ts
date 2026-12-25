@@ -279,8 +279,8 @@ export const HELP: HelpSection[] = [
         name: 'Cursed chests',
         icon: 'chestShut',
         lines: () => [
-          { icon: { sprite: 'chestShut' }, label: 'Cursed chests', color: '#c4a8ff', text: `On about three floors a run, from floor ${CHEST_FROM}. It holds a prize and a curse, and you see both before you choose. The curse lifts once you've cleared three floors.` },
-          ...CURSES.map((c): HelpLine => ({ icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.about}.`, indent: true })),
+          { icon: { sprite: 'chestShut' }, label: 'Cursed chests', color: '#c4a8ff', text: `On about three floors a run, from floor ${CHEST_FROM}. It offers two prizes, and a curse that comes with either. You see it all before you choose, and you can leave it. The curse lifts once you've cleared three floors. Each one also does you some good, but monsters worth no gold or XP don't count for that.` },
+          ...CURSES.map((c): HelpLine => ({ icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.bad}. ${c.good}.`, indent: true })),
         ],
       },
     ],

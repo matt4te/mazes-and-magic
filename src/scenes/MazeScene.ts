@@ -24,7 +24,7 @@ import type { TwinsVisit } from './TwinsScene';
 import { openSmith } from '../smith';
 import { PrizeKey, prizeInfo, VAULT_GOLD, VAULT_SHARDS, vaultFor, vaultLeft, vaultOffers, VaultSpot } from '../vault';
 import { openVault } from '../vaultMenu';
-import { chestFor, ChestDeal, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, DIM, fits, floorsLeft, isCursed, LOUD, PURSE } from '../chest';
+import { chestFor, ChestPrize, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, DIM, DIM_XP, fits, floorsLeft, isCursed, LOUD, LOUD_GOLD, PURSE, PURSE_TORCH, RANKS, WOUND_KILLS } from '../chest';
 import { openChest, prizeRow } from '../chestMenu';
 import { ARENA_HEARTS, arenaSpells } from '../arena';
 import type { ArenaRun } from './ArenaScene';
@@ -39,7 +39,7 @@ import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
-import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
+import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, MAX_RANK, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { forkFor, ForkSpot, splitStairs } from '../fork';
 import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
@@ -859,9 +859,9 @@ export class MazeScene extends Phaser.Scene {
     this.closePage = undefined;
     this.enemies = [];
     this.torches = new Map();
-    // The Torches upgrade: lit at the start of the run, then of every floor. The Ember Rogue always is.
+    // The Torches upgrade: lit at the start of the run, then of every floor. The Ember Rogue always is, and so is a Marked purse.
     const lit = this.perks.torch ?? 0;
-    this.torchLeft = lit >= 2 || this.hero === 'emberRogue' || (lit === 1 && this.level === this.startFloor) ? this.torchSwipes() : 0;
+    this.torchLeft = lit >= 2 || this.hero === 'emberRogue' || this.under('purse') || (lit === 1 && this.level === this.startFloor) ? this.torchSwipes() : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
     this.trueSight = 0;
@@ -1578,7 +1578,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private torchSwipes() {
-    return (Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0)) * (this.relics.includes('moth') ? MOTH_TORCH : 1);
+    return (Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0)) * (this.relics.includes('moth') ? MOTH_TORCH : 1) * (this.under('purse') ? PURSE_TORCH : 1);
   }
 
   // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
@@ -3648,8 +3648,8 @@ export class MazeScene extends Phaser.Scene {
       this.burst(img.x, img.y, [0x8ab4ff, 0xe3f0ff], 8);
     }
     if (e.gold > 0) {
-      const xp = KILL_XP[e.kind] * this.killPay() + e.moreXp;
-      const pay = e.thief ? 0 : e.gold * (by && this.halves(by).some((s) => this.carved[s] === 'greed') ? GREED_TIMES : 1);
+      const xp = (KILL_XP[e.kind] * this.killPay() + e.moreXp) * (this.under('eyes') ? DIM_XP : 1);
+      const pay = e.thief ? 0 : e.gold * (this.under('steps') ? LOUD_GOLD : 1) * (by && this.halves(by).some((s) => this.carved[s] === 'greed') ? GREED_TIMES : 1);
       this.gold += pay;
       this.log.gold += pay;
       if (pay) play('gold');
@@ -3660,6 +3660,7 @@ export class MazeScene extends Phaser.Scene {
       }
       this.floatText(img.x, img.y + this.cell * 0.5, `${pay ? `+${pay} gold  ` : ''}+${xp} XP`, '#ffd166');
       this.gainXp(xp);
+      if (this.under('wound')) this.bleed(img);
     }
     this.drainHeal(e);
     if (this.bearer?.e === e) this.dropKey(e);
@@ -5190,20 +5191,28 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // The spells with room for a charge, and one of them at random, most often an empty one.
+  private roomy() {
+    return this.spells.filter((k) => this.charges[k.key] < this.cap(k.key)).map((k) => ({ ...lookOf(k), key: k.key, weight: spellInfo(k.key).weight }));
+  }
+
+  private drawSpell<T extends { key: Spell; weight: number }>(from: T[]): T {
+    return Phaser.Utils.Array.GetRandom(from.flatMap((o) => Array<T>(o.weight * (this.charges[o.key] === 0 ? EMPTY_PULL : 1)).fill(o)));
+  }
+
   // If every spell is full, the orb stays put for later.
   private takeOrb(key: string) {
     const o = this.orbs.get(key);
     if (!o) return;
-    const open = this.spells.filter((k) => this.charges[k.key] < this.cap(k.key)).map((k) => ({ ...lookOf(k), key: k.key, weight: spellInfo(k.key).weight }));
+    const open = this.roomy();
     if (!open.length) {
       this.flashHint('Spells full', '#8f7cb3');
       return;
     }
-    const draw = (from: typeof open) => Phaser.Utils.Array.GetRandom(from.flatMap((o) => Array(o.weight * (this.charges[o.key] === 0 ? EMPTY_PULL : 1)).fill(o) as typeof open)) as (typeof open)[number];
-    const sp = draw(open);
+    const sp = this.drawSpell(open);
     // With the Twin orb a second spell gets one too, if another has room.
     const rest = this.relics.includes('twin') ? open.filter((k) => k.key !== sp.key) : [];
-    const other = rest.length ? draw(rest) : null;
+    const other = rest.length ? this.drawSpell(rest) : null;
     this.charges[sp.key]++;
     if (other) this.charges[other.key]++;
     play('orb');
@@ -5385,8 +5394,10 @@ export class MazeScene extends Phaser.Scene {
   // A short message in the hint line, then back to the armed hint.
   private flashHint(msg: string, color: string, ms = 1400) {
     this.hintTimer?.remove();
-    this.hintText.setText(msg).setColor(color);
+    // A third line goes above the others, clear of the spell buttons.
+    this.hintText.setText(msg).setColor(color).setOrigin(0.5, msg.split('\n').length > 2 ? 2 / 3 : 0.5);
     this.hintTimer = this.time.delayedCall(ms, () => {
+      this.hintText.setOrigin(0.5);
       this.hintTimer = undefined;
       this.showArmedHint();
     });
@@ -7598,7 +7609,7 @@ export class MazeScene extends Phaser.Scene {
     this.chest = img;
   }
 
-  // Looking costs nothing. What it shows is saved, so neither coming back nor a reload changes the deal, unless you can't use the prize any more.
+  // Looking costs nothing. What it shows is saved, so neither coming back nor a reload changes the deal, unless you can't use one of the prizes any more.
   private tryChest() {
     if (this.paused || this.done || !this.chest) return;
     const spot = this.chestSpot;
@@ -7611,12 +7622,12 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint(`It won't open. One curse at a time: ${floorsLeft(this.curse.left)}`, CHEST_TEXT, 2600);
       return;
     }
-    const you = { ...this.carry(), maxHearts: this.maxHearts, floor: this.level, strange: this.strange.kind };
-    if (!spot.shown || !fits(spot.shown.prize, you)) {
+    const you = { ...this.carry(), floor: this.level, strange: this.strange.kind };
+    if (!spot.shown?.prizes.every((p) => fits(p, you))) {
       spot.shown = dealChest(you, this.dice('chest deal'));
       this.saveChest();
     }
-    const deal = spot.shown;
+    const deal = spot.shown!;
     play('unlock');
     this.chest.setTexture('chestOpen');
     this.setFrozen(true);
@@ -7633,9 +7644,9 @@ export class MazeScene extends Phaser.Scene {
         close();
         this.chest?.setTexture('chestShut');
       },
-      onTake: () => {
+      onTake: (prize) => {
         close();
-        this.takeBoth(deal);
+        this.takeBoth(prize, deal.curse);
       },
     });
   }
@@ -7646,28 +7657,21 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Prize, curse and empty chest go into the save together, so a reload can't part them.
-  private takeBoth(deal: ChestDeal) {
-    const { prize, curse } = deal;
-    const won = prizeRow(deal, this.spells);
+  private takeBoth(prize: ChestPrize, curse: Curse) {
+    const won = prizeRow(prize, this.spells);
     if (prize.kind === 'relic') this.gainRelic(prize.relic);
-    else if (prize.kind === 'rank') {
+    else {
       for (const list of [this.spells, this.saved.spells]) {
         const known = list.find((k) => k.key === prize.spell);
-        if (known) known.rank++;
+        if (known) known.rank = Math.min(MAX_RANK, known.rank + RANKS);
       }
       this.refreshSpellBar();
       this.chargeSparks(this.chest!.x, this.chest!.y, prize.spell);
-    } else {
-      this.hearts = this.saved.hearts = this.maxHearts;
-      this.shield = this.saved.shield = true;
-      this.updateHearts();
-      this.shieldBubble.setVisible(true).setScale(0.2);
-      this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
     }
-    this.curse = { key: curse, left: CURSE_FLOORS };
+    this.curse = { key: curse, left: CURSE_FLOORS, kills: 0 };
     this.saved.curse = { ...this.curse };
     this.chestSpot.taken = true;
-    this.log.chests.push({ floor: this.level, prize: prize.kind === 'relic' ? prize.relic : prize.kind === 'rank' ? `${prize.spell} rank` : 'heal', curse });
+    this.log.chests.push({ floor: this.level, prize: prize.kind === 'relic' ? prize.relic : `${prize.spell} +${RANKS}`, curse });
     this.saveChest();
     play('loot');
     this.time.delayedCall(450, () => play('curse'));
@@ -7675,6 +7679,11 @@ export class MazeScene extends Phaser.Scene {
     this.burst(this.chest!.x, this.chest!.y, [color, 0x8a5cc2, 0x8dff6a], 18);
     this.showCurse();
     if (this.curseUi) pop(this, this.curseUi, 1.6);
+    if (curse === 'purse') {
+      this.torchLeft = this.torchSwipes();
+      this.relight();
+      this.updateTorchHud();
+    }
     this.updateFog(this.px, this.py);
     this.floatText(this.player.x, this.player.y, won.name, won.text);
     this.flashHint(`${name}! Clear ${CURSE_FLOORS} floors to lift it`, text, 3200);
@@ -7698,16 +7707,31 @@ export class MazeScene extends Phaser.Scene {
     return isCursed({ curse: this.curse }, key);
   }
 
+  // An Open wound: every few kills charge a spell. If they're all full, the charge waits for the next kill.
+  private bleed(at: { x: number; y: number }) {
+    const c = this.curse!;
+    c.kills = Math.min(WOUND_KILLS, (c.kills ?? 0) + 1);
+    const open = this.roomy();
+    if (c.kills < WOUND_KILLS || !open.length) return;
+    c.kills = 0;
+    const sp = this.drawSpell(open);
+    this.charges[sp.key]++;
+    play('orb');
+    this.refreshSpellBar();
+    this.floatText(at.x, at.y - this.cell * 0.4, `+1 ${sp.name}`, sp.text);
+    this.chargeSparks(at.x, at.y, sp.key);
+  }
+
   // Beside the floor's number: the curse, and the floors it has left. A tap says what it does.
   private showCurse() {
     this.curseUi?.destroy();
     this.curseUi = undefined;
     if (!this.curse) return;
     const { key, left } = this.curse;
-    const { icon, name, about, text } = curseInfo(key);
+    const { icon, name, bad, good, text } = curseInfo(key);
     const img = this.add.image(0, 0, icon).setScale(2.4).setInteractive({ useHandCursor: true });
     img.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (this.isTap(p) && !this.paused && !this.done) this.flashHint(`${name}: ${about.toLowerCase()}. ${floorsLeft(left)}`, text, 2600);
+      if (this.isTap(p) && !this.paused && !this.done) this.flashHint(`${name}, ${floorsLeft(left)}\n${bad}\n${good}`, text, 4200);
     });
     const count = this.add.text(20, 9, `${left}`, { fontFamily: READ_FONT, fontSize: '22px', color: text, fontStyle: 'bold', stroke: '#14101f', strokeThickness: 6 }).setOrigin(0.5);
     this.curseUi = this.add.container(40, 134, [img, count]).setDepth(DEPTH_HUD);
