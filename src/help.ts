@@ -1,6 +1,7 @@
 // "How to play" text shown from the title screen.
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
+import { CHEST_FROM, CURSES } from './chest';
 import { HOARD_MS, SACK_GOLD } from './hoard';
 import { LAST_FLOOR, POTION_HIT, POTION_TURNS } from './battle';
 import { FRIENDS, friendInfo, rescued } from './friend';
@@ -118,6 +119,9 @@ export const HELP: HelpLine[][] = [[
   { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one.' },
   ...PRIZES.map((p): HelpLine => ({ icon: { sprite: p.icon }, label: p.name, color: p.text, text: `${p.about}.`, indent: true })),
   { icon: { sprite: 'bones' }, label: 'The colosseum', color: '#ff8a80', text: `About one vault in three is a trap. Look for bones by the door, and listen for a faint cheer. Inside you fight 3 to 5 monsters in a row, as in a boss fight, with only ${ARENA_SPELLS} of your spells. Win and you take two treasures. Lose and it costs 2 hearts, but never your last one. Battle potions and Second wind don't work there.` },
+], [
+  { icon: { sprite: 'chestShut' }, label: 'Cursed chests', color: '#c4a8ff', text: `On about three floors a run, from floor ${CHEST_FROM}. It holds a prize and a curse, and you see both before you choose. The curse lifts once you've cleared three floors.` },
+  ...CURSES.map((c): HelpLine => ({ icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.about}.`, indent: true })),
 ], [
   { icon: { sprite: 'door' }, label: 'Strange floors', color: '#ffd166', text: 'From floor 4, about three floors a run have a twist, named as you arrive. The pause menu reminds you what it does.' },
   ...STRANGE.map((s): HelpLine => ({ icon: { sprite: s.icon }, label: s.name, color: s.text, text: `${s.to < LAST_FLOOR ? `Floors ${s.from} to ${s.to}` : `From floor ${s.from}`}. ${s.about}`, indent: true })),

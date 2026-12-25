@@ -6,7 +6,7 @@ import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './
 import { dealRelics, RELIC_FLOORS, RELICS, relicsBy, takeRelic } from './relics';
 import { guestsIn } from './seed';
 import { Known, MAX_RANK, NO_CHARGES, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedCards, askedChampion, askedFloor, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedNewMaze, askedRelics, askedSeed, askedSmith, askedSpells, askedStrange, askedVault, practising } from './store';
+import { askedArena, askedBoons, askedCards, askedChampion, askedChest, askedFloor, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedNewMaze, askedRelics, askedSeed, askedSmith, askedSpells, askedStrange, askedVault, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
@@ -73,7 +73,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedCards ? '&cards' : ''}${askedNewMaze ? '&newmaze' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}`);
+  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedCards ? '&cards' : ''}${askedNewMaze ? '&newmaze' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

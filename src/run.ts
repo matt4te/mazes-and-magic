@@ -3,6 +3,7 @@
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
 import { countRun } from './bestiary';
+import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { friendFor, friendOn, FriendSpot } from './friend';
 import { Hero, heroThen, playable, savedHero, settleHero } from './heroes';
@@ -59,6 +60,8 @@ export type Carry = {
   smith: SmithSpot; // the floor he's on next, and what he deals there
   twins: TwinsSpot; // the floor the Twins are on next, who fuse two spells into one
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
+  chest: ChestSpot; // the floor the next cursed chest is on (src/chest.ts)
+  curse: Cursed | null; // the one you're under
   hoards: number; // times you took a vault's shards this run
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
@@ -279,6 +282,8 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     smith,
     twins: twinsFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor, vault.floor], (from?.floor ?? 1) >= DEEP_FIRST),
     vault,
+    chest: chestFor(from?.floor ?? 1),
+    curse: null,
     hoards: 0,
     friend,
     hero,
@@ -387,6 +392,7 @@ export function seatGuests(run: Run, n: number) {
   if (!run.deep) run.outcast = { ...run.outcast, floor: spot(g.outcast, (f) => outcastZone(f) === outcastZone(level)), played: false };
   run.smith = { ...run.smith, floor: spot(g.smith, (floor) => smithFor(level, { ...run.smith, floor }, 0).floor === floor) };
   run.vault = { ...run.vault, floor: spot(g.vault, (floor) => vaultFor(level, { ...run.vault, floor }, []).floor === floor), fake: g.fake, taken: [] };
+  run.chest = { floor: spot(g.chest, (floor) => chestFor(level, { floor, taken: false }).floor === floor), taken: false };
   run.twins = { visit: run.twins.visit, floor: g.twins ? level : level + 1, from: 0 };
   run.friend = { who: friendOn(level, run.deep), floor: g.friend ? level : 0 };
   run.treasure = { floor: level, here: g.treasure };
@@ -419,8 +425,8 @@ export function bossSpoils(c: Carry) {
   else if (c.bag.length < bagSize(c.perks)) c.bag = [...c.bag, 'shield'];
 }
 
-/** Hearts back for clearing `floor`, by the level you play on. With the Glass heart only bosses give any. */
-export const heartsAfter = (c: Carry, floor: number) => Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts + (c.relics.includes('glass') && !bossOn(floor) ? 0 : modeInfo(c.mode).heal(floor)));
+/** Hearts back for clearing `floor`, by the level you play on. With the Glass heart only bosses give any, and with an Open wound nothing does. */
+export const heartsAfter = (c: Carry, floor: number) => Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts + (isCursed(c, 'wound') || (c.relics.includes('glass') && !bossOn(floor)) ? 0 : modeInfo(c.mode).heal(floor)));
 
 /** What the Head start boon does as you reach a new floor. Call it once, on the run about to be saved for that floor. */
 export function arrive(c: Carry) {
@@ -558,6 +564,8 @@ export function loadRun(deep = false): Run | null {
       smith,
       twins: twinsFor(level, r.twins, [smith.floor, outcast.floor, vault.floor], deep),
       vault,
+      chest: cleanChest(r.chest) ?? chestFor(level + 1), // a run from before there were any: this floor is already made
+      curse: cleanCurse(r.curse),
       hoards: r.hoards ?? 0,
       friend,
       hero: playable(r.hero!),

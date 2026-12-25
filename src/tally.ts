@@ -10,6 +10,7 @@ export type Cause = Kind | 'arrow' | 'vent' | 'falseDoor' | 'brimstone' | 'outca
 export type Hit = { by: Cause; floor: number; n: number };
 export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string; seed?: number }; // hearts: as you arrived. seed: src/seed.ts
 export type Fight = { boss: BossKey; floor: number; turns: number; hp: number; of: number; won: boolean }; // hp: yours, after the last turn
+export type Chest = { floor: number; prize: string; curse: string };
 export type End = { how: 'won' } | { how: 'left' } | { how: 'died'; by: Cause | BossKey };
 
 export type Tally = {
@@ -21,13 +22,14 @@ export type Tally = {
   hits: Hit[];
   floors: FloorTally[];
   fights: Fight[];
+  chests: Chest[]; // cursed ones you took from
   replays: number; // times a floor was started over, by leaving in the middle of it
   wind: number; // the floor Second wind saved you on; 0: it didn't
   partial?: number; // the floor counting began on, for a run from before there was a log
   end?: End; // set as the run ends
 };
 
-export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
+export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
 
 /** The tally in a save, or a partial one from this floor on if it has none. */
 export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tally {

@@ -23,6 +23,8 @@ import type { TwinsVisit } from './TwinsScene';
 import { openSmith } from '../smith';
 import { PrizeKey, prizeInfo, VAULT_GOLD, VAULT_SHARDS, vaultFor, vaultLeft, vaultOffers, VaultSpot } from '../vault';
 import { openVault } from '../vaultMenu';
+import { chestFor, ChestDeal, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, DIM, fits, floorsLeft, isCursed, LOUD, PURSE } from '../chest';
+import { openChest, prizeRow } from '../chestMenu';
 import { ARENA_HEARTS, arenaSpells } from '../arena';
 import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
@@ -33,7 +35,7 @@ import type { HoardVisit } from './HoardScene';
 import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
-import { COIN_GOLD, COMPASS_SWIPES, floorScene, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
+import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -331,6 +333,7 @@ const TREASURE_RUN_MS = 250; // a player who takes 0.6 s over each swipe catches
 const TREASURE_START_MS = 450; // from seeing him to his first step
 const TREASURE_CLEAR = 8; // walking steps from you at which he stops running
 const TREASURE_LOST_MS = 5000; // out of your sight this long, he's gone
+const CHEST_TEXT = '#c4a8ff';
 const KEY_KINDS: Kind[] = ['goblin', 'looter', 'skeleton', 'spider', 'rat', 'ogre']; // who can carry a vault's key: ordinary monsters that walk about
 const KEY_COLOR = '#ffd166';
 const CHAMPION_KINDS: Kind[] = ['goblin', 'looter', 'skeleton', 'spider', 'rat']; // ordinary monsters that one hit kills
@@ -550,6 +553,14 @@ export class MazeScene extends Phaser.Scene {
   private closeTalk?: () => void; // set while they talk
   private vaultSpot!: VaultSpot; // the floor with the locked vault, in this part of the dungeon
   private vault: Phaser.GameObjects.Image | null = null; // null on floors without one
+  private chestSpot!: ChestSpot; // the floor with the cursed chest, in this part of the dungeon
+  private chest: Phaser.GameObjects.Image | null = null; // null on floors without one
+  private chestX = -1;
+  private chestY = -1;
+  private chestSeen = false;
+  private curse: Cursed | null = null;
+  private curseUi?: Phaser.GameObjects.Container;
+  private lifted = false; // a curse ended with the floor before this one
   private vaultX = -1;
   private vaultY = -1;
   private vaultSeen = false;
@@ -575,7 +586,7 @@ export class MazeScene extends Phaser.Scene {
   private shopTab: 'goods' | 'specials' = 'goods';
   private shopTabs?: Phaser.GameObjects.Container; // none until he has specials
   private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
-  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
+  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; price: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
   private shopSpells: Phaser.GameObjects.Container | null = null; // choosing the spell for an orb used in the shop
   private ox = 0;
   private oy = 0;
@@ -767,6 +778,13 @@ export class MazeScene extends Phaser.Scene {
     this.friendX = this.friendY = -1;
     this.closeTalk = undefined;
     this.vaultSpot = vaultFor(this.level, data.vault, [this.smithSpot.floor, this.spot.floor]);
+    this.chestSpot = chestFor(this.level, data.chest);
+    this.chest = null;
+    this.chestX = this.chestY = -1;
+    this.chestSeen = false;
+    this.lifted = data.curse?.left === 0;
+    this.curse = data.curse && !this.lifted ? { ...data.curse } : null;
+    this.curseUi = undefined;
     this.hoards = data.hoards ?? 0;
     this.vault = this.bearer = this.keyDrop = null;
     this.vaultX = this.vaultY = -1;
@@ -922,6 +940,8 @@ export class MazeScene extends Phaser.Scene {
       smith: { ...this.smithSpot },
       twins: { ...this.twinsSpot },
       vault: { ...this.vaultSpot, taken: [...this.vaultSpot.taken] },
+      chest: { ...this.chestSpot },
+      curse: this.curse && { ...this.curse },
       hoards: this.hoards,
       friend: { ...this.friendSpot },
       hero: this.hero,
@@ -957,6 +977,7 @@ export class MazeScene extends Phaser.Scene {
       friend: this.friendSpot.floor === this.level,
       treasure: this.treasure.here,
       trick: this.champion.floor === this.level ? this.champion.trick : null,
+      chest: this.chestSpot.floor === this.level && !this.chestSpot.taken,
       strange: this.strange.kind,
     };
   }
@@ -983,7 +1004,7 @@ export class MazeScene extends Phaser.Scene {
       tries++;
       this.generate(tries);
       this.placeExit(tries);
-    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.layTerrain(tries));
+    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.placeChest(tries) || !this.layTerrain(tries));
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -1005,12 +1026,10 @@ export class MazeScene extends Phaser.Scene {
     slab(92, 248);
     slab(1212, 212);
     this.add.text(130, 138, `Floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '30px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_HUD);
-    const gap = Math.min(54, 270 / this.maxHearts); // up to five at full size: more must still fit between the floor and the gold
-    this.heartSize = (3 * gap) / 54;
-    for (let i = 0; i < this.maxHearts; i++) this.heartImgs.push(this.add.image(360 + (i - (this.maxHearts - 1) / 2) * gap, 145, 'heart').setScale(this.heartSize).setDepth(DEPTH_HUD));
-    if (this.wind) this.windIcon = this.add.image(360 + (this.maxHearts / 2) * gap + 20, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
-    if (this.canDodge()) this.dodgeIcon = this.add.image(this.wind ? 550 : 360 + (this.maxHearts / 2) * gap + 20, this.wind ? 106 : 145, 'icon-blink').setScale(2).setDepth(DEPTH_HUD);
-    if (this.footing) this.bootsIcon = this.add.image(360 - (this.maxHearts / 2) * gap - 16, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
+    if (this.wind) this.windIcon = this.add.image(0, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
+    if (this.canDodge()) this.dodgeIcon = this.add.image(0, 0, 'icon-blink').setScale(2).setDepth(DEPTH_HUD);
+    if (this.footing) this.bootsIcon = this.add.image(0, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
+    this.layHearts();
     this.updateHearts();
     this.goldIcon = this.add.image(580, 145, 'coin').setScale(2.6).setDepth(DEPTH_HUD);
     this.goldText = this.add.text(608, 145, '', { fontFamily: READ_FONT, fontSize: '32px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(DEPTH_HUD);
@@ -1052,6 +1071,7 @@ export class MazeScene extends Phaser.Scene {
     this.addSmith();
     this.addTwins();
     this.addVault();
+    this.addChest();
     this.addStalls();
     this.addFriend();
     this.addMirrors();
@@ -1075,6 +1095,7 @@ export class MazeScene extends Phaser.Scene {
     this.buildSpellBar();
     this.buildBag();
     this.buildLadder();
+    this.showCurse();
     this.updateTorchHud();
     this.buildShop();
     // Opens from the hero. Level-up cards pause it, so the floor waits in the dark until they're picked.
@@ -1097,6 +1118,10 @@ export class MazeScene extends Phaser.Scene {
       const { arrive, text, sounds } = friendInfo(this.friend.who);
       play(sounds.near);
       this.flashHint(arrive, text, 3600);
+    }
+    if (this.lifted) {
+      play('lifted');
+      this.flashHint('The curse is lifted!', '#7ff0bf', 3200);
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
 
@@ -1253,7 +1278,7 @@ export class MazeScene extends Phaser.Scene {
   private vision() {
     if (this.lampThief) return 1;
     const torch = (this.perks.torch ?? 0) >= 3 ? TORCH_BONUS_BEST : TORCH_BONUS;
-    return (this.is('dark') ? DARK_VISION : VISION + (this.perks.sight ?? 0) + this.rules.sight) + (this.torchLeft > 0 ? torch : 0);
+    return (this.is('dark') ? DARK_VISION : VISION + (this.perks.sight ?? 0) + this.rules.sight - (this.under('eyes') ? DIM : 0)) + (this.torchLeft > 0 ? torch : 0);
   }
 
   // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
@@ -1602,7 +1627,7 @@ export class MazeScene extends Phaser.Scene {
   private updateFog(cx: number, cy: number) {
     const vision = this.vision();
     const dist = this.look(cx, cy);
-    if (this.is('lantern')) this.traderSeen = this.smithSeen = this.twinsSeen = this.vaultSeen = this.outcastSeen = true;
+    if (this.is('lantern')) this.traderSeen = this.smithSeen = this.twinsSeen = this.vaultSeen = this.chestSeen = this.outcastSeen = true;
     const near = this.is('dark') ? this.walkDistances(cx, cy, Math.max(DARK_MEMORY, vision)) : null; // all you remember in the dark
     const c = this.cell;
     const g = this.puffs.clear();
@@ -1665,6 +1690,14 @@ export class MazeScene extends Phaser.Scene {
         if (this.spellUi.size && !isNew('twins')) this.flashHint('The Twins! Glide into them', TWINS_TEXT);
       }
       this.twins.setVisible(this.twinsSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
+    }
+    if (this.chest) {
+      const near = dist.has(`${this.chestX},${this.chestY}`);
+      if (near && !this.chestSeen) {
+        this.chestSeen = true;
+        if (this.spellUi.size && !isNew('chest')) this.flashHint('A cursed chest! Glide into it to look inside', CHEST_TEXT, 2600);
+      }
+      this.chest.setVisible(this.chestSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     if (this.vault) {
       const near = dist.has(`${this.vaultX},${this.vaultY}`);
@@ -1816,6 +1849,7 @@ export class MazeScene extends Phaser.Scene {
       ['twins', this.twins ? [`${this.twinsX},${this.twinsY}`] : []],
       ['outcast', this.outcast ? [`${this.outcastX},${this.outcastY}`] : []],
       ['vault', this.vault ? [`${this.vaultX},${this.vaultY}`] : []],
+      ['chest', this.chest ? [`${this.chestX},${this.chestY}`] : []],
       ['hawker', this.stalls.map((s) => `${s.x},${s.y}`)],
     ];
     for (const [key, cells] of spots) {
@@ -2062,6 +2096,7 @@ export class MazeScene extends Phaser.Scene {
     if (!here.smith) this.smithX = this.smithY = -1;
     if (!here.twins) this.twinsX = this.twinsY = -1;
     if (!here.vault) this.vaultX = this.vaultY = -1;
+    if (!here.chest) this.chestX = this.chestY = -1;
     if (!here.friend) this.friendX = this.friendY = -1;
   }
 
@@ -3082,10 +3117,10 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'rogue') e.img.setTexture('rogue');
   }
 
-  // How near you have to be before it notices you, with the relics that change that. Once it's after you, it sees as far as ever.
+  // How near you have to be before it notices you, with the relics and the curse that change that. Once it's after you, it sees as far as ever.
   private notices(e: Enemy, range: number) {
     const after = e.hunt || (e.kind === 'goblin' && e.dir);
-    return range + (e.kind === 'ghost' && this.relics.includes('moth') ? MOTH_REACH : 0) - (this.relics.includes('shoes') && !after ? QUIET : 0);
+    return range + (e.kind === 'ghost' && this.relics.includes('moth') ? MOTH_REACH : 0) - (this.relics.includes('shoes') && !after ? QUIET : 0) + (this.under('steps') && !after ? LOUD : 0);
   }
 
   private goblinSees(e: Enemy) {
@@ -3777,7 +3812,7 @@ export class MazeScene extends Phaser.Scene {
     this.forget();
     // Nothing moves that anyone or anything is standing on, or hangs from.
     const held = new Set([...this.glasses, ...this.webs, ...this.torches, ...this.orbs, ...this.spikes, ...this.vents, ...this.runes, ...this.fakes, ...this.brimstone].map(([k]) => k));
-    for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, { x: this.smithX, y: this.smithY }, { x: this.twinsX, y: this.twinsY }, { x: this.vaultX, y: this.vaultY }, ...(this.friend ? [this.friend] : []), ...(this.keyDrop ? [this.keyDrop] : []), ...this.slits]) held.add(`${c.x},${c.y}`);
+    for (const c of [{ x: this.goalX, y: this.goalY }, { x: this.traderX, y: this.traderY }, { x: this.outcastX, y: this.outcastY }, { x: this.smithX, y: this.smithY }, { x: this.twinsX, y: this.twinsY }, { x: this.vaultX, y: this.vaultY }, { x: this.chestX, y: this.chestY }, ...(this.friend ? [this.friend] : []), ...(this.keyDrop ? [this.keyDrop] : []), ...this.slits]) held.add(`${c.x},${c.y}`);
     for (const e of this.enemies) for (const c of [e, { x: e.fx, y: e.fy }, e.home, ...e.slam]) held.add(`${c.x},${c.y}`);
     const moved = shiftWalls(this.open, x, y, RUNE_REACH, RUNE_SHIFTS, held, () => this.canReachExit());
     play('runeShift');
@@ -4288,6 +4323,18 @@ export class MazeScene extends Phaser.Scene {
     return INVULN_MS * this.safeRate();
   }
 
+  // The row of hearts, and what stands at its ends. Call it again if you can hold more.
+  private layHearts() {
+    const gap = Math.min(54, 270 / this.maxHearts); // up to five at full size: more must still fit between the floor and the gold
+    const half = (this.maxHearts / 2) * gap;
+    this.heartSize = (3 * gap) / 54;
+    while (this.heartImgs.length < this.maxHearts) this.heartImgs.push(this.add.image(0, 145, 'heart').setDepth(DEPTH_HUD));
+    this.heartImgs.forEach((h, i) => h.setX(360 + (i - (this.maxHearts - 1) / 2) * gap).setScale(this.heartSize));
+    this.windIcon?.setX(360 + half + 20);
+    this.dodgeIcon?.setPosition(this.wind ? 550 : 360 + half + 20, this.wind ? 106 : 145);
+    this.bootsIcon?.setX(360 - half - 16);
+  }
+
   private updateHearts() {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
     this.warnLastHeart(this.hearts === 1);
@@ -4789,6 +4836,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.friend?.img.visible) under(this.friend.img.x, this.friend.img.y, 0.6, 0.45 * this.friend.img.alpha);
     if (this.twins?.visible) under(this.twins.x, this.twins.y, 0.7, 0.45 * this.twins.alpha);
     if (this.vault?.visible) under(this.vault.x, this.vault.y - this.cell * 0.08, 0.8, 0.45 * this.vault.alpha);
+    if (this.chest?.visible) under(this.chest.x, this.chest.y - this.cell * 0.08, 0.75, 0.45 * this.chest.alpha);
     if (this.outcast?.visible) under(this.outcast.x, this.outcast.y, 0.6, 0.45 * this.outcast.alpha);
     const size = this.player.scaleX / this.spriteScale(); // shrinks away as the hero goes through the door
     if (!this.done || this.hearts > 0) under(this.player.x, this.player.y, 0.6 * size, 0.45);
@@ -6330,9 +6378,9 @@ export class MazeScene extends Phaser.Scene {
     return pick.xy;
   }
 
-  // The trader, the Outcast, the Runesmith, a vault, a goblin's stall or a lost hero who's still waiting stands here. Their cells are solid, to you and to enemies.
+  // The trader, the Outcast, the Runesmith, a vault, a cursed chest, a goblin's stall or a lost hero who's still waiting stands here. Their cells are solid, to you and to enemies.
   private isNpc(x: number, y: number) {
-    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY) || (x === this.smithX && y === this.smithY) || (x === this.twinsX && y === this.twinsY) || (x === this.vaultX && y === this.vaultY) || (x === this.friendX && y === this.friendY) || this.stalls.some((s) => s.x === x && s.y === y);
+    return (x === this.traderX && y === this.traderY) || (x === this.outcastX && y === this.outcastY) || (x === this.smithX && y === this.smithY) || (x === this.twinsX && y === this.twinsY) || (x === this.vaultX && y === this.vaultY) || (x === this.chestX && y === this.chestY) || (x === this.friendX && y === this.friendY) || this.stalls.some((s) => s.x === x && s.y === y);
   }
 
   private meet(at: { x: number; y: number } | null) {
@@ -6342,6 +6390,7 @@ export class MazeScene extends Phaser.Scene {
     else if (at && at.x === this.smithX && at.y === this.smithY) this.talkToSmith();
     else if (at && at.x === this.twinsX && at.y === this.twinsY) this.meetTwins();
     else if (at && at.x === this.vaultX && at.y === this.vaultY) this.tryVault();
+    else if (at && at.x === this.chestX && at.y === this.chestY) this.tryChest();
     else if (at && at.x === this.friendX && at.y === this.friendY) this.talkToFriend();
     else this.openShop();
   }
@@ -6394,7 +6443,7 @@ export class MazeScene extends Phaser.Scene {
       const buy = this.makeButton(usable ? 66 : special ? 216 : 153, 0, usable ? 96 : special ? 140 : 266, h - 28, 'Buy', 25, () => this.buy(it.key));
       const use = usable ? this.makeButton(204, 0, 164, h - 28, 'Use now', 25, () => (it.key === 'orb' ? this.pickShopSpell() : this.healNow())) : undefined;
       const row = this.add.container(360, top + i * gap, [bg, icon, name, desc, price, c, buy, ...(use ? [use] : [])]);
-      this.shopRows.set(it.key, { row, buy, use });
+      this.shopRows.set(it.key, { row, price, buy, use });
       return row;
     });
     if (tabbed) this.shopTabs = this.add.container(0, 0, [this.makeButton(211, 410, 286, 64, 'Goods', 27, () => this.showTab('goods')), this.makeButton(509, 410, 286, 64, 'Specials', 27, () => this.showTab('specials'))]);
@@ -6444,21 +6493,32 @@ export class MazeScene extends Phaser.Scene {
     this.shopMsg.setText(msg).setColor(color);
     for (const it of this.wares()) {
       const room = isSpecial(it.key) ? !this.hasSpecial(it.key) : it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
-      const { buy, use } = this.shopRows.get(it.key)!;
+      const { price, buy, use } = this.shopRows.get(it.key)!;
+      price.setText(`${it.price}`).setColor(this.under('purse') ? '#ff8a80' : '#ffd166'); // a curse can change it on the way
       const rich = this.gold >= it.price;
       buy.setAlpha(rich && room ? 1 : 0.45);
       use?.setAlpha(rich && (it.key === 'heart' ? this.hearts < this.maxHearts : !this.spellsFull()) ? 1 : 0.45);
     }
   }
 
+  // What anyone asks you for something: more, with a Marked purse. Every price goes through here once.
+  private cost(price: number) {
+    return price * (this.under('purse') ? PURSE : 1);
+  }
+
+  // The rest of what he sells.
+  private rares() {
+    return [SCROLL, ...SPECIALS].map((w) => ({ ...w, price: this.cost(w.price) }));
+  }
+
   // Everyday items, at this depth's prices.
   private goods() {
     const zone = Math.floor((this.level - 1) / ZONE_FLOORS);
-    return ITEMS.map((i) => ({ ...i, price: i.price + Math.round(i.rise * zone) }));
+    return ITEMS.map((i) => ({ ...i, price: this.cost(i.price + Math.round(i.rise * zone)) }));
   }
 
   private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
-    return [...this.goods(), ...(this.perks.trade ? [SCROLL] : []), ...(this.level >= SPECIALS_FROM ? SPECIALS : [])];
+    return [...this.goods(), ...this.rares().filter(({ key }) => (key === 'scroll' ? this.perks.trade : this.level >= SPECIALS_FROM))];
   }
 
   private hasSpecial(key: Special) {
@@ -6472,8 +6532,9 @@ export class MazeScene extends Phaser.Scene {
       this.refreshShop(it.sold, '#ff8a80');
       return;
     }
-    if (!this.afford(it.price)) return;
-    this.pay(it.price);
+    const price = this.cost(it.price);
+    if (!this.afford(price)) return;
+    this.pay(price);
     this.takeSpecial(key);
     this.refreshShop(it.bought, it.text);
   }
@@ -6527,7 +6588,7 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('"All gone! Come back never."', strangeInfo('market').text);
       return;
     }
-    const ware = [...this.goods(), SCROLL, ...SPECIALS].find((w) => w.key === s.key)!;
+    const ware = [...this.goods(), ...this.rares()].find((w) => w.key === s.key)!;
     const price = Math.ceil(ware.price / 2);
     this.setFrozen(true);
     this.closeSmith = openStall(this, {
@@ -6813,7 +6874,7 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint('"One rune a visit. Good hunting."', '#ffb066', 2200);
       return;
     }
-    const price = smithPrice(this.level);
+    const price = this.cost(smithPrice(this.level));
     this.setFrozen(true);
     this.closeSmith = openSmith(this, {
       offers: smithOffers(this.smithSpot, this.spells, this.carved),
@@ -7334,6 +7395,146 @@ export class MazeScene extends Phaser.Scene {
   // A line for the way down, when you leave a floor with somebody behind you.
   private leftBehind() {
     return this.friend?.following ? `\n${friendInfo(this.friend.who).leave}` : '';
+  }
+
+  // ---- Cursed chests ----
+
+  // After everyone else, so that floors from before there were chests stay as they were.
+  private placeChest(tries: number) {
+    this.chestX = this.chestY = -1;
+    if (!this.guests.chest) return true;
+    const spot = this.npcSpot('chest', tries);
+    if (spot) [this.chestX, this.chestY] = spot;
+    return !!spot;
+  }
+
+  private addChest() {
+    if (this.chestX < 0 || !this.whosHere().chest) return;
+    const c = this.cellCenter(this.chestX, this.chestY);
+    const light = this.halo(c.x, c.y, 0x8a5cc2);
+    const img = this.add.image(c.x, c.y, 'chestShut').setScale(this.spriteScale()).setDepth(DEPTH_TRADER).setInteractive({ useHandCursor: true });
+    this.halos.push({ of: img, light, alpha: 0.6 });
+    img.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!this.isTap(p) || this.paused || this.moving || this.done) return;
+      if (this.beside(this.chestX, this.chestY)) this.tryChest();
+      else this.flashHint('Glide into the chest to look inside', CHEST_TEXT);
+    });
+    this.chest = img;
+  }
+
+  // Looking costs nothing. What it shows is saved, so neither coming back nor a reload changes the deal, unless you can't use the prize any more.
+  private tryChest() {
+    if (this.paused || this.done || !this.chest) return;
+    const spot = this.chestSpot;
+    if (spot.taken) {
+      this.flashHint('The chest is empty', '#8f7cb3');
+      return;
+    }
+    if (this.curse) {
+      play('rattle');
+      this.flashHint(`It won't open. One curse at a time: ${floorsLeft(this.curse.left)}`, CHEST_TEXT, 2600);
+      return;
+    }
+    const you = { ...this.carry(), maxHearts: this.maxHearts, floor: this.level, strange: this.strange.kind };
+    if (!spot.shown || !fits(spot.shown.prize, you)) {
+      spot.shown = dealChest(you, this.dice('chest deal'));
+      this.saveChest();
+    }
+    const deal = spot.shown;
+    play('unlock');
+    this.chest.setTexture('chestOpen');
+    this.setFrozen(true);
+    this.choosing = true;
+    const close = () => {
+      this.choosing = false;
+      this.setFrozen(false);
+    };
+    openChest(this, {
+      deal,
+      spells: this.spells,
+      depth: DEPTH_MENU,
+      onLeave: () => {
+        close();
+        this.chest?.setTexture('chestShut');
+      },
+      onTake: () => {
+        close();
+        this.takeBoth(deal);
+      },
+    });
+  }
+
+  private saveChest() {
+    this.saved.chest = { ...this.chestSpot };
+    this.save();
+  }
+
+  // Prize, curse and empty chest go into the save together, so a reload can't part them.
+  private takeBoth(deal: ChestDeal) {
+    const { prize, curse } = deal;
+    const won = prizeRow(deal, this.spells);
+    if (prize.kind === 'relic') this.gainRelic(prize.relic);
+    else if (prize.kind === 'rank') {
+      for (const list of [this.spells, this.saved.spells]) {
+        const known = list.find((k) => k.key === prize.spell);
+        if (known) known.rank++;
+      }
+      this.refreshSpellBar();
+      this.chargeSparks(this.chest!.x, this.chest!.y, prize.spell);
+    } else {
+      this.hearts = this.saved.hearts = this.maxHearts;
+      this.shield = this.saved.shield = true;
+      this.updateHearts();
+      this.shieldBubble.setVisible(true).setScale(0.2);
+      this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    }
+    this.curse = { key: curse, left: CURSE_FLOORS };
+    this.saved.curse = { ...this.curse };
+    this.chestSpot.taken = true;
+    this.log.chests.push({ floor: this.level, prize: prize.kind === 'relic' ? prize.relic : prize.kind === 'rank' ? `${prize.spell} rank` : 'heal', curse });
+    this.saveChest();
+    play('loot');
+    this.time.delayedCall(450, () => play('curse'));
+    const { name, text, color } = curseInfo(curse);
+    this.burst(this.chest!.x, this.chest!.y, [color, 0x8a5cc2, 0x8dff6a], 18);
+    this.showCurse();
+    if (this.curseUi) pop(this, this.curseUi, 1.6);
+    this.updateFog(this.px, this.py);
+    this.floatText(this.player.x, this.player.y, won.name, won.text);
+    this.flashHint(`${name}! Clear ${CURSE_FLOORS} floors to lift it`, text, 3200);
+  }
+
+  // One found on the way works at once, but isn't one of your picks. The Twin orb leaves this floor's orbs as they are.
+  private gainRelic(key: Relic) {
+    this.relics.push(key);
+    this.saved.relics = [...this.relics];
+    if (key === 'compass') this.compassLeft = COMPASS_SWIPES;
+    if (key !== 'glass') return;
+    this.maxHearts = maxHearts(this.perks, this.mode, this.relics);
+    this.hearts += GLASS_HEARTS;
+    this.saved.hearts += GLASS_HEARTS;
+    this.warnLastHeart(false);
+    this.layHearts();
+    this.updateHearts();
+  }
+
+  private under(key: Curse) {
+    return isCursed({ curse: this.curse }, key);
+  }
+
+  // Beside the floor's number: the curse, and the floors it has left. A tap says what it does.
+  private showCurse() {
+    this.curseUi?.destroy();
+    this.curseUi = undefined;
+    if (!this.curse) return;
+    const { key, left } = this.curse;
+    const { icon, name, about, text } = curseInfo(key);
+    const img = this.add.image(0, 0, icon).setScale(2.4).setInteractive({ useHandCursor: true });
+    img.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.isTap(p) && !this.paused && !this.done) this.flashHint(`${name}: ${about.toLowerCase()}. ${floorsLeft(left)}`, text, 2600);
+    });
+    const count = this.add.text(20, 9, `${left}`, { fontFamily: READ_FONT, fontSize: '22px', color: text, fontStyle: 'bold', stroke: '#14101f', strokeThickness: 6 }).setOrigin(0.5);
+    this.curseUi = this.add.container(40, 134, [img, count]).setDepth(DEPTH_HUD);
   }
 
   // ---- The locked vault ----
@@ -7862,6 +8063,7 @@ export class MazeScene extends Phaser.Scene {
     } else {
       recordFloor(run);
       run.hearts = heartsAfter(run, run.level);
+      run.curse = curseAfter(run.curse);
       run.level++;
       run.cleared++;
       arrive(run);

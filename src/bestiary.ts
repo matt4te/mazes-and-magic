@@ -8,7 +8,7 @@ import type { Kind, Tally } from './tally';
 type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'falseDoor' | 'shiftRune' | 'brimstone';
 type Ground = 'violetTorch' | 'ice' | 'belt' | 'fadeWall' | 'gate'; // src/terrain.ts
 type Person = 'trader' | 'outcast' | 'smith' | 'twins' | 'hawker';
-export type MeetKey = Kind | BossKey | Trap | Ground | Person | 'champion' | 'vault' | 'arena';
+export type MeetKey = Kind | BossKey | Trap | Ground | Person | 'champion' | 'vault' | 'arena' | 'chest';
 
 /** Lines approved by Matt word for word. `line` is missing for what's kept secret: those cards show only a name. */
 type Meeting = {
@@ -57,6 +57,7 @@ export const MEETINGS: Meeting[] = [
   { key: 'fadeWall', name: 'Fading wall', sprite: 'fadeWall', text: '#d5c8ff', line: 'It fades away, then comes back. It shimmers just before it changes.' },
   { key: 'gate', name: 'One-way gate', sprite: 'gate', text: '#8ff0c8', line: 'It only opens the way its arrow points. Monsters can\'t come back through either.' },
   { key: 'vault', name: 'Locked vault', sprite: 'vaultShut', text: '#ffd166', line: 'A glowing monster on this floor has the key.' }, // a fake one shows this too, and gives nothing away
+  { key: 'chest', name: 'Cursed chest', sprite: 'chestShut', text: '#c4a8ff', line: 'A prize and a curse. You see both before you choose.' },
   { key: 'arena', name: 'The colosseum', sprite: 'bones', text: '#ff8a80', own: true },
   { key: 'falseDoor', name: 'False door', sprite: 'falseDoorBite', text: DEEP, deep: true },
   { key: 'shiftRune', name: 'Shifting rune', sprite: 'shiftRune', text: DEEP, deep: true },

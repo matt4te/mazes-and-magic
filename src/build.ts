@@ -1,6 +1,7 @@
 // "Your build": the page both pause menus open, with your spells, your pairs and trios, and the rest of your run.
 import Phaser from 'phaser';
 import { battleText, BRAWN_SPELLS, forBrawn, LAST_FLOOR, spellBonus } from './battle';
+import { curseInfo, floorsLeft } from './chest';
 import { RELICS } from './relics';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { fusionOf, lookOf } from './fusion';
@@ -132,7 +133,10 @@ function runRows(run: Run, wind: boolean): Row[] {
   if (later.length) later[0].header = 'From your next run';
   const relics = RELICS.filter((r) => run.relics.includes(r.key)).map((r): Row => ({ icons: [r.icon], trim: r.color, name: r.name, color: r.text, lines: [{ msg: r.about, color: NOTE }] }));
   if (relics.length) relics[0].header = 'Relics';
-  return [progress, hero, ...relics, ...boons, ...active, ...later];
+  const { curse } = run;
+  const info = curse && curse.left > 0 && curseInfo(curse.key);
+  const cursed: Row[] = info ? [{ header: 'Curse', icons: [info.icon], trim: info.color, name: info.name, color: info.text, right: floorsLeft(curse.left), lines: [{ msg: info.about, color: NOTE }] }] : [];
+  return [progress, hero, ...cursed, ...relics, ...boons, ...active, ...later];
 }
 
 type Options = {

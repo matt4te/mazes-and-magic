@@ -681,9 +681,9 @@ Early floors
 | Old compass | Points to the exit for your first 5 swipes on a floor |
 | Moth lantern | Torches last twice as long, but ghosts see you from farther |
 
-- [ ] Cursed chests: about three a run from floor 3, in dead ends. The prize and the curse are both shown before you decide. One curse at a time, lifted after you clear three floors. Prizes: a relic, a spell rank, or full hearts and a shield. Curses: see 1 step less, monsters notice you from farther, trader prices double, or no heart for clearing a floor
+- [x] Cursed chests: three a run on floors 3 to 22, at least three floors apart, in dead ends. The prize and the curse are both shown before you decide, and you can leave and come back. One curse at a time, lifted once you've cleared three floors. Prizes: a relic (the rarest), a spell rank, or full hearts and a shield. Curses: Dim eyes (see 1 step less), Loud steps (monsters notice you from 2 cells farther), Marked purse (everything costs double, never with a relic), Open wound (no heart for clearing a floor). The Waking Dark has one a run
 - [ ] Fork in the stairs, once a zone: two doors, each with a hint that always means the same. "Something growls" is a champion, "It smells of gold" the treasure goblin, "Chains rattle" a cursed chest, "A strange light" a strange floor, "Silence" fewer monsters and less pay
-- The Waking Dark gets relics (one picked with the draft, done) and cursed chests, but no fork
+- The Waking Dark gets relics (one picked with the draft, done) and cursed chests (done), but no fork
 
 Variety
 - [ ] Alternate bosses, starting with three. Each can only turn up once you've beaten the usual boss there, and then it's a coin flip. The Evil Wizard takes the shapes of the bosses you met on that run

@@ -9,12 +9,12 @@ export type SeedSpot = { floor: number; n: number; shapes?: string[]; lands?: st
 
 /** What a floor held as you first reached it, which the number also says: the save forgets some of them once they're gone, and
  * everything else must stay where it was. */
-export type Guests = { mode: Mode; outcast: boolean; smith: boolean; twins: boolean; vault: boolean; fake: boolean; friend: boolean; treasure: boolean; trick: Trick | null; strange: Strange | null };
+export type Guests = { mode: Mode; outcast: boolean; smith: boolean; twins: boolean; vault: boolean; fake: boolean; friend: boolean; treasure: boolean; trick: Trick | null; chest: boolean; strange: Strange | null };
 
 // How they're packed into the number's last 16 bits. Only ever add to the end of these lists, or old numbers change their meaning.
 const MODES: Mode[] = ['chilling', 'gaming', 'locking']; // room for 4
 const FLAGS = ['outcast', 'smith', 'twins', 'vault', 'fake', 'friend', 'treasure'] as const; // full
-const TRICKS: (Trick | null)[] = [null, 'fast', 'split', 'shield']; // room for 8
+const TRICKS: (Trick | null)[] = [null, 'fast', 'split', 'shield']; // full: the 4 after them mean the same, with a cursed chest
 const TWISTS: (Strange | null)[] = [null, 'dark', 'rats', 'market', 'lantern', 'payday']; // room for 16
 const PACKED = 2 ** 16;
 const MOST = Math.floor(1e10 / PACKED); // so a number never has more than 10 digits
@@ -22,7 +22,7 @@ const MOST = Math.floor(1e10 / PACKED); // so a number never has more than 10 di
 /** A new number for a floor that holds these. The daily dungeon can pass a `random` of its own. */
 export function makeSeed(g: Guests, random = Math.random) {
   const flags = FLAGS.reduce((sum, key, i) => sum + (g[key] ? 2 ** i : 0), 0);
-  const packed = Math.max(0, MODES.indexOf(g.mode)) + 4 * (flags + 128 * (Math.max(0, TRICKS.indexOf(g.trick)) + 8 * Math.max(0, TWISTS.indexOf(g.strange))));
+  const packed = Math.max(0, MODES.indexOf(g.mode)) + 4 * (flags + 128 * (Math.max(0, TRICKS.indexOf(g.trick)) + (g.chest ? TRICKS.length : 0) + 8 * Math.max(0, TWISTS.indexOf(g.strange))));
   return (1 + Math.floor(random() * (MOST - 1))) * PACKED + packed;
 }
 
@@ -39,7 +39,8 @@ export function guestsIn(n: number): Guests {
     fake: has('fake'),
     friend: has('friend'),
     treasure: has('treasure'),
-    trick: TRICKS[Math.floor(packed / 512) % 8] ?? null,
+    trick: TRICKS[Math.floor(packed / 512) % TRICKS.length],
+    chest: Math.floor(packed / 512) % 8 >= TRICKS.length,
     strange: TWISTS[Math.floor(packed / 4096)] ?? null,
   };
 }

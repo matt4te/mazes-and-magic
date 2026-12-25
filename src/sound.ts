@@ -317,6 +317,16 @@ export const SOUNDS = {
     run(o, [587, 784, 988, 1175], 0.07, { type: 'triangle', len: 0.28, vol: 0.19 });
     run(o, [2349, 2794, 2637, 3136, 2960], 0.05, { type: 'sine', at: 0.28, len: 0.12, vol: 0.09 });
   },
+  // A curse takes hold: a low chord sinks, and something whispers.
+  curse: (o) => {
+    for (const f of [220, 262, 311]) tone(o, { f, to: f * 0.5, type: 'triangle', len: 0.9, vol: 0.15 });
+    noise(o, { f: 2600, to: 900, type: 'bandpass', q: 4, at: 0.1, len: 0.8, vol: 0.35, attack: 0.25 });
+  },
+  // And lets go: the same chord, rising.
+  lifted: (o) => {
+    for (const f of [220, 277, 330]) tone(o, { f, to: f * 2, type: 'triangle', len: 0.5, vol: 0.13 });
+    run(o, [1319, 1661, 1976], 0.09, { type: 'sine', at: 0.35, len: 0.25, vol: 0.1 });
+  },
   // A portal opens or shuts: a rising swirl, with gold ringing inside.
   portal: (o) => {
     noise(o, { f: 400, to: 2600, type: 'bandpass', q: 3, len: 0.7, vol: 0.5, attack: 0.3 });

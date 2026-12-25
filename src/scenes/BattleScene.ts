@@ -9,6 +9,7 @@ import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
+import { curseAfter } from '../chest';
 import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { ECHO_EVERY, GREED_BOSS, runeInfo } from '../runes';
 import { quitToTitle } from '../practice';
@@ -656,7 +657,7 @@ export class BattleScene extends Phaser.Scene {
       endRun(this.run, { how: 'won' });
       return undefined;
     }
-    const next: Run = { ...rest, level: rest.level + 1, hearts: heartsAfter(rest, rest.level), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten };
+    const next: Run = { ...rest, level: rest.level + 1, hearts: heartsAfter(rest, rest.level), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten, curse: curseAfter(rest.curse) };
     next.gold += this.greed;
     bossSpoils(next);
     next.log.gold += next.gold - rest.gold;
