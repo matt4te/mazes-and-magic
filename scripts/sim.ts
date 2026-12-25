@@ -13,6 +13,7 @@
 // MATCH=0 stops bosses from adjusting to the build, HAS=weapon:2,wind:0 changes what the players own, WHO=anyone draws random upgrades for each run, and OUT=file.json saves every fight with its build.
 // `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
 // random others that pair with nothing. PAIR=trueSight runs one, and NUM=trueSight:4:0.8,siphon:3:1 tries other cooldowns and power than FUSED has.
+// `npm run sim -- trios [fights] [floor]` compares the same build with its trio off and on (TRIO=tempest for one).
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes (haste+:blast is a deep one); only sets that hold the spells are run.
@@ -33,15 +34,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, twinsDone, twinsFor } from '../src/fusion';
 import { matching, power } from '../src/power';
 import { smithPrice } from '../src/runes';
-import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
+import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, TRIOS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
 const ARENA = process.argv[2] === 'arena';
 const HOARD = process.argv[2] === 'hoard';
 const NORMAL = process.argv[2] === 'normal';
 const FUSING = process.argv[2] === 'fused';
+const TRIPLES = process.argv[2] === 'trios';
 const MAZES = process.argv[2] === 'mazes';
-const FIGHTS = MAZES || RUNS || ARENA || HOARD || NORMAL || FUSING ? 0 : Number(process.argv[2] ?? 100);
+const FIGHTS = MAZES || RUNS || ARENA || HOARD || NORMAL || FUSING || TRIPLES ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
@@ -86,6 +88,8 @@ const SETS: Record<string, Spell[]> = {
   Landslide: ['blast', 'ward', 'quake', 'gust', 'ember', 'drain'], // holds Backdraft too, from the fifth slot
   Flare: ['blast', 'ward', 'flare', 'freeze', 'ember', 'drain'], // no Reveal, which would be the pair
   Daybreak: ['blast', 'ward', 'flare', 'reveal', 'ember', 'drain'],
+  Tempest: ['blast', 'ward', 'gust', 'quake', 'flare', 'drain'], // holds Landslide too
+  Puppeteer: ['blast', 'ward', 'reveal', 'swap', 'tame', 'ember'], // holds Familiar too
   Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
   Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
   'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight
@@ -160,7 +164,7 @@ function play(b: Battle, held: Known[], level: number) {
   return { won: false, turn: 300 };
 }
 
-for (let floor = RUNS || ARENA || HOARD || NORMAL || FUSING ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
+for (let floor = RUNS || ARENA || HOARD || NORMAL || FUSING || TRIPLES ? Infinity : 1; floor <= (ONLY > LAST_FLOOR ? DEEP_LAST : LAST_FLOOR); floor++) {
   const boss = foeOf({ level: floor, foes: FOES });
   if (!boss || (ONLY && floor !== ONLY) || (MAXED && floor < 15)) continue;
   console.log(`\nFloor ${floor}: ${boss} (you: level ${1 + levelUps(floor)}, ${battleHp(3, 1 + levelUps(floor))} HP)`);
@@ -699,6 +703,43 @@ if (FUSING) {
     });
     const mean = [0, 1].map((x) => cells.reduce((sum, c) => sum + c[x], 0) / cells.length);
     console.log(`${f.pair.padEnd(12)}${[...cells, mean].map(([a, z]) => `${a.toFixed(0).padStart(3)}% > ${z.toFixed(0).padStart(3)}%`.padStart(13)).join('')}`);
+  }
+}
+
+// ---- Trios ----
+
+// The same build with its trio at work and without, among random others that pair with nothing if there are any.
+if (TRIPLES) {
+  if (process.env.SLIP === undefined) SLIP = 0.25;
+  const n = Number(process.argv[3] ?? 200);
+  const floors = [9, 12, 15, 18, 21, 24].filter((f) => !process.argv[4] || f === Number(process.argv[4]));
+  console.log(`${n} fights a cell, wastes ${Math.round(SLIP * 100)}% of turns. Without > with the trio\n${''.padEnd(12)}${floors.map((f) => `F${f}`.padStart(13)).join('')}      average`);
+  for (const t of TRIOS) {
+    if (process.env.TRIO && !process.env.TRIO.split(',').includes(t.key)) continue;
+    const { spells } = t;
+    const cells = floors.map((floor) => {
+      const won = [0, 0];
+      for (let i = 0; i < n; i++) {
+        const ups = Math.round(levelUps(floor) * 1.3); // the best third or so of players: a usual build loses too often to tell
+        const held: Known[] = spells.map((key) => ({ key, rank: 1 }));
+        while (held.length < slots(floor)) {
+          const rest = SPELLS.map((s) => s.key).filter((key) => !held.some((k) => k.key === key));
+          const alone = rest.filter((key) => !pairsWith(held, key).length && !triosWith(held, key).length);
+          held.push({ key: pick(alone.length ? alone : rest), rank: 1 });
+        }
+        for (let up = 0; up < ups; up++) {
+          const low = held.filter((k) => k.rank < MAX_RANK).sort((a, b) => a.rank - b.rank || held.indexOf(a) - held.indexOf(b));
+          if (low.length) low[0].rank++;
+        }
+        for (const on of [0, 1]) {
+          t.spells = on ? spells : (['none', 'none', 'none'] as unknown as typeof spells);
+          won[on] += Number(play(startBattle(floor, 3, 1 + levelUps(floor), { ...UPGRADED, weapon: 3 }), held, 1 + levelUps(floor)).won);
+        }
+      }
+      return won.map((w) => (100 * w) / n);
+    });
+    const mean = [0, 1].map((x) => cells.reduce((sum, c) => sum + c[x], 0) / cells.length);
+    console.log(`${t.key.padEnd(12)}${[...cells, mean].map(([a, z]) => `${a.toFixed(0).padStart(3)}% > ${z.toFixed(0).padStart(3)}%`.padStart(13)).join('')}`);
   }
 }
 

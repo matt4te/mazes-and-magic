@@ -90,7 +90,7 @@ export const pairsWith = (held: Known[], spell: Spell) =>
 // Three spells that do something big together, once all of them reach TRIO_RANK. No spell is in two trios, and the
 // default starting spells don't make one. Each contains a pair, which keeps working as well.
 export const TRIO_RANK = 2;
-export type TrioKey = 'avalanche' | 'phantom' | 'reaper' | 'wildfire';
+export type TrioKey = 'avalanche' | 'phantom' | 'reaper' | 'wildfire' | 'tempest' | 'puppeteer';
 export type Trio = { key: TrioKey; name: string; spells: [Spell, Spell, Spell]; text: string; maze: string; battle: string };
 
 export const TRIOS: Trio[] = [
@@ -98,6 +98,8 @@ export const TRIOS: Trio[] = [
   { key: 'phantom', name: 'Phantom', spells: ['blink', 'decoy', 'recall'], text: '#c9b8ff', maze: 'Every Blink also leaves a free Recall mark where you were, unless you have placed one yourself', battle: 'Dodging an attack with Blink throws a fifth of it back at the boss' },
   { key: 'reaper', name: 'Reaper', spells: ['drain', 'hex', 'banish'], text: '#ff7fa8', maze: 'Banishing a hexed enemy destroys every hexed enemy in sight for good', battle: 'Banish strikes a hexed boss at once and twice as hard, but ends the hex' },
   { key: 'wildfire', name: 'Wildfire', spells: ['ward', 'thorns', 'ember'], text: '#ffc070', maze: 'A hit your ward blocks sets fire to everything within 2 steps of you', battle: 'What Ward absorbs also burns the boss, spread over 4 turns' },
+  { key: 'tempest', name: 'Tempest', spells: ['quake', 'gust', 'flare'], text: '#a5f0ff', maze: 'Tap Gust, with no swipe, and it blows down every corridor around you at once, as far as you can see or Flare has lit. Enemies fly until they hit something', battle: 'Gust also hits with a third of your Quake and a third of your Flare' },
+  { key: 'puppeteer', name: 'Puppeteer', spells: ['reveal', 'swap', 'tame'], text: '#ffb3f0', maze: 'For 10 swipes after Reveal you see every enemy in a straight line from you, and Swap and Tame reach them through walls and fog', battle: 'Reveal\'s bonus also counts for what Swap turns back on the boss' },
 ];
 
 export const trioInfo = (key: TrioKey) => TRIOS.find((t) => t.key === key)!;
@@ -168,9 +170,11 @@ function shuffle<T>(a: T[]) {
   return a;
 }
 
-// Spells you don't hold, in random order. With the Pair finder upgrade, one that completes a trio comes first, or else a pair.
+// Spells you don't hold, in random order, where one that completes a trio is twice as likely to come first. With the Pair finder
+// upgrade it always does, or else one that completes a pair.
 function newSpells(held: Known[], findPair: boolean) {
-  const all = shuffle(SPELLS.map((s) => s.key).filter((key) => !holds(held, key)));
+  const keys = SPELLS.map((s) => s.key).filter((key) => !holds(held, key));
+  const all = [...new Set(shuffle([...keys, ...keys.filter((key) => triosWith(held, key).length > 0)]))]; // it has two tickets
   const trio = findPair ? all.findIndex((key) => triosWith(held, key).length > 0) : 0;
   const i = trio < 0 ? all.findIndex((key) => pairsWith(held, key).length > 0) : trio;
   return i > 0 ? [all[i], ...all.filter((_, j) => j !== i)] : all;
@@ -181,7 +185,8 @@ export function rollCards(held: Known[], findPair = false): SpellCard[] {
   const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): SpellCard => ({ kind: 'upgrade', spell: k.key })));
   const news = newSpells(held, findPair).map((spell): SpellCard => ({ kind: 'new', spell }));
   const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
-  return shuffle([...sure, ...shuffle([...ups, ...news]).slice(0, 3 - sure.length)]);
+  const rest = [...ups, ...news, ...news.filter((c) => triosWith(held, c.spell).length > 0)]; // two tickets here as well
+  return shuffle([...sure, ...new Set(shuffle(rest))].slice(0, 3));
 }
 
 // Three new spells to fill a slot a boss opened.

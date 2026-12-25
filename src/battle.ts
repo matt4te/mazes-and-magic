@@ -570,6 +570,7 @@ const BACKDRAFT_BURN = 1.5; // of Ember's own burn, so fanning it twice adds not
 const BOND_HEAL = 0.5; // of each bite
 const ENSNARE_HIT = 1.5; // what Swap turns back, while Thorns is up
 const QUAKE_MORE = 0.25; // for each other spell that's recovering
+const TEMPEST_HIT = 1 / 3; // of Quake and of Flare, on top of Gust
 const FLARE_MORE = 0.75; // on a boss at full health, and less the more it's hurt
 
 // Each weapon also makes everything your spells do to the boss hit harder.
@@ -616,6 +617,9 @@ const quaking = (b: Battle, held: Known[]) => 1 + QUAKE_MORE * recovering(b, hel
 /** Whether Gust is recovering, which counts double for Quake with the Landslide pair. */
 const slid = (b: Battle, held: Known[]) => paired(held, 'landslide') && !!b.cooldowns.gust;
 
+/** What the Tempest trio adds to Gust. */
+const stormed = (held: Known[]) => (trioed(held, 'tempest') ? Math.round((strength(held, 'quake') + strength(held, 'flare')) * TEMPEST_HIT) : 0);
+
 /** Whether Reveal has shown Flare where to shine, with the Daybreak pair. */
 const dawned = (b: Battle, held: Known[]) => b.boost > 0 && paired(held, 'daybreak');
 /** What Flare does now, against its own power. */
@@ -642,11 +646,13 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
     if (reaps || sees) return `${reaps ? 'Reaper: strikes' : 'Strikes'} now for ${hit((reaps ? reaped(n, boost) : n) * (1 + boost))}`;
   }
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
-  if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n)} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
+  if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n + stormed(held))} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
+  if (key === 'gust' && trioed(held, 'tempest')) return `Tempest: ${hit(n + stormed(held))} damage, ${b.braced > 0 ? 'halves' : 'delays'} it`;
   if (key === 'quake' && recovering(b, held)) return `${slid(b, held) ? 'Landslide: ' : ''}${hit(n * quaking(b, held))} damage, +${Math.round((quaking(b, held) - 1) * 100)}%`;
   if (key === 'flare' && dawned(b, held)) return `Daybreak: ${hit(Math.round(n * flaring(b, held)) * (1 + b.boost / 100))} damage`;
   if (key === 'flare') return `${hit(n * flaring(b, held))} damage, +${Math.round((flaring(b, held) - 1) * 100)}% for its health`;
   if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
+  if (key === 'swap' && b.boost > 0 && trioed(held, 'puppeteer')) return `Puppeteer: turns ${n}%, +${b.boost}% harder`;
   if (key === 'swap' && b.thorns.turns > 0 && paired(held, 'ensnare')) return `Turns ${n}% of a blow, x${ENSNARE_HIT}`;
   if (key === 'swap' && b.pet && paired(held, 'familiar')) return `Turns ${n}% of a blow, pet stays`;
   if (key === 'blink' && b.braced === 0 && trioed(held, 'phantom')) return `Dodge, hit for ${hit(n)} + 1/5 back`;
@@ -680,8 +686,8 @@ export function fusedText(b: Battle, k: Known, held: Known[]) {
     }
     case 'trueSight': return `Strikes now for ${hit('reveal') + Math.round(hit('banish') * (1 + (REVEAL_BOOST[k.rank - 1] * TRUE_SIGHT_BOOST) / 100))}`;
     case 'siphon': return `Hex, ${hit('drain')} damage, heals ${Math.round(hit('drain') * SIPHON_HEAL)}`;
-    case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust')} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
-    case 'landslide': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust') + hit('quake', quaking(b, held))} damage`;
+    case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust', 1 + stormed(held) / power('gust'))} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
+    case 'landslide': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust', 1 + stormed(held) / power('gust')) + hit('quake', quaking(b, held))} damage`;
     case 'daybreak': return `Hits for ${hit('reveal') + Math.round(hit('flare', 1 + FLARE_MORE) * (1 + REVEAL_BOOST[k.rank - 1] / 100))}, as if unhurt`;
     case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame')}`;
     case 'ensnare': return `Thorns ${hit('thorns')}, turns ${power('swap')}% of a blow`;
@@ -1123,6 +1129,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
   let sheltered = 0; // the Shelter rune: how much weaker the boss's attack is this turn
   let chilled = false; // Freeze or Gust on a braced boss: its attack is only halved
+  const shown = b.boost; // Reveal's bonus before you act
   // What one spell does. A fused spell does this twice, once for each half.
   const work = (action: Spell) => {
     const rank = knownOf(held, action)?.rank ?? 1;
@@ -1140,7 +1147,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (b.braced > 0) chilled = true;
       else cancelled = true;
     } else if (action === 'gust') {
-      hitBoss(n, action, true);
+      const storm = stormed(held);
+      if (storm) events.push({ type: 'pair', key: 'tempest' });
+      hitBoss(n + storm, action, true, storm > 0);
       if (b.burn.turns > 0 && paired(held, 'backdraft')) {
         events.push({ type: 'pair', key: 'backdraft' });
         b.burn = { turns: BURN_TURNS, power: fanned(b, held) };
@@ -1306,7 +1315,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         if (b.hp > 0 && turned > 0) {
           const snares = b.thorns.turns > 0 && paired(held, 'ensnare');
           if (snares) events.push({ type: 'pair', key: 'ensnare' });
-          hitBoss(Math.round(turned * (snares ? ENSNARE_HIT : 1)), 'swap', false, snares);
+          const pulls = trioed(held, 'puppeteer');
+          // Fused with Tame, the bite that comes first doesn't cost Swap the bonus.
+          if (pulls && action === 'swap' && held.some((k) => k.key === 'swap' && k.with === 'tame')) b.boost = Math.max(b.boost, shown);
+          if (pulls && b.boost > 0) events.push({ type: 'pair', key: 'puppeteer' });
+          hitBoss(Math.round(turned * (snares ? ENSNARE_HIT : 1)), 'swap', pulls, snares);
         }
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });

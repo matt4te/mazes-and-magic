@@ -140,6 +140,7 @@ const SNARE_TIMES = 2; // how much longer the brambles hold it, with Ensnare
 const ROOTED: Kind[] = ['gargoyle', 'ratKing']; // nothing moves these
 const QUAKE_NEAR = 3; // steps it reaches, counted straight through walls
 const QUAKE_FAR = 5; // from rank 5
+const EVERY_WAY: Dir[] = ['N', 'E', 'S', 'W'];
 const FLARE_ASIDE = 3; // steps its light goes into side passages, from rank 5
 const DAWN_REACH = 12; // walking steps Daybreak's light goes when fused, round every bend
 const UNDEAD: Kind[] = ['skeleton', 'ghost', 'necromancer']; // it turns these to dust
@@ -158,6 +159,7 @@ const AFTERSHOCK_REACH = 2; // walking steps
 const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
 const SWEEP_MS = 70; // between one enemy felled by the Avalanche or Reaper trio and the next
+const STRINGS_SWIPES = 10; // how long Swap and Tame reach through walls after Reveal, with the Puppeteer trio
 const WILDFIRE_REACH = 2; // steps the Wildfire trio's fire spreads
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
@@ -721,8 +723,11 @@ export class MazeScene extends Phaser.Scene {
   private wardBubble!: Phaser.GameObjects.Arc;
   private decoy: { x: number; y: number; left: number; arm: number; img: Phaser.GameObjects.Image } | null = null; // left: ms. arm: ms until a fused one can go off
   private mark: { x: number; y: number; jumps: number; free?: boolean; img: Phaser.GameObjects.Image } | null = null; // where Recall takes you (free: a Blink left it, by the Phantom trio)
+  private blowing: Spell | null = null; // you tapped one that throws monsters every way mid-glide: it goes off as soon as you stop
   private recalling = false; // you tapped it mid-glide: jump as soon as you stop
   private trueSight = 0; // swipes left of seeing every enemy
+  private strings = 0; // swipes left of the Puppeteer trio's reach
+  private stringsText!: Phaser.GameObjects.Text;
   private sightText!: Phaser.GameObjects.Text;
   private closePage?: () => void; // set while "Your build" or "How to play" is open over the pause menu
   private emberGlides = 0; // glides still to leave fire
@@ -903,11 +908,12 @@ export class MazeScene extends Phaser.Scene {
     this.torchLeft = lit >= 2 || this.hero === 'emberRogue' || this.under('purse') || (lit === 1 && this.level === this.startFloor) ? this.torchSwipes() : 0;
     this.wardLeft = 0;
     this.emberGlides = 0;
-    this.trueSight = 0;
+    this.trueSight = this.strings = 0;
     this.decoy = null;
     this.pets = [];
     this.mark = null;
     this.recalling = false;
+    this.blowing = null;
     this.fires = new Map();
     this.thorns = new Map();
     this.webs = new Map();
@@ -1114,6 +1120,7 @@ export class MazeScene extends Phaser.Scene {
     this.emberText = timer(spellInfo('ember').text);
     this.drainText = timer(spellInfo('drain').text);
     this.sightText = timer(pairInfo('trueSight').text);
+    this.stringsText = timer(comboInfo('puppeteer').text);
     this.lampText = timer('#ffd98a');
     this.kitText = timer('#b9d977');
 
@@ -1303,6 +1310,11 @@ export class MazeScene extends Phaser.Scene {
     if (this.here >= MEET_FROM_MS && this.greet()) return;
     if (this.hold) this.hold.ms += ms;
     this.spotted ||= this.dangerInView();
+    if (this.blowing && !this.moving) {
+      const s = this.blowing;
+      this.blowing = null;
+      this.tapSpell(s);
+    }
     if (!this.moving && !this.recalling) {
       const d = this.kept;
       this.kept = null;
@@ -1669,6 +1681,7 @@ export class MazeScene extends Phaser.Scene {
       [this.drainText, 'Drain', this.drainLeft],
       [this.emberText, 'Ember', this.emberGlides],
       [this.sightText, 'Sight', this.trueSight],
+      [this.stringsText, 'Strings', this.strings],
       [this.lampText, 'Light stolen', this.lampThief ? 1 : 0],
       [this.kitText, 'Trap kit', this.kit],
     ];
@@ -1891,6 +1904,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.paused = on;
     this.recalling = false;
+    this.blowing = null;
     if (on) {
       this.forget();
       const p = this.input.activePointer;
@@ -1954,7 +1968,7 @@ export class MazeScene extends Phaser.Scene {
     const all = this.strangers();
     this.sprung = [];
     if (!all.length) return false;
-    const { recalling, kept } = this;
+    const { recalling, blowing, kept } = this;
     this.setFrozen(true);
     this.kept = kept; // a card swallows nothing, but a run ends here
     this.spentFinger = null; // it can still finish a swipe, and a card only closes for a new tap
@@ -1965,6 +1979,7 @@ export class MazeScene extends Phaser.Scene {
       this.setFrozen(false);
       this.kept = kept;
       this.recalling = recalling;
+      this.blowing = blowing;
       this.invulnUntil = Math.max(this.invulnUntil, this.time.now + MEET_GRACE_MS);
     });
     return true;
@@ -2229,7 +2244,7 @@ export class MazeScene extends Phaser.Scene {
       e.img.setVisible(true).setDepth(DEPTH_ENEMY).setAlpha(1);
       return;
     }
-    const seen = this.trueSight > 0 || this.watching || e.shown > 0 || e.loot > 0;
+    const seen = this.trueSight > 0 || this.onString(e) || this.watching || e.shown > 0 || e.loot > 0;
     e.img.setVisible(near || seen);
     if (!near && seen) {
       e.img.setDepth(DEPTH_FX).setAlpha(e.shown > 0 ? 0.9 : 0.6); // through the fog: True Sight or a watcher's scroll (even a rogue in hiding), or a necromancer at work
@@ -2243,6 +2258,11 @@ export class MazeScene extends Phaser.Scene {
 
   private steps(e: Enemy) {
     return Math.abs(e.x - this.px) + Math.abs(e.y - this.py);
+  }
+
+  // Straight that way or any other, with the Puppeteer trio at work: you see it, and Swap and Tame reach it.
+  private onString(e: Enemy) {
+    return this.strings > 0 && (e.x === this.px || e.y === this.py || (e.stepping && (e.fx === this.px || e.fy === this.py)));
   }
 
   private enemyInSight(e: Enemy) {
@@ -2290,7 +2310,7 @@ export class MazeScene extends Phaser.Scene {
   // A monster's sound, only while you can see it: otherwise it would give away what's in the fog.
   private cue(e: Enemy, sound: Sound) {
     // One that only a watcher's scroll shows stays silent, or the whole floor would be heard at once.
-    if (e.img.visible && (this.enemyInSight(e) || this.trueSight > 0 || e.shown > 0)) play(sound);
+    if (e.img.visible && (this.enemyInSight(e) || this.trueSight > 0 || this.onString(e) || e.shown > 0)) play(sound);
   }
 
   // Called every frame for each enemy that isn't mid-step.
@@ -2495,7 +2515,7 @@ export class MazeScene extends Phaser.Scene {
       e.wait = TREASURE_START_MS;
       e.hunt = this.quarry();
     } else if (e.hunt && !seen && !this.walkDistances(this.quarry().x, this.quarry().y, TREASURE_CLEAR - 1).has(`${e.x},${e.y}`)) e.hunt = null;
-    if (seen || this.treasureLost < 0 || this.trueSight > 0 || this.chill > 0) return;
+    if (seen || this.treasureLost < 0 || this.trueSight > 0 || this.onString(e) || this.chill > 0) return;
     this.treasureLost += delta;
     if (this.treasureLost < TREASURE_LOST_MS) return;
     this.takeAway(e);
@@ -4881,6 +4901,11 @@ export class MazeScene extends Phaser.Scene {
           }
         }
       }
+      if (this.strings > 0) {
+        this.strings--;
+        this.layoutTimers();
+        if (this.strings === 0) for (const e of this.enemies) this.showEnemy(e);
+      }
       if (burning) {
         this.emberGlides--;
         this.layoutTimers();
@@ -5221,8 +5246,8 @@ export class MazeScene extends Phaser.Scene {
     else if (s === 'blink') this.castBlink(d);
     else if (s === 'lightning' && this.fused('firestorm')) this.castFirestorm(d);
     else if (s === 'lightning') this.castLightning(d);
-    else if (s === 'gust' && this.fused('backdraft')) this.castBackdraft(d);
-    else if (s === 'gust') this.castGust(d);
+    else if (s === 'gust' && this.fused('backdraft')) this.castBackdraft([d]);
+    else if (s === 'gust') this.castGust([d]);
     else if (s === 'tame') this.castTame(d);
     else if (s === 'swap') this.castSwap(d);
     else if (s === 'flare') this.castFlare(d);
@@ -5378,7 +5403,19 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const fusion = this.fusionOn(s);
-    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame' || s === 'swap' || s === 'flare') {
+    // The Tempest trio blows every way, so there's nothing to aim. What it throws would meet you mid-glide, so it waits until you stop.
+    const sweeps = this.halves(s).includes('gust') && fusion !== 'landslide' && trioed(this.spells, 'tempest');
+    if ((sweeps || fusion === 'landslide') && this.moving) {
+      this.armed = null;
+      this.blowing = s;
+      this.forget();
+    } else if (sweeps) {
+      this.armed = null;
+      const had = this.spends;
+      if (fusion === 'backdraft') this.castBackdraft(EVERY_WAY);
+      else this.castGust(EVERY_WAY);
+      if (this.spends === had) play('deny');
+    } else if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame' || s === 'swap' || s === 'flare') {
       this.armed = this.armed === s ? null : s;
       this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
@@ -5730,9 +5767,10 @@ export class MazeScene extends Phaser.Scene {
     const sees = paired(this.spells, 'trueSight');
     const fused = this.fused('trueSight');
     const beams = new Map<string, number>();
-    if (paired(this.spells, 'daybreak')) for (const d of ['N', 'E', 'S', 'W'] as Dir[]) for (const [key, far] of this.shineDown(d)) beams.set(key, Math.min(far, beams.get(key) ?? Infinity));
+    if (paired(this.spells, 'daybreak')) for (const d of EVERY_WAY) for (const [key, far] of this.shineDown(d)) beams.set(key, Math.min(far, beams.get(key) ?? Infinity));
     const dawns = !this.litInVain(beams);
-    if (this.exitMarked && !fused && !dawns && (!sees || this.trueSight > 0)) {
+    const strings = this.needsStrings();
+    if (this.exitMarked && !fused && !dawns && !strings && (!sees || this.trueSight > 0)) {
       this.flashHint(beams.size ? 'It\'s lit already, and nobody\'s there' : sees ? 'You already see everything' : 'The exit is already marked', '#7bdff2');
       return;
     }
@@ -5748,12 +5786,26 @@ export class MazeScene extends Phaser.Scene {
       this.floatPair('trueSight', this.player);
       for (const e of this.enemies) this.showEnemy(e);
     }
+    if (trioed(this.spells, 'puppeteer')) this.pullStrings(Number(sees) + Number(dawns));
     if (fused) {
       this.judging = true;
       this.flashHint('Now tap it again and swipe to strike', this.lookOf('banish').text, 2600);
       this.refreshSpellBar();
     }
     this.markExit();
+  }
+
+  /** Whether Reveal would start the Puppeteer trio's reach now. */
+  private needsStrings() {
+    return this.strings === 0 && trioed(this.spells, 'puppeteer');
+  }
+
+  // Swap and Tame reach through walls for a while. `names`: how many pairs have just been named over you.
+  private pullStrings(names: number) {
+    this.strings = STRINGS_SWIPES;
+    this.layoutTimers();
+    this.floatPair('puppeteer', { x: this.player.x, y: this.player.y - names * this.cell * 0.6 });
+    for (const e of this.enemies) this.showEnemy(e);
   }
 
   private markExit() {
@@ -5970,15 +6022,20 @@ export class MazeScene extends Phaser.Scene {
     return this.enemies.filter((e) => !e.dead && !e.banished && far(e) > 0).sort((a, b) => far(a) - far(b));
   }
 
-  // The first enemies down the corridor, up to `max`. Only ones in sight count, unless you can hit them through the fog.
-  private enemiesInLine(d: Dir, max: number, throughFog = false) {
+  // What Swap and Tame can reach that way: the Puppeteer trio goes through walls and fog.
+  private inReach(d: Dir) {
+    return (this.strings > 0 ? this.enemiesBeyond(d) : this.enemiesInLine(d, Infinity)).filter((e) => !e.banished);
+  }
+
+  // The first enemies down the corridor, up to `max`. Only ones in sight count, unless you can hit them through the fog. `lit`: what Flare lit counts as well.
+  private enemiesInLine(d: Dir, max: number, throughFog = false, lit = false) {
     let x = this.px;
     let y = this.py;
     const found: Enemy[] = [];
     while (found.length < max && this.open[y][x].has(d)) {
       x += DELTA[d][0];
       y += DELTA[d][1];
-      if (!this.sight.has(`${x},${y}`) && !throughFog) break;
+      if (!this.sight.has(`${x},${y}`) && !throughFog && !(lit && this.flared.has(`${x},${y}`))) break;
       const e = this.enemies.find((o) => !o.dead && (!o.hidden || throughFog) && !found.includes(o) && ((o.x === x && o.y === y) || (o.stepping && o.fx === x && o.fy === y)));
       if (e) found.push(e);
     }
@@ -6091,40 +6148,52 @@ export class MazeScene extends Phaser.Scene {
 
   // Blows every enemy in sight that way down the corridor. Fire, spikes, a vent or another monster in the way kills them, and at rank 5
   // so does a wall; the rest land dazed. With the Backdraft pair it carries fire along: from the first flames in its way, or from you if Ember is lit.
-  private castGust(d: Dir) {
-    const targets = this.enemiesInLine(d, Infinity).filter((e) => !e.banished);
-    const line = this.lineFrom(this.px, this.py, d).slice(1);
+  // The Tempest trio blows every way at once, down what Flare has lit too, and nothing stops short.
+  private castGust(ways: Dir[]) {
+    const storm = ways.length > 1;
     const fans = paired(this.spells, 'backdraft');
     const lit = fans && this.emberGlides > 0;
-    const from = !fans ? -1 : lit ? 0 : line.findIndex((c) => this.fires.has(`${c.x},${c.y}`));
-    const carried = from < 0 ? [] : line.slice(from).filter((c) => !this.isDoor(c.x, c.y) && !this.glasses.has(`${c.x},${c.y}`));
-    const spreads = carried.some((c) => !this.fires.has(`${c.x},${c.y}`));
-    if (!targets.length && !spreads) {
-      this.flashHint(fans ? 'No enemy or fire in sight that way' : 'No enemy in sight that way', spellInfo('gust').text);
+    const gusts = ways.map((d) => {
+      const line = this.lineFrom(this.px, this.py, d).slice(1);
+      const from = !fans ? -1 : lit ? 0 : line.findIndex((c) => this.fires.has(`${c.x},${c.y}`));
+      const carried = from < 0 ? [] : line.slice(from).filter((c) => !this.isDoor(c.x, c.y) && !this.glasses.has(`${c.x},${c.y}`));
+      return { d, line, carried, targets: this.enemiesInLine(d, Infinity, false, storm).filter((e) => !e.banished) };
+    });
+    const burning = gusts.flatMap((g) => g.carried);
+    const spreads = burning.some((c) => !this.fires.has(`${c.x},${c.y}`));
+    if (!gusts.some((g) => g.targets.length) && !spreads) {
+      const where = storm ? 'any way' : 'that way';
+      this.flashHint(fans ? `No enemy or fire in sight ${where}` : `No enemy in sight ${where}`, spellInfo('gust').text);
       return;
     }
     this.spend('gust');
     this.moving = true;
-    this.windStreaks(line);
+    for (const { line } of gusts) this.windStreaks(line);
+    if (storm) {
+      shake(this, 260, 0.007);
+      this.floatPair('tempest', { x: this.player.x, y: this.player.y - this.cell * 0.6 }); // over a pair's name
+    }
     if (spreads) {
       play('burn');
-      for (const c of carried) this.ignite(c.x, c.y);
+      for (const c of burning) this.ignite(c.x, c.y);
       this.floatPair('backdraft', this.player);
       if (lit) {
         this.emberGlides--;
         this.layoutTimers();
       }
     }
-    const [dx, dy] = DELTA[d];
-    const along = (x: number, y: number) => (x - this.px) * dx + (y - this.py) * dy;
-    const inLine = (x: number, y: number) => (dx ? y === this.py : x === this.px) && along(x, y) > 0;
-    const flights = targets.map((e) => {
-      const at = inLine(e.x, e.y) ? { x: e.x, y: e.y } : { x: e.fx, y: e.fy };
-      return { e, at, d, order: along(at.x, at.y) };
+    const flights = gusts.flatMap(({ d, targets }) => {
+      const [dx, dy] = DELTA[d];
+      const along = (x: number, y: number) => (x - this.px) * dx + (y - this.py) * dy;
+      const inLine = (x: number, y: number) => (dx ? y === this.py : x === this.px) && along(x, y) > 0;
+      return targets.map((e) => {
+        const at = inLine(e.x, e.y) ? { x: e.x, y: e.y } : { x: e.fx, y: e.fy };
+        return { e, at, d, order: along(at.x, at.y) };
+      });
     });
     // With Landslide, nothing that was already stunned survives a crash.
     const doomed = new Set(paired(this.spells, 'landslide') ? this.enemies.filter((e) => e.stunned > 0) : []);
-    if (this.fling(flights, this.power('gust'), doomed, 'gust', GUST_DAZE_MS)) this.floatPair('landslide', this.player);
+    if (this.fling(flights, storm ? Infinity : this.power('gust'), doomed, 'gust', GUST_DAZE_MS)) this.floatPair('landslide', this.player);
   }
 
   // Sends monsters flying, up to `far` cells each. Traps on the way kill them, and so does crashing into each other, or into a wall at Gust's
@@ -6306,9 +6375,13 @@ export class MazeScene extends Phaser.Scene {
   // Fused with Gust: everything near flies away from you until it hits something, and dies of it.
   private castLandslide() {
     const reach = this.quakeReach();
-    const caught = this.shaken(reach);
+    // The Tempest trio throws what stands in Flare's light as well.
+    const lit = trioed(this.spells, 'tempest') ? this.litUp(new Map([...this.flared].map((key) => [key, 0]))) : [];
+    const near = this.shaken(reach);
+    const caught = [...new Set([...near, ...lit])];
     const look = this.lookOf('quake');
     this.spend('quake');
+    if (caught.length > near.length) this.floatPair('tempest', { x: this.player.x, y: this.player.y - this.cell });
     this.rumble(reach, look.color);
     this.floatText(this.player.x, this.player.y - this.cell * 0.4, `${look.name}!`, look.text);
     this.tellShaken(caught.length, 'caught');
@@ -6403,7 +6476,7 @@ export class MazeScene extends Phaser.Scene {
     const look = this.lookOf('flare');
     const cells = this.walkDistances(this.px, this.py, DAWN_REACH, false, true);
     cells.delete(`${this.px},${this.py}`);
-    if (this.exitMarked && this.litInVain(cells)) {
+    if (this.exitMarked && this.litInVain(cells) && !this.needsStrings()) {
       this.flashHint('It\'s lit already, and nobody\'s there', look.text);
       return;
     }
@@ -6412,16 +6485,17 @@ export class MazeScene extends Phaser.Scene {
     this.cameras.main.flash(300, 255, 226, 122);
     const n = this.shine(cells, look.color, true);
     this.markExit();
+    if (trioed(this.spells, 'puppeteer')) this.pullStrings(1);
     this.flashHint(n ? `${n} monster${n === 1 ? '' : 's'} caught in the light` : 'Nothing there to dazzle', look.text);
   }
 
   // You and the first enemy in sight that way trade places. It lands dazed, or dead if you stood somewhere deadly. Rank 5 dazes the rest of the line.
   private castSwap(d: Dir) {
     const look = this.lookOf('swap');
-    const line = this.enemiesInLine(d, Infinity).filter((o) => !o.banished && !o.prey);
+    const line = this.inReach(d).filter((o) => !o.prey);
     const [e] = line;
     if (!e || ROOTED.includes(e.kind) || e.rising > 0) {
-      this.flashHint(e ? 'That one won\'t budge' : 'No enemy in sight that way', look.text);
+      this.flashHint(e ? 'That one won\'t budge' : this.strings > 0 ? 'Nothing stands in that line' : 'No enemy in sight that way', look.text);
       return;
     }
     // Mid-step it can be half round a corner: then you get the cell it's leaving, which is the one in line.
@@ -6529,14 +6603,15 @@ export class MazeScene extends Phaser.Scene {
 
   // Fused with Ember: a wall of fire rolls down the corridor. It goes straight on while it can, and at a wall turns every way that's open.
   // It kills whatever it meets, and the cells behind it burn.
-  private castBackdraft(d: Dir) {
+  private castBackdraft(ways: Dir[]) {
     type Front = { x: number; y: number; d: Dir };
     const free = ({ x, y }: { x: number; y: number }, way: Dir) => {
       const [nx, ny] = [x + DELTA[way][0], y + DELTA[way][1]];
       return this.open[y][x].has(way) && !this.isNpc(nx, ny) && !this.isDoor(nx, ny) && !this.glasses.has(`${nx},${ny}`);
     };
     const look = this.lookOf('gust');
-    if (!free({ x: this.px, y: this.py }, d)) {
+    const starts = ways.filter((d) => free({ x: this.px, y: this.py }, d));
+    if (!starts.length) {
       this.flashHint('There\'s a wall in the way', look.text);
       return;
     }
@@ -6574,7 +6649,8 @@ export class MazeScene extends Phaser.Scene {
       this.time.delayedCall(ROLL_CELL_MS, () => roll(next, left - 1));
     };
     shake(this, 200, 0.006);
-    roll([{ x: this.px, y: this.py, d }], ROLL_REACH);
+    if (ways.length > 1) this.floatPair('tempest', { x: this.player.x, y: this.player.y - this.cell * 0.6 });
+    roll(starts.map((d) => ({ x: this.px, y: this.py, d })), ROLL_REACH);
   }
 
   // The enemy fewest steps from a cell, and the way there.
@@ -6796,10 +6872,10 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint(bound ? 'Your pack is still with you' : 'Your pet is still with you', look.text);
       return;
     }
-    const line = this.enemiesInLine(d, Infinity).filter((e) => !e.banished);
+    const line = this.inReach(d);
     const targets = line.filter((e) => this.tameable(e)).slice(0, room);
     if (!targets.length) {
-      this.flashHint(line.length ? 'That one can\'t be tamed' : 'No enemy in sight that way', look.text);
+      this.flashHint(line.length ? 'That one can\'t be tamed' : this.strings > 0 ? 'Nothing stands in that line' : 'No enemy in sight that way', look.text);
       return;
     }
     this.spend('tame');
@@ -8026,7 +8102,7 @@ export class MazeScene extends Phaser.Scene {
 
   // What spells that lost their button had going on, which nothing could finish.
   private forgetCasts(gone: Spell[]) {
-    this.armed = null;
+    this.armed = this.blowing = null;
     if (gone.includes('recall')) {
       this.mark?.img.destroy();
       this.mark = null;
