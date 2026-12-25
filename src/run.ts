@@ -18,7 +18,7 @@ import { dropDeepRuns, entryOf, logRun } from './history';
 import { matching } from './power';
 import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
 import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
-import { askedMode, practising, store } from './store';
+import { askedMode, askedOutcast, practising, store } from './store';
 import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
@@ -88,6 +88,7 @@ export const outcastZone = (floor: number) => Math.floor((floor - 1) / OUTCAST_F
 
 /** Picks his floor among those left in this stretch, but not `avoid`, the Runesmith's. Never floor 1. */
 export function placeOutcast(level: number, avoid = 0): OutcastSpot {
+  if (askedOutcast !== null) return { floor: Math.max(2, level), game: pickGame(), played: false };
   const first = Math.max(2, level);
   const last = (outcastZone(level) + 1) * OUTCAST_FLOORS;
   const all = Array.from({ length: last - first + 1 }, (_, i) => first + i);

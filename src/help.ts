@@ -341,6 +341,8 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'door' }, label: 'Lights Out', color: '#d9a6ff', text: 'One of his games. Study a small maze for 3 seconds, then swipe to the exit in the dark. Touch a wall and you lose.', indent: true },
           { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
           { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
+          { icon: { sprite: 'cheese' }, label: 'Rat Race', color: '#d9a6ff', text: 'The fourth. You and his rat start in opposite corners of a maze, equally far from a cheese. Get there first. Walls only slow you down.', indent: true },
+          { icon: { sprite: 'firefly' }, label: 'Fireflies', color: '#d9a6ff', text: 'The fifth. Tap 12 fireflies in 15 seconds. A sting from a striped wasp costs 3 of those seconds.', indent: true },
         ],
       },
     ],

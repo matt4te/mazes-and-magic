@@ -29,7 +29,7 @@ import { openChest, prizeRow } from '../chestMenu';
 import { ARENA_HEARTS, arenaSpells } from '../arena';
 import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
-import { practising, store } from '../store';
+import { askedOutcast, practising, store } from '../store';
 import { SWIPE, SwipeReader } from '../swipe';
 import { markPlayed } from '../games';
 import type { HoardVisit } from './HoardScene';
@@ -775,7 +775,7 @@ export class MazeScene extends Phaser.Scene {
     this.cleared = data.cleared ?? 0;
     this.beaten = data.beaten ?? 0;
     this.bets = data.bets ?? 0;
-    const kept = data.outcast && outcastZone(data.outcast.floor) === outcastZone(this.level) ? { ...data.outcast } : undefined;
+    const kept = data.outcast && (askedOutcast === null ? outcastZone(data.outcast.floor) === outcastZone(this.level) : data.outcast.floor === this.level) ? { ...data.outcast } : undefined;
     this.smithSpot = smithFor(this.level, data.smith, kept?.floor ?? 0);
     this.spot = this.deep ? noOutcast() : (kept ?? placeOutcast(this.level, this.smithSpot.floor));
     this.twinsSpot = twinsFor(this.level, data.twins, [this.smithSpot.floor, this.spot.floor, data.vault?.floor ?? 0], this.deep);
@@ -1153,6 +1153,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
     else this.announce();
+    if (askedOutcast !== null && this.outcast) this.time.delayedCall(700, () => this.openBet()); // that clock stops while cards or messages are open
 
     this.input.on('pointerdown', () => (this.early = !this.meeting?.lit));
     const read = (p: Phaser.Input.Pointer, lifted: boolean) => {

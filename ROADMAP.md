@@ -691,7 +691,7 @@ Variety
 | 12 | Frost Queen | Do the same thing again within 2 turns and she freezes it for 3 turns. A frozen weapon still hits for half |
 | 15 | Magma Wyrm | Dives under the lava for 2 turns, where only burning reaches him, then erupts and is weak for 2 turns |
 
-- [ ] Two more Outcast games. Rat race: swipe through a small maze before his rat gets through its own. Fireflies: tap 12 in 15 seconds, but not the wasps. No sliding puzzles: the Binding didn't click
+- [x] Two more Outcast games. Rat Race: you and his rat start in opposite corners of one maze, and the first to the cheese wins. Fireflies: tap 12 in 15 seconds, and a wasp costs 3 seconds. No sliding puzzles: the Binding didn't click
 - [x] Redesign Bunny Girl (then Moon Girl), who looked too much like Sailor Moon: a white rabbit hood, a crescent moon for a bow and a quiver on her back
 - [x] New looks for the first two, close to the old ones. Broom Rider: highlights, windswept hair and a red scarf. Wizard: highlights, a crooked hat, a red scarf and a blue crystal on his staff
 - [x] A new look for Moose, close to the old one: highlights, a crooked hat, a fluffier chest and a red cape

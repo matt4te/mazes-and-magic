@@ -356,6 +356,22 @@ export const SOUNDS = {
     for (const at of [0, 0.09]) noise(o, { f: 3200, to: 700, at, len: 0.07, vol: 0.75 });
     noise(o, { f: 1500, to: 200, at: 0.22, len: 0.35, vol: 0.4 }); // and crumbles
   },
+  // The Outcast's rat: a sniff on the way, and the cheese going down.
+  sniff: (o) => {
+    for (const at of [0, 0.13]) noise(o, { f: 2600, to: 3800, type: 'bandpass', q: 2, at, len: 0.07, vol: 0.22, attack: 0.03 });
+  },
+  munch: (o) => {
+    for (const at of [0, 0.15, 0.3]) {
+      noise(o, { f: 1900 * vary(), to: 600, at, len: 0.08, vol: 0.5 });
+      tone(o, { f: 210, to: 120, at, type: 'triangle', len: 0.07, vol: 0.22 });
+    }
+  },
+  // A firefly caught: `n` is how many you had, and each rings a little higher.
+  firefly: (o, n) => run(o, [784, 1175].map((f) => f * 2 ** (Math.min(n, 12) / 12)), 0.05, { type: 'triangle', len: 0.18, vol: 0.18 }),
+  sting: (o) => {
+    tone(o, { f: 210, to: 260, type: 'sawtooth', len: 0.2, vol: 0.2 });
+    tone(o, { f: 1700, to: 500, at: 0.12, type: 'square', len: 0.12, vol: 0.12 });
+  },
   // A gargoyle drags itself a step closer.
   scrape: (o) => {
     noise(o, { f: 900 * vary(), to: 420, type: 'bandpass', q: 3, len: 0.24, vol: 0.6, attack: 0.05 });

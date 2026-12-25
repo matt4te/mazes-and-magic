@@ -20,12 +20,12 @@ const STUDY_MS = 3000;
 const STEP_MS = 70; // per cell
 const AREA = { x: 360, y: 690, w: 600, h: 800 }; // the board fits inside this
 
-type Cell = { x: number; y: number };
-type Open = Set<Dir>[][];
-const DIRS = Object.keys(DELTA) as Dir[];
+export type Cell = { x: number; y: number };
+export type Open = Set<Dir>[][];
+export const DIRS = Object.keys(DELTA) as Dir[];
 
 // Where a swipe takes you, cell by cell: on to a wall, a side opening or the exit, as in the real maze.
-function glide(open: Open, from: Cell, d: Dir, exit: Cell) {
+export function glide(open: Open, from: Cell, d: Dir, exit: Cell) {
   const path: Cell[] = [];
   let { x, y } = from;
   while (open[y][x].has(d)) {

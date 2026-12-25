@@ -1,11 +1,13 @@
 // The Outcast's games, and which one comes next. You see them all before any repeats, even across runs.
+import { FIREFLIES } from './fireflies';
 import { KNIFE_DANCE } from './knifeDance';
 import { LIGHTS_OUT } from './lightsOut';
 import { Minigame } from './minigame';
-import { store } from './store';
+import { RAT_RACE } from './ratRace';
+import { askedOutcast, store } from './store';
 import { THREE_SKULLS } from './threeSkulls';
 
-export const GAMES = { lightsOut: LIGHTS_OUT, threeSkulls: THREE_SKULLS, knifeDance: KNIFE_DANCE } satisfies Record<string, Minigame>;
+export const GAMES = { lightsOut: LIGHTS_OUT, threeSkulls: THREE_SKULLS, knifeDance: KNIFE_DANCE, ratRace: RAT_RACE, fireflies: FIREFLIES } satisfies Record<string, Minigame>;
 export type GameKey = keyof typeof GAMES;
 
 const KEYS = Object.keys(GAMES) as GameKey[];
@@ -23,6 +25,8 @@ function played(): GameKey[] {
 }
 
 export function pickGame(): GameKey {
+  const asked = KEYS.find((k) => k.toLowerCase() === askedOutcast?.toLowerCase());
+  if (asked) return asked;
   const seen = played();
   const fresh = KEYS.filter((k) => !seen.includes(k));
   const from = fresh.length ? fresh : KEYS;
