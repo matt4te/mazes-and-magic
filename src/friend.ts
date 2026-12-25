@@ -24,6 +24,7 @@ type FriendInfo = {
   later: string; // "Not now"
   follow: string;
   scared: string;
+  down: string; // you're about to go down without them: by the exit or a ladder, or only a ladder for one who leads
   leave: string; // you took the exit or a ladder with them behind you
   bye: string; // said at the entrance
   gone: string;
@@ -47,6 +48,7 @@ const INFO: Record<Friend, FriendInfo> = {
     later: '"Fine. I\'ll find something to hit."',
     follow: 'Petra charges! Stay close',
     scared: 'Petra is long gone. Maybe next run',
+    down: '"A ladder? Boring!\nThe exit\'s this way!"',
     leave: 'You left Petra behind. Maybe next run',
     bye: '"You kept up! Nobody ever keeps up.\nNext time, I\'m coming with you."',
     gone: 'Petra kicks the door open and marches out',
@@ -67,6 +69,7 @@ const INFO: Record<Friend, FriendInfo> = {
     later: '"Fine. I was about to nap anyway."',
     follow: 'Moose follows, at his own pace',
     scared: 'Moose hisses and bolts! Maybe next run',
+    down: '"That\'s down. I said out.\nYou\'re not leaving me here, are you?"',
     leave: 'Moose won\'t go any deeper. Maybe next run',
     bye: '"I knew the way all along.\nYou did well, though. For a human."',
     gone: 'Moose trots off, tail high',
@@ -86,6 +89,7 @@ const INFO: Record<Friend, FriendInfo> = {
     later: '"Take your time. I do."',
     follow: 'Gibbz follows. He calls this running',
     scared: 'Gibbz has had enough, and slips away! Maybe next run',
+    down: '"That\'s the wrong way.\nI may be slow, but I noticed."',
     leave: 'Gibbz won\'t go any deeper. Maybe next run',
     bye: '"Out already? What a rush.\nI may need a nap."',
     gone: 'Gibbz sets off up the hall. He\'ll be a while',
@@ -106,6 +110,7 @@ const INFO: Record<Friend, FriendInfo> = {
     later: '"No rush! I\'ll practice my scowl."',
     follow: 'Wick skips along behind you',
     scared: 'Wick shrieks and runs! Maybe next run',
+    down: '"Oh. You\'re going down?\nI was going to be so good at leaving."',
     leave: 'Wick won\'t go any deeper. Maybe next run',
     bye: '"Is that the way out? It\'s so bright!\nI\'m going to be so nice to everyone."',
     gone: 'Wick waves until he\'s out of sight',

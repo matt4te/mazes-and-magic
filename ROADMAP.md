@@ -735,8 +735,8 @@ Last
 ## Notes from Matt's next playthrough
 From 2026-12-25, agreed with Matt, in the order to build them.
 
-- [ ] Lost heroes can't always be led out. Since the new mazes, the entrance can be in the middle of a straight corridor, where a glide doesn't stop, and Moose, Gibbz and Wick only leave once you stand still on it. That's about 4 floors in 10 where Moose and Gibbz turn up. Glides stop at the entrance while someone is following you
-- [ ] With that fix: ask before you leave a floor with a lost hero following you, by the exit or by a ladder. Not with Petra, who wants you to take the exit
+- [x] Lost heroes can't always be led out. Since the new mazes, the entrance can be in the middle of a straight corridor, where a glide doesn't stop, and Moose, Gibbz and Wick only leave once you stand still on it. That's about 4 floors in 10 where Moose and Gibbz turn up. Glides stop at the entrance while someone is following you
+- [x] With that fix: ask before you leave a floor with a lost hero following you, by the exit or by a ladder. With Petra, only on a ladder: she wants you to take the exit
 - [ ] A more fun animation for Moose when you pick him on the title screen: he stalks a drifting spark, wiggles, pounces, misses and tumbles, then sits up and washes as if he'd meant it
 - [ ] The Twins come too early. They can first turn up on floors 11 to 13, when 0 to 45% of simulated runs have a pair ready, depending on upgrades (10 to 50% on floor 16). If you have nothing to fuse, they give you something instead, with no game to play: a new spell that makes a pair with one you hold, or a rank for a spell in a pair you hold. "This will come in handy if we meet deeper in the maze!" They still come along until you're ready to fuse. To settle: whether the gift is once a run, and where a new spell goes when your slots are full
 - [ ] Cursed chests: Matt turns every one down. Three in four roll a spell rank or a heal first, for a curse that lasts three floors. No more heals, a choice of two better prizes (a relic, or two ranks on one spell), and curses with an upside, such as monsters that notice you from farther but pay double
