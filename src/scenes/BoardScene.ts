@@ -15,6 +15,7 @@ const ROWS_TOP = 312;
 const ROW_H = 152;
 const ROW_GAP = 12;
 const SURE_MS = 3000; // a purchase takes a second tap within this long
+const PER_PAGE = 10; // spells on one page of the picker
 const SHARD_TEXT = '#9be8ff';
 
 export class BoardScene extends Phaser.Scene {
@@ -22,6 +23,7 @@ export class BoardScene extends Phaser.Scene {
   private sure: string | null = null; // the upgrade waiting for its second tap
   private sureTimer?: Phaser.Time.TimerEvent;
   private slot: number | null = null; // the spell picker's chosen slot; null while it's closed
+  private page = 0; // of the spells to pick from
   private view?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -168,6 +170,7 @@ export class BoardScene extends Phaser.Scene {
     this.disarm();
     const changed = startSpells().findIndex((k, i) => k !== DEFAULTS[i]);
     this.slot = Math.max(0, changed);
+    this.page = 0;
     this.draw();
   }
 
@@ -202,25 +205,33 @@ export class BoardScene extends Phaser.Scene {
       this.draw();
     };
     const held = startSpells();
-    spellChoices().forEach((key, i) => {
+    const choices = spellChoices();
+    const pages = Math.ceil(choices.length / PER_PAGE);
+    choices.slice(this.page * PER_PAGE, (this.page + 1) * PER_PAGE).forEach((key, i) => {
       const sp = spellInfo(key);
       const x = i % 2 ? 530 : 190;
-      const y = 456 + Math.floor(i / 2) * 134;
+      const y = 454 + Math.floor(i / 2) * 148;
       const here = held.includes(key); // with one swap, the spell you already swapped in
+      const about = this.text(x - 96, 0, sp.about, 19, '#e9d8ff').setOrigin(0, 0).setWordWrapWidth(248).setLineSpacing(-2);
+      const top = y - (30 + about.height) / 2; // name and text together sit in the middle of the box
       parts.push(
-        this.box(x, y, 332, 126, sp.color, () => put(key)),
+        this.box(x, y, 332, 142, sp.color, () => put(key)),
         this.add.image(x - 126, y, iconKey(key)).setScale(3.2),
-        this.text(x - 88, y - 36, here ? `${sp.name} (chosen)` : sp.name, 25, sp.text).setFontStyle('bold'),
-        this.text(x - 88, y - 18, sp.about, 19, '#e9d8ff').setOrigin(0, 0).setWordWrapWidth(240).setLineSpacing(-2),
+        this.text(x - 96, top + 14, here ? `${sp.name} (chosen)` : sp.name, 25, sp.text).setFontStyle('bold'),
+        about.setY(top + 30),
       );
     });
-    parts.push(
-      ...this.button(195, 1190, 310, 84, 'Reset', 42, () => {
-        resetStartSpells();
-        this.draw();
-      }),
-      ...this.button(525, 1190, 310, 84, 'Done', 42, () => this.closePicker(), GOLD),
-    );
+    const reset = () => {
+      resetStartSpells();
+      this.draw();
+    };
+    const more = () => {
+      this.page = (this.page + 1) % pages;
+      this.draw();
+    };
+    if (pages > 1) parts.push(this.text(360, 1138, `Page ${this.page + 1} of ${pages}`, 24, '#cbbbe8', 0.5), ...this.button(360, 1206, 216, 84, 'More', 42, more));
+    const w = pages > 1 ? 216 : 310;
+    parts.push(...this.button(24 + w / 2, 1206, w, 84, 'Reset', 42, reset), ...this.button(696 - w / 2, 1206, w, 84, 'Done', 42, () => this.closePicker(), GOLD));
     return parts;
   }
 }
