@@ -51,11 +51,20 @@ export const runeInfo = (c: Carved) => (isDeep(c) ? DEEP_RUNES : RUNES).find((r)
 const isRune = (key: unknown): key is RuneKey => RUNES.some((r) => r.key === key);
 const isCarved = (c: unknown): c is Carved => typeof c === 'string' && isRune(c.replace(/\+$/, ''));
 
+// Fused spells that kill nothing by themselves, though a pair or trio with either half may.
+const PEACEFUL: Record<string, Spell> = { drain: 'hex', ward: 'recall', flare: 'hex', quake: 'freeze' };
+
 /** Whether a spell can kill in the maze, by itself or with the pairs you hold. Greed only goes on one that does. */
-export function kills(held: Known[], key: Spell) {
-  if (held.some((k) => k.key === key && k.with)) return !paired(held, 'siphon') || key !== 'drain'; // every fused spell but Siphon
+export function kills(held: Known[], key: Spell): boolean {
+  const joined = held.find((k) => k.key === key)?.with;
+  if (joined) return PEACEFUL[key] !== joined || killsAlone(held, key) || killsAlone(held, joined);
+  return killsAlone(held, key);
+}
+
+function killsAlone(held: Known[], key: Spell) {
   if (key === 'banish' || key === 'lightning' || key === 'ember' || key === 'gust' || key === 'tame') return true;
   if (key === 'thorns') return (held.find((k) => k.key === key)?.rank ?? 1) >= MAX_RANK;
+  if (key === 'blink') return paired(held, 'shadowstep');
   return (key === 'blast' && paired(held, 'shatter')) || (key === 'ward' && paired(held, 'bristle')) || (key === 'recall' && paired(held, 'aftershock'));
 }
 

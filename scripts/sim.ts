@@ -90,6 +90,14 @@ const SETS: Record<string, Spell[]> = {
   Daybreak: ['blast', 'ward', 'flare', 'reveal', 'ember', 'drain'],
   Tempest: ['blast', 'ward', 'gust', 'quake', 'flare', 'drain'], // holds Landslide too
   Puppeteer: ['blast', 'ward', 'reveal', 'swap', 'tame', 'ember'], // holds Familiar too
+  'Lightning Rod': ['blast', 'ward', 'lightning', 'decoy', 'reveal', 'drain'],
+  Homeward: ['freeze', 'ward', 'recall', 'drain', 'reveal', 'ember'], // the set Recall, in another order
+  Witchlight: ['blast', 'ward', 'hex', 'flare', 'lightning', 'reveal'], // no Ember, which would be the trio. Daybreak from the sixth slot
+  Shadowstep: ['blast', 'ward', 'blink', 'banish', 'ember', 'drain'],
+  Permafrost: ['blast', 'ward', 'freeze', 'quake', 'ember', 'drain'], // holds Shatter too
+  'Moth to the Flame': ['hex', 'flare', 'ember', 'ward', 'blast', 'freeze'], // holds Witchlight too
+  'Wild Hunt': ['tame', 'drain', 'gust', 'ward', 'blast', 'reveal'], // holds Blood Bond too
+  'Bait and Switch': ['lightning', 'decoy', 'swap', 'ward', 'blast', 'drain'], // holds Lightning Rod too
   Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
   Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
   'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight

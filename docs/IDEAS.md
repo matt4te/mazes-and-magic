@@ -30,6 +30,12 @@ From the review on 2026-12-24. These weren't picked for the roadmap, but Matt wa
 - 39. **Rank 5 choice (L):** pick one of two final forms per spell.
 - 40. **Spell challenges (S):** use a spell 100 times to unlock a new look for it.
 
+### More trios, to consider later
+Ranked, from the list Matt picked the first eight pairs and trios from (2026-12-25). They fit the rule in `docs/code/spells.md`: with all three, every spell is in exactly two trios.
+- **Dead Man's Switch (M):** Ward + Recall + Blast. When your ward blocks a hit, you jump to your mark and the spot you left explodes. Boss: your next Blast adds half of what Ward absorbed. Catch: it overlaps Homeward and Aftershock, and being moved without asking may annoy.
+- **Assassin (M):** Blink + Banish + Reveal. After Reveal, Blink reaches any monster in line, at any distance, and destroys it. Boss: a dodge after Reveal keeps Reveal's bonus. Catch: strong, but close to True Sight plus Shadowstep.
+- **Winterthorn (S):** Freeze + Quake + Thorns. Brambles grow under iced monsters and kill them when the ice melts. Boss: Thorns hits back 50% harder for 2 turns after Freeze. Catch: too close to Avalanche. Mostly there for balance.
+
 ## Reasons to come back
 - 44. **Shareable seeds (S, once runs are seeded):** send someone your exact run.
 - 45. **Challenge switches (M):** no trader, always dark, double champions. More shards for each one turned on.

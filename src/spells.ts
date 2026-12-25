@@ -54,8 +54,8 @@ export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
 
 // ---- Pairs ----
 
-// Two spells that do something extra while you hold both, whatever their ranks. `maze` and `battle` say what.
-export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish' | 'aftershock' | 'backdraft' | 'bloodBond' | 'familiar' | 'ensnare' | 'landslide' | 'daybreak';
+// Two spells that do something extra while you hold both, whatever their ranks. `maze` and `battle` say what. Every spell is in two.
+export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish' | 'aftershock' | 'backdraft' | 'bloodBond' | 'familiar' | 'ensnare' | 'landslide' | 'daybreak' | 'lightningRod' | 'homeward' | 'witchlight' | 'shadowstep' | 'permafrost';
 export type Pair = { key: PairKey; name: string; spells: [Spell, Spell]; text: string; maze: string; battle: string };
 
 export const PAIRS: Pair[] = [
@@ -72,6 +72,11 @@ export const PAIRS: Pair[] = [
   { key: 'ensnare', name: 'Ensnare', spells: ['swap', 'thorns'], text: '#c5f07a', maze: 'Brambles grow where the enemy you trade places with lands, and it stays dazed twice as long', battle: 'What Swap turns back hits 50% harder while Thorns is up' },
   { key: 'landslide', name: 'Landslide', spells: ['quake', 'gust'], text: '#e8dca0', maze: 'Stunned enemies die when Gust blows them into a wall or each other, even ogres', battle: 'While Gust recovers, it counts as two spells for Quake' },
   { key: 'daybreak', name: 'Daybreak', spells: ['reveal', 'flare'], text: '#ffe27a', maze: 'Reveal also sends a Flare down every corridor around you, and still works once the exit is marked', battle: 'After Reveal, Flare hits as if the boss were at full health' },
+  { key: 'lightningRod', name: 'Lightning Rod', spells: ['lightning', 'decoy'], text: '#ffe08a', maze: 'Lightning also strikes your decoy, wherever it stands, and hits every enemy within 2 steps of it', battle: 'Lightning hits a third time while your decoy stands' },
+  { key: 'homeward', name: 'Homeward', spells: ['ward', 'recall'], text: '#8ff5d8', maze: 'Jumping back to your mark gives you a free ward', battle: 'Recall also absorbs half of what it heals, that turn' },
+  { key: 'witchlight', name: 'Witchlight', spells: ['hex', 'flare'], text: '#d8ccff', maze: 'Enemies are hexed for as long as they stand in Flare\'s light', battle: 'Flare makes a hex last a turn longer' },
+  { key: 'shadowstep', name: 'Shadowstep', spells: ['blink', 'banish'], text: '#f2a0e0', maze: 'Blink destroys every enemy you jump through or land on, for good', battle: 'After you dodge an attack, your next Banish hits 50% harder' },
+  { key: 'permafrost', name: 'Permafrost', spells: ['freeze', 'quake'], text: '#b5dcf0', maze: 'Quake ices enemies instead of stunning them, even behind walls, for as long as Freeze would', battle: 'Quake takes a turn off Freeze\'s recovery' },
 ];
 
 export const pairInfo = (key: PairKey) => PAIRS.find((p) => p.key === key)!;
@@ -87,10 +92,10 @@ export const pairsWith = (held: Known[], spell: Spell) =>
 
 // ---- Trios ----
 
-// Three spells that do something big together, once all of them reach TRIO_RANK. No spell is in two trios, and the
-// default starting spells don't make one. Each contains a pair, which keeps working as well.
+// Three spells that do something big together, once all of them reach TRIO_RANK. No spell is in more than two trios, no two trios
+// share more than one spell, and the default starting spells don't make one. Each contains a pair, which keeps working as well.
 export const TRIO_RANK = 2;
-export type TrioKey = 'avalanche' | 'phantom' | 'reaper' | 'wildfire' | 'tempest' | 'puppeteer';
+export type TrioKey = 'avalanche' | 'phantom' | 'reaper' | 'wildfire' | 'tempest' | 'puppeteer' | 'mothFlame' | 'wildHunt' | 'baitSwitch';
 export type Trio = { key: TrioKey; name: string; spells: [Spell, Spell, Spell]; text: string; maze: string; battle: string };
 
 export const TRIOS: Trio[] = [
@@ -100,6 +105,9 @@ export const TRIOS: Trio[] = [
   { key: 'wildfire', name: 'Wildfire', spells: ['ward', 'thorns', 'ember'], text: '#ffc070', maze: 'A hit your ward blocks sets fire to everything within 2 steps of you', battle: 'What Ward absorbs also burns the boss, spread over 4 turns' },
   { key: 'tempest', name: 'Tempest', spells: ['quake', 'gust', 'flare'], text: '#a5f0ff', maze: 'Tap Gust, with no swipe, and it blows down every corridor around you at once, as far as you can see or Flare has lit. Enemies fly until they hit something', battle: 'Gust also hits with a third of your Quake and a third of your Flare' },
   { key: 'puppeteer', name: 'Puppeteer', spells: ['reveal', 'swap', 'tame'], text: '#ffb3f0', maze: 'For 10 swipes after Reveal you see every enemy in a straight line from you, and Swap and Tame reach them through walls and fog', battle: 'Reveal\'s bonus also counts for what Swap turns back on the boss' },
+  { key: 'mothFlame', name: 'Moth to the Flame', spells: ['hex', 'flare', 'ember'], text: '#ffb8a0', maze: 'Hexed enemies walk into the nearest fire, up to 8 steps away', battle: 'A burning boss burns 50% harder while it\'s hexed' },
+  { key: 'wildHunt', name: 'Wild Hunt', spells: ['tame', 'drain', 'gust'], text: '#ffc09a', maze: 'With a pet at hand, Gust sends it charging down the corridor instead. It kills all it meets (ogres are only stunned), uses up none of its kills, and comes back', battle: 'Gust makes your pet bite once more' },
+  { key: 'baitSwitch', name: 'Bait and Switch', spells: ['lightning', 'decoy', 'swap'], text: '#cfe0ff', maze: 'Tap Swap twice to trade places with your decoy from anywhere. Lightning strikes every enemy within 2 steps of where you were', battle: 'When Swap turns a blow back, Lightning strikes once too, at half strength' },
 ];
 
 export const trioInfo = (key: TrioKey) => TRIOS.find((t) => t.key === key)!;
@@ -170,11 +178,10 @@ function shuffle<T>(a: T[]) {
   return a;
 }
 
-// Spells you don't hold, in random order, where one that completes a trio is twice as likely to come first. With the Pair finder
-// upgrade it always does, or else one that completes a pair.
+// Spells you don't hold, in random order. With the Pair finder upgrade one that completes a trio always comes first, or else one that completes a pair.
 function newSpells(held: Known[], findPair: boolean) {
   const keys = SPELLS.map((s) => s.key).filter((key) => !holds(held, key));
-  const all = [...new Set(shuffle([...keys, ...keys.filter((key) => triosWith(held, key).length > 0)]))]; // it has two tickets
+  const all = shuffle(keys);
   const trio = findPair ? all.findIndex((key) => triosWith(held, key).length > 0) : 0;
   const i = trio < 0 ? all.findIndex((key) => pairsWith(held, key).length > 0) : trio;
   return i > 0 ? [all[i], ...all.filter((_, j) => j !== i)] : all;
@@ -185,8 +192,7 @@ export function rollCards(held: Known[], findPair = false): SpellCard[] {
   const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): SpellCard => ({ kind: 'upgrade', spell: k.key })));
   const news = newSpells(held, findPair).map((spell): SpellCard => ({ kind: 'new', spell }));
   const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
-  const rest = [...ups, ...news, ...news.filter((c) => triosWith(held, c.spell).length > 0)]; // two tickets here as well
-  return shuffle([...sure, ...new Set(shuffle(rest))].slice(0, 3));
+  return shuffle([...sure, ...shuffle([...ups, ...news])].slice(0, 3));
 }
 
 // Three new spells to fill a slot a boss opened.

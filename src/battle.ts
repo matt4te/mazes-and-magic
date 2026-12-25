@@ -546,6 +546,11 @@ export const FUSED: Record<string, { cooldown: number; power: number }> = {
   ensnare: { cooldown: 4, power: 1.2 },
   landslide: { cooldown: 4, power: 1.25 },
   daybreak: { cooldown: 4, power: 0.8 },
+  lightningRod: { cooldown: 4, power: 0.8 },
+  homeward: { cooldown: 4, power: 1.1 },
+  witchlight: { cooldown: 4, power: 1 },
+  shadowstep: { cooldown: 5, power: 0.9 },
+  permafrost: { cooldown: 4, power: 1.45 },
 };
 /** How strong a spell you hold is in a fight, on its own or as half of a fused one. */
 function strength(held: Known[], s: Spell) {
@@ -571,6 +576,11 @@ const BOND_HEAL = 0.5; // of each bite
 const ENSNARE_HIT = 1.5; // what Swap turns back, while Thorns is up
 const QUAKE_MORE = 0.25; // for each other spell that's recovering
 const TEMPEST_HIT = 1 / 3; // of Quake and of Flare, on top of Gust
+const ROD_HITS = 3; // Lightning's, while a decoy stands
+const BAIT_HIT = 0.5; // of Lightning, when Swap turns a blow back
+const HOMEWARD_WARD = 0.5; // of what Recall heals
+const SHADOW_HIT = 0.5; // more for Banish, after a dodge
+const MOTH_BURN = 1.5; // the burn, on a hexed boss
 const FLARE_MORE = 0.75; // on a boss at full health, and less the more it's hurt
 
 // Each weapon also makes everything your spells do to the boss hit harder.
@@ -599,7 +609,20 @@ const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'light
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
 // add up instead: multiplied, they beat the last boss every time.
-const reaped = (n: number, boost: number) => Math.round((n * (REAPER_HIT + boost)) / (1 + boost));
+// `more`: the Shadowstep pair's share, which adds up with it too.
+const reaped = (n: number, boost: number, more = 0) => Math.round((n * (REAPER_HIT + more + boost)) / (1 + boost));
+
+/** How many times Lightning hits now. */
+const zaps = (b: Battle, held: Known[]) => (b.decoy > 0 && paired(held, 'lightningRod') ? ROD_HITS : 2);
+/** What Banish gains from your last dodge. */
+const shadowed = (b: Battle, held: Known[]) => (b.poised && paired(held, 'shadowstep') ? SHADOW_HIT : 0);
+/** What multiplies a burn now. */
+const scorching = (b: Battle, held: Known[]) => (b.hex.turns > 0 && trioed(held, 'mothFlame') ? MOTH_BURN : 1);
+/** The button Freeze is on, if Quake would make it recover sooner. */
+const thawing = (b: Battle, held: Known[]) => {
+  const key = paired(held, 'permafrost') ? knownOf(held, 'freeze')?.key : undefined;
+  return key && key !== 'quake' && b.cooldowns[key] ? key : undefined;
+};
 
 /** The burn once Gust has fanned it, with the Backdraft pair. */
 const fanned = (b: Battle, held: Known[]) => Math.max(b.burn.power, Math.round(strength(held, 'ember') * BACKDRAFT_BURN));
@@ -635,7 +658,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'blast' && b.chilled > 0 && trioed(held, 'avalanche')) return `Avalanche: ${hit(n * AVALANCHE_HIT)} damage`;
   if (key === 'lightning' && b.chilled > 0 && trioed(held, 'avalanche')) {
     const burns = b.burn.turns > 0 && paired(held, 'firestorm');
-    return `${burns ? '' : 'Avalanche: hits '}2 x ${hit(n * AVALANCHE_HIT)}${burns ? `, +${hit(b.burn.power * FIRESTORM_BURN)} burn each` : ''}`;
+    return `${burns ? '' : 'Avalanche: hits '}${zaps(b, held)} x ${hit(n * AVALANCHE_HIT)}${burns ? `, +${hit(b.burn.power * FIRESTORM_BURN)} burn each` : ''}`;
   }
   if (key === 'blast' && b.chilled > 0 && paired(held, 'shatter')) return `Shatter: ${hit(n * SHATTER_HIT)} damage`;
   if (key === 'drain' && b.hex.turns > 0 && paired(held, 'siphon')) return `${hit(n)} damage, heals ${Math.round(hit(n) * SIPHON_HEAL)}`;
@@ -643,13 +666,18 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
     const reaps = b.hex.turns > 0 && trioed(held, 'reaper');
     const sees = b.boost > 0 && paired(held, 'trueSight');
     const boost = (b.boost * (sees ? TRUE_SIGHT_BOOST : 1)) / 100;
-    if (reaps || sees) return `${reaps ? 'Reaper: strikes' : 'Strikes'} now for ${hit((reaps ? reaped(n, boost) : n) * (1 + boost))}`;
+    const more = shadowed(b, held);
+    if (reaps || sees) return `${reaps ? 'Reaper: strikes' : 'Strikes'} now for ${hit((reaps ? reaped(n, boost, more) : n * (1 + more)) * (1 + boost))}`;
+    if (more) return `Shadowstep: charge, then ${hit(n * (1 + more))}`;
   }
-  if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
+  if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `${zaps(b, held)} x ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
+  if (key === 'lightning' && zaps(b, held) > 2) return `Lightning Rod: hits ${zaps(b, held)} x ${hit(n)}`;
+  if (key === 'ember' && scorching(b, held) > 1) return `Burns for ${hit(n * MOTH_BURN)} while hexed`;
   if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n + stormed(held))} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
   if (key === 'gust' && trioed(held, 'tempest')) return `Tempest: ${hit(n + stormed(held))} damage, ${b.braced > 0 ? 'halves' : 'delays'} it`;
   if (key === 'quake' && recovering(b, held)) return `${slid(b, held) ? 'Landslide: ' : ''}${hit(n * quaking(b, held))} damage, +${Math.round((quaking(b, held) - 1) * 100)}%`;
   if (key === 'flare' && dawned(b, held)) return `Daybreak: ${hit(Math.round(n * flaring(b, held)) * (1 + b.boost / 100))} damage`;
+  if (key === 'flare' && b.hex.turns > 0 && paired(held, 'witchlight')) return `${hit(n * flaring(b, held))} damage, hex lasts longer`;
   if (key === 'flare') return `${hit(n * flaring(b, held))} damage, +${Math.round((flaring(b, held) - 1) * 100)}% for its health`;
   if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
   if (key === 'swap' && b.boost > 0 && trioed(held, 'puppeteer')) return `Puppeteer: turns ${n}%, +${b.boost}% harder`;
@@ -660,7 +688,8 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'recall') {
     const heal = recallHeal(b, n);
     if (heal <= 0) return 'No hit to heal back yet';
-    return paired(held, 'aftershock') ? `Heals ${heal}, hits for ${hit(heal)}` : `Heals back ${heal}`;
+    const guards = paired(held, 'homeward') ? `, absorbs ${Math.round(heal * HOMEWARD_WARD)}` : '';
+    return paired(held, 'aftershock') ? `Heals ${heal}, hits ${hit(heal)}${guards}` : `Heals back ${heal}${guards}`;
   }
   if (key === 'ward' && trioed(held, 'wildfire')) return `Absorbs ${n}, hits back and burns`;
   if (key === 'ward' && paired(held, 'bristle')) return `Absorbs ${n}, all hits back`;
@@ -689,6 +718,14 @@ export function fusedText(b: Battle, k: Known, held: Known[]) {
     case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust', 1 + stormed(held) / power('gust'))} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
     case 'landslide': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust', 1 + stormed(held) / power('gust')) + hit('quake', quaking(b, held))} damage`;
     case 'daybreak': return `Hits for ${hit('reveal') + Math.round(hit('flare', 1 + FLARE_MORE) * (1 + REVEAL_BOOST[k.rank - 1] / 100))}, as if unhurt`;
+    case 'lightningRod': return `Decoy ${power('decoy')}, then hits ${ROD_HITS} x ${hit('lightning')}`;
+    case 'homeward': {
+      const heal = Math.max(0, recallHeal(b, power('recall')));
+      return `Absorbs ${power('ward') + Math.round(heal * HOMEWARD_WARD)}, heals back ${heal}`;
+    }
+    case 'witchlight': return `Hex for ${HEX_TURNS + 1} turns, ${hit('flare', flaring(b, held))} damage`;
+    case 'shadowstep': return `${b.braced > 0 ? 'Halve' : 'Dodge'}, hit ${hit('blink')}, then Banish ${hit('banish', b.braced > 0 ? 1 : 1 + SHADOW_HIT)}`;
+    case 'permafrost': return `${b.braced > 0 ? 'Halves' : 'Stops'} its move, ${hit('freeze') + hit('quake', quaking(b, held))} damage`;
     case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame')}`;
     case 'ensnare': return `Thorns ${hit('thorns')}, turns ${power('swap')}% of a blow`;
     case 'familiar': return `Bites for ${hit('tame')}, turns ${power('swap')}% of a blow`;
@@ -740,6 +777,7 @@ export type Battle = {
   struck: number; // the last hit that got through to you, until Recall heals it back
   dodge: number; // the hit you give back when you dodge; 0: not dodging
   charging: number; // Banish damage that lands on your next turn
+  poised?: boolean; // Shadowstep: you dodged, so the next Banish hits harder. Fights saved before there was any don't have it
   boost: number; // % on your next hit
   chilled: number; // turns left in which Blast (and Lightning, with Avalanche) can shatter the ice, counting this one
   burn: { turns: number; power: number };
@@ -1113,7 +1151,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       events.push({ type: 'pair', key: 'reaper' });
       b.hex = { turns: 0, power: 0 };
     }
-    hitBoss(reaps ? reaped(n, b.boost / 100) : n, 'banish', true, reaps);
+    const more = shadowed(b, held);
+    if (more) events.push({ type: 'pair', key: 'shadowstep' });
+    b.poised = false;
+    hitBoss(reaps ? reaped(n, b.boost / 100, more) : Math.round(n * (1 + more)), 'banish', true, reaps || more > 0);
   };
 
   // Your pet's bite. With the Blood Bond pair it heals you too.
@@ -1140,7 +1181,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (shatters) events.push({ type: 'pair', key: slides ? 'avalanche' : 'shatter' });
       hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : shatters ? SHATTER_HIT : 1)), action, true, shatters);
     }
-    else if (action === 'ward') b.ward = n;
+    else if (action === 'ward') b.ward += n; // on top of Homeward's, when they're fused
     else if (action === 'freeze') {
       hitBoss(n, action, true);
       b.chilled = (trioed(held, 'avalanche') ? AVALANCHE_TURNS : 1) + 1; // this turn's countdown takes one off
@@ -1153,6 +1194,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (b.burn.turns > 0 && paired(held, 'backdraft')) {
         events.push({ type: 'pair', key: 'backdraft' });
         b.burn = { turns: BURN_TURNS, power: fanned(b, held) };
+      }
+      if (b.pet && !under && b.bossHp > 0 && trioed(held, 'wildHunt')) {
+        events.push({ type: 'pair', key: 'wildHunt' });
+        bite(b.pet);
       }
       if (b.braced > 0) chilled = true;
       else cancelled = blown = true;
@@ -1175,7 +1220,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       const burns = b.burn.turns > 0 && paired(held, 'firestorm');
       const slides = b.chilled > 0 && trioed(held, 'avalanche');
       if (slides) events.push({ type: 'pair', key: 'avalanche' });
-      for (let i = 0; i < 2 && b.bossHp > 0; i++) {
+      const hits = zaps(b, held);
+      if (hits > 2) events.push({ type: 'pair', key: 'lightningRod' });
+      for (let i = 0; i < hits && b.bossHp > 0; i++) {
         hitBoss(Math.round(n * (slides ? AVALANCHE_HIT : 1)), action, true, slides);
         if (!burns || b.bossHp <= 0) continue;
         if (i === 0) events.push({ type: 'pair', key: 'firestorm' });
@@ -1192,6 +1239,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       const heal = recallHeal(b, n);
       b.struck = 0;
       if (heal > 0) healBy(heal);
+      if (heal > 0 && paired(held, 'homeward')) {
+        events.push({ type: 'pair', key: 'homeward' });
+        b.ward += Math.round(heal * HOMEWARD_WARD);
+      }
       if (heal > 0 && paired(held, 'aftershock')) {
         events.push({ type: 'pair', key: 'aftershock' });
         hitBoss(heal, action);
@@ -1208,10 +1259,19 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     else if (action === 'quake') {
       if (slid(b, held)) events.push({ type: 'pair', key: 'landslide' });
       hitBoss(Math.round(n * quaking(b, held)), action, true);
+      const sooner = thawing(b, held);
+      if (sooner) {
+        events.push({ type: 'pair', key: 'permafrost' });
+        b.cooldowns[sooner]!--;
+      }
     }
     else if (action === 'flare') {
       if (dawned(b, held)) events.push({ type: 'pair', key: 'daybreak' });
       hitBoss(Math.round(n * flaring(b, held)), action, true);
+      if (b.hex.turns > 0 && paired(held, 'witchlight')) {
+        events.push({ type: 'pair', key: 'witchlight' });
+        b.hex.turns++;
+      }
     }
     else b.hex = { turns: HEX_TURNS, power: n };
   };
@@ -1282,6 +1342,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         hitBoss(b.dodge, 'blink');
         b.dodge = 0;
         b.braced = BRACE_TURNS + 1;
+        b.poised = paired(held, 'shadowstep');
         if (paired(held, 'vanish')) {
           b.decoy = Math.max(b.decoy, Math.round(strength(held, 'decoy') * VANISH_DECOY));
           events.push({ type: 'pair', key: 'vanish' });
@@ -1320,6 +1381,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           if (pulls && action === 'swap' && held.some((k) => k.key === 'swap' && k.with === 'tame')) b.boost = Math.max(b.boost, shown);
           if (pulls && b.boost > 0) events.push({ type: 'pair', key: 'puppeteer' });
           hitBoss(Math.round(turned * (snares ? ENSNARE_HIT : 1)), 'swap', pulls, snares);
+          if (b.bossHp > 0 && trioed(held, 'baitSwitch')) {
+            events.push({ type: 'pair', key: 'baitSwitch' });
+            hitBoss(Math.round(strength(held, 'lightning') * BAIT_HIT), 'lightning');
+          }
         }
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });
@@ -1381,7 +1446,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // End of the turn.
   if (b.burn.turns > 0) {
     b.burn.turns--;
-    hitBoss(b.burn.power, 'ember');
+    const flares = scorching(b, held);
+    if (flares > 1) events.push({ type: 'pair', key: 'mothFlame' });
+    hitBoss(Math.round(b.burn.power * flares), 'ember');
     if (over()) return events;
   }
   if (b.venom.turns > 0) {

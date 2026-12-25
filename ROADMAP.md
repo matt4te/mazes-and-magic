@@ -759,6 +759,15 @@ From 2026-12-25, agreed with Matt, in the order to build them.
     - [x] Puppeteer (Reveal + Swap + Tame): for 10 swipes after Reveal you see every monster in your row and column, and Swap and Tame reach the first one through walls and fog. Boss: Reveal's bonus also counts for what Swap turns back. If Swap skips too much of a floor: cap it at 8 steps
   - [x] The third spell of a trio is twice as likely on level-up cards once you hold the other two, since 18 spells make trios about half as common
   - [x] Boss balance for all of them in the simulator: whole runs win as often as before the trios (51 → 50% with 180 shards, 74 → 74% with 445). `npm run sim -- trios` compares them
+- [x] Second round of pairs and trios, picked by Matt on 2026-12-25 from a ranked list: five pairs, each with a fused spell, and three trios. Every spell is now in exactly two pairs, and in one or two trios. The rule for trios is now: at most two for a spell, and no two trios share more than one spell. The trios that would complete the set are in `docs/IDEAS.md`
+  - [x] Lightning Rod (Lightning + Decoy): Lightning also strikes your decoy, wherever it stands, and everything within 2 steps of it. Boss: a third hit while a decoy stands. Fused, a decoy that strikes what comes near, 5 times
+  - [x] Homeward (Ward + Recall): jumping back to your mark gives you a free ward. Boss: Recall also absorbs half of what it heals. Fused, the hit your ward blocks sends you back to your mark
+  - [x] Witchlight (Hex + Flare): monsters are hexed for as long as they stand in Flare's light. Boss: Flare makes a hex last a turn longer. Fused, the light also creeps on, a step with each swipe. If it makes floors too safe, above all with Daybreak: the hex ends after 10s in the light
+  - [x] Shadowstep (Blink + Banish): Blink destroys whatever you jump through or land on, for good. Boss: Banish hits 50% harder after a dodge. Fused, a longer jump that also takes what's beside it
+  - [x] Permafrost (Freeze + Quake): Quake ices monsters instead of stunning them, even behind walls. Boss: Quake takes a turn off Freeze's recovery. Fused, the ice spreads to whatever comes next to it
+  - [x] Trios: Moth to the Flame (Hex + Flare + Ember) walks hexed monsters into the nearest fire, Wild Hunt (Tame + Drain + Gust) sends your pets charging down the corridor, and Bait and Switch (Lightning + Decoy + Swap) trades places with your decoy on a second tap, with lightning where you stood
+  - [x] The third spell of a trio no longer has double odds on level-up cards, now that there are nine trios. Pair finder still puts it first
+  - [x] Simulated. Fused spells win 73 to 82% on average, against 80 to 92% for the older ones. Trios off and then on: Moth to the Flame 40 → 49%, Wild Hunt 62 → 70%, Bait and Switch 53 → 67%. Whole runs: 53 → 54% with 180 shards, and 74 → 79% with 445, so strong players have it a little easier. If that shows in Matt's run logs, start with Lightning Rod
 
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages
