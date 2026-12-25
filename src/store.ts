@@ -12,6 +12,7 @@ export const askedSpells = practising ? (params.get('spells') ?? '') : ''; // &s
 export const askedHoard = practising && params.has('hoard'); // &hoard: the treasure goblin is on every floor from 2, and catching him always opens his hoard
 export const askedGoblin = askedHoard || (practising && params.has('goblin')); // &goblin: the treasure goblin is on every floor from 2
 export const askedSmith = practising && params.has('runesmith'); // &runesmith: the Runesmith is on every floor from 10
+export const askedRunes = practising ? params.get('runes') : null; // &runes: a rune on each spell you hold; &runes=deep: deep ones; &runes=echo: that one on all of them (src/runes.ts)
 export const askedOutcast = practising ? params.get('outcast') : null; // &outcast: the Outcast is on every floor from 2, and makes his offer as it starts; &outcast=ratRace picks his game (src/games.ts)
 export const askedVault = practising && params.has('vault'); // &vault: a locked vault is on every floor from 10
 export const askedArena = practising && params.has('arena'); // &arena: the same, but every one is the colosseum

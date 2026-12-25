@@ -1,7 +1,7 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
 import { bossTimes, Mode } from './difficulty';
-import { Casts, countCast, ECHO_EVERY, RuneKey, Runes, SHELTER_CUT } from './runes';
+import { Casts, countCast, echoNext, RuneKey, runeOn, Runes } from './runes';
 import { fusionOf } from './fusion';
 import { ComboKey, Known, knownOf, paired, PairKey, Spell, spellInfo, trioed } from './spells';
 
@@ -706,6 +706,7 @@ export type Battle = {
   potion: number; // turns left of the trader's battle potion, counting this one
   runes: Runes; // carved on your spells
   casts: Casts; // in this fight, towards Echo's next one
+  opened?: Spell[]; // cast at least once, for a deep Haste. Fights saved before there were any don't have it
   swings: number; // its hits since the last strong one
   form: { key: FormKey; plan: string[]; hp: number; max: number } | null; // the Evil Wizard's current shape: its moves after `move`, and the damage left to break it
   forms: FormKey[]; // the shapes he takes next, in order
@@ -766,15 +767,17 @@ export type BattleEvent =
 const SLOW = 3; // turns of recovery from which Quick cast takes one off
 
 /** Turns until you can cast it again. Quick cast and the Haste rune each take one off. */
-const recovery = (k: Known, swift: boolean, rune?: RuneKey) => {
+const recovery = (k: Known, swift: boolean, haste: boolean) => {
   const fusion = fusionOf(k);
   const { cooldown } = fusion ? FUSED[fusion.pair] : BATTLE_SPELLS[k.key];
-  return cooldown - (swift && cooldown >= SLOW ? 1 : 0) - (rune === 'haste' ? 1 : 0);
+  return cooldown - (swift && cooldown >= SLOW ? 1 : 0) - (haste ? 1 : 0);
 };
 
 /** Whether Echo makes the next cast of this spell need no time to recover. */
-export const echoing = (b: Battle, key: Spell, joined?: Spell) => echoDue(b, key) || (!!joined && echoDue(b, joined));
-const echoDue = (b: Battle, key: Spell) => b.runes[key] === 'echo' && (b.casts[key] ?? 0) >= ECHO_EVERY - 1;
+export const echoing = (b: Battle, key: Spell, joined?: Spell) => [key, joined].some((s) => s && echoNext(b.runes, b.casts, s));
+
+/** Whether a deep Haste does the same: on its first cast of the fight. */
+export const rushing = (b: Battle, key: Spell, joined?: Spell) => !b.opened?.includes(key) && [key, joined].some((s) => s && (runeOn(b.runes, s, 'haste')?.haste ?? 0) > 1);
 
 export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * hearts + 5 * (playerLevel - 1);
 
@@ -1056,7 +1059,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // Your action.
   let cancelled = false;
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
-  let sheltered = false; // the Shelter rune: the boss's attack is weaker this turn
+  let sheltered = 0; // the Shelter rune: how much weaker the boss's attack is this turn
   let chilled = false; // Freeze on a braced boss: its attack is only halved
   // What one spell does. A fused spell does this twice, once for each half.
   const work = (action: Spell) => {
@@ -1132,13 +1135,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       // A fused spell does what both of its halves do, the joined one first, and recovers as FUSED says.
       const joined = held.find((k) => k.key === action)?.with;
       const halves: Spell[] = joined ? [joined, action] : [action];
-      const runes = halves.map((s) => b.runes[s]);
+      const rushes = rushing(b, action, joined);
       const echoes = echoing(b, action, joined);
       for (const s of halves) b.casts = countCast(b.runes, b.casts, s);
-      if (echoes) events.push({ type: 'rune', key: 'echo', spell: action });
-      sheltered = runes.includes('shelter');
-      b.cooldowns[action] = b.quick || echoes ? 0 : recovery(held.find((k) => k.key === action)!, b.swift, runes.includes('haste') ? 'haste' : undefined) + 1; // this turn's countdown takes one off
-      b.quick = false;
+      b.opened = [...(b.opened ?? []), action];
+      if (echoes || rushes) events.push({ type: 'rune', key: echoes ? 'echo' : 'haste', spell: action });
+      sheltered = Math.max(...halves.map((s) => runeOn(b.runes, s, 'shelter')?.shelterCut ?? 0));
+      b.cooldowns[action] = b.quick || echoes || rushes ? 0 : recovery(held.find((k) => k.key === action)!, b.swift, halves.some((s) => runeOn(b.runes, s, 'haste'))) + 1; // this turn's countdown takes one off
+      if (!rushes) b.quick = false; // a rune that does it leaves Quick cast's own for the next
       for (const s of halves) if (b.bossHp > 0) work(s);
     }
   }
@@ -1190,7 +1194,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           hitBoss(Math.round(blow * PHANTOM_BACK), 'blink');
         }
       } else if (attack) {
-        const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1) * (sheltered ? 1 - SHELTER_CUT : 1));
+        const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1) * (1 - sheltered));
         if (sheltered) events.push({ type: 'rune', key: 'shelter', spell: action as Spell });
         const absorbed = Math.min(b.ward, n);
         const decoyed = Math.min(b.decoy, n - absorbed);

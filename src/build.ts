@@ -9,7 +9,7 @@ import { modeInfo } from './difficulty';
 import { heroInfo } from './heroes';
 import { GOLD_TEXT, Line, NOTE, openRows, Row } from './rows';
 import { Run, shardsEarned } from './run';
-import { ECHO_EVERY, runeInfo } from './runes';
+import { runeInfo, runeOn } from './runes';
 import { Known, knownOf, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, GOLD, iconKey } from './ui';
 import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
@@ -22,7 +22,8 @@ const BATTLE = '#ffb3a8';
 function spellRows(run: Run): Row[] {
   const runeLine = (key: Spell): Line[] => {
     const rune = run.runes[key] && runeInfo(run.runes[key]);
-    return rune ? [{ msg: `${rune.name} rune: ${rune.maze}${rune.key === 'echo' ? ` (${ECHO_EVERY - (run.casts[key] ?? 0)} to go)` : ''}. Battle: ${rune.battle}`, color: rune.text }] : [];
+    const echo = runeOn(run.runes, key, 'echo');
+    return rune ? [{ msg: `${rune.name} rune: ${rune.maze}${echo ? ` (${echo.echo - (run.casts[key] ?? 0)} to go)` : ''}. Battle: ${rune.battle}`, color: rune.text }] : [];
   };
   return run.spells.map((k) => {
     const { key, rank } = k;

@@ -18,7 +18,7 @@ import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, sto
 import { bossOn, foeOf, Foes, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
 import { addXp, applyCard, arrive, Carry, endRun, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, takeGift, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
-import { carve, Casts, countCast, ECHO_EVERY, freeCast, GREED_TIMES, runeInfo, RUNES, Runes, runeTargets, SHELTER_MS, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
+import { carve, Casts, countCast, freeCast, runeInfo, runeOn, RUNES, Runes, runeTargets, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
 import { fuse, fusionInfo, fusionOf, lookOf, twinsDone, twinsFor, twinsGoOn, TwinsSpot } from '../fusion';
 import type { TwinsVisit } from './TwinsScene';
 import { openSmith } from '../smith';
@@ -529,7 +529,7 @@ export class MazeScene extends Phaser.Scene {
   private bets = 0; // won this run
   private carved: Runes = {}; // the Runesmith's runes on your spells
   private casts: Casts = {}; // towards Echo's next free one
-  private castHere = new Set<Spell>(); // spells cast on this floor, for Haste
+  private castHere = new Map<Spell, number>(); // times you've cast each spell on this floor, for Haste
   private spends = 0; // every cast so far, free ones too
   private shelterUntil = 0; // the Shelter rune keeps you safe until then
   private shelterRing!: Phaser.GameObjects.Arc;
@@ -817,7 +817,7 @@ export class MazeScene extends Phaser.Scene {
     this.closeSmith = undefined;
     this.carved = { ...data.runes };
     this.casts = { ...data.casts };
-    this.castHere = new Set();
+    this.castHere = new Map();
     this.shelterUntil = 0;
     this.treasure = this.deep ? noTreasure(this.level) : data.treasure?.floor === this.level ? { ...data.treasure } : rollTreasure(this.level);
     this.treasureLost = -1;
@@ -3649,7 +3649,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (e.gold > 0) {
       const xp = (KILL_XP[e.kind] * this.killPay() + e.moreXp) * (this.under('eyes') ? DIM_XP : 1);
-      const pay = e.thief ? 0 : e.gold * (this.under('steps') ? LOUD_GOLD : 1) * (by && this.halves(by).some((s) => this.carved[s] === 'greed') ? GREED_TIMES : 1);
+      const pay = e.thief ? 0 : e.gold * (this.under('steps') ? LOUD_GOLD : 1) * (by ? Math.max(...this.halves(by).map((s) => runeOn(this.carved, s, 'greed')?.greed ?? 1)) : 1);
       this.gold += pay;
       this.log.gold += pay;
       if (pay) play('gold');
@@ -5372,11 +5372,11 @@ export class MazeScene extends Phaser.Scene {
       ui.bg.look({ fill: armed ? sp.dark : STONE, heavy: armed });
       ui.box.setAlpha(this.pickingOrb ? (n < this.cap(key) ? 1 : 0.3) : n > 0 || marked || free ? 1 : 0.45);
       // A rune says when the next cast is free, or how near Echo is to one.
-      const giver = this.halves(key).find((s) => freeCast(this.carved, this.casts, this.castHere.has(key), s));
-      const echo = this.halves(key).find((s) => this.carved[s] === 'echo');
+      const giver = this.halves(key).find((s) => freeCast(this.carved, this.casts, this.castHere.get(key) ?? 0, s));
+      const echo = this.halves(key).find((s) => runeOn(this.carved, s, 'echo'));
       if (giver) ui.rank.setText('Next\nfree').setColor(runeInfo(this.carved[giver]!).text);
       else if (this.freeFirst) ui.rank.setText('Next\nfree').setColor(heroInfo(this.hero).text);
-      else if (echo) ui.rank.setText(`Echo\n${this.casts[echo] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo('echo').text);
+      else if (echo) ui.rank.setText(`Echo\n${this.casts[echo] ?? 0}/${runeOn(this.carved, echo, 'echo')!.echo - 1}`).setColor(runeInfo('echo').text);
       else ui.rank.setText(k.with ? 'Fused' : `Rank\n${this.rank(key)}`).setColor(k.with ? sp.text : '#cbbbe8');
     }
     if (!this.hintTimer) this.showArmedHint();
@@ -5405,21 +5405,21 @@ export class MazeScene extends Phaser.Scene {
 
   // The next cast of this spell costs no charge, thanks to its rune or to Bunny Girl.
   private free(s: Spell) {
-    return this.freeFirst || this.halves(s).some((h) => freeCast(this.carved, this.casts, this.castHere.has(this.main(s)), h));
+    return this.freeFirst || this.halves(s).some((h) => freeCast(this.carved, this.casts, this.castHere.get(this.main(s)) ?? 0, h));
   }
 
   // Every cast that does something goes through here, so this is also where the runes work.
   private spend(s: Spell) {
     const main = this.main(s);
     const halves = this.halves(s); // a fused spell sounds like both, and has the runes of both
-    const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.has(main), h));
+    const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.get(main) ?? 0, h));
     // A rune that would have made it free anyway leaves Bunny Girl's own for the next.
     const gift = !giver && this.freeFirst;
     if (gift) this.freeFirst = false;
     else if (!giver) this.charges[main]--;
     this.spends++;
     countCastIn(this.log, main, false);
-    this.castHere.add(main);
+    this.castHere.set(main, (this.castHere.get(main) ?? 0) + 1);
     for (const h of halves) {
       this.casts = countCast(this.carved, this.casts, h);
       play(h);
@@ -5432,8 +5432,9 @@ export class MazeScene extends Phaser.Scene {
       play('runeGlow');
       this.floatText(this.player.x, this.player.y, 'Free!', heroInfo(this.hero).text);
     }
-    if (halves.some((h) => this.carved[h] === 'shelter')) {
-      this.shelterUntil = this.time.now + SHELTER_MS;
+    const shelter = Math.max(...halves.map((h) => runeOn(this.carved, h, 'shelter')?.shelterMs ?? 0));
+    if (shelter) {
+      this.shelterUntil = this.time.now + shelter;
       this.invulnUntil = Math.max(this.invulnUntil, this.shelterUntil);
     }
     this.armed = null;

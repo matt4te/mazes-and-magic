@@ -8,7 +8,7 @@ import { LAST_FLOOR, POTION_HIT, POTION_TURNS } from './battle';
 import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS } from './fusion';
 import { firstHeroes, heroInfo } from './heroes';
-import { RUNES } from './runes';
+import { DEEP_RUNES, RUNES } from './runes';
 import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { RELICS } from './relics';
@@ -317,8 +317,10 @@ export const HELP: HelpSection[] = [
         icon: 'smith',
         lines: () => [
           { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 15 gold. The second costs 25, and any after that 40. It lasts for the rest of the run.' },
-          { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A new rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
+          { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A different rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
           ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
+          { icon: { sprite: 'rune-echo-deep' }, label: 'Deep runes', color: '#ffd166', text: 'Have the same rune carved on a spell again and it goes deep: a gold mark, and it does more. Once for each rune. Fusing two spells that have the same rune makes it deep too. Carve a different rune over a deep one and it\'s gone.' },
+          ...DEEP_RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.`, indent: true })),
         ],
       },
       {

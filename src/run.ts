@@ -17,7 +17,7 @@ import { cleanRelics, dealRelics, Relic, RelicState, takeRelic } from './relics'
 import { dropDeepRuns, entryOf, logRun } from './history';
 import { matching } from './power';
 import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
-import { Casts, cleanRunes, loseRune, Runes, smithFor, SmithSpot } from './runes';
+import { Casts, cleanRunes, loseRune, runeCount, Runes, smithFor, SmithSpot } from './runes';
 import { askedMode, askedOutcast, practising, store } from './store';
 import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
@@ -416,7 +416,7 @@ export function seatGuests(run: Run, n: number) {
 export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz' });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
-  const build = { spells, runes: Object.keys(run.runes).length, level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
+  const build = { spells, runes: runeCount(run.runes), level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
   return startBattle(run.level, run.hearts, run.playerLevel, { ...fightPerks(run), foes: run.foes, match: matching(run.level, mode, ZONE_FLOORS, build) });
 }
 

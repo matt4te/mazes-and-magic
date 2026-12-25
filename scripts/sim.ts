@@ -15,7 +15,7 @@
 // random others that pair with nothing. PAIR=trueSight runs one, and NUM=trueSight:4:0.8,siphon:3:1 tries other cooldowns and power than FUSED has.
 // BOONS=1 compares a build with every spell at rank 5, upgraded, without and with boons, for floors 15 and up.
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
-// RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes; only sets that hold the spells are run.
+// RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes (haste+:blast is a deep one); only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
 import { Mode, modeInfo } from '../src/difficulty';
 import { Action, ALTERNATES, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, foeOf, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
@@ -28,7 +28,7 @@ import { allConnected, BELT_SIZE, BELT_VENTS, beltsOn, FADE_SAVES, fadingOn, gat
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
-import { carve, Casts, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
+import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, twinsDone, twinsFor } from '../src/fusion';
 import { matching, power } from '../src/power';
@@ -53,7 +53,7 @@ const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
 
 const MAXED = !!process.env.BOONS;
 const POTION = !!process.env.POTION;
-const CARVED: Runes | null = process.env.RUNES ? Object.fromEntries(process.env.RUNES.split(',').map((r) => r.split(':').reverse() as [Spell, RuneKey])) : null;
+const CARVED: Runes | null = process.env.RUNES ? Object.fromEntries(process.env.RUNES.split(',').map((r) => r.split(':').reverse() as [Spell, Carved])) : null;
 // Boons by this floor, for someone who takes the fighting ones: both big ones, then a little health every other time.
 const boonsBy = (floor: number): Boons => ({ vigor: 1, sharp: 1, health: Math.max(0, Math.round((floor - 15) * 0.75)) });
 const withBoons = (floor: number) => ({ ...UPGRADED, hp: UPGRADED.hp + boonHp(boonsBy(floor)), sharp: boonSharp(boonsBy(floor)) });
@@ -255,13 +255,25 @@ function spend(held: Known[], ranks: number) {
 const FIGHTING: BoonKey[] = ['vigor', 'sharp', 'health'];
 
 // The rune that helps most in a fight, on the spell it suits: Shelter where it's cast often to survive, Haste and Echo on attacks.
-function buyRune(c: { runes: Runes; casts: Casts }, offers: RuneKey[], held: Known[]) {
+// Then he makes one of them deep. DEEP=1 does that as soon as it can, and DEEP=0 never does.
+function buyRune(c: { spells: Known[]; runes: Runes; casts: Casts }, offers: RuneKey[], held: Known[]) {
   const suits: Record<RuneKey, Spell[]> = { shelter: ['ward', 'drain', 'ember', 'blast'], haste: ['lightning', 'blast', 'banish', 'ward', 'freeze', 'drain'], echo: ['lightning', 'banish', 'blast', 'freeze', 'ward'], greed: [] };
+  const goDeep = () => {
+    for (const rune of ['shelter', 'haste', 'echo'] as RuneKey[]) {
+      const on = offers.includes(rune) && held.find((k) => deepens(rune, k, c.runes));
+      if (!on) continue;
+      carve(c, rune, on.key);
+      return true;
+    }
+    return false;
+  };
+  if (process.env.DEEP === '1' && goDeep()) return;
   for (const rune of ['shelter', 'haste', 'echo'] as RuneKey[]) {
     if (!offers.includes(rune)) continue;
     const on = suits[rune].find((s) => runeTargets(rune, held, c.runes).includes(s) && !c.runes[s]);
     if (on) return carve(c, rune, on);
   }
+  if (process.env.DEEP !== '0') goDeep();
 }
 
 // What the Twins give when there's nothing to fuse: a rank for the pair nearest to it, or else a new spell for the weakest that can go.
@@ -604,7 +616,7 @@ if (NORMAL) {
       if (bossOn(floor)) {
         levelUp(cards, floor < LAST_FLOOR); // before the fight, as in the game
         cards = 0;
-        const build = { spells: c.spells, runes: Object.keys(c.runes).length, level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
+        const build = { spells: c.spells, runes: runeCount(c.runes), level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
         const match = MATCHED ? matching(floor, MODE, ZONE_FLOORS, build) : 1;
         const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL, match, foes: FOES });
         const f = play(b, c.spells, level);

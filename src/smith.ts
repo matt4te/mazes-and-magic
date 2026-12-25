@@ -1,7 +1,7 @@
 // The Runesmith's menu: pick one of his runes, then the spell it's carved on. It only asks: the scene pays and carves.
 import Phaser from 'phaser';
 import { lookOf } from './fusion';
-import { RuneKey, runeInfo, Runes, runeTargets } from './runes';
+import { deepens, isDeep, RuneKey, runeInfo, Runes, runeTargets } from './runes';
 import { play } from './sound';
 import { Known, Spell } from './spells';
 import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
@@ -25,7 +25,9 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   let gold = opts.gold;
   const gift = opts.price === 0;
-  const look = (key: Spell) => lookOf(opts.held.find((k) => k.key === key)!);
+  const known = (key: Spell) => opts.held.find((k) => k.key === key)!;
+  const look = (key: Spell) => lookOf(known(key));
+  const goesDeep = (rune: RuneKey, on: Spell) => runeTargets(rune, opts.held, opts.runes).includes(on) && deepens(rune, known(on), opts.runes);
 
   const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
@@ -82,6 +84,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
         }),
         scene.add.image(114, y, r.icon).setScale(4.6),
         text(172, y - 58, r.name, 32, r.text, true),
+        ...(opts.held.some((k) => goesDeep(key, k.key)) ? [text(300, y - 58, 'Yours can go deep', 24, '#ffd166', true)] : []),
         ...(gift ? [] : [scene.add.image(560, y - 58, 'coin').setScale(2.2), text(582, y - 58, `${opts.price}`, 30, rich ? '#ffd166' : NO, true)]),
         text(172, y - 6, `Maze: ${r.maze}`, 23, SAY).setWordWrapWidth(470),
         text(172, y + 50, `Battle: ${r.battle}`, 23, '#ffb3a8').setWordWrapWidth(470),
@@ -94,11 +97,12 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
 
   // Nothing is paid until you tap Carve it.
   const showSpells = (rune: RuneKey, on?: Spell, note?: string) => {
-    const r = runeInfo(rune);
+    const deep = !!on && goesDeep(rune, on); // it has this rune already, and gets the deep one
+    const r = runeInfo(deep ? `${rune}+` : rune);
     const can = runeTargets(rune, opts.held, opts.runes);
-    const why = (key: Spell) => (opts.runes[key] === rune || opts.runes[opts.held.find((k) => k.key === key)?.with ?? key] === rune ? `${look(key).name} already has this rune` : `${look(key).name} can't kill anything yet, so ${r.name} does nothing on it`);
-    const old = on && opts.runes[on];
-    const say = note ?? (!on ? `Which spell gets ${r.name}?` : old ? `${r.name} on ${look(on).name}. Its ${runeInfo(old).name} rune will be lost!` : `${r.name} on ${look(on).name}, until your run ends`);
+    const why = (key: Spell) => ([key, known(key).with].some((s) => s && opts.runes[s] === `${rune}+`) ? `${look(key).name}'s ${r.name} is as deep as it goes` : `${look(key).name} can't kill anything yet, so ${r.name} does nothing on it`);
+    const old = on && !deep && opts.runes[on]; // the rune this one would replace
+    const say = note ?? (!on ? `Which spell gets ${r.name}?` : deep ? `Carve it deeper: ${r.name} on ${look(on).name}` : old ? (isDeep(old) ? `Careful! ${look(on).name}'s ${runeInfo(old).name} rune will be destroyed, and you'd start again with a plain one` : `${r.name} on ${look(on).name}. Its ${runeInfo(old).name} rune will be lost!`) : `${r.name} on ${look(on).name}, until your run ends`);
     const cells = opts.held.flatMap((k, i) => {
       const { key, rank } = k;
       const sp = lookOf(k);
@@ -114,7 +118,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
         }, on === key ? sp.dark : STONE),
         scene.add.image(x - 96, y, sp.icon).setScale(3.8),
         text(x - 46, y - 20, sp.name, 30, sp.text, true),
-        text(x - 46, y + 22, has ? `Has ${runeInfo(has).name}` : `Rank ${rank}`, 24, has ? runeInfo(has).text : '#cbb8e8'),
+        text(x - 46, y + 22, goesDeep(rune, key) ? 'Make it deep' : has ? (isDeep(has) ? runeInfo(has).name : `Has ${runeInfo(has).name}`) : `Rank ${rank}`, 24, goesDeep(rune, key) ? '#ffd166' : has ? runeInfo(has).text : '#cbb8e8'),
       ];
       if (!open) cell.forEach((p) => p.setAlpha(0.45));
       return cell;
@@ -122,7 +126,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
     const info = [scene.add.image(100, 906, r.icon).setScale(3), text(140, 886, `Maze: ${r.maze}`, 21, SAY), text(140, 924, `Battle: ${r.battle}`, 21, '#ffb3a8')];
     for (const line of info.slice(1) as Phaser.GameObjects.Text[]) line.setScale(Math.min(1, 520 / line.width));
     const buy = on
-      ? [...button(1010, 'Carve it', () => {
+      ? [...button(1010, deep ? 'Go deep' : 'Carve it', () => {
           gold -= opts.price;
           opts.onBuy(rune, on);
           show(gift ? 'The rune burns itself into your spell' : `"There. It'll hold as long as you do."`, r.text, [

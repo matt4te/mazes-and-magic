@@ -4,26 +4,52 @@ import { Known, MAX_RANK, paired, Spell } from './spells';
 import { askedSmith } from './store';
 
 export type RuneKey = 'echo' | 'haste' | 'shelter' | 'greed';
-export type Runes = Partial<Record<Spell, RuneKey>>; // one to a spell, so a fused spell can have come with two
+/** A rune as it's carved on a spell: `echo+` is a deep one, from carving the same rune there twice. */
+export type Carved = RuneKey | `${RuneKey}+`;
+export type Runes = Partial<Record<Spell, Carved>>; // one to a spell, so a fused spell can have come with two
 export type Casts = Partial<Record<Spell, number>>; // casts since Echo last gave one for free
 
-export const ECHO_EVERY = 4;
-export const SHELTER_MS = 2000;
-export const SHELTER_CUT = 0.15; // of a boss's attack, on the turn you cast it
-export const GREED_TIMES = 2;
-export const GREED_BOSS = 5;
+type Numbers = { echo: number; haste: number; shelterMs: number; shelterCut: number; greed: number; greedBoss: number };
+const PLAIN: Numbers = {
+  echo: 4, // every so many casts is free
+  haste: 1, // casts free on each floor
+  shelterMs: 2000,
+  shelterCut: 0.15, // of a boss's attack, on the turn you cast it
+  greed: 2, // times the gold
+  greedBoss: 5,
+};
+const DEEP: Numbers = { echo: 3, haste: 2, shelterMs: 3000, shelterCut: 0.25, greed: 3, greedBoss: 10 };
 
-type RuneInfo = { key: RuneKey; name: string; icon: string; color: number; text: string; maze: string; battle: string };
+export const isDeep = (c: Carved | undefined) => !!c?.endsWith('+');
+/** Which rune it is, deep or not. */
+export const runeKind = (c: Carved | undefined) => c?.replace('+', '') as RuneKey | undefined;
+const deepen = (key: RuneKey): Carved => `${key}+`;
 
-export const RUNES: RuneInfo[] = [
-  { key: 'echo', name: 'Echo', icon: 'rune-echo', color: 0x7bdff2, text: '#7bdff2', maze: `Every ${ECHO_EVERY}th cast is free`, battle: `Every ${ECHO_EVERY}th cast needs no time to recover` },
-  { key: 'haste', name: 'Haste', icon: 'rune-haste', color: 0xffd166, text: '#ffd166', maze: 'The first cast on each floor is free', battle: 'Ready one turn sooner' },
-  { key: 'shelter', name: 'Shelter', icon: 'rune-shelter', color: 0x4fd69c, text: '#7ff0bf', maze: `After you cast it, no hit can hurt you for ${SHELTER_MS / 1000}s`, battle: `You take ${SHELTER_CUT * 100}% less damage on the turn you cast it` },
-  { key: 'greed', name: 'Greed', icon: 'rune-greed', color: 0xff8a5c, text: '#ffa27a', maze: 'Its kills pay double gold', battle: `+${GREED_BOSS} gold if it lands the final blow` },
+/** The numbers of this spell's rune if it's of that kind, or undefined. Use it rather than comparing `runes[spell]`, which misses the deep ones. */
+export const runeOn = (runes: Runes, spell: Spell, kind: RuneKey): Numbers | undefined => (runeKind(runes[spell]) !== kind ? undefined : isDeep(runes[spell]) ? DEEP : PLAIN);
+
+/** How many you have, for the strength of a build. A deep one is two. */
+export const runeCount = (runes: Runes) => Object.values(runes).reduce((n, c) => n + (isDeep(c) ? 2 : 1), 0);
+
+export type RuneInfo = { key: RuneKey; name: string; icon: string; color: number; text: string; maze: string; battle: string };
+
+const nth = (n: number) => `${n}${n === 3 ? 'rd' : 'th'}`;
+const TIMES = ['', '', 'double', 'triple'];
+
+// What each does, with plain or deep numbers. A deep Haste does something more in a fight.
+const listed = (n: Numbers): RuneInfo[] => [
+  { key: 'echo', name: 'Echo', icon: 'rune-echo', color: 0x7bdff2, text: '#7bdff2', maze: `Every ${nth(n.echo)} cast is free`, battle: `Every ${nth(n.echo)} cast needs no time to recover` },
+  { key: 'haste', name: 'Haste', icon: 'rune-haste', color: 0xffd166, text: '#ffd166', maze: `The first ${n.haste > 1 ? 'two casts on each floor are' : 'cast on each floor is'} free`, battle: `Ready one turn sooner${n === DEEP ? ', and the first cast needs no time to recover' : ''}` },
+  { key: 'shelter', name: 'Shelter', icon: 'rune-shelter', color: 0x4fd69c, text: '#7ff0bf', maze: `After you cast it, no hit can hurt you for ${n.shelterMs / 1000}s`, battle: `You take ${Math.round(n.shelterCut * 100)}% less damage on the turn you cast it` },
+  { key: 'greed', name: 'Greed', icon: 'rune-greed', color: 0xff8a5c, text: '#ffa27a', maze: `Its kills pay ${TIMES[n.greed]} gold`, battle: `+${n.greedBoss} gold if it lands the final blow` },
 ];
 
-export const runeInfo = (key: RuneKey) => RUNES.find((r) => r.key === key)!;
+export const RUNES = listed(PLAIN);
+export const DEEP_RUNES = listed(DEEP).map((r): RuneInfo => ({ ...r, name: `Deep ${r.name}`, icon: `${r.icon}-deep` }));
+
+export const runeInfo = (c: Carved) => (isDeep(c) ? DEEP_RUNES : RUNES).find((r) => r.key === runeKind(c))!;
 const isRune = (key: unknown): key is RuneKey => RUNES.some((r) => r.key === key);
+const isCarved = (c: unknown): c is Carved => typeof c === 'string' && isRune(c.replace(/\+$/, ''));
 
 /** Whether a spell can kill in the maze, by itself or with the pairs you hold. Greed only goes on one that does. */
 export function kills(held: Known[], key: Spell) {
@@ -33,20 +59,40 @@ export function kills(held: Known[], key: Spell) {
   return (key === 'blast' && paired(held, 'shatter')) || (key === 'ward' && paired(held, 'bristle')) || (key === 'recall' && paired(held, 'aftershock'));
 }
 
-/** The spells you hold that this rune can go on. */
-export const runeTargets = (rune: RuneKey, held: Known[], runes: Runes): Spell[] => held.filter((k) => runes[k.key] !== rune && !(k.with && runes[k.with] === rune) && (rune !== 'greed' || kills(held, k.key))).map((k) => k.key);
+/** Which half of a held spell has this rune, deep or not. */
+const halfWith = (rune: RuneKey, k: Known, runes: Runes) => [k.key, k.with].find((s) => s && runeKind(runes[s]) === rune);
 
-/** Whether the next cast of this spell in the maze costs no charge. `cast`: it has been cast on this floor. */
-export const freeCast = (runes: Runes, casts: Casts, cast: boolean, key: Spell) => (runes[key] === 'haste' && !cast) || (runes[key] === 'echo' && (casts[key] ?? 0) >= ECHO_EVERY - 1);
+/** Whether carving this rune on that spell makes the one it has deep. */
+export function deepens(rune: RuneKey, k: Known, runes: Runes) {
+  const half = halfWith(rune, k, runes);
+  return !!half && !isDeep(runes[half]);
+}
+
+/** The spells you hold that this rune can go on, or go deep on. */
+export const runeTargets = (rune: RuneKey, held: Known[], runes: Runes): Spell[] => held.filter((k) => (!halfWith(rune, k, runes) || deepens(rune, k, runes)) && (rune !== 'greed' || kills(held, k.key))).map((k) => k.key);
+
+/** Whether the next cast of this spell in the maze costs no charge. `cast`: how often it has been cast on this floor. */
+export const freeCast = (runes: Runes, casts: Casts, cast: number, key: Spell) => cast < (runeOn(runes, key, 'haste')?.haste ?? 0) || echoNext(runes, casts, key);
+
+/** Whether Echo is about to give one for free. */
+export const echoNext = (runes: Runes, casts: Casts, key: Spell) => (casts[key] ?? 0) >= (runeOn(runes, key, 'echo')?.echo ?? Infinity) - 1;
 
 /** The count after one more cast. Only Echo keeps one. */
-export const countCast = (runes: Runes, casts: Casts, key: Spell): Casts => (runes[key] === 'echo' ? { ...casts, [key]: ((casts[key] ?? 0) + 1) % ECHO_EVERY } : casts);
+export const countCast = (runes: Runes, casts: Casts, key: Spell): Casts => (runeOn(runes, key, 'echo') ? { ...casts, [key]: echoNext(runes, casts, key) ? 0 : (casts[key] ?? 0) + 1 } : casts);
 
-/** Carves it, over any rune already there. */
-export function carve(c: { runes: Runes; casts: Casts }, rune: RuneKey, on: Spell) {
-  c.runes = { ...c.runes, [on]: rune };
-  c.casts = { ...c.casts, [on]: 0 };
+/** Carves it over any rune already there, or makes it deep if it's the same one. */
+export function carve(c: { spells: Known[]; runes: Runes; casts: Casts }, rune: RuneKey, on: Spell) {
+  const k = c.spells.find((s) => s.key === on);
+  const half = k && halfWith(rune, k, c.runes);
+  if (half) c.runes = { ...c.runes, [half]: deepen(rune) };
+  else {
+    c.runes = { ...c.runes, [on]: rune };
+    c.casts = { ...c.casts, [on]: 0 };
+  }
 }
+
+/** What two spells' runes become as they're fused: one of a kind twice makes it deep. Undefined: they're different, and both stay. */
+export const mergeRunes = (a: Carved | undefined, b: Carved | undefined): Carved | undefined => (a && b ? (runeKind(a) === runeKind(b) ? deepen(runeKind(a)!) : undefined) : (a ?? b));
 
 /** Takes the rune off a spell you no longer hold. */
 export function loseRune(c: { runes: Runes; casts: Casts }, spell: Spell) {
@@ -60,7 +106,7 @@ export function cleanRunes(raw: unknown, held: Known[]): Runes {
   const runes: Runes = {};
   for (const key of held.flatMap((k) => (k.with ? [k.key, k.with] : [k.key]))) {
     const rune = (raw as Runes | null | undefined)?.[key];
-    if (isRune(rune)) runes[key] = rune;
+    if (isCarved(rune)) runes[key] = rune;
   }
   return runes;
 }
@@ -116,5 +162,8 @@ export function smithFor(level: number, was: SmithSpot | undefined, outcast: num
 }
 
 const OFFERS = 3;
-/** The runes he shows you: the first of his deal that you could use. */
-export const smithOffers = (spot: SmithSpot, held: Known[], runes: Runes) => spot.deal.filter((r) => runeTargets(r, held, runes).length > 0).slice(0, OFFERS);
+/** The runes he shows you: those that can make one of yours deep, then the first of his deal that you could use. */
+export function smithOffers(spot: SmithSpot, held: Known[], runes: Runes) {
+  const deeper = (r: RuneKey) => Number(held.some((k) => deepens(r, k, runes)));
+  return spot.deal.filter((r) => runeTargets(r, held, runes).length > 0).sort((a, b) => deeper(b) - deeper(a)).slice(0, OFFERS);
+}

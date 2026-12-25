@@ -2,6 +2,7 @@
 // This says what each fusion is, who can have it, and which floors the Twins are on. No Phaser here. What the spells do is in MazeScene
 // (look for `fused(`) and takeTurn() in src/battle.ts; the Twins' talk is TwinsScene, and their game src/orbit.ts.
 import type { Carry } from './run';
+import { mergeRunes } from './runes';
 import { Known, MAX_RANK, PairKey, pairInfo, Spell, spellInfo, SPELLS } from './spells';
 import { askedFuse } from './store';
 
@@ -76,11 +77,12 @@ export function fuse(c: Magic, pair: PairKey) {
   c.spells = c.spells.filter((k) => k.key !== f.with).map((k) => (k.key === f.key ? { ...k, with: f.with } : k));
   c.charges = { ...c.charges, [f.key]: Math.max(c.charges[f.key], c.charges[f.with]), [f.with]: 0 };
   if (c.well === f.with) c.well = f.key;
-  // A lone rune moves over to the spell that stays; two different ones both work.
-  const rune = c.runes[f.with];
+  // A lone rune moves over to the spell that stays, two of a kind become a deep one, and two different ones both work.
   const runes: Carry['runes'] = { ...c.runes };
+  const joined = runes[f.with];
   delete runes[f.with];
-  if (rune && (!runes[f.key] || runes[f.key] === rune)) {
+  const rune = mergeRunes(runes[f.key], joined);
+  if (rune) {
     c.runes = { ...runes, [f.key]: rune };
     c.casts = { ...c.casts, [f.key]: Math.max(c.casts[f.key] ?? 0, c.casts[f.with] ?? 0), [f.with]: 0 };
   }

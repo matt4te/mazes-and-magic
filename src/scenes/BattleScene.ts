@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
+import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, rushing, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
 import { BossHero, joinsAfter, noteIntroduced } from '../heroes';
 import { introduce } from '../introduce';
 import { isNew } from '../bestiary';
@@ -12,7 +12,7 @@ import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
 import { curseAfter } from '../chest';
 import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
-import { ECHO_EVERY, GREED_BOSS, runeInfo } from '../runes';
+import { runeInfo, runeOn } from '../runes';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { modeInfo } from '../difficulty';
@@ -588,8 +588,9 @@ export class BattleScene extends Phaser.Scene {
       const sealed = b.sealed.includes(action as Spell);
       const shut = locked(b, action);
       wait.setText(sealed ? 'Sealed' : shut ? `Locked ${b.lock.turns}` : left > 0 ? `${left} turn${left === 1 ? '' : 's'}` : '').setColor(sealed ? '#ff8a80' : shut ? '#7fd8c4' : '#ffd166');
-      const echo = action === 'staff' ? undefined : [action, this.known(action)?.with].find((s) => s && b.runes[s] === 'echo');
-      if (echo && !wait.text) wait.setText(echoing(b, echo) ? 'Echo next!' : `Echo ${b.casts[echo] ?? 0}/${ECHO_EVERY - 1}`).setColor(runeInfo('echo').text);
+      const echo = action === 'staff' ? undefined : [action, this.known(action)?.with].find((s) => s && runeOn(b.runes, s, 'echo'));
+      if (echo && !wait.text) wait.setText(echoing(b, echo) ? 'Echo next!' : `Echo ${b.casts[echo] ?? 0}/${runeOn(b.runes, echo, 'echo')!.echo - 1}`).setColor(runeInfo('echo').text);
+      if (action !== 'staff' && !left && !shut && !sealed && rushing(b, action, this.known(action)?.with)) wait.setText('Haste next!').setColor(runeInfo('haste').text);
       if (action === 'staff' && comboIn(b)) wait.setText(comboIn(b) === 1 ? `Next hit x${comboTimes(b.weapon)}!` : `x${comboTimes(b.weapon)} in ${comboIn(b)} hits`);
       // Frost: what the Frost Queen has frozen, and what she would freeze if you did it now.
       const iced = b.iced[action] ?? 0;
@@ -711,7 +712,9 @@ export class BattleScene extends Phaser.Scene {
       this.lose();
     } else if (last === 'won') {
       this.ended = true;
-      if (end.type === 'won' && end.by !== 'staff' && this.b.runes[end.by] === 'greed') this.greed = GREED_BOSS;
+      const by = end.type === 'won' && end.by !== 'staff' ? end.by : null;
+      const slayer = by && this.run.spells.find((k) => k.key === by || k.with === by);
+      if (slayer) this.greed = Math.max(...[slayer.key, slayer.with].map((s) => (s && runeOn(this.b!.runes, s, 'greed')?.greedBoss) || 0)); // either half of a fused spell
       next = this.reward();
     } else this.save();
     for (const { box } of this.buttons) box.setAlpha(0.5);
@@ -852,7 +855,7 @@ export class BattleScene extends Phaser.Scene {
       case 'rune': {
         const { name, text } = runeInfo(e.key);
         play('runeGlow');
-        this.message.setText(e.key === 'echo' ? `Echo! ${this.nameOf(e.spell)} needs no time to recover` : 'Shelter softens the blow');
+        this.message.setText(e.key !== 'shelter' ? `${name}! ${this.nameOf(e.spell)} needs no time to recover` : 'Shelter softens the blow');
         this.float(HERO_X, HERO_Y - 110, `${name}!`, text, 46);
         await this.wait(240);
         break;

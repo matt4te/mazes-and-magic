@@ -3671,6 +3671,10 @@ const starry = (color: string) => {
   const i = Math.floor(light);
   return mix(mix(STAR_RAMP[i], STAR_RAMP[i + 1], light - i), color, 0.22);
 };
+/** A deep rune: the same stone, turned to gold. */
+const GILT = { s: '#ffe9a3', S: '#6e4a12', d: '#c98a1e' };
+for (const rune of ['echo', 'haste', 'shelter', 'greed'].map((r) => `rune-${r}`)) SPRITES[`${rune}-deep`] = { ...SPRITES[rune], palette: { ...SPRITES[rune].palette, ...GILT } };
+
 export const canBlink = (key: string) => !!SPRITES[key]?.blink;
 
 /** Mixes a '#rrggbb' colour towards another; `by` runs from 0 to 1. */

@@ -4,7 +4,7 @@ import { shake } from '../juice';
 import { openLevelUp } from '../levelUp';
 import { ROUNDS } from '../orbit';
 import { playOrbit } from '../orbitPlay';
-import { Runes } from '../runes';
+import { mergeRunes, runeInfo, Runes } from '../runes';
 import { play } from '../sound';
 import { Known, MAX_RANK, PairKey, pairInfo, rankText, Spell, spellInfo } from '../spells';
 import { blend, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -261,6 +261,9 @@ export class TwinsScene extends Phaser.Scene {
         this.tweens.add({ targets: icon, y: 548, delay: 500, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         this.add.text(360, 760, `${pairInfo(f.pair).name}!`, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '76px', color: this.css(f.color) }).setOrigin(0.5);
         this.text(360, 840, `"${spellInfo(f.key).name} and ${spellInfo(f.with).name}..."\n"...are no more."`, 28, '#e9d8ff');
+        const { [f.key]: one, [f.with]: two } = this.twins.runes;
+        const rune = one && two && mergeRunes(one, two); // two of a kind: they've made a deep one
+        if (rune) this.text(360, 906, `Their runes joined too: ${runeInfo(rune).name}!`, 28, runeInfo(rune).text).setFontStyle('bold');
         this.time.delayedCall(500, () => this.button(980, 'Continue', () => this.leave(f.pair), GOLD));
       },
     });
