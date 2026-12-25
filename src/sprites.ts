@@ -3480,6 +3480,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-flare': {
+    palette: { w: '#ffffff', y: '#ffe9a8', o: '#ffc04d', d: '#a8823a' },
+    rows: [
+      '................',
+      '..........o.....',
+      '......o...o...o.',
+      '.......o..y..o..',
+      '........o.y.o...',
+      '.........yyy....',
+      '........ywwwy...',
+      '.....oooywwwyoo.',
+      '........ywwwy...',
+      '......dd.yyy....',
+      '.....dd.o.y.o...',
+      '....yd.o..y..o..',
+      '...yd.....o...o.',
+      '..dy......o.....',
+      '.dd.............',
+      '................',
+    ],
+  },
   'icon-landslide': {
     palette: { s: '#b0a040', l: '#efe2a8', d: '#6b6024', w: '#d9fff1' },
     rows: [

@@ -638,7 +638,7 @@ export class BattleScene extends Phaser.Scene {
     if (submerged(b)) {
       const reach = "Can't reach him down there";
       if (fused && fused.with !== 'ember' && fused.key !== 'ward' && fused.with !== 'decoy') return "Its hits can't reach him";
-      if (!fused && (action === 'staff' || action === 'blast' || action === 'drain' || action === 'quake')) return reach;
+      if (!fused && (action === 'staff' || action === 'blast' || action === 'drain' || action === 'quake' || action === 'flare')) return reach;
       if (action === 'lightning' && !fused) return b.burn.turns > 0 && knownOf(spells, 'ember') ? 'Only the burn reaches him' : reach;
     }
     if (action === 'banish' && !fused && (b.move === 'dive' || b.move === 'spit')) return "Would strike while he's under";
@@ -1229,6 +1229,7 @@ export class BattleScene extends Phaser.Scene {
       await this.tween({ targets: ring, scale: { from: action === 'banish' ? 1.6 : 0.4, to: action === 'banish' ? 0.2 : 1.4 }, alpha: { from: 1, to: 0.1 }, duration: 380 });
       ring.destroy();
     } else if (action === 'quake') await this.showQuake(color);
+    else if (action === 'flare') await this.showFlare(color);
     else if (action !== 'lightning' && action !== 'tame') await this.bolt(color, action === 'blast' ? 26 : 18); // its hits bring their own
     // These two have no hit to show right away.
     if (action === 'ember' || action === 'hex') {
@@ -1252,6 +1253,7 @@ export class BattleScene extends Phaser.Scene {
     for (const ring of rings) ring.destroy();
     this.burst(HERO_X, HERO_Y, f.color, 22);
     if (action === 'quake') await this.showQuake(f.color);
+    else if (action === 'flare') await this.showFlare(f.color);
     else if (action !== 'ward' && action !== 'blink' && action !== 'swap') await this.bolt(f.color, 30);
     if (f.with === 'ember' || f.with === 'hex') this.float(BOSS_X, BOSS_Y - 60, f.with === 'ember' ? 'On fire!' : 'Hexed!', spellInfo(f.with).text, 50);
   }
@@ -1297,6 +1299,19 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: rock, y: y - 60 - ((i * 5) % 3) * 22, angle: i * 37 + 120, alpha: { from: 1, to: 0.6 }, duration: 170, delay: i * 24, yoyo: true, ease: 'Quad.easeOut', onComplete: () => rock.destroy() });
     }
     await this.wait(480);
+  }
+
+  // A beam of light from you to the boss, which bursts over it.
+  private async showFlare(color: number) {
+    const from = { x: HERO_X + 70, y: HERO_Y - 50 };
+    const far = Phaser.Math.Distance.Between(from.x, from.y, BOSS_X, BOSS_Y);
+    const beams = [[46, color, 0.45], [16, 0xffffff, 0.9]].map(([h, c, alpha]) =>
+      this.add.rectangle(from.x, from.y, far, h, c, alpha).setOrigin(0, 0.5).setRotation(Phaser.Math.Angle.Between(from.x, from.y, BOSS_X, BOSS_Y)).setDepth(DEPTH_FX));
+    await this.tween({ targets: beams, scaleX: { from: 0, to: 1 }, duration: 150, ease: 'Quad.easeIn' });
+    const glare = this.add.circle(BOSS_X, BOSS_Y, 150, color, 0.75).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: glare, scale: { from: 0.3, to: 1.5 }, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => glare.destroy() });
+    await this.tween({ targets: beams, scaleY: 0, alpha: 0, duration: 200 });
+    for (const beam of beams) beam.destroy();
   }
 
   // Streaks of wind, and the boss leans away from them.

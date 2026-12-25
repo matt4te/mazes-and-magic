@@ -140,6 +140,7 @@ const SNARE_TIMES = 2; // how much longer the brambles hold it, with Ensnare
 const ROOTED: Kind[] = ['gargoyle', 'ratKing']; // nothing moves these
 const QUAKE_NEAR = 3; // steps it reaches, counted straight through walls
 const QUAKE_FAR = 5; // from rank 5
+const FLARE_ASIDE = 3; // steps its light goes into side passages, from rank 5
 const SWAP_CELL_MS = 25; // trading places takes this long for each cell between you
 const GUST_CELL_MS = 45; // it blows over a cell in this long
 const LURE_ARM_MS = 350; // before a fused decoy can go off, so it doesn't on whatever was at your heels
@@ -700,6 +701,7 @@ export class MazeScene extends Phaser.Scene {
   private done = false;
   private paused = false;
   private explored: boolean[][] = [];
+  private flared = new Set<string>(); // the cells Flare lit, for the rest of the floor. They're in `torchlit` too
   private fog!: Fog;
   private puffs!: Phaser.GameObjects.Graphics; // swirls on smoke you can't see into
   private door!: Phaser.GameObjects.Image;
@@ -948,6 +950,7 @@ export class MazeScene extends Phaser.Scene {
     this.shut = new Set();
     this.wallTorches = new Map();
     this.torchlit = new Map();
+    this.flared = new Set();
     this.here = 0;
     this.forget();
     this.early = true;
@@ -1594,7 +1597,7 @@ export class MazeScene extends Phaser.Scene {
     this.spreadTorchlight();
   }
 
-  // Call it again when a wall opens.
+  // Call it again when a wall opens, or Flare has lit more.
   private spreadTorchlight() {
     if (this.is('lantern')) {
       this.torchlit = new Map(this.open.flatMap((row, y) => row.map((_, x) => [`${x},${y}`, 0] as const)));
@@ -1602,6 +1605,7 @@ export class MazeScene extends Phaser.Scene {
     }
     const torches = [...this.wallTorches.keys()].map((key) => key.split(',').map(Number) as [number, number]);
     this.torchlit = new Map([...litBy(this.open, torches)].map(([at, d]) => [`${at % this.cols},${Math.floor(at / this.cols)}`, d]));
+    for (const key of this.flared) this.torchlit.set(key, 0);
   }
 
   // Something broke the wall on side `d` of (x, y), and the torch that hung there.
@@ -1702,6 +1706,7 @@ export class MazeScene extends Phaser.Scene {
     const vision = this.vision();
     const dist = this.look(cx, cy);
     if (this.is('lantern')) this.traderSeen = this.smithSeen = this.twinsSeen = this.vaultSeen = this.chestSeen = this.outcastSeen = true;
+    const clear = (key: string) => dist.has(key) || this.flared.has(key); // Flare shows you people and the exit too, which no torch lights
     const near = this.is('dark') ? this.walkDistances(cx, cy, Math.max(DARK_MEMORY, vision)) : null; // all you remember in the dark
     const c = this.cell;
     const g = this.puffs.clear();
@@ -1734,11 +1739,11 @@ export class MazeScene extends Phaser.Scene {
       o.setVisible(near || this.orbsMarked).setDepth(this.orbsMarked && !near ? DEPTH_FX : 0);
       if (this.orbsMarked) o.setAlpha(near ? 1 : 0.6);
     }
-    const doorSeen = dist.has(`${this.goalX},${this.goalY}`) || this.is('lantern');
+    const doorSeen = clear(`${this.goalX},${this.goalY}`) || this.is('lantern');
     this.door.setVisible(doorSeen || this.exitMarked).setAlpha(doorSeen ? 1 : 0.6);
-    for (const [key, f] of this.fakes) f.setVisible(dist.has(key));
+    for (const [key, f] of this.fakes) f.setVisible(clear(key));
     if (this.traderX < 0) this.traderSeen = false;
-    const traderNear = dist.has(`${this.traderX},${this.traderY}`);
+    const traderNear = clear(`${this.traderX},${this.traderY}`);
     if (traderNear && !this.traderSeen) {
       this.traderSeen = true;
       if (this.spellUi.size && !isNew('trader')) this.flashHint('A trader! Glide into him to shop', '#ffd166');
@@ -1750,7 +1755,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.trader.setVisible(this.traderSeen).setAlpha(traderNear ? 1 : 0.6).setDepth(traderNear ? DEPTH_TRADER : DEPTH_FX);
     if (this.smith) {
-      const near = dist.has(`${this.smithX},${this.smithY}`);
+      const near = clear(`${this.smithX},${this.smithY}`);
       if (near && !this.smithSeen) {
         this.smithSeen = true;
         if (this.spellUi.size && !isNew('smith')) this.flashHint('The Runesmith! Glide into him', '#ffb066');
@@ -1758,7 +1763,7 @@ export class MazeScene extends Phaser.Scene {
       this.smith.setVisible(this.smithSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     if (this.twins) {
-      const near = dist.has(`${this.twinsX},${this.twinsY}`);
+      const near = clear(`${this.twinsX},${this.twinsY}`);
       if (near && !this.twinsSeen) {
         this.twinsSeen = true;
         if (this.spellUi.size && !isNew('twins')) this.flashHint('The Twins! Glide into them', TWINS_TEXT);
@@ -1766,7 +1771,7 @@ export class MazeScene extends Phaser.Scene {
       this.twins.setVisible(this.twinsSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     if (this.chest) {
-      const near = dist.has(`${this.chestX},${this.chestY}`);
+      const near = clear(`${this.chestX},${this.chestY}`);
       if (near && !this.chestSeen) {
         this.chestSeen = true;
         if (this.spellUi.size && !isNew('chest')) this.flashHint('A cursed chest! Glide into it to look inside', CHEST_TEXT, 2600);
@@ -1774,7 +1779,7 @@ export class MazeScene extends Phaser.Scene {
       this.chest.setVisible(this.chestSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     if (this.vault) {
-      const near = dist.has(`${this.vaultX},${this.vaultY}`);
+      const near = clear(`${this.vaultX},${this.vaultY}`);
       if (near && !this.vaultSeen) {
         this.vaultSeen = true;
         if (this.vaultSpot.fake && !this.vaultSpot.beaten) play('cheer');
@@ -1783,7 +1788,7 @@ export class MazeScene extends Phaser.Scene {
       this.vault.setVisible(this.vaultSeen).setAlpha(near ? 1 : 0.6).setDepth(near ? DEPTH_TRADER : DEPTH_FX);
     }
     for (const s of this.stalls) {
-      const near = dist.has(`${s.x},${s.y}`);
+      const near = clear(`${s.x},${s.y}`);
       if (near && !s.seen) {
         s.seen = true;
         if (this.spellUi.size && !isNew('hawker')) this.flashHint('A goblin stall! Glide into it', strangeInfo('market').text);
@@ -1792,7 +1797,7 @@ export class MazeScene extends Phaser.Scene {
     }
     this.showFriend();
     if (!this.outcast) return;
-    const outcastNear = dist.has(`${this.outcastX},${this.outcastY}`);
+    const outcastNear = clear(`${this.outcastX},${this.outcastY}`);
     if (outcastNear && !this.outcastSeen) {
       this.outcastSeen = true;
       if (this.spellUi.size && !isNew('outcast')) this.flashHint('A stranger in rags... Glide into him', '#d9a6ff');
@@ -5218,6 +5223,7 @@ export class MazeScene extends Phaser.Scene {
     else if (s === 'gust') this.castGust(d);
     else if (s === 'tame') this.castTame(d);
     else if (s === 'swap') this.castSwap(d);
+    else if (s === 'flare') this.castFlare(d);
     else this.castBanish(d);
     if (this.spends === had) play('deny');
   }
@@ -5340,7 +5346,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Blast, Blink, Banish, Lightning, Gust, Tame and Swap arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
+  // Blast, Blink, Banish, Lightning, Gust, Tame, Swap and Flare arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
     if (this.paused || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
@@ -5370,7 +5376,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const fusion = this.fusionOn(s);
-    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame' || s === 'swap') {
+    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame' || s === 'swap' || s === 'flare') {
       this.armed = this.armed === s ? null : s;
       this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
@@ -6268,14 +6274,14 @@ export class MazeScene extends Phaser.Scene {
     this.tellShaken(caught.length, 'stunned');
   }
 
-  private jolt(e: Enemy) {
+  private jolt(e: Enemy, ms = this.power('quake'), colors = [0xb0a040, 0x8d8794, 0xffe14d]) {
     // It stops a fireball too, as ice does.
     if (e.kind === 'mage') {
       this.calm(e);
       e.img.setTexture('mage');
     }
-    this.reel(e, this.power('quake'));
-    this.burst(e.img.x, e.img.y, [0xb0a040, 0x8d8794, 0xffe14d], 8);
+    this.reel(e, ms);
+    this.burst(e.img.x, e.img.y, colors, 8);
   }
 
   private tellShaken(n: number, how: string) {
@@ -6304,6 +6310,72 @@ export class MazeScene extends Phaser.Scene {
     const tall: Dir[] = dy ? [dy > 0 ? 'S' : 'N'] : [];
     const ways = Math.abs(dx) >= Math.abs(dy) ? [...flat, ...tall] : [...tall, ...flat];
     return ways.find((d) => this.ways(e.x, e.y).has(d)) ?? ways[0] ?? 'N';
+  }
+
+  // Where a Flare that way shines, and how many steps off each cell is. Walls and smoke stop it. From rank 5 it goes into side passages too.
+  private shineDown(d: Dir) {
+    const cells = new Map<string, number>();
+    let [x, y] = [this.px, this.py];
+    while (this.open[y][x].has(d)) {
+      x += DELTA[d][0];
+      y += DELTA[d][1];
+      if (this.smoke.has(`${x},${y}`)) break;
+      cells.set(`${x},${y}`, cells.size + 1);
+    }
+    if (this.rank('flare') < 5) return cells;
+    const queue = [...cells.keys()].map((key) => ({ key, aside: 0 }));
+    for (const { key, aside } of queue) {
+      if (aside === FLARE_ASIDE) continue;
+      const [cx, cy] = key.split(',').map(Number);
+      for (const way of this.open[cy][cx]) {
+        const next = `${cx + DELTA[way][0]},${cy + DELTA[way][1]}`;
+        if (cells.has(next) || this.smoke.has(next) || next === `${this.px},${this.py}`) continue;
+        cells.set(next, cells.get(key)! + 1);
+        queue.push({ key: next, aside: aside + 1 });
+      }
+    }
+    return cells;
+  }
+
+  // Everything standing in this light that it can dazzle, seen or not: not stone, the rat king, a rogue in hiding or bones that are getting up.
+  private litUp(cells: Map<string, number>) {
+    return this.enemies.filter((e) => !e.dead && !e.banished && !e.hidden && !e.prey && e.rising <= 0 && !ROOTED.includes(e.kind) && (cells.has(`${e.x},${e.y}`) || (e.stepping && cells.has(`${e.fx},${e.fy}`))));
+  }
+
+  /** Whether you see all of this already, and nobody's there to dazzle. */
+  private litInVain(cells: Map<string, number>) {
+    return [...cells.keys()].every((key) => this.torchlit.has(key)) && !this.litUp(cells).length;
+  }
+
+  // Lights these cells for the rest of the floor, and dazzles whatever is in them. Says how many that was.
+  private shine(cells: Map<string, number>, color: number) {
+    const caught = this.litUp(cells);
+    for (const [key, far] of cells) {
+      this.flared.add(key);
+      const c = this.cellCenter(...(key.split(',').map(Number) as [number, number]));
+      const flash = this.add.rectangle(c.x, c.y, this.cell, this.cell, color, 0.8).setDepth(DEPTH_FX).setAlpha(0);
+      this.tweens.add({ targets: flash, alpha: { from: 1, to: 0 }, duration: 420, delay: far * 28, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+    }
+    this.spreadTorchlight();
+    for (const e of caught) this.jolt(e, this.power('flare'), [0xffe9a8, 0xffffff, 0xffc04d]);
+    this.updateFog(this.px, this.py);
+    return caught.length;
+  }
+
+  private tellDazzled(n: number, look: { text: string }) {
+    this.flashHint(n ? `${n} monster${n === 1 ? '' : 's'} dazzled` : 'Nothing there to dazzle', look.text);
+  }
+
+  // Light runs down the corridor, and stays. It costs a charge even if nobody's there, since it shows you that.
+  private castFlare(d: Dir) {
+    const look = spellInfo('flare');
+    const cells = this.shineDown(d);
+    if (!cells.size || this.litInVain(cells)) {
+      this.flashHint(cells.size ? 'It\'s lit already, and nobody\'s there' : this.open[this.py][this.px].has(d) ? 'The smoke is too thick' : 'There\'s a wall in the way', look.text);
+      return;
+    }
+    this.spend('flare');
+    this.tellDazzled(this.shine(cells, look.color), look);
   }
 
   // You and the first enemy in sight that way trade places. It lands dazed, or dead if you stood somewhere deadly. Rank 5 dazes the rest of the line.
@@ -8030,7 +8102,7 @@ export class MazeScene extends Phaser.Scene {
   private showFriend() {
     const f = this.friend;
     if (f) {
-      const near = this.sight.has(`${f.x},${f.y}`);
+      const near = this.sight.has(`${f.x},${f.y}`) || this.flared.has(`${f.x},${f.y}`);
       if ((near || this.is('lantern')) && !f.seen) {
         f.seen = true;
         this.countMet(f.who);

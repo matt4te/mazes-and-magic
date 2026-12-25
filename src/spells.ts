@@ -1,13 +1,13 @@
 // Every spell, what its ranks do in the maze, and the XP and level-up rules.
 import type { BoonKey } from './boons';
 
-export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex' | 'decoy' | 'recall' | 'gust' | 'tame' | 'swap' | 'quake';
+export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex' | 'decoy' | 'recall' | 'gust' | 'tame' | 'swap' | 'quake' | 'flare';
 export type Charges = Record<Spell, number>;
 export type Known = { key: Spell; rank: number; with?: Spell }; // a spell you hold. `with`: another is fused into it, so it counts as both (src/fusion.ts)
 export type SpellCard = { kind: 'upgrade' | 'new' | 'add'; spell: Spell }; // 'new' replaces a spell, 'add' fills a new slot
 export type Card = SpellCard | { kind: 'boon'; boon: BoonKey }; // boons: src/boons.ts
 
-export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, lightning: 0, ember: 0, drain: 0, thorns: 0, hex: 0, decoy: 0, recall: 0, gust: 0, tame: 0, swap: 0, quake: 0 };
+export const NO_CHARGES: Charges = { blast: 0, reveal: 0, blink: 0, freeze: 0, ward: 0, banish: 0, lightning: 0, ember: 0, drain: 0, thorns: 0, hex: 0, decoy: 0, recall: 0, gust: 0, tame: 0, swap: 0, quake: 0, flare: 0 };
 export const START_SPELLS: Known[] = (['blast', 'ward', 'freeze', 'reveal'] as Spell[]).map((key) => ({ key, rank: 1 }));
 export const MAX_RANK = 5;
 export const SLOT_FLOORS = [3, 9]; // beating the bosses here opens a spell slot
@@ -47,6 +47,7 @@ export const SPELLS: SpellInfo[] = [
   { key: 'tame', name: 'Tame', color: 0xc9814f, dark: 0x4f2d18, text: '#eba878', weight: 2, about: 'The first enemy in line joins you, kills the next one that comes near, then leaves', power: [1, 1, 2, 2, 3], rank3: 'It stays for 2 kills', rank5: 'It stays for 3 kills', at3: 'The first enemy in line joins you, and stays until it has killed 2 others', at5: 'The first enemy in line joins you, and stays until it has killed 3 others' },
   { key: 'swap', name: 'Swap', color: 0x8d7bff, dark: 0x2f2766, text: '#b8acff', weight: 2, about: 'Trades places with the first enemy in line, and dazes it for 3s', power: [3000, 3000, 6000, 6000, 6000], rank3: 'Dazes it for 6s', rank5: 'Dazes every other enemy in line too', at3: 'Trades places with the first enemy in line, and dazes it for 6s', at5: 'Trades places with the first enemy in line, and dazes every enemy in line for 6s' },
   { key: 'quake', name: 'Quake', color: 0xb0a040, dark: 0x453e16, text: '#d8ca70', weight: 2, about: 'Stuns every enemy within 3 steps for 3s, even behind walls', power: [3000, 3000, 5000, 5000, 5000], rank3: 'Stuns them for 5s', rank5: 'Reaches 5 steps', at3: 'Stuns every enemy within 3 steps for 5s, even behind walls', at5: 'Stuns every enemy within 5 steps for 5s, even behind walls' },
+  { key: 'flare', name: 'Flare', color: 0xffe9a8, dark: 0x5e5230, text: '#fff0bd', weight: 2, about: 'Lights a corridor to its end for the rest of the floor, and dazzles every enemy in it for 3s', power: [3000, 3000, 5000, 5000, 5000], rank3: 'Dazzles them for 5s', rank5: 'Its light also turns 3 steps into side passages', at3: 'Lights a corridor to its end for the rest of the floor, and dazzles every enemy in it for 5s', at5: 'Lights a corridor and 3 steps of its side passages for the rest of the floor, and dazzles every enemy there for 5s' },
 ];
 
 export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;

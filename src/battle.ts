@@ -528,6 +528,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   tame: { power: [8, 10, 13, 16, 20], cooldown: 4, text: (n) => `Bites for ${n} until you're hurt` },
   swap: { power: [30, 35, 40, 45, 50], cooldown: 4, text: (n) => `Turns ${n}% of its next blow on it` },
   quake: { power: [12, 15, 19, 24, 30], cooldown: 3, text: (n) => `Hits ${n}, +${QUAKE_MORE * 100}% per spent spell` },
+  flare: { power: [14, 18, 23, 29, 36], cooldown: 2, text: (n) => `Hits ${n}, +${FLARE_MORE * 100}% at full health` },
 };
 // Fused spells do what both halves do in one turn, so each has its own numbers here. `cooldown` works like a spell's own, and
 // `power` is the share of both halves' strength it keeps. These keep them about as good as each other (FUSED=1 in scripts/sim.ts).
@@ -568,6 +569,7 @@ const BACKDRAFT_BURN = 1.5; // of Ember's own burn, so fanning it twice adds not
 const BOND_HEAL = 0.5; // of each bite
 const ENSNARE_HIT = 1.5; // what Swap turns back, while Thorns is up
 const QUAKE_MORE = 0.25; // for each other spell that's recovering
+const FLARE_MORE = 0.75; // on a boss at full health, and less the more it's hurt
 
 // Each weapon also makes everything your spells do to the boss hit harder.
 const SPELL_BONUS = 0.03;
@@ -591,7 +593,7 @@ export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weap
 const swingBonus = (b: Battle) => forBrawn(potionBonus(b), (b.brawn ? BRAWN_WEAPON : 1) * (b.iced.staff ? ICED_SWING : 1));
 /** What your weapon does to the boss now, before any strong hit. */
 export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), swingBonus(b));
-const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust', 'tame', 'quake']; // whose power is damage
+const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust', 'tame', 'quake', 'flare']; // whose power is damage
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
 // add up instead: multiplied, they beat the last boss every time.
@@ -612,6 +614,9 @@ function recovering(b: Battle, held: Known[]) {
 const quaking = (b: Battle, held: Known[]) => 1 + QUAKE_MORE * recovering(b, held);
 /** Whether Gust is recovering, which counts double for Quake with the Landslide pair. */
 const slid = (b: Battle, held: Known[]) => paired(held, 'landslide') && !!b.cooldowns.gust;
+
+/** What Flare does now, against its own power. */
+const flaring = (b: Battle) => 1 + FLARE_MORE * Math.min(1, b.bossHp / bossMaxHp(b));
 
 /** What Recall would heal right now. */
 const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
@@ -636,6 +641,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
   if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n)} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
   if (key === 'quake' && recovering(b, held)) return `${slid(b, held) ? 'Landslide: ' : ''}${hit(n * quaking(b, held))} damage, +${Math.round((quaking(b, held) - 1) * 100)}%`;
+  if (key === 'flare') return `${hit(n * flaring(b))} damage, +${Math.round((flaring(b) - 1) * 100)}% for its health`;
   if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
   if (key === 'swap' && b.thorns.turns > 0 && paired(held, 'ensnare')) return `Turns ${n}% of a blow, x${ENSNARE_HIT}`;
   if (key === 'swap' && b.pet && paired(held, 'familiar')) return `Turns ${n}% of a blow, pet stays`;
@@ -897,7 +903,7 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
-const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1, gust: 2, tame: 2, quake: 1.5 };
+const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1, gust: 2, tame: 2, quake: 1.5, flare: 1.3 };
 const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.5, swap: 0.5 }; // these two powers are percentages
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
@@ -1189,6 +1195,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (slid(b, held)) events.push({ type: 'pair', key: 'landslide' });
       hitBoss(Math.round(n * quaking(b, held)), action, true);
     }
+    else if (action === 'flare') hitBoss(Math.round(n * flaring(b)), action, true);
     else b.hex = { turns: HEX_TURNS, power: n };
   };
 

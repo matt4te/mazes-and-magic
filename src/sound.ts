@@ -287,6 +287,12 @@ export const SOUNDS = {
     tone(o, { f: 660, type: 'sine', at: 0.2, len: 0.18, vol: 0.16 });
   },
 
+  flare: (o) => { // it's struck, whooshes off and rings
+    noise(o, { f: 3000, to: 900, type: 'bandpass', q: 1.2, len: 0.32, vol: 0.5, attack: 0.02 });
+    tone(o, { f: 520, to: 1760, type: 'triangle', len: 0.2, vol: 0.2 });
+    run(o, [1760, 2349], 0.07, { type: 'sine', at: 0.16, len: 0.45, vol: 0.12 });
+  },
+
   // Warnings. Monsters only make these while you can see them.
   alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
   ghost: (o) => {

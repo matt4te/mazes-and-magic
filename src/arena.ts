@@ -30,7 +30,7 @@ export function arenaFoes(floor: number): ArenaKey[] {
   return foes[0] === 'ogre' ? foes.reverse() : foes;
 }
 
-const ATTACK: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain', 'quake'];
+const ATTACK: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain', 'quake', 'flare'];
 const DEFEND: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'gust', 'swap'];
 
 /** The spells you may use: at random, but always one that attacks and one that defends if you hold them, and as few pairs and trios as that allows. */

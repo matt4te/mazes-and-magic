@@ -84,6 +84,7 @@ const SETS: Record<string, Spell[]> = {
   Ensnare: ['blast', 'ward', 'swap', 'thorns', 'reveal', 'drain'],
   Quake: ['blast', 'ward', 'quake', 'reveal', 'ember', 'drain'], // no Gust, which would be the pair
   Landslide: ['blast', 'ward', 'quake', 'gust', 'ember', 'drain'], // holds Backdraft too, from the fifth slot
+  Flare: ['blast', 'ward', 'flare', 'freeze', 'ember', 'drain'], // no Reveal, which would be the pair
   Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
   Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
   'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight
@@ -228,7 +229,7 @@ const TRADER_TO = 30; // he isn't on the last floors
 const GIFTS = process.env.GIFT !== '0'; // GIFT=0: the Twins give nothing when there's nothing to fuse
 const AIM = process.env.AIM !== '0'; // brings a pair to rank 5 first, for the Twins. AIM=0 spreads ranks evenly
 
-const HITS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain', 'quake'];
+const HITS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain', 'quake', 'flare'];
 const SAVES: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'recall', 'gust', 'swap'];
 
 // Picks like someone who has read the cards: something to hit with, something to survive with, and whatever goes together.
