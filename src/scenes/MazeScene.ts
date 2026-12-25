@@ -2960,7 +2960,7 @@ export class MazeScene extends Phaser.Scene {
     const x = e.x + DELTA[d][0];
     const y = e.y + DELTA[d][1];
     const sideExit = !this.ice.has(`${e.x},${e.y}`) && [...this.ways(e.x, e.y)].some((o) => o !== d && o !== OPPOSITE[d]);
-    if ((e.glided > 0 && sideExit) || !this.ways(e.x, e.y).has(d) || this.solid(x, y) || this.enemyAt(x, y)) {
+    if ((e.glided > 0 && (sideExit || this.facesDoor(e.x, e.y, d))) || !this.ways(e.x, e.y).has(d) || this.solid(x, y) || this.enemyAt(x, y)) {
       e.glide = null;
       return;
     }
@@ -4620,7 +4620,7 @@ export class MazeScene extends Phaser.Scene {
     return x === this.goalX && y === this.goalY;
   }
 
-  // Where a glide in direction d ends: at a wall, a side opening (junction, but not on ice), a door, a linked mirror, raised spikes, or someone to talk to
+  // Where a glide in direction d ends: at a wall, a side opening (junction, but not on ice), in front of a door (even on ice), a door, a linked mirror, raised spikes, or someone to talk to
   // (the trader or the Outcast). Everything that decides it is here, except for what you run into on the way. The path begins where you stand.
   private glideFrom(x: number, y: number, d: Dir): Glide {
     const path = [{ x, y }];
@@ -4635,9 +4635,14 @@ export class MazeScene extends Phaser.Scene {
     return { path, met: null, spikes: null };
   }
 
-  // A door, a mirror or an opening at the side ends a glide here, wall or not.
+  // A door ahead or underfoot, a mirror or an opening at the side ends a glide here, wall or not.
   private stopsAt(x: number, y: number, d: Dir) {
-    return this.isDoor(x, y) || this.glasses.has(`${x},${y}`) || (!this.ice.has(`${x},${y}`) && [...this.ways(x, y)].some((e) => e !== d && e !== OPPOSITE[d]));
+    return this.isDoor(x, y) || this.facesDoor(x, y, d) || this.glasses.has(`${x},${y}`) || (!this.ice.has(`${x},${y}`) && [...this.ways(x, y)].some((e) => e !== d && e !== OPPOSITE[d]));
+  }
+
+  // The next cell that way is a door. You stop in front of it, so only a swipe of its own takes you in. False ones too, or it would give them away.
+  private facesDoor(x: number, y: number, d: Dir) {
+    return this.ways(x, y).has(d) && this.isDoor(x + DELTA[d][0], y + DELTA[d][1]);
   }
 
   // Where a run goes from here, or null if it stops: this is the only place that decides. It only goes by what you can see too, so where
@@ -4772,7 +4777,9 @@ export class MazeScene extends Phaser.Scene {
       if (this.compassLeft > 0) this.compassLeft--;
       // Cut short, you're not where you meant to be.
       if (fought) this.forget();
-      else this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
+      // Nor does a swipe you made on the way take you through a door: that takes one made in front of it.
+      if (this.kept === d && this.facesDoor(this.px, this.py, d)) this.kept = null;
+      if (!fought) this.stride = { d, beat: RUN_BEAT_MS, turned: turned ?? new Set() };
       const hitWall = !fought && !turning && !this.isGoal(this.px, this.py) && !this.ways(this.px, this.py).has(d);
       this.land(d, hitWall);
       if (this.done) return;

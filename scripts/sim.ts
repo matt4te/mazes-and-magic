@@ -668,7 +668,7 @@ if (MAZES) {
   const n = Number(process.argv[3] ?? 300);
   const [first, final] = (process.argv[4] ?? `1-${DEEP_LAST}`).split('-').map(Number);
   type Open = Set<Dir>[][];
-  // The fewest swipes to the exit. A glide stops at walls and openings, as in glideFrom() in MazeScene, but slides past openings on ice.
+  // The fewest swipes to the exit. A glide stops at walls, openings and in front of the exit, as in glideFrom() in MazeScene, but slides past openings on ice.
   // `turns`: whether you may turn into those. It takes RUN_UP cells of ice since your last swipe, so you'd have had time for the next one.
   // Also every cell you'd cross on the way to anywhere.
   const swipesTo = (open: Open, start: [number, number], goal: number, ice = new Set<number>(), turns = true, shut = new Set<string>()) => {
@@ -695,7 +695,7 @@ if (MAZES) {
           y += DELTA[d][1];
           const at = y * cols + x;
           crossed.add(at);
-          if (at === goal) break;
+          if (at === goal || (can(x, y, d) && (y + DELTA[d][1]) * cols + x + DELTA[d][0] === goal)) break;
           const side = [...open[y][x]].some((e) => e !== d && e !== OPPOSITE[d] && can(x, y, e));
           if (!ice.has(at)) {
             slid = 0;

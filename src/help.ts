@@ -29,7 +29,6 @@ export type HelpSection = { name: string; icon: string; about: string; topics: H
 /** What each of the first heroes does, then how the ones you've rescued play. Before that, nothing in the help may hint at them. */
 const heroLines = (): HelpLine[] => [
   ...firstHeroes().map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
-  { icon: { sprite: 'hero' }, label: 'One hero a run', color: '#ffd166', text: 'A run keeps the hero it began with. Picking another on the title screen is for your next new run.' },
   ...FRIENDS.filter((f) => rescued().includes(f)).map((f, i) => ({ header: i ? undefined : 'Heroes you rescued', icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note })),
 ];
 
@@ -46,7 +45,7 @@ export const HELP: HelpSection[] = [
         icon: 'hero',
         lines: () => [
           { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
-          { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down, and from floor 2 there can be more than one way to it. Clear all 24 floors to win.' },
+          { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. You always stop in front of it: swipe once more to go in. Each one leads deeper down, and from floor 2 there can be more than one way to it. Clear all 24 floors to win.' },
           { icon: { sprite: 'door' }, label: 'Fork in the stairs', color: '#e9d8ff', text: `From floor ${FORK_FROM}, the stairs split once every three floors. Each door hints at what's behind it, and a hint never lies. The door you leave is gone for good. A ladder skips the fork.` },
         ],
       },

@@ -72,8 +72,8 @@ export function settleHero() {
 // The rules themselves are where they happen: `this.hero` in MazeScene, fightPerks() and bossSpoils() in src/run.ts.
 type HeroInfo = { name: string; text: string; perk: string };
 const INFO: Record<(typeof HEROES)[number], HeroInfo> = {
-  wizard: { name: 'Wizard', text: '#d5d5e2', perk: 'Starts with a card reroll, and gains one for each boss he beats.' },
-  broomRider: { name: 'Broom Rider', text: '#b3b7ff', perk: 'Dodges the first hit in the maze every 3 floors.' },
+  wizard: { name: 'Wisened Wizard', text: '#d5d5e2', perk: 'Starts with a card reroll, and gains one for each boss he beats.' },
+  broomRider: { name: 'Lil\' Witch', text: '#b3b7ff', perk: 'Dodges the first hit in the maze every 3 floors.' },
   emberRogue: { name: 'Ember Rogue', text: '#ff9a6b', perk: 'Starts every floor with a lit torch, and his torches last 10 swipes longer.' },
   moonGirl: { name: 'Bunny Girl', text: '#ffe9a0', perk: 'Her first spell on each floor is free.' },
 };
