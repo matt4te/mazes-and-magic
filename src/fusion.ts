@@ -18,6 +18,7 @@ export const FUSIONS: Fusion[] = [
   { pair: 'aftershock', key: 'blast', with: 'recall', color: 0xff8f6b, dark: 0x642416, cast: 'twice', maze: 'Tap: leaves a mark, good for 3 jumps. Tap again: you jump back, and both ends explode, walls and all', battle: 'Heals back the last hit and strikes for as much, then blasts' },
   { pair: 'trueSight', key: 'banish', with: 'reveal', color: 0xd9a0ff, dark: 0x4c1f63, cast: 'twice', maze: 'Tap: shows every monster, orb and trader, and the exit. Tap again and swipe: destroys every monster in that line for good, through walls', battle: 'Finds the weak spot and strikes at once' },
   { pair: 'siphon', key: 'drain', with: 'hex', color: 0xff6f98, dark: 0x5e1230, cast: 'tap', maze: 'Hexes everything in sight for the rest of the floor and gives you a heart for each. Extra ones become a shield. Each monster pays once', battle: 'Hexes it, then drains it for more' },
+  { pair: 'backdraft', key: 'gust', with: 'ember', color: 0xffc38a, dark: 0x6b3f1c, cast: 'swipe', maze: 'Swipe: a wall of fire rolls down the corridor and round its bends, both ways where it splits. It kills what it meets, and everything burns behind it', battle: 'Sets it on fire, fans the flames and holds back its move' },
 ];
 
 export const isFusion = (key: unknown) => FUSIONS.some((f) => f.pair === key);

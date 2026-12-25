@@ -54,7 +54,7 @@ const isCarved = (c: unknown): c is Carved => typeof c === 'string' && isRune(c.
 /** Whether a spell can kill in the maze, by itself or with the pairs you hold. Greed only goes on one that does. */
 export function kills(held: Known[], key: Spell) {
   if (held.some((k) => k.key === key && k.with)) return !paired(held, 'siphon') || key !== 'drain'; // every fused spell but Siphon
-  if (key === 'banish' || key === 'lightning' || key === 'ember') return true;
+  if (key === 'banish' || key === 'lightning' || key === 'ember' || key === 'gust') return true;
   if (key === 'thorns') return (held.find((k) => k.key === key)?.rank ?? 1) >= MAX_RANK;
   return (key === 'blast' && paired(held, 'shatter')) || (key === 'ward' && paired(held, 'bristle')) || (key === 'recall' && paired(held, 'aftershock'));
 }

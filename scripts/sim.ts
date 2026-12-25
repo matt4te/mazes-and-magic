@@ -47,7 +47,7 @@ const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
 let SLIP = Number(process.env.SLIP ?? 0); // chance of a turn spent on any spell that's ready
-const GUARDS: Action[] = ['ward', 'freeze', 'blink', 'decoy'];
+const GUARDS: Action[] = ['ward', 'freeze', 'blink', 'decoy', 'gust'];
 const FOES = process.env.ALT ? ALTERNATES : {}; // ALT=1: the alternate bosses, on their floors and among the Evil Wizard's shapes
 const UPGRADED = { hp: 30, wind: true, quick: true, weapon: 1 }; // 195 shards
 
@@ -75,6 +75,8 @@ const SETS: Record<string, Spell[]> = {
   Recall: ['freeze', 'ward', 'recall', 'reveal', 'ember', 'drain'], // no Blast, which would be the pair
   Aftershock: ['blast', 'ward', 'recall', 'reveal', 'ember', 'drain'],
   'Blink+Recall': ['blast', 'ward', 'recall', 'blink', 'ember', 'drain'],
+  Gust: ['blast', 'ward', 'gust', 'reveal', 'banish', 'drain'], // no Ember, which would be the pair
+  Backdraft: ['blast', 'ward', 'gust', 'ember', 'reveal', 'drain'],
   Wildfire: ['blast', 'ward', 'thorns', 'reveal', 'ember', 'drain'], // Bristle alone until the fifth slot
   Phantom: ['blink', 'ward', 'decoy', 'recall', 'ember', 'drain'], // holds Vanish too
   'Reaper+Sight': ['hex', 'ward', 'banish', 'drain', 'reveal', 'blast'], // and True Sight
@@ -220,7 +222,7 @@ const GIFTS = process.env.GIFT !== '0'; // GIFT=0: the Twins give nothing when t
 const AIM = process.env.AIM !== '0'; // brings a pair to rank 5 first, for the Twins. AIM=0 spreads ranks evenly
 
 const HITS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
-const SAVES: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'recall'];
+const SAVES: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'recall', 'gust'];
 
 // Picks like someone who has read the cards: something to hit with, something to survive with, and whatever goes together.
 function draft(finds: boolean): Known[] {

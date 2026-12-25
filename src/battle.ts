@@ -524,6 +524,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   hex: { power: [35, 40, 45, 50, 55], cooldown: 4, text: (n) => `Boss deals ${n}% less, 3 turns` },
   decoy: { power: [15, 19, 23, 29, 36], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
   recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
+  gust: { power: [8, 10, 13, 16, 20], cooldown: 5, text: (n) => `${n} damage, delays its move` },
 };
 // Fused spells do what both halves do in one turn, so each has its own numbers here. `cooldown` works like a spell's own, and
 // `power` is the share of both halves' strength it keeps. These keep them about as good as each other (FUSED=1 in scripts/sim.ts).
@@ -535,6 +536,7 @@ export const FUSED: Record<string, { cooldown: number; power: number }> = {
   aftershock: { cooldown: 4, power: 1.1 },
   trueSight: { cooldown: 4, power: 0.7 },
   siphon: { cooldown: 5, power: 0.93 },
+  backdraft: { cooldown: 4, power: 1.1 },
 };
 /** How strong a spell you hold is in a fight, on its own or as half of a fused one. */
 function strength(held: Known[], s: Spell) {
@@ -555,6 +557,7 @@ const TRUE_SIGHT_BOOST = 0.75; // the share of Reveal's bonus an instant Banish 
 const BRISTLE_BACK = 1; // of what Ward absorbs
 const VANISH_DECOY = 0.15; // of a Decoy, for each dodge
 const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
+const BACKDRAFT_BURN = 1.5; // of Ember's own burn, so fanning it twice adds nothing
 
 // Each weapon also makes everything your spells do to the boss hit harder.
 const SPELL_BONUS = 0.03;
@@ -578,11 +581,14 @@ export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weap
 const swingBonus = (b: Battle) => forBrawn(potionBonus(b), (b.brawn ? BRAWN_WEAPON : 1) * (b.iced.staff ? ICED_SWING : 1));
 /** What your weapon does to the boss now, before any strong hit. */
 export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), swingBonus(b));
-const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns']; // whose power is damage
+const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust']; // whose power is damage
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
 // add up instead: multiplied, they beat the last boss every time.
 const reaped = (n: number, boost: number) => Math.round((n * (REAPER_HIT + boost)) / (1 + boost));
+
+/** The burn once Gust has fanned it, with the Backdraft pair. */
+const fanned = (b: Battle, held: Known[]) => Math.max(b.burn.power, Math.round(strength(held, 'ember') * BACKDRAFT_BURN));
 
 /** What Recall would heal right now. */
 const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math.round((b.struck * percent) / 100));
@@ -605,6 +611,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
     if (reaps || sees) return `${reaps ? 'Reaper: strikes' : 'Strikes'} now for ${hit((reaps ? reaped(n, boost) : n) * (1 + boost))}`;
   }
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
+  if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n)} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
   if (key === 'blink' && b.braced === 0 && trioed(held, 'phantom')) return `Dodge, hit for ${hit(n)} + 1/5 back`;
   if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${hit(n)}, leave a decoy`;
   if (key === 'recall') {
@@ -636,6 +643,7 @@ export function fusedText(b: Battle, k: Known) {
     }
     case 'trueSight': return `Strikes now for ${hit('reveal') + Math.round(hit('banish') * (1 + (REVEAL_BOOST[k.rank - 1] * TRUE_SIGHT_BOOST) / 100))}`;
     case 'siphon': return `Hex, ${hit('drain')} damage, heals ${Math.round(hit('drain') * SIPHON_HEAL)}`;
+    case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust')} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
     default: return '';
   }
 }
@@ -644,7 +652,7 @@ export function battleText(key: Spell, rank: number, braced = false, bonus = 0) 
   const power = BATTLE_SPELLS[key].power[rank - 1];
   const n = HITTERS.includes(key) ? sharpen(power, bonus) : power;
   if (braced && key === 'blink') return `Halve next attack, hit for ${n}`;
-  if (braced && key === 'freeze') return `${n} damage, halves its attack`;
+  if (braced && (key === 'freeze' || key === 'gust')) return `${n} damage, halves its attack`;
   return key === 'reveal' ? `${n} damage, next hit +${REVEAL_BOOST[rank - 1]}%` : BATTLE_SPELLS[key].text(n);
 }
 
@@ -742,7 +750,8 @@ export type BattleEvent =
   | { type: 'heal'; n: number }
   | { type: 'bossMove'; name: string; attack: boolean; say?: string; tolls?: boolean; stirs?: boolean; dives?: boolean; under?: boolean; surfaces?: boolean }
   | { type: 'cancelled' }
-  | { type: 'braced'; attack: boolean } // Blink or Freeze met a braced boss: its attack is halved, and anything else goes ahead
+  | { type: 'delayed' } // Gust: it does nothing this turn, and the same move comes next
+  | { type: 'braced'; attack: boolean } // Blink, Freeze or Gust met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
   | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
   | { type: 'locked'; spell: Spell }
@@ -854,7 +863,7 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
-const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1 };
+const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1, gust: 2 };
 const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.5 }; // Recall's power is a percentage
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
@@ -1058,9 +1067,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
 
   // Your action.
   let cancelled = false;
+  let blown = false; // it was Gust that stopped its move, which only puts it off
   const last: Action = b.charging > 0 ? 'banish' : action; // what the Mirror Witch would copy
   let sheltered = 0; // the Shelter rune: how much weaker the boss's attack is this turn
-  let chilled = false; // Freeze on a braced boss: its attack is only halved
+  let chilled = false; // Freeze or Gust on a braced boss: its attack is only halved
   // What one spell does. A fused spell does this twice, once for each half.
   const work = (action: Spell) => {
     const rank = knownOf(held, action)?.rank ?? 1;
@@ -1077,6 +1087,14 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       b.chilled = (trioed(held, 'avalanche') ? AVALANCHE_TURNS : 1) + 1; // this turn's countdown takes one off
       if (b.braced > 0) chilled = true;
       else cancelled = true;
+    } else if (action === 'gust') {
+      hitBoss(n, action, true);
+      if (b.burn.turns > 0 && paired(held, 'backdraft')) {
+        events.push({ type: 'pair', key: 'backdraft' });
+        b.burn = { turns: BURN_TURNS, power: fanned(b, held) };
+      }
+      if (b.braced > 0) chilled = true;
+      else cancelled = blown = true;
     } else if (action === 'reveal') {
       hitBoss(n, action, true);
       b.boost = REVEAL_BOOST[rank - 1];
@@ -1160,8 +1178,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // The boss's move. Getting back up takes his whole turn, and so does losing a form you broke, or waking.
   if (!down) {
     const move = boss.moves[b.move];
+    // Under the lava nothing can be put off, or he'd stay there; nor can the candles' great blow, since they're out.
+    const delayed = blown && !move.under && !move.snuffs;
     if (cancelled) {
-      events.push({ type: 'cancelled' });
+      events.push({ type: delayed ? 'delayed' : 'cancelled' });
       b.braced = BRACE_TURNS + 1; // this turn's countdown takes one off
     } else {
       const copy = move.copies ? mirrored(b, last, held, playerLevel) : null;
@@ -1247,12 +1267,13 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       b.worn = WORN_TURNS + 1; // this turn's countdown takes one off
       events.push({ type: 'worn' });
     }
-    const stuck = cancelled && (move.windup || boss.clocked); // it was cancelled, so he has to start it again (or his clock stood still)
+    const stuck = cancelled && (delayed || move.windup || boss.clocked); // it was cancelled, so he has to start it again (or his clock stood still)
     if (boss.clocked && !cancelled) b.clock = move.tolls ? [...FRESH_CLOCK] : [b.clock[1], b.move];
     if (down) {
       // His next move is already set.
     } else if (b.form) {
-      if (stuck || !b.form.plan.length) dropForm(false); // freezing a wind-up also costs him the form
+      if (delayed) { /* the same move is still to come */ }
+      else if (stuck || !b.form.plan.length) dropForm(false); // freezing a wind-up also costs him the form
       else b.move = b.form.plan.shift()!;
     } else if (b.boss === 'wizard' && b.move === 'shift' && !cancelled) takeForm();
     else if (b.awake > 0 && --b.awake === 0) {

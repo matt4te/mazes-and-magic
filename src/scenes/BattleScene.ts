@@ -623,7 +623,7 @@ export class BattleScene extends Phaser.Scene {
     const b = this.b!;
     const { spells, playerLevel } = this.run;
     const fused = this.known(action)?.with ? this.known(action) : undefined;
-    const stops = action === 'freeze' || fused?.with === 'freeze'; // it cancels the move before it can copy anything
+    const stops = action === 'freeze' || action === 'gust' || fused?.with === 'freeze'; // it cancels, or puts off, the move before it can copy anything
     if (copying(b) && (!stops || b.braced > 0)) {
       const { kind, n } = mirrored(b, action, spells, playerLevel);
       const halved = stops ? Math.round(n / 2) : n;
@@ -639,7 +639,8 @@ export class BattleScene extends Phaser.Scene {
     if (action === 'staff') return `${weaponHit(b, playerLevel)} damage, always ready`;
     if (fused) return fused.with === 'freeze' && clocked(b) ? fusedText(b, fused).replace('Stops its move', 'Stops the clock') : fusedText(b, fused);
     if (action === 'freeze' && clocked(b) && b.braced === 0) return battleText(action, spells.find((k) => k.key === action)!.rank, false, hitBonus(b, action)).replace('cancels its move', 'stops the clock');
-    return pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, hitBonus(b, action));
+    const text = pairText(b, action, spells) ?? battleText(action, spells.find((k) => k.key === action)!.rank, b.braced > 0, hitBonus(b, action));
+    return clocked(b) ? text.replace('delays its move', 'stops the clock') : text;
   }
 
   // A blow worth saving a defence for.
@@ -895,6 +896,10 @@ export class BattleScene extends Phaser.Scene {
         this.message.setText(clocked(this.b!) ? 'The clock stops. Nothing lands this turn!' : `${boss} is frozen and loses its move!`);
         await this.showIce();
         break;
+      case 'delayed':
+        this.message.setText(clocked(this.b!) ? 'The clock stops. Nothing lands this turn!' : `${boss} is blown back! Its move has to wait`);
+        await this.showGust();
+        break;
       case 'bossMove':
         this.message.setText(e.attack ? `${boss}: ${e.name}!` : `${boss} ${e.say ?? ''}`);
         // bossAlpha() is below 1 when it has just slipped out of sight.
@@ -1078,7 +1083,7 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(1300);
         break;
       case 'braced':
-        this.message.setText(e.attack ? `${boss} is braced! You only halve the blow.` : `${boss} is braced and shrugs off the ice!`);
+        this.message.setText(e.attack ? `${boss} is braced! You only halve the blow.` : `${boss} is braced and shrugs it off!`);
         play('block');
         await this.wait(e.attack ? 450 : 800);
         break;
@@ -1245,6 +1250,17 @@ export class BattleScene extends Phaser.Scene {
     const ball = this.add.circle(back ? BOSS_X - 40 : from.x, back ? BOSS_Y + 40 : from.y, size, color).setStrokeStyle(5, 0xffffff, 0.8).setDepth(DEPTH_FX);
     await this.tween({ targets: ball, x: back ? HERO_X : BOSS_X, y: back ? HERO_Y : BOSS_Y, duration: back ? 420 : 230, ease: 'Quad.easeIn' });
     ball.destroy();
+  }
+
+  // Streaks of wind, and the boss leans away from them.
+  private async showGust() {
+    const { color } = spellInfo('gust');
+    for (let i = 0; i < 9; i++) {
+      const y = BOSS_Y - 130 + i * 32;
+      const streak = this.add.rectangle(HERO_X + 40, y, 150, 7, i % 3 ? color : 0xffffff, 0.8).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: streak, x: BOSS_X + 170, alpha: 0, duration: 340, delay: (i * 5 % 9) * 28, ease: 'Quad.easeIn', onComplete: () => streak.destroy() });
+    }
+    await this.wait(700);
   }
 
   private async showIce() {

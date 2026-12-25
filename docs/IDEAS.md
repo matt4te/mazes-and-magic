@@ -27,7 +27,6 @@ From the review on 2026-12-24. These weren't picked for the roadmap, but Matt wa
 - 37. **Boss memory (S):** more lines, for rematches, wins and your hero.
 
 ## Spells
-- 38. **New spells (M each):** Swap (trade places with an enemy), Magnet (pull items to you), Quake (stun around you), Tame (a monster fights for you).
 - 39. **Rank 5 choice (L):** pick one of two final forms per spell.
 - 40. **Spell challenges (S):** use a spell 100 times to unlock a new look for it.
 

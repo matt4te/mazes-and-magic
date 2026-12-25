@@ -262,6 +262,15 @@ export const SOUNDS = {
     run(o, [1047, 784, 523], 0.06, { type: 'sine', at: 0.14, len: 0.25, vol: 0.18 });
   },
 
+  gust: (o) => {
+    noise(o, { f: 350, to: 1900, type: 'bandpass', q: 1.2, len: 0.4, vol: 0.7, attack: 0.08 });
+    noise(o, { f: 2400, to: 500, type: 'bandpass', q: 2, at: 0.2, len: 0.4, vol: 0.35, attack: 0.05 }); // it whistles off down the corridor
+  },
+  gustCrash: (o) => {
+    tone(o, { f: 160, to: 55, type: 'triangle', len: 0.16, vol: 0.4 });
+    noise(o, { f: 1200, to: 200, len: 0.12, vol: 0.4 });
+  },
+
   // Warnings. Monsters only make these while you can see them.
   alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
   ghost: (o) => {

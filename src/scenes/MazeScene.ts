@@ -127,6 +127,10 @@ const SHARD_REACH = 2; // walking steps the ice flies, with Shatter fused
 const BRIAR_REACH = 2; // steps the brambles burst out, with Bristle fused
 const BRIAR_GLIDES = 2;
 const STORM_JUMPS = 5; // with Firestorm fused
+const ROLL_REACH = 14; // steps the fire rolls, with Backdraft fused
+const ROLL_CELL_MS = 60;
+const GUST_DAZE_MS = 1500; // what a Gust leaves alive reels this long
+const GUST_CELL_MS = 45; // it blows over a cell in this long
 const LURE_ARM_MS = 350; // before a fused decoy can go off, so it doesn't on whatever was at your heels
 const DEPTH_FLY = 80; // coins and sparks on their way to the HUD
 const DEPTH_IRIS = 90; // the circle that opens and closes each floor, under the menus
@@ -5173,6 +5177,8 @@ export class MazeScene extends Phaser.Scene {
     else if (s === 'blink') this.castBlink(d);
     else if (s === 'lightning' && this.fused('firestorm')) this.castFirestorm(d);
     else if (s === 'lightning') this.castLightning(d);
+    else if (s === 'gust' && this.fused('backdraft')) this.castBackdraft(d);
+    else if (s === 'gust') this.castGust(d);
     else this.castBanish(d);
     if (this.spends === had) play('deny');
   }
@@ -5295,7 +5301,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Blast, Blink, Banish and Lightning arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
+  // Blast, Blink, Banish, Lightning and Gust arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
     if (this.paused || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
@@ -5325,7 +5331,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const fusion = this.fusionOn(s);
-    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning') {
+    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust') {
       this.armed = this.armed === s ? null : s;
       this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
@@ -6019,6 +6025,203 @@ export class MazeScene extends Phaser.Scene {
     };
     strike(first, run, { x: this.player.x, y: this.player.y });
     this.floatText(this.player.x, this.player.y - this.cell * 0.4, `${look.name}!`, look.text);
+  }
+
+  // Blows every enemy in sight that way down the corridor. Fire, spikes, a vent or another monster in the way kills them, and at rank 5
+  // so does a wall; the rest land dazed. With the Backdraft pair it carries fire along: from the first flames in its way, or from you if Ember is lit.
+  private castGust(d: Dir) {
+    const targets = this.enemiesInLine(d, Infinity).filter((e) => !e.banished);
+    const line = this.lineFrom(this.px, this.py, d).slice(1);
+    const fans = paired(this.spells, 'backdraft');
+    const lit = fans && this.emberGlides > 0;
+    const from = !fans ? -1 : lit ? 0 : line.findIndex((c) => this.fires.has(`${c.x},${c.y}`));
+    const carried = from < 0 ? [] : line.slice(from).filter((c) => !this.isDoor(c.x, c.y) && !this.glasses.has(`${c.x},${c.y}`));
+    const spreads = carried.some((c) => !this.fires.has(`${c.x},${c.y}`));
+    if (!targets.length && !spreads) {
+      this.flashHint(fans ? 'No enemy or fire in sight that way' : 'No enemy in sight that way', spellInfo('gust').text);
+      return;
+    }
+    this.spend('gust');
+    this.moving = true;
+    this.windStreaks(line);
+    if (spreads) {
+      play('burn');
+      for (const c of carried) this.ignite(c.x, c.y);
+      this.floatPair('backdraft', this.player);
+      if (lit) {
+        this.emberGlides--;
+        this.layoutTimers();
+      }
+    }
+    // The farthest land first, so the ones behind run into them.
+    const [dx, dy] = DELTA[d];
+    const along = (x: number, y: number) => (x - this.px) * dx + (y - this.py) * dy;
+    const inLine = (x: number, y: number) => (dx ? y === this.py : x === this.px) && along(x, y) > 0;
+    const flights = targets.map((e) => ({ e, at: inLine(e.x, e.y) ? { x: e.x, y: e.y } : { x: e.fx, y: e.fy } })).sort((a, b) => along(b.at.x, b.at.y) - along(a.at.x, a.at.y));
+    const falling = new Set<Enemy>(); // won't be in anyone's way
+    // Whether it outlives a crash, or (without `crash`) a trap.
+    const sturdy = (e: Enemy, crash = true) => e.guard || e.kind === 'treasure' || e.kind === 'ratKing' || (crash && e.kind === 'ogre' && e.frozen <= 0);
+    let left = flights.length;
+    let last = 0;
+    const done = () => {
+      if (--left <= 0) this.moving = false;
+    };
+    for (const { e, at } of flights) {
+      // Stone and the rat king stand fast.
+      if (e.kind === 'gargoyle' || e.kind === 'ratKing') {
+        done();
+        continue;
+      }
+      let { x, y } = at;
+      let end: 'burn' | 'spikes' | 'vent' | 'wall' | Enemy | null = null;
+      const burns = () => e.kind !== 'ghost' && e.kind !== 'treasure' && this.deadly(x, y);
+      if (burns()) end = 'burn';
+      for (let i = 0; !end && i < this.power('gust'); i++) {
+        const [nx, ny] = [x + dx, y + dy];
+        if (!this.ways(x, y).has(d) || this.solid(nx, ny) || this.isDoor(nx, ny)) {
+          end = 'wall';
+          break;
+        }
+        const other = this.enemies.find((o) => o !== e && !o.dead && !o.banished && !falling.has(o) && o.x === nx && o.y === ny);
+        if (other) {
+          end = other;
+          break;
+        }
+        [x, y] = [nx, ny];
+        if (burns()) end = 'burn';
+        else if (e.kind !== 'ghost' && e.kind !== 'treasure' && this.vents.has(`${x},${y}`)) end = 'vent';
+        else if (e.kind !== 'ghost' && e.kind !== 'treasure' && this.spikes.has(`${x},${y}`) && this.kit <= 0) end = 'spikes';
+      }
+      const trapped = end === 'burn' || end === 'spikes' || end === 'vent';
+      const hit = end !== null && typeof end === 'object' ? end : null;
+      if (trapped ? !sturdy(e, false) : (hit || (end === 'wall' && this.rank('gust') >= 5)) && !sturdy(e)) falling.add(e);
+      if (hit && !sturdy(hit)) falling.add(hit);
+      e.walk?.stop();
+      [e.fx, e.fy] = [at.x, at.y];
+      [e.x, e.y] = [x, y];
+      e.stepping = true;
+      const c = this.cellCenter(x, y);
+      const cells = Math.abs(x - at.x) + Math.abs(y - at.y);
+      // One that hits something goes a little further, and bounces back.
+      const reach = hit || end === 'wall' ? this.cell * 0.28 : 0;
+      const delay = along(at.x, at.y) * 20;
+      // Never before the one ahead of it has landed.
+      const ms = Math.max(cells * GUST_CELL_MS + 60, last - delay + 10);
+      last = delay + ms;
+      this.tweens.add({
+        targets: e.ice ? [e.img, e.ice] : e.img,
+        x: c.x + dx * reach,
+        y: c.y + dy * reach,
+        duration: ms,
+        delay,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          this.gustLands(e, end, d);
+          done();
+        },
+      });
+    }
+    if (left <= 0) this.moving = false;
+  }
+
+  // One the wind blew arrives: at what kills it, or dazed.
+  private gustLands(e: Enemy, end: 'burn' | 'spikes' | 'vent' | 'wall' | Enemy | null, d: Dir) {
+    e.stepping = false;
+    [e.fx, e.fy] = [e.x, e.y];
+    if (e.dead || this.done) return;
+    this.showEnemy(e);
+    const { x, y } = e.img;
+    const c = this.cellCenter(e.x, e.y);
+    const settle = () => {
+      if (!e.dead) this.tweens.add({ targets: e.ice ? [e.img, e.ice] : e.img, x: c.x, y: c.y, duration: 90, ease: 'Sine.easeOut' });
+    };
+    if (end === 'burn' || end === 'spikes' || end === 'vent') {
+      if (end !== 'burn') play(end);
+      this.burst(x, y, end === 'spikes' ? [0xcfd6dd, 0x8d96a6] : [0xffb627, 0xff7b29, 0xfff6c2], 8);
+      this.killEnemy(e, d, 'gust');
+      settle();
+      return;
+    }
+    if (end) {
+      play('gustCrash');
+      shake(this, 100, 0.006);
+      hitStop(this, 40);
+      if (end !== 'wall') {
+        if (!end.dead && !end.banished) this.fell(end, 'gust');
+        this.fell(e, 'gust');
+      } else if (this.rank('gust') >= 5) this.fell(e, 'gust');
+    }
+    settle();
+    if (e.dead || e.stunned > 0) return;
+    e.dir = null;
+    e.hunt = null;
+    e.glide = null;
+    // These two never reel, and a ghost's touch would still freeze you.
+    if (e.kind === 'ghost' || e.kind === 'double' || e.kind === 'mage') e.wait = Math.max(e.wait, GUST_DAZE_MS);
+    else this.stun(e, GUST_DAZE_MS);
+  }
+
+  // Wind down these cells.
+  private windStreaks(line: { x: number; y: number }[], colors = [0xb5e8d5, 0xffffff]) {
+    if (!line.length) return;
+    const from = this.cellCenter(this.px, this.py);
+    const to = this.cellCenter(line[line.length - 1].x, line[line.length - 1].y);
+    const flat = from.y === to.y;
+    for (let i = 0; i < 8; i++) {
+      const off = ((i % 5) - 2) * this.cell * 0.15;
+      const streak = this.add.rectangle(from.x + (flat ? 0 : off), from.y + (flat ? off : 0), flat ? this.cell * 0.8 : 5, flat ? 5 : this.cell * 0.8, colors[i % colors.length], 0.75).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: streak, x: to.x + (flat ? 0 : off), y: to.y + (flat ? off : 0), alpha: { from: 0.75, to: 0.1 }, duration: 160 + line.length * 45, delay: i * 35, ease: 'Sine.easeIn', onComplete: () => streak.destroy() });
+    }
+  }
+
+  // Fused with Ember: a wall of fire rolls down the corridor. It goes straight on while it can, and at a wall turns every way that's open.
+  // It kills whatever it meets, and the cells behind it burn.
+  private castBackdraft(d: Dir) {
+    type Front = { x: number; y: number; d: Dir };
+    const free = ({ x, y }: { x: number; y: number }, way: Dir) => {
+      const [nx, ny] = [x + DELTA[way][0], y + DELTA[way][1]];
+      return this.open[y][x].has(way) && !this.isNpc(nx, ny) && !this.isDoor(nx, ny) && !this.glasses.has(`${nx},${ny}`);
+    };
+    const look = this.lookOf('gust');
+    if (!free({ x: this.px, y: this.py }, d)) {
+      this.flashHint('There\'s a wall in the way', look.text);
+      return;
+    }
+    this.spend('gust');
+    this.moving = true;
+    const met = new Set<Enemy>();
+    const been = new Set([`${this.px},${this.py}`]);
+    this.floatText(this.player.x, this.player.y - this.cell * 0.4, `${look.name}!`, look.text);
+    const roll = (fronts: Front[], left: number) => {
+      const next: Front[] = [];
+      for (const f of fronts) {
+        const ways = free(f, f.d) ? [f.d] : ([...this.open[f.y][f.x]] as Dir[]).filter((w) => w !== OPPOSITE[f.d] && free(f, w));
+        for (const w of ways) {
+          const to = { x: f.x + DELTA[w][0], y: f.y + DELTA[w][1], d: w };
+          if (been.has(`${to.x},${to.y}`)) continue;
+          been.add(`${to.x},${to.y}`);
+          next.push(to);
+        }
+      }
+      if (!next.length || left <= 0 || this.done) {
+        this.moving = false;
+        return;
+      }
+      play('burn');
+      for (const f of next) {
+        this.ignite(f.x, f.y);
+        const c = this.cellCenter(f.x, f.y);
+        this.burst(c.x, c.y, [0xffb627, 0xff7b29, 0xfff6c2], 7, f.d);
+        for (const e of [...this.enemies]) {
+          if (e.dead || e.banished || met.has(e) || !((e.x === f.x && e.y === f.y) || (e.stepping && e.fx === f.x && e.fy === f.y))) continue;
+          met.add(e);
+          this.killEnemy(e, f.d, 'gust');
+        }
+      }
+      this.time.delayedCall(ROLL_CELL_MS, () => roll(next, left - 1));
+    };
+    shake(this, 200, 0.006);
+    roll([{ x: this.px, y: this.py, d }], ROLL_REACH);
   }
 
   // The enemy fewest steps from a cell, and the way there.

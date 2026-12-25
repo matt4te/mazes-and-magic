@@ -9,7 +9,7 @@ import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS } from './fusion';
 import { firstHeroes, heroInfo } from './heroes';
 import { DEEP_RUNES, RUNES } from './runes';
-import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
+import { pairInfo, PAIRS, spellInfo, SPELLS, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { RELICS } from './relics';
 import { FORK_FROM } from './fork';
@@ -84,7 +84,7 @@ export const HELP: HelpSection[] = [
   {
     name: 'Spells',
     icon: 'orb',
-    about: 'All 13 spells, pairs, trios, boons',
+    about: `All ${SPELLS.length} spells, pairs, trios, boons`,
     topics: [
       {
         name: 'How spells work',
@@ -110,6 +110,7 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'icon-hex' }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
           { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
           { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
+          { icon: { sprite: 'icon-gust' }, label: 'Gust', color: '#c9f5e5', text: 'Tap, then swipe to blow the enemies you can see 4 cells down the corridor. Fire, spikes, vents and running into each other kill them. The rest are dazed for a moment: glide into them safely. Ogres survive a crash, but it stuns them. Ghosts aren\'t dazed.', indent: true },
         ],
       },
       {
@@ -333,7 +334,7 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'twins' }, label: 'The Twins', color: '#8ff0e0', text: 'Two mages in one robe, from floor 11. Bring them both spells of a pair at rank 5 and they fuse them into one stronger spell for the rest of the run. That frees a slot for a new spell at rank 1. With nothing to fuse, they give you something instead, once a visit: a rank for a spell in one of your pairs or, if you hold no pair, a new spell that makes one, at the rank of the spell it replaces. Then they wait for you further down. Turn them down and they come back later in the run, once.' },
           { icon: { sprite: 'heart' }, label: 'Orbit', color: '#ff8a9a', text: 'The Twins\' game. Your two spells circle a ring in opposite directions. Tap at the moment they cross, for 3 rounds. The first crossing of each round is free, to watch. After that a tap too early, or a crossing you let go by, snaps a strand, and three end it. Failing costs a heart, never your last, and you can try again.' },
           { icon: { sprite: 'orb' }, label: 'Fused spells', color: '#ffd166', text: 'A fused spell still counts as both of its halves for pairs and trios, and keeps their runes. One charge casts it, and you can\'t swap it away.' },
-          { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Seven pairs, seven fused spells.' },
+          { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Every pair has a fused spell of its own.' },
           ...FUSIONS.map((f): HelpLine => ({ icon: { sprite: `icon-${f.pair}` }, label: pairInfo(f.pair).name, color: `#${f.color.toString(16).padStart(6, '0')}`, text: `${spellInfo(f.key).name} + ${spellInfo(f.with).name}. ${f.maze}.`, indent: true })),
         ],
       },

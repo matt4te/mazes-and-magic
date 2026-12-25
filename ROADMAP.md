@@ -744,6 +744,15 @@ From 2026-12-25, agreed with Matt, in the order to build them.
   - Simulated: whole runs win 1 or 2 more in 100 with them, which is within chance. Only Shelter shows in a single fight: on Ward, in one set on floor 12, it takes careful play from about 26% to 51%, and deep to 73%. Watch it in Matt's run logs
 - [x] Goods only the goblin market has, each with a catch, added to what it sells now: a stolen relic that comes with a curse, a mystery sack, and a spell rank paid for with a heart. The trader's Specials stay as they are, one-floor items included. One at each stall: a relic for 10 gold with a curse for 2 floors, a sack for 6 gold (3 in 4 hold a prize, or else a looter runs off with the gold), and a rank for a heart
 - [ ] More spells, pairs and trios, so there are more builds to choose from than Phantom and Reaper. Scope the list with Matt first. To start from: Swap, Magnet, Quake and Tame in `docs/IDEAS.md`, and Reveal, the only spell in no trio
+  - Agreed with Matt on 2026-12-25: five spells, six pairs, each with a fused spell, and two trios. Magnet is out, since the Magnet stone relic does it; Gust and Flare came in instead. No spell is in two trios
+  - [x] Gust, with Backdraft (Gust + Ember). It blows monsters down the corridor: fire, spikes, vents and each other kill them, and at rank 5 walls do too. Boss: puts its next move off by a turn, and braces it as Freeze does. Fused, a wall of fire rolls round the bends. Simulated, the fused spell wins about 85% on average, against 85 to 88% for Firestorm, Shatter and Vanish
+  - [ ] Tame, with Blood Bond (Tame + Drain): a monster joins you and kills the next one it meets. Boss: bites every turn until a blow gets through to you
+  - [ ] Swap, with Familiar (Swap + Tame) and Ensnare (Swap + Thorns): trade places with a monster, which is left dazed. Boss: it takes part of its own next blow
+  - [ ] Quake, with Landslide (Quake + Gust): stuns everything within 3 steps, even behind walls. Boss: hits harder the more of your spells are recovering
+  - [ ] Flare, with Daybreak (Reveal + Flare): clears the fog down a corridor and dazzles what's in it. Boss: hits hardest while it's healthy
+  - [ ] Trios: Tempest (Quake + Gust + Flare), where Gust hits in all four directions, and Puppeteer (Reveal + Swap + Tame), where Swap and Tame reach through walls and fog after Reveal
+  - [ ] The third spell of a trio twice as likely on level-up cards once you hold the other two, since 18 spells make trios about half as common
+  - [ ] Boss balance for all of them in the simulator
 
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages
