@@ -3396,6 +3396,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-familiar': {
+    palette: { b: '#c9814f', l: '#f0b98c', v: '#8d7bff', w: '#d3ccff' },
+    rows: [
+      '................',
+      '.........w......',
+      '..vvvvvvvvw.....',
+      '.vv......w......',
+      '.v...ll.ll......',
+      '.v...bb.bb....v.',
+      '...l.bb.bb.l..v.',
+      '..bb.......bb.v.',
+      '..bb..lll..bb.v.',
+      '.....lbbbl....v.',
+      '....lbbbbbl...v.',
+      '....bbbbbbb..vv.',
+      '....bbb.bbb.vv..',
+      '.....wvvvvvvv...',
+      '......w.........',
+      '................',
+    ],
+  },
   'icon-bloodBond': {
     palette: { r: '#e8384f', l: '#ff8f86', d: '#8f1428', w: '#ffe9dc' },
     rows: [

@@ -7,7 +7,7 @@ import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './
 import { dealRelics, RELIC_FLOORS, RELICS, relicsBy, takeRelic } from './relics';
 import { carve, isDeep, RUNES, runeTargets } from './runes';
 import { guestsIn } from './seed';
-import { Known, MAX_RANK, NO_CHARGES, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
+import { Known, MAX_RANK, NO_CHARGES, pairsWith, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
 import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedStrange, askedVault, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
@@ -31,9 +31,16 @@ function askedLoadout(): Known[] | null {
 
 // For &fuse: two pairs at random, or the two halves of the one it names.
 const FUSED = FUSIONS.find((f) => f.pair.toLowerCase() === askedFuse?.toLowerCase());
+// As many spells as you can hold, none of which pair up.
+function loners() {
+  const held: Known[] = [];
+  for (const { key } of Phaser.Utils.Array.Shuffle([...SPELLS])) if (held.length < MOST && !pairsWith(held, key).length) held.push({ key, rank: 1 });
+  return held.map((k) => k.key);
+}
+
 const GIFT = askedFuse?.toLowerCase(); // 'gift': pairs that aren't ready. 'new': no pair at all
 function fuseLoadout(): Known[] {
-  if (GIFT === 'new') return Phaser.Utils.Array.Shuffle([...FUSIONS]).slice(0, MOST).map((f) => ({ key: f.key === 'blast' ? f.with : f.key, rank: 1 })); // Blast is in two
+  if (GIFT === 'new') return loners().map((key) => ({ key, rank: 1 }));
   const [first, ...rest] = FUSED ? [FUSED] : Phaser.Utils.Array.Shuffle([...FUSIONS]);
   const other = rest.find((f) => ![f.key, f.with].some((s) => s === first.key || s === first.with));
   const keys = [first.key, first.with, ...(other ? [other.key, other.with] : START_SPELLS.map((k) => k.key).filter((s) => s !== first.key && s !== first.with).slice(0, 2))];

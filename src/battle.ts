@@ -540,6 +540,7 @@ export const FUSED: Record<string, { cooldown: number; power: number }> = {
   siphon: { cooldown: 5, power: 0.93 },
   backdraft: { cooldown: 4, power: 1.1 },
   bloodBond: { cooldown: 4, power: 1 },
+  familiar: { cooldown: 4, power: 0.95 },
 };
 /** How strong a spell you hold is in a fight, on its own or as half of a fused one. */
 function strength(held: Known[], s: Spell) {
@@ -617,6 +618,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
   if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n)} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
   if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
+  if (key === 'swap' && b.pet && paired(held, 'familiar')) return `Turns ${n}% of a blow, pet stays`;
   if (key === 'blink' && b.braced === 0 && trioed(held, 'phantom')) return `Dodge, hit for ${hit(n)} + 1/5 back`;
   if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${hit(n)}, leave a decoy`;
   if (key === 'recall') {
@@ -650,6 +652,7 @@ export function fusedText(b: Battle, k: Known) {
     case 'siphon': return `Hex, ${hit('drain')} damage, heals ${Math.round(hit('drain') * SIPHON_HEAL)}`;
     case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust')} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
     case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame')}`;
+    case 'familiar': return `Bites for ${hit('tame')}, turns ${power('swap')}% of a blow`;
     default: return '';
   }
 }
@@ -1253,7 +1256,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         const saved = lose(through);
         if (through > 0) b.struck = through;
         events.push({ type: 'hitYou', n: through, absorbed, decoyed, shelled });
-        if (through > 0 && b.pet) {
+        if (through > 0 && b.pet && turned > 0 && paired(held, 'familiar')) events.push({ type: 'pair', key: 'familiar' });
+        else if (through > 0 && b.pet) {
           b.pet = 0;
           events.push({ type: 'petGone' });
         }

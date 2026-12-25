@@ -1249,7 +1249,7 @@ export class BattleScene extends Phaser.Scene {
     await this.tween({ targets: rings, x: HERO_X, scale: { from: 1.5, to: 0.5 }, duration: 260, ease: 'Cubic.easeIn' });
     for (const ring of rings) ring.destroy();
     this.burst(HERO_X, HERO_Y, f.color, 22);
-    if (action !== 'ward' && action !== 'blink') await this.bolt(f.color, 30);
+    if (action !== 'ward' && action !== 'blink' && action !== 'swap') await this.bolt(f.color, 30);
     if (f.with === 'ember' || f.with === 'hex') this.float(BOSS_X, BOSS_Y - 60, f.with === 'ember' ? 'On fire!' : 'Hexed!', spellInfo(f.with).text, 50);
   }
 

@@ -246,6 +246,7 @@ type Pet = {
   wait: number;
   kills: number; // left
   bond: boolean; // Blood Bond: its first kill hasn't paid yet
+  prey?: Enemy; // what it's leaping at
 };
 
 type Enemy = {
@@ -4586,6 +4587,7 @@ export class MazeScene extends Phaser.Scene {
       this.wildfire();
       return true;
     }
+    if (this.petTakes()) return true;
     if (this.shield) {
       this.shield = false;
       play('block');
@@ -6288,6 +6290,12 @@ export class MazeScene extends Phaser.Scene {
   // What you traded places with is where you were.
   private swapLands(e: Enemy, d: Dir) {
     this.showEnemy(e);
+    // Fused with Tame, it's yours, unless you have one already.
+    if (this.fused('familiar') && !this.pets.length && this.tameable(e)) {
+      play('tame');
+      this.tame(e, this.power('tame'), paired(this.spells, 'bloodBond'));
+      return;
+    }
     const trap = this.trapFor(e, e.x, e.y);
     if (trap) this.trapKills(e, trap, OPPOSITE[d], 'swap');
     if (e.dead) return;
@@ -6577,7 +6585,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const line = this.enemiesInLine(d, Infinity).filter((e) => !e.banished);
-    const targets = line.filter((e) => !WILD.includes(e.kind) && !e.champ && !e.half && e.rising <= 0).slice(0, room);
+    const targets = line.filter((e) => this.tameable(e)).slice(0, room);
     if (!targets.length) {
       this.flashHint(line.length ? 'That one can\'t be tamed' : 'No enemy in sight that way', look.text);
       return;
@@ -6602,6 +6610,10 @@ export class MazeScene extends Phaser.Scene {
         },
       });
     });
+  }
+
+  private tameable(e: Enemy) {
+    return !WILD.includes(e.kind) && !e.champ && !e.half && e.rising <= 0;
   }
 
   // From monster to pet: it leaves `enemies`, with nothing of what it was up to.
@@ -6678,6 +6690,7 @@ export class MazeScene extends Phaser.Scene {
 
   private leap(p: Pet, e: Enemy) {
     p.busy = true;
+    p.prey = e;
     e.prey = true;
     for (const t of this.tweens.getTweensOf(e.img)) t.pause();
     if (e.img.x !== p.img.x) p.img.setFlipX(e.img.x < p.img.x);
@@ -6690,6 +6703,7 @@ export class MazeScene extends Phaser.Scene {
       ease: 'Quad.easeIn',
       onComplete: () => {
         p.busy = false;
+        p.prey = undefined;
         e.prey = false;
         if (this.done) return;
         [p.x, p.y] = [e.x, e.y];
@@ -6727,6 +6741,33 @@ export class MazeScene extends Phaser.Scene {
       const drop = this.add.circle(from.x, from.y, this.cell * 0.09, 0xd62246).setDepth(DEPTH_FX);
       this.tweens.add({ targets: drop, x: this.player.x, y: this.player.y, duration: 260, delay: i * 45, onComplete: () => drop.destroy() });
     }
+  }
+
+  // Familiar: the pet nearest to you takes the hit, and that's the last you see of it. Before a shield, which would last longer than it.
+  private petTakes() {
+    if (!paired(this.spells, 'familiar')) return false;
+    const far = (o: Pet) => Phaser.Math.Distance.Between(o.img.x, o.img.y, this.player.x, this.player.y);
+    const [p] = this.pets.filter((o) => o.kills > 0).sort((a, b) => far(a) - far(b));
+    if (!p) return false;
+    p.kills = 0; // on its way out
+    this.tweens.killTweensOf(p.img);
+    for (const e of this.enemies) if (e.prey && !this.pets.some((o) => o.prey === e && o.kills > 0)) this.unprey(e);
+    const look = this.lookOf('swap');
+    play('swap');
+    play('block');
+    this.invulnUntil = this.time.now + this.safeMs();
+    this.burst(p.img.x, p.img.y, [look.color, 0xffffff], 8);
+    p.img.setPosition(this.player.x, this.player.y).setVisible(true).setAlpha(1).setDepth(DEPTH_FX);
+    this.burst(this.player.x, this.player.y, [look.color, 0xffe9dc, 0xffffff], 14);
+    this.floatPair('familiar', this.player);
+    this.partFrom(p);
+    return true;
+  }
+
+  // The pet that was in the air won't land on it after all.
+  private unprey(e: Enemy) {
+    e.prey = false;
+    if (!e.dead && e.frozen <= 0) for (const t of this.tweens.getTweensOf(e.img)) t.resume();
   }
 
   // Its work is done: it goes its own way.
