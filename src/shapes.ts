@@ -1,12 +1,11 @@
 // The new mazes: a shape for each zone, loops, and a start anywhere along the outer edge. No Phaser here, so `npm run sim -- mazes` can check them.
-// They're built but not switched on: real runs still use generateMaze() from the top left corner, until the rest of "The maze" in ROADMAP.md is done.
+// Every run has used them since 2026-12-24. Before that, floors came straight from generateMaze(), from the top left corner.
 import { DEEP_FIRST, ZONE_FLOORS } from './battle';
 import { DELTA, Dir, generateMaze, OPPOSITE } from './maze';
 import { pickFrom, shuffle, stream } from './seed';
-import { askedNewMaze } from './store';
 
-/** Whether floors are made the new way: only on the practice link with &newmaze, and in Claude's tests of deep runs. */
-export const newMaze = { on: askedNewMaze };
+/** Whether floors have terrain. Always, in the game: only `npm run sim -- mazes` turns it off, to compare with the old mazes. */
+export const newMaze = { on: true };
 
 export type Shape = 'branchy' | 'halls' | 'winding' | 'mirrored';
 type Open = Set<Dir>[][];

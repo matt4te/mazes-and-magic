@@ -1,5 +1,5 @@
 // The terrain of the new mazes: what each zone's floor and walls do. No Phaser here, so `npm run sim -- mazes` can check it.
-// Like the shapes (src/shapes.ts), it's built but not switched on for real runs, and never comes in deep ones.
+// It never comes in deep runs.
 import { DEEP_FIRST, ZONE_FLOORS } from './battle';
 import { DELTA, Dir, OPPOSITE } from './maze';
 import { pickFrom, shuffle, stream } from './seed';

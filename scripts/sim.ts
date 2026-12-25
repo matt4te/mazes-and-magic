@@ -753,7 +753,7 @@ if (MAZES) {
     const laid = lay();
     took = performance.now() - began;
     const again = lay();
-    newMaze.on = false;
+    newMaze.on = true;
     if (laid.short && tries < LAY_TRIES) return look(floor, i, fresh, tries + 1);
     const lands: string[] = [];
     const spell = (l: typeof laid) => JSON.stringify([l.ice.map((p) => [...p]), l.belts, l.gates, l.walls]);

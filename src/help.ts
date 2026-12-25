@@ -44,7 +44,7 @@ export const HELP: HelpSection[] = [
         icon: 'hero',
         lines: () => [
           { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
-          { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
+          { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down, and from floor 2 there can be more than one way to it. Clear all 24 floors to win.' },
         ],
       },
       {
@@ -230,6 +230,17 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'smokeBomb' }, label: 'Smoke bombs', color: '#c9c3d6', text: 'From floor 13. Hidden until you step on one. Smoke fills the corridors around you for the rest of the floor. In it you see only one step, but a torch sees right through.' },
           { icon: { sprite: 'ventFire' }, label: 'Flame vents', color: '#ff9a5c', text: 'From floor 14. A grate glows, then spits fire, on a steady beat. The fire costs a heart, so cross right after it dies down. You can see the glow through fog. Monsters chasing you don\'t look, so lure them over it.' },
           { icon: { sprite: 'boots' }, label: 'Sure-footed', color: '#ffd166', text: 'An upgrade. The first web, wall arrow, flame vent or smoke bomb on each floor does nothing to you. The boot beside your hearts shows it\'s ready.' },
+        ],
+      },
+      {
+        name: 'Ice, belts and gates',
+        icon: 'iceFloor',
+        lines: () => [
+          { icon: { sprite: 'violetTorch' }, label: 'Violet torches', color: '#d9a6ff', text: 'From floor 7. They hang on the walls and never burn out. You can see what\'s in their light from anywhere, even monsters, but spells only reach the ones in your own sight.' },
+          { icon: { sprite: 'iceFloor' }, label: 'Ice', color: '#a9ecf7', text: 'From floor 10. You slide past openings, slower than a glide, until a wall or the end of the ice. Swipe before an opening to turn into it. Running into a monster stops you.' },
+          { icon: { sprite: 'beltFloor' }, label: 'Conveyor belts', color: '#ffc46b', text: 'From floor 13. Stop on one and it carries you to its end. Swipe to get off. Monsters ride them too, and being carried into one costs a heart.' },
+          { icon: { sprite: 'fadeWall' }, label: 'Fading walls', color: '#d5c8ff', text: 'From floor 16. They stand for 4 seconds, then vanish for 4, and shimmer just before they change. There\'s always another way round. Monsters use them too.' },
+          { icon: { sprite: 'gate' }, label: 'One-way gates', color: '#8ff0c8', text: 'From floor 19. You can only go through the way the arrow points, but there\'s always a way round. Monsters obey them too, so one can shake off a hunter. Blast breaks one.' },
         ],
       },
       {

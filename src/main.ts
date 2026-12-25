@@ -62,4 +62,4 @@ if (practising) {
 }
 
 // Dev-only handle for debugging from the console; stripped from production builds.
-if (import.meta.env.DEV) Object.assign(window, { game, deep: (floor?: number, spells?: Spell[], seed?: number, shaped?: boolean) => startDeepTest(game, floor, spells, seed, shaped), t: dev?.testTools(game) });
+if (import.meta.env.DEV) Object.assign(window, { game, deep: (floor?: number, spells?: Spell[], seed?: number) => startDeepTest(game, floor, spells, seed), t: dev?.testTools(game) });

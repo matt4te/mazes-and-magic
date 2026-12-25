@@ -4,8 +4,8 @@ import { isNew, MeetKey, noteMet } from '../bestiary';
 import { MeetCard, Met, openMeetings, openNotice } from '../meetCard';
 import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openFriend } from '../friendMenu';
-import { DELTA, Dir, generateMaze, OPPOSITE, shiftWalls } from '../maze';
-import { anyShape, edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf } from '../shapes';
+import { DELTA, Dir, OPPOSITE, shiftWalls } from '../maze';
+import { anyShape, edgeStart, loopsOn, mazeSize, shapedMaze, shapeOf } from '../shapes';
 import { Belt, BELT_VENTS, Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
 import { BeltArt, cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
@@ -978,7 +978,7 @@ export class MazeScene extends Phaser.Scene {
   private rollSeed({ shapes = [], lands = [] }: SeedSpot): SeedSpot {
     const roll = () => makeSeed(this.whosHere());
     let n = roll();
-    if (!newMaze.on || !anyShape(this.level)) return { floor: this.level, n };
+    if (!anyShape(this.level)) return { floor: this.level, n };
     const land = () => terrainOn(this.level, n).join();
     for (let i = 0; i < 200 && (shapes.includes(shapeOf(this.level, n)) || lands.includes(land())); i++) n = roll();
     return { floor: this.level, n, shapes: [...shapes, shapeOf(this.level, n)], lands: [...lands, land()] };
@@ -1216,14 +1216,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private generate(tries: number) {
-    const random = this.dice(`maze ${tries}`);
-    if (newMaze.on) {
-      this.open = shapedMaze(shapeOf(this.level, this.seed.n), this.cols, this.rows, loopsOn(this.level, this.dice('loops')), random);
-      [this.startX, this.startY] = edgeStart(this.open, this.dice(`start ${tries}`));
-    } else {
-      this.open = generateMaze(this.cols, this.rows, random);
-      this.startX = this.startY = 0;
-    }
+    this.open = shapedMaze(shapeOf(this.level, this.seed.n), this.cols, this.rows, loopsOn(this.level, this.dice('loops')), this.dice(`maze ${tries}`));
+    [this.startX, this.startY] = edgeStart(this.open, this.dice(`start ${tries}`));
     this.px = this.startX;
     this.py = this.startY;
     this.trail = [[this.px, this.py]];
