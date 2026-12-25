@@ -136,6 +136,8 @@ const PET_LEAP_MS = 150;
 const PET_IDLE_MS = 120; // between looks for a way to you
 const PACK = 3; // with Blood Bond fused
 const WILD: Kind[] = ['gargoyle', 'double', 'mage', 'treasure', 'ratKing']; // can't be tamed, and neither can champions
+const ROOTED: Kind[] = ['gargoyle', 'ratKing']; // nothing moves these
+const SWAP_CELL_MS = 25; // trading places takes this long for each cell between you
 const GUST_CELL_MS = 45; // it blows over a cell in this long
 const LURE_ARM_MS = 350; // before a fused decoy can go off, so it doesn't on whatever was at your heels
 const DEPTH_FLY = 80; // coins and sparks on their way to the HUD
@@ -233,6 +235,7 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
 type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; shell: number; hid: boolean; away: number; there: boolean }; // `shell` and `hid` only for one with a shell: ms left in it, and whether he's used it. `wait`, `away` and `there` only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
 // A monster you tamed. It's out of `enemies` from then on, so nothing takes it for one.
+type Peril = 'burn' | 'spikes' | 'vent'; // what can kill a monster a spell moves
 type Pet = {
   img: Phaser.GameObjects.Image;
   ring: Phaser.GameObjects.Ellipse; // on the floor under it
@@ -5209,6 +5212,7 @@ export class MazeScene extends Phaser.Scene {
     else if (s === 'gust' && this.fused('backdraft')) this.castBackdraft(d);
     else if (s === 'gust') this.castGust(d);
     else if (s === 'tame') this.castTame(d);
+    else if (s === 'swap') this.castSwap(d);
     else this.castBanish(d);
     if (this.spends === had) play('deny');
   }
@@ -5331,7 +5335,7 @@ export class MazeScene extends Phaser.Scene {
     this.refreshSpellBar();
   }
 
-  // Blast, Blink, Banish, Lightning, Gust and Tame arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
+  // Blast, Blink, Banish, Lightning, Gust, Tame and Swap arm on tap and fire on the next swipe; tap again to cancel. The rest cast on tap.
   private tapSpell(s: Spell) {
     if (this.paused || this.done || this.chill > 0) return;
     if (this.pickingOrb) {
@@ -5361,7 +5365,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const fusion = this.fusionOn(s);
-    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame') {
+    if (fusion ? fusionInfo(fusion).cast === 'swipe' : s === 'blast' || s === 'blink' || s === 'banish' || s === 'lightning' || s === 'gust' || s === 'tame' || s === 'swap') {
       this.armed = this.armed === s ? null : s;
       this.forget(); // a swipe made before this wasn't meant for it
       play('tap');
@@ -6098,14 +6102,12 @@ export class MazeScene extends Phaser.Scene {
     };
     for (const { e, at } of flights) {
       // Stone and the rat king stand fast.
-      if (e.kind === 'gargoyle' || e.kind === 'ratKing') {
+      if (ROOTED.includes(e.kind)) {
         done();
         continue;
       }
       let { x, y } = at;
-      let end: 'burn' | 'spikes' | 'vent' | 'wall' | Enemy | null = null;
-      const burns = () => e.kind !== 'ghost' && e.kind !== 'treasure' && this.deadly(x, y);
-      if (burns()) end = 'burn';
+      let end: Peril | 'wall' | Enemy | null = this.trapFor(e, x, y) === 'burn' ? 'burn' : null; // it's blown off a vent or spikes
       for (let i = 0; !end && i < this.power('gust'); i++) {
         const [nx, ny] = [x + dx, y + dy];
         if (!this.ways(x, y).has(d) || this.solid(nx, ny) || this.isDoor(nx, ny)) {
@@ -6118,9 +6120,7 @@ export class MazeScene extends Phaser.Scene {
           break;
         }
         [x, y] = [nx, ny];
-        if (burns()) end = 'burn';
-        else if (e.kind !== 'ghost' && e.kind !== 'treasure' && this.vents.has(`${x},${y}`)) end = 'vent';
-        else if (e.kind !== 'ghost' && e.kind !== 'treasure' && this.spikes.has(`${x},${y}`) && this.kit <= 0) end = 'spikes';
+        end = this.trapFor(e, x, y);
       }
       const trapped = end === 'burn' || end === 'spikes' || end === 'vent';
       const hit = end !== null && typeof end === 'object' ? end : null;
@@ -6154,21 +6154,44 @@ export class MazeScene extends Phaser.Scene {
     if (left <= 0) this.moving = false;
   }
 
+  // What would kill it if a spell put it on this cell.
+  private trapFor(e: Enemy, x: number, y: number): Peril | null {
+    if (e.kind === 'ghost' || e.kind === 'treasure') return null;
+    if (this.deadly(x, y)) return 'burn';
+    if (this.vents.has(`${x},${y}`)) return 'vent';
+    return this.spikes.has(`${x},${y}`) && this.kit <= 0 ? 'spikes' : null;
+  }
+
+  // And there it is.
+  private trapKills(e: Enemy, trap: Peril, d: Dir, by: Spell) {
+    if (trap !== 'burn') play(trap);
+    this.burst(e.img.x, e.img.y, trap === 'spikes' ? [0xcfd6dd, 0x8d96a6] : [0xffb627, 0xff7b29, 0xfff6c2], 8);
+    this.killEnemy(e, d, by);
+  }
+
+  // Dazed by a spell, and with no idea where you are.
+  private reel(e: Enemy, ms: number) {
+    if (e.dead || e.stunned >= ms) return;
+    e.dir = null;
+    e.hunt = null;
+    e.glide = null;
+    // These never reel, and a ghost's touch would still freeze you.
+    if (e.kind === 'ghost' || e.kind === 'double' || e.kind === 'mage') e.wait = Math.max(e.wait, ms);
+    else this.stun(e, ms);
+  }
+
   // One the wind blew arrives: at what kills it, or dazed.
-  private gustLands(e: Enemy, end: 'burn' | 'spikes' | 'vent' | 'wall' | Enemy | null, d: Dir) {
+  private gustLands(e: Enemy, end: Peril | 'wall' | Enemy | null, d: Dir) {
     e.stepping = false;
     [e.fx, e.fy] = [e.x, e.y];
     if (e.dead || this.done) return;
     this.showEnemy(e);
-    const { x, y } = e.img;
     const c = this.cellCenter(e.x, e.y);
     const settle = () => {
       if (!e.dead) this.tweens.add({ targets: e.ice ? [e.img, e.ice] : e.img, x: c.x, y: c.y, duration: 90, ease: 'Sine.easeOut' });
     };
     if (end === 'burn' || end === 'spikes' || end === 'vent') {
-      if (end !== 'burn') play(end);
-      this.burst(x, y, end === 'spikes' ? [0xcfd6dd, 0x8d96a6] : [0xffb627, 0xff7b29, 0xfff6c2], 8);
-      this.killEnemy(e, d, 'gust');
+      this.trapKills(e, end, d, 'gust');
       settle();
       return;
     }
@@ -6182,13 +6205,93 @@ export class MazeScene extends Phaser.Scene {
       } else if (this.rank('gust') >= 5) this.fell(e, 'gust');
     }
     settle();
-    if (e.dead || e.stunned > 0) return;
-    e.dir = null;
-    e.hunt = null;
-    e.glide = null;
-    // These two never reel, and a ghost's touch would still freeze you.
-    if (e.kind === 'ghost' || e.kind === 'double' || e.kind === 'mage') e.wait = Math.max(e.wait, GUST_DAZE_MS);
-    else this.stun(e, GUST_DAZE_MS);
+    this.reel(e, GUST_DAZE_MS);
+  }
+
+  // You and the first enemy in sight that way trade places. It lands dazed, or dead if you stood somewhere deadly. Rank 5 dazes the rest of the line.
+  private castSwap(d: Dir) {
+    const look = this.lookOf('swap');
+    const line = this.enemiesInLine(d, Infinity).filter((o) => !o.banished && !o.prey);
+    const [e] = line;
+    if (!e || ROOTED.includes(e.kind) || e.rising > 0) {
+      this.flashHint(e ? 'That one won\'t budge' : 'No enemy in sight that way', look.text);
+      return;
+    }
+    // Mid-step it can be half round a corner: then you get the cell it's leaving, which is the one in line.
+    const [dx, dy] = DELTA[d];
+    const inLine = (dx ? e.y === this.py : e.x === this.px) && (e.x - this.px) * dx + (e.y - this.py) * dy > 0;
+    const to = inLine ? { x: e.x, y: e.y } : { x: e.fx, y: e.fy };
+    if (this.spiked(to.x, to.y)) {
+      this.flashHint('It stands on raised spikes', look.text);
+      return;
+    }
+    this.spend('swap');
+    this.moving = true;
+    this.settle();
+    this.pose?.stop();
+    this.player.setAngle(0);
+    this.slideDir = null;
+    const from = { x: this.px, y: this.py };
+    if (this.rank('swap') >= 5) for (const o of line.slice(1)) if (!ROOTED.includes(o.kind) && o.rising <= 0) this.reel(o, this.power('swap'));
+    // Both cells are taken from now on, so nothing else steps into them.
+    this.calm(e);
+    e.walk?.stop();
+    [e.x, e.y] = [from.x, from.y];
+    [e.fx, e.fy] = [to.x, to.y];
+    e.stepping = true;
+    [this.px, this.py] = [to.x, to.y];
+    const you = { x: this.player.x, y: this.player.y };
+    const it = { x: e.img.x, y: e.img.y };
+    const [yours, its] = [this.cellCenter(to.x, to.y), this.cellCenter(from.x, from.y)];
+    const colors = [look.color, 0xffd166, 0xffffff];
+    this.burst(you.x, you.y, colors, 8);
+    this.burst(it.x, it.y, colors, 8);
+    // They pass on either side of each other.
+    const pass = (img: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle, a: { x: number; y: number }, b: { x: number; y: number }, t: number, side: number) => {
+      const out = Math.sin(t * Math.PI) * this.cell * 0.32 * side;
+      img.setPosition(a.x + (b.x - a.x) * t + dy * out, a.y + (b.y - a.y) * t + dx * out);
+    };
+    let ghosts = 0;
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 150 + (Math.abs(to.x - from.x) + Math.abs(to.y - from.y)) * SWAP_CELL_MS,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
+        const t = tween.getValue() ?? 1;
+        pass(this.player, you, yours, t, 1);
+        if (!e.dead) for (const img of e.ice ? [e.img, e.ice] : [e.img]) pass(img, it, its, t, -1);
+        if (t * 4 > ghosts + 1) this.afterimage(this.player.x, this.player.y, 0.4, 220 + 40 * ghosts++);
+      },
+      onComplete: () => {
+        this.player.setPosition(yours.x, yours.y);
+        e.stepping = false;
+        [e.fx, e.fy] = [e.x, e.y];
+        this.springSpikes(from.x, from.y);
+        this.arriveAt(to.x, to.y);
+        if (!e.dead) {
+          for (const img of e.ice ? [e.img, e.ice] : [e.img]) img.setPosition(its.x, its.y);
+          this.swapLands(e, d);
+        }
+        this.moving = false;
+        if (this.done) return;
+        // Something may have been on its way into that cell already.
+        const other = this.enemyMeeting(to.x, to.y, to.x, to.y);
+        if (other && !this.repels(other)) this.collide(other, true);
+        if (this.done) return;
+        if (this.isGoal(to.x, to.y)) this.landAtExit();
+        else if (this.glasses.has(`${to.x},${to.y}`)) this.stepThrough();
+      },
+    });
+  }
+
+  // What you traded places with is where you were.
+  private swapLands(e: Enemy, d: Dir) {
+    this.showEnemy(e);
+    const trap = this.trapFor(e, e.x, e.y);
+    if (trap) this.trapKills(e, trap, OPPOSITE[d], 'swap');
+    if (e.dead) return;
+    this.reel(e, this.power('swap'));
   }
 
   // Wind down these cells.

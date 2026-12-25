@@ -31,7 +31,7 @@ export function arenaFoes(floor: number): ArenaKey[] {
 }
 
 const ATTACK: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain'];
-const DEFEND: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'gust'];
+const DEFEND: Spell[] = ['ward', 'blink', 'freeze', 'hex', 'decoy', 'gust', 'swap'];
 
 /** The spells you may use: at random, but always one that attacks and one that defends if you hold them, and as few pairs and trios as that allows. */
 export function arenaSpells(all: Known[]): Known[] {

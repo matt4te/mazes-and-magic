@@ -526,6 +526,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
   gust: { power: [8, 10, 13, 16, 20], cooldown: 5, text: (n) => `${n} damage, delays its move` },
   tame: { power: [8, 10, 13, 16, 20], cooldown: 4, text: (n) => `Bites for ${n} until you're hurt` },
+  swap: { power: [30, 35, 40, 45, 50], cooldown: 4, text: (n) => `Turns ${n}% of its next blow on it` },
 };
 // Fused spells do what both halves do in one turn, so each has its own numbers here. `cooldown` works like a spell's own, and
 // `power` is the share of both halves' strength it keeps. These keep them about as good as each other (FUSED=1 in scripts/sim.ts).
@@ -693,6 +694,7 @@ export type Battle = {
   ward: number; // damage absorbed this turn
   decoy: number; // damage your decoy can still take for you
   pet?: number; // what a monster you tamed bites for each turn, until a blow gets through to you. Fights saved before there were any don't have it
+  turning?: number; // Swap: the % of the boss's next blow that hits it instead of you. Fights saved before there was any don't have it
   struck: number; // the last hit that got through to you, until Recall heals it back
   dodge: number; // the hit you give back when you dodge; 0: not dodging
   charging: number; // Banish damage that lands on your next turn
@@ -871,7 +873,7 @@ export const moveShown = (b: Battle) => !BOSSES[shape(b)].hides || b.exposed > 0
 const CURSE_TURNS = 2;
 // What her copy of each spell hits you for, against the spell's own power. Ward and Blink become a guard, and Hex a curse on you.
 const COPY_HIT: Partial<Record<Spell, number>> = { blast: 1.1, freeze: 2, reveal: 2, banish: 0.75, lightning: 1.8, ember: 3, drain: 1.5, thorns: 1, gust: 2, tame: 2 };
-const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.5 }; // Recall's power is a percentage
+const COPY_GUARD: Partial<Record<Spell, number>> = { ward: 1, blink: 2, decoy: 1, recall: 0.5, swap: 0.5 }; // these two powers are percentages
 
 /** What she would do to you if you took this action now. A Freeze that isn't braced cancels it instead. */
 export function mirrored(b: Battle, action: Action, held: Known[], playerLevel: number): { kind: 'hit' | 'guard' | 'curse'; n: number } {
@@ -1157,6 +1159,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       bite(n, true);
       b.pet = n;
     }
+    else if (action === 'swap') b.turning = n;
     else b.hex = { turns: HEX_TURNS, power: n };
   };
 
@@ -1235,7 +1238,10 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           hitBoss(Math.round(blow * PHANTOM_BACK), 'blink');
         }
       } else if (attack) {
-        const n = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1) * (1 - sheltered));
+        const whole = Math.round(blow * (chilled || grazed ? BRACED_BLOW : 1) * (1 - sheltered));
+        const turned = Math.round((whole * (b.turning ?? 0)) / 100);
+        b.turning = 0;
+        const n = whole - turned;
         if (sheltered) events.push({ type: 'rune', key: 'shelter', spell: action as Spell });
         const absorbed = Math.min(b.ward, n);
         const decoyed = Math.min(b.decoy, n - absorbed);
@@ -1252,6 +1258,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           events.push({ type: 'petGone' });
         }
         saved();
+        if (b.hp > 0 && turned > 0) hitBoss(turned, 'swap');
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });
           hitBoss(Math.round(absorbed * BRISTLE_BACK), 'ward');

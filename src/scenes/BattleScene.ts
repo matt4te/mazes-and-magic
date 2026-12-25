@@ -576,7 +576,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, !!BOSSES[shape(b)].candles && `Candles ${b.candles}/${CANDLES}`, submerged(b) && 'Under the lava', b.worn > 0 && `Worn out ${b.worn} · Takes x${WORN_HURT}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
-    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.pet && `Pet ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
+    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `Pet ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
     this.pet.setVisible((b.pet ?? 0) > 0);
@@ -873,8 +873,9 @@ export class BattleScene extends Phaser.Scene {
         await this.bolt(0xff5fa2, 34);
         break;
       case 'hitBoss': {
-        const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : e.from === 'ward' ? 'Bristle ' : e.from === 'tame' ? 'Bite ' : '';
+        const label = e.from === 'ember' ? 'Burn ' : e.from === 'thorns' ? 'Thorns ' : e.from === 'blink' ? 'Counter ' : e.from === 'ward' ? 'Bristle ' : e.from === 'tame' ? 'Bite ' : e.from === 'swap' ? 'Swapped ' : '';
         if (e.from === 'tame') await this.showBite();
+        if (e.from === 'swap') this.showSwap();
         if (e.from === 'lightning') zap(this, [{ x: HERO_X + 70, y: HERO_Y - 50 }, { x: BOSS_X, y: BOSS_Y }], 9, DEPTH_FX);
         play(e.dulled ? 'clang' : e.boosted ? 'bigStrike' : e.from === 'ember' ? 'burn' : 'strike');
         this.setBar(this.bossBar, this.bossBar.shown - e.n);
@@ -1220,7 +1221,7 @@ export class BattleScene extends Phaser.Scene {
     if (action === 'decoy') {
       this.showDecoy();
       await this.wait(380);
-    } else if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish' || action === 'recall') {
+    } else if (action === 'ward' || action === 'blink' || action === 'thorns' || action === 'banish' || action === 'recall' || action === 'swap') {
       if (action === 'ward') this.wardRing.setVisible(true);
       const ring = this.add.circle(HERO_X, HERO_Y, 130).setStrokeStyle(9, color).setDepth(DEPTH_FX);
       this.burst(HERO_X, HERO_Y, color, 14);
@@ -1271,6 +1272,14 @@ export class BattleScene extends Phaser.Scene {
     play('pounce');
     await this.tween({ targets: this.pet, x: BOSS_X - 90, y: BOSS_Y + 40, duration: 190, ease: 'Quad.easeIn' });
     this.tweens.add({ targets: this.pet, x: PET_X, y: PET_Y, duration: 260, ease: 'Sine.easeOut' });
+  }
+
+  // Its own blow goes round you and back at it.
+  private showSwap() {
+    const { color } = spellInfo('swap');
+    play('swap');
+    this.burst(HERO_X, HERO_Y, color, 14);
+    this.ring(BOSS_X, BOSS_Y, color);
   }
 
   // Streaks of wind, and the boss leans away from them.

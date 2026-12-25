@@ -280,6 +280,13 @@ export const SOUNDS = {
     noise(o, { f: 900, to: 2600, type: 'bandpass', len: 0.12, vol: 0.4 });
   },
 
+  swap: (o) => { // two slides that cross
+    tone(o, { f: 330, to: 990, type: 'triangle', len: 0.22, vol: 0.2 });
+    tone(o, { f: 990, to: 330, type: 'triangle', len: 0.22, vol: 0.2 });
+    noise(o, { f: 700, to: 2400, type: 'bandpass', q: 1.5, len: 0.2, vol: 0.35, attack: 0.05 });
+    tone(o, { f: 660, type: 'sine', at: 0.2, len: 0.18, vol: 0.16 });
+  },
+
   // Warnings. Monsters only make these while you can see them.
   alert: (o) => run(o, [740, 1109], 0.07, { len: 0.12, vol: 0.14 }), // the "!"
   ghost: (o) => {
