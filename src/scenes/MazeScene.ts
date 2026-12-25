@@ -124,7 +124,7 @@ const LEAD_NOISE = 10; // steps her noise carries
 const CALLED_MS = 5000; // how long a monster that heard it comes after you
 const CALLABLE = ['looter', 'goblin', 'skeleton', 'spider', 'rat', 'ogre'];
 const SHARD_REACH = 2; // walking steps the ice flies, with Shatter fused
-const BRIAR_REACH = 2; // steps the brambles burst out, with Bristle fused
+const BRIAR_REACH = 2; // steps the brambles burst out, with Bristle or Ensnare fused
 const BRIAR_GLIDES = 2;
 const STORM_JUMPS = 5; // with Firestorm fused
 const ROLL_REACH = 14; // steps the fire rolls, with Backdraft fused
@@ -136,6 +136,7 @@ const PET_LEAP_MS = 150;
 const PET_IDLE_MS = 120; // between looks for a way to you
 const PACK = 3; // with Blood Bond fused
 const WILD: Kind[] = ['gargoyle', 'double', 'mage', 'treasure', 'ratKing']; // can't be tamed, and neither can champions
+const SNARE_TIMES = 2; // how much longer the brambles hold it, with Ensnare
 const ROOTED: Kind[] = ['gargoyle', 'ratKing']; // nothing moves these
 const SWAP_CELL_MS = 25; // trading places takes this long for each cell between you
 const GUST_CELL_MS = 45; // it blows over a cell in this long
@@ -6298,8 +6299,15 @@ export class MazeScene extends Phaser.Scene {
     }
     const trap = this.trapFor(e, e.x, e.y);
     if (trap) this.trapKills(e, trap, OPPOSITE[d], 'swap');
+    // They hold what's already on them, and at Thorns' last rank they kill it.
+    const snares = paired(this.spells, 'ensnare');
+    if (snares && (!e.dead || this.fused('ensnare'))) {
+      play('thorns');
+      this.growAround(this.fused('ensnare') ? BRIAR_REACH : 0, e);
+      this.floatPair('ensnare', this.cellCenter(e.x, e.y));
+    }
     if (e.dead) return;
-    this.reel(e, this.power('swap'));
+    this.reel(e, this.power('swap') * (snares ? SNARE_TIMES : 1));
   }
 
   // Wind down these cells.
@@ -6492,9 +6500,9 @@ export class MazeScene extends Phaser.Scene {
     this.thorns.set(key, img);
   }
 
-  // Brambles on every cell within `reach` steps of you.
-  private growAround(reach: number) {
-    for (const key of this.walkDistances(this.px, this.py, reach).keys()) this.grow(...(key.split(',').map(Number) as [number, number]));
+  // Brambles on every cell within `reach` steps of you, or of somewhere else.
+  private growAround(reach: number, { x, y } = { x: this.px, y: this.py }) {
+    for (const key of this.walkDistances(x, y, reach).keys()) this.grow(...(key.split(',').map(Number) as [number, number]));
   }
 
   // Ward and Thorns, fused: block() has what happens when something hits you, slide() the trail.

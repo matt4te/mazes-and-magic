@@ -53,7 +53,7 @@ export const spellInfo = (key: Spell) => SPELLS.find((s) => s.key === key)!;
 // ---- Pairs ----
 
 // Two spells that do something extra while you hold both, whatever their ranks. `maze` and `battle` say what.
-export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish' | 'aftershock' | 'backdraft' | 'bloodBond' | 'familiar';
+export type PairKey = 'shatter' | 'siphon' | 'trueSight' | 'bristle' | 'firestorm' | 'vanish' | 'aftershock' | 'backdraft' | 'bloodBond' | 'familiar' | 'ensnare';
 export type Pair = { key: PairKey; name: string; spells: [Spell, Spell]; text: string; maze: string; battle: string };
 
 export const PAIRS: Pair[] = [
@@ -67,6 +67,7 @@ export const PAIRS: Pair[] = [
   { key: 'backdraft', name: 'Backdraft', spells: ['gust', 'ember'], text: '#ffd9a0', maze: 'Gust carries fire to the end of the corridor, from any flames in its way or from a lit Ember', battle: 'Gust fans a burning boss: the burn starts over, 50% stronger' },
   { key: 'bloodBond', name: 'Blood Bond', spells: ['tame', 'drain'], text: '#ff9d8a', maze: 'The first kill of each monster you tame restores a heart', battle: 'Your pet\'s bites heal you for half their damage' },
   { key: 'familiar', name: 'Familiar', spells: ['swap', 'tame'], text: '#dcb6ff', maze: 'When something would hit you, your pet jumps in the way, takes the hit and leaves', battle: 'A blow that Swap turns doesn\'t scare off your pet' },
+  { key: 'ensnare', name: 'Ensnare', spells: ['swap', 'thorns'], text: '#c5f07a', maze: 'Brambles grow where the enemy you trade places with lands, and it stays dazed twice as long', battle: 'What Swap turns back hits 50% harder while Thorns is up' },
 ];
 
 export const pairInfo = (key: PairKey) => PAIRS.find((p) => p.key === key)!;

@@ -541,6 +541,7 @@ export const FUSED: Record<string, { cooldown: number; power: number }> = {
   backdraft: { cooldown: 4, power: 1.1 },
   bloodBond: { cooldown: 4, power: 1 },
   familiar: { cooldown: 4, power: 0.95 },
+  ensnare: { cooldown: 4, power: 1.2 },
 };
 /** How strong a spell you hold is in a fight, on its own or as half of a fused one. */
 function strength(held: Known[], s: Spell) {
@@ -563,6 +564,7 @@ const VANISH_DECOY = 0.15; // of a Decoy, for each dodge
 const FIRESTORM_BURN = 2; // of the burn's damage, on each Lightning hit
 const BACKDRAFT_BURN = 1.5; // of Ember's own burn, so fanning it twice adds nothing
 const BOND_HEAL = 0.5; // of each bite
+const ENSNARE_HIT = 1.5; // what Swap turns back, while Thorns is up
 
 // Each weapon also makes everything your spells do to the boss hit harder.
 const SPELL_BONUS = 0.03;
@@ -618,6 +620,7 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'lightning' && b.burn.turns > 0 && paired(held, 'firestorm')) return `Hits twice for ${hit(n)}, +${hit(b.burn.power * FIRESTORM_BURN)} burn each`;
   if (key === 'gust' && b.burn.turns > 0 && paired(held, 'backdraft')) return `${hit(n)} damage, ${b.braced > 0 ? 'halves' : 'delays'} it, burn ${hit(fanned(b, held))}`;
   if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
+  if (key === 'swap' && b.thorns.turns > 0 && paired(held, 'ensnare')) return `Turns ${n}% of a blow, x${ENSNARE_HIT}`;
   if (key === 'swap' && b.pet && paired(held, 'familiar')) return `Turns ${n}% of a blow, pet stays`;
   if (key === 'blink' && b.braced === 0 && trioed(held, 'phantom')) return `Dodge, hit for ${hit(n)} + 1/5 back`;
   if (key === 'blink' && b.braced === 0 && paired(held, 'vanish')) return `Dodge, hit for ${hit(n)}, leave a decoy`;
@@ -652,6 +655,7 @@ export function fusedText(b: Battle, k: Known) {
     case 'siphon': return `Hex, ${hit('drain')} damage, heals ${Math.round(hit('drain') * SIPHON_HEAL)}`;
     case 'backdraft': return `${b.braced > 0 ? 'Halves' : 'Delays'} it, ${hit('gust')} damage, burn ${hit('ember', BACKDRAFT_BURN)}`;
     case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame')}`;
+    case 'ensnare': return `Thorns ${hit('thorns')}, turns ${power('swap')}% of a blow`;
     case 'familiar': return `Bites for ${hit('tame')}, turns ${power('swap')}% of a blow`;
     default: return '';
   }
@@ -1262,7 +1266,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
           events.push({ type: 'petGone' });
         }
         saved();
-        if (b.hp > 0 && turned > 0) hitBoss(turned, 'swap');
+        if (b.hp > 0 && turned > 0) {
+          const snares = b.thorns.turns > 0 && paired(held, 'ensnare');
+          if (snares) events.push({ type: 'pair', key: 'ensnare' });
+          hitBoss(Math.round(turned * (snares ? ENSNARE_HIT : 1)), 'swap', false, snares);
+        }
         if (b.hp > 0 && absorbed > 0 && paired(held, 'bristle')) {
           events.push({ type: 'pair', key: 'bristle' });
           hitBoss(Math.round(absorbed * BRISTLE_BACK), 'ward');

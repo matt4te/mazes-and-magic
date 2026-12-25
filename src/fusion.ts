@@ -21,6 +21,7 @@ export const FUSIONS: Fusion[] = [
   { pair: 'backdraft', key: 'gust', with: 'ember', color: 0xffc38a, dark: 0x6b3f1c, cast: 'swipe', maze: 'Swipe: a wall of fire rolls down the corridor and round its bends, both ways where it splits. It kills what it meets, and everything burns behind it', battle: 'Sets it on fire, fans the flames and holds back its move' },
   { pair: 'bloodBond', key: 'tame', with: 'drain', color: 0xe8604c, dark: 0x5e1a16, cast: 'swipe', maze: 'Swipe: up to 3 enemies in line join you. Each makes one kill, which gives you a heart, or a shield if you\'re full', battle: 'Drains it, and sends in a pack whose bites heal you' },
   { pair: 'familiar', key: 'swap', with: 'tame', color: 0xc79bff, dark: 0x43286b, cast: 'swipe', maze: 'Swipe: you trade places with an enemy and it joins you. It stays for 3 kills, or takes one hit for you. While you have one, the next you trade with is only dazed', battle: 'Sends in your pet and turns part of its next blow' },
+  { pair: 'ensnare', key: 'swap', with: 'thorns', color: 0xa6d95a, dark: 0x3b4f1a, cast: 'swipe', maze: 'Swipe: you trade places with an enemy, and killing brambles burst out 2 steps around the spot you left', battle: 'Thorns for 3 turns, and turns part of its next blow, 50% harder' },
 ];
 
 export const isFusion = (key: unknown) => FUSIONS.some((f) => f.pair === key);

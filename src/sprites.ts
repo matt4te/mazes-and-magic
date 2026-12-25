@@ -3417,6 +3417,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  'icon-ensnare': {
+    palette: { g: '#8bc34a', G: '#567f28', t: '#e6f5bd', v: '#8d7bff', w: '#d3ccff' },
+    rows: [
+      '................',
+      '....t...t..w....',
+      '..t.gg.gg..ww...',
+      '...ggvvvvvvvvw..',
+      '..tgvvvvvvvvvvw.',
+      '..gg.......vv...',
+      '.tgG..t....vg...',
+      '..gg..gg..tgg...',
+      '..ggt..gg..ggt..',
+      '..gg....t..Ggt..',
+      '..vv.......gg...',
+      '.wvvvvvvvvvggt..',
+      '..wvvvvvvvggG...',
+      '...ww..gg.gt....',
+      '....w.t..t......',
+      '................',
+    ],
+  },
   'icon-bloodBond': {
     palette: { r: '#e8384f', l: '#ff8f86', d: '#8f1428', w: '#ffe9dc' },
     rows: [
