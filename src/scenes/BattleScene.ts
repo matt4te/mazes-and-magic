@@ -7,6 +7,7 @@ import { MeetCard, openMeetings } from '../meetCard';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
+import { openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
 import type { Descent } from './DescentScene';
 import { curseAfter } from '../chest';
@@ -79,7 +80,7 @@ export class BattleScene extends Phaser.Scene {
   private pauseMenu!: Phaser.GameObjects.Container;
   private dealing?: Phaser.GameObjects.Container; // Satan's offer, over the buttons until you answer it
   private meeting?: MeetCard; // a first-meeting card is open
-  private closeBuild?: () => void; // set while "Your build" is open over the pause menu
+  private closePage?: () => void; // set while "Your build" or "How to play" is open over the pause menu
 
   constructor(key = 'BattleScene') {
     super(key);
@@ -147,7 +148,7 @@ export class BattleScene extends Phaser.Scene {
     this.shortcut = null;
     this.joining = undefined;
     this.greed = 0;
-    this.closeBuild = undefined;
+    this.closePage = undefined;
     this.dealing = undefined;
     this.meeting = undefined;
     this.clock = [];
@@ -162,7 +163,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (this.meeting) {
         if (['Escape', 'Enter', ' '].includes(e.key)) this.meeting.tap();
-      } else if (e.key === 'Escape' && this.closeBuild) this.closeBuild();
+      } else if (e.key === 'Escape' && this.closePage) this.closePage();
       else if (e.key === 'Escape') this.setPaused(!this.pauseMenu?.visible);
       else if (this.dealing) return;
       else if (e.key === '0') this.act('staff');
@@ -463,13 +464,13 @@ export class BattleScene extends Phaser.Scene {
     const { name, text } = modeInfo(this.run.mode);
     const mode = this.label(360, 390, name, 28, text); // the difficulty level
     const toggle = (x: number, label: () => string, flip: () => void) => {
-      const button = this.menuButton(x, 860, 202, 100, label(), 32, () => {
+      const button = this.menuButton(x, 890, 202, 92, label(), 32, () => {
         flip();
         (button.getAt(1) as Phaser.GameObjects.Text).setText(label());
       });
       return button;
     };
-    const shaking = this.menuButton(360, 980, 420, 100, shakeLabel(), 32, () => {
+    const shaking = this.menuButton(360, 996, 420, 92, shakeLabel(), 32, () => {
       toggleShake(this);
       (shaking.getAt(1) as Phaser.GameObjects.Text).setText(shakeLabel());
     });
@@ -478,9 +479,10 @@ export class BattleScene extends Phaser.Scene {
         shade,
         title,
         mode,
-        this.menuButton(360, 470, 420, 100, 'Resume', 38, () => this.setPaused(false)),
-        this.menuButton(360, 600, 420, 100, 'Your build', 38, () => this.showBuild()),
-        this.menuButton(360, 730, 420, 100, practising ? 'Leave practice' : 'Quit to title', 38, () => this.quit()),
+        this.menuButton(360, 460, 420, 92, 'Resume', 38, () => this.setPaused(false)),
+        this.menuButton(360, 566, 420, 92, 'Your build', 38, () => this.showBuild()),
+        this.menuButton(360, 672, 420, 92, 'How to play', 38, () => this.showHelp()),
+        this.menuButton(360, 778, 420, 92, practising ? 'Leave practice' : 'Quit to title', 38, () => this.quit()),
         toggle(251, musicLabel, toggleMusic),
         toggle(469, soundLabel, toggleSound),
         shaking,
@@ -490,8 +492,12 @@ export class BattleScene extends Phaser.Scene {
       .setVisible(false);
   }
 
+  private showHelp() {
+    this.closePage = openHelp(this, { depth: DEPTH_MENU + 1, onClose: () => (this.closePage = undefined) });
+  }
+
   private showBuild() {
-    this.closeBuild = openBuild(this, { run: this.run, wind: this.b!.wind, depth: DEPTH_MENU + 1, onClose: () => (this.closeBuild = undefined) });
+    this.closePage = openBuild(this, { run: this.run, wind: this.b!.wind, depth: DEPTH_MENU + 1, onClose: () => (this.closePage = undefined) });
   }
 
   private setPaused(on: boolean) {
@@ -1155,7 +1161,7 @@ export class BattleScene extends Phaser.Scene {
   // ---- The end ----
 
   protected showEnd(title: string, color: string, lines: string, buttons: [string, () => void][]) {
-    this.closeBuild?.();
+    this.closePage?.();
     this.pauseMenu.setVisible(false);
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.82).setInteractive();
     const head = this.add.text(360, 400, title, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '62px', color, align: 'center', wordWrap: { width: 660 } }).setOrigin(0.5);
@@ -1170,7 +1176,7 @@ export class BattleScene extends Phaser.Scene {
   private meetHero(go: () => void) {
     const who = this.joining;
     if (!who) return go();
-    this.closeBuild?.();
+    this.closePage?.();
     this.pauseMenu.setVisible(false);
     introduce(this, who, DEPTH_MENU, () => {
       noteIntroduced(who);
@@ -1191,14 +1197,14 @@ export class BattleScene extends Phaser.Scene {
 
   // It looks like the end of the run. The next floor is saved already, so closing the game here loses nothing.
   private falseEnd(next: Run) {
-    this.closeBuild?.();
+    this.closePage?.();
     this.pauseMenu.setVisible(false);
     this.cameras.main.fadeOut(700, 255, 236, 190);
     this.time.delayedCall(750, () => this.scene.start('InterludeScene', { next, won: { ...this.run } }));
   }
 
   private showRunEnd(won: boolean) {
-    this.closeBuild?.();
+    this.closePage?.();
     this.pauseMenu.setVisible(false);
     if (won) {
       // Into the dawn, or for a deep run into the dark, with a long way to climb.

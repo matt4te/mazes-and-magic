@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { bossName, bossOn } from '../battle';
 import { readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
-import { helpPages } from '../help';
+import { openHelp } from '../helpPage';
 import { Found, heroInfo, nearSound, newcomers, settleHero } from '../heroes';
 import { showHero } from '../heroShow';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
@@ -16,7 +16,7 @@ import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { playMusic } from '../music';
 import { play } from '../sound';
-import { glassKey, HERO_KEY, Hero, heroes, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { HERO_KEY, Hero, heroes, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 import { ARCH, HALL, LOGO, makeHall, makeLogo, RIFT, TITLE_PX, TORCH_SPOTS } from '../titleArt';
 import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
@@ -59,7 +59,7 @@ export class TitleScene extends Phaser.Scene {
   private picks = new Map<Hero, { box: Frame; face: Phaser.GameObjects.Image }>();
   private perkText!: Phaser.GameObjects.Text;
   private bounce?: Phaser.Tweens.Tween;
-  private help?: Phaser.GameObjects.Container;
+  private help?: () => void; // closes How to play, set while it's open
   private noting = false; // a hero's note is open
   private showing?: () => void; // cuts short what a hero does when you pick them
   private onPick = () => {};
@@ -245,7 +245,7 @@ export class TitleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (this.noting) return;
       if (this.help) {
-        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') this.closeHelp();
+        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') this.help();
         return;
       }
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
@@ -531,86 +531,11 @@ export class TitleScene extends Phaser.Scene {
     return this.add.container(x, y, [bg, text]).setDepth(DEPTH_UI);
   }
 
-  private openHelp(page = 0) {
+  private openHelp() {
     if (this.help) return;
     this.cutShow();
-    const parts: Phaser.GameObjects.GameObject[] = [];
-    const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setInteractive();
-    dim.on('pointerup', () => this.closeHelp());
-    parts.push(dim);
-
-    const panelW = 660;
-
-    const left = (W - panelW) / 2;
-    let y = 0; // laid out from the panel's top, then shifted to centre it
-    const items: Phaser.GameObjects.GameObject[] = [];
-    const heading = this.add.text(W / 2, y + 40, 'How to play', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '48px', color: '#e9d8ff' }).setOrigin(0.5, 0);
-    items.push(heading);
-    y += 40 + heading.height + 24;
-
-    for (const line of helpPages()[page]) {
-      const iconX = left + (line.indent ? 90 : 52);
-      const textX = iconX + 40;
-      const label = this.add.text(textX, y, `${line.label}  `, {
-        fontFamily: READ_FONT,
-        fontSize: line.indent ? '25px' : '28px',
-        color: line.color,
-        fontStyle: 'bold',
-      });
-      const body = this.add.text(textX, y + label.height, line.text, {
-        fontFamily: READ_FONT,
-        fontSize: line.indent ? '22px' : '24px',
-        color: '#cbbbe8',
-        wordWrap: { width: left + panelW - 30 - textX },
-      });
-      const rowH = label.height + body.height;
-      const cy = y + rowH / 2;
-      const icon =
-        'sprite' in line.icon
-          ? this.add.image(iconX, cy, line.icon.sprite === 'hero' ? heroLook() : line.icon.sprite === 'glass' ? glassKey(savedHero()) : line.icon.sprite).setDisplaySize(48, 48)
-          : this.add.circle(iconX, cy, 11, line.icon.dot).setStrokeStyle(2, 0xffffff, 0.6);
-      items.push(icon, label, body);
-      y += rowH + (line.indent ? 12 : 18);
-    }
-    y += 10;
-    // Back on the left, onward on the right, each with half the panel's width to tap.
-    const turnTo = (x: number, label: string, to: number) => {
-      const turn = this.add.text(x, y, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '38px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5, 0);
-      const tapW = panelW / 2 - 10;
-      turn.setInteractive(new Phaser.Geom.Rectangle((turn.width - tapW) / 2, -20, tapW, turn.height + 40), Phaser.Geom.Rectangle.Contains);
-      turn.on('pointerup', () => {
-        this.help?.destroy();
-        this.help = undefined;
-        this.openHelp(to);
-      });
-      items.push(turn);
-      return turn;
-    };
-    if (page > 0) turnTo(W / 2 - panelW / 4, '‹ Back', page - 1);
-    const last = page === helpPages().length - 1;
-    const turn = turnTo(W / 2 + panelW / 4, last ? 'First page' : 'Next ›', last ? 0 : page + 1);
-    y += turn.height + 14;
-
-    const panelH = y + 20;
-    const top = (H - panelH) / 2;
-    parts.push(frame(this, W / 2, H / 2, panelW, panelH, GOLD, PANEL).setInteractive()); // taps on the panel itself don't close it
-    for (const it of items) (it as unknown as Phaser.GameObjects.Components.Transform).y += top;
-
-    const close = this.add.text(left + panelW - 24, top + 18, '✕', { fontFamily: READ_FONT, fontSize: '44px', color: '#e9d8ff' }).setOrigin(1, 0);
-    close.setInteractive(new Phaser.Geom.Rectangle(-30, -30, close.width + 60, close.height + 60), Phaser.Geom.Rectangle.Contains);
-    close.on('pointerup', () => this.closeHelp());
-
-    this.help = this.add.container(0, 0, [...parts, ...items, close]).setDepth(DEPTH_HELP).setAlpha(0);
-    this.tweens.add({ targets: this.help, alpha: 1, duration: 150 });
-  }
-
-  private closeHelp() {
-    const help = this.help;
-    if (!help) return;
-    // Clear the flag a beat later, so the tap that closes the panel doesn't also start the game.
-    help.destroy();
-    this.time.delayedCall(0, () => {
-      if (this.help === help) this.help = undefined;
-    });
+    play('tap');
+    // The flag clears a beat later, so the tap that closes the help doesn't also start the game.
+    this.help = openHelp(this, { depth: DEPTH_HELP, onClose: () => this.time.delayedCall(0, () => (this.help = undefined)) });
   }
 }

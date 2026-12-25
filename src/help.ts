@@ -1,4 +1,4 @@
-// "How to play" text shown from the title screen.
+// "How to play" text, opened from the title screen and the pause menus.
 // Keep this in step with the game: when a mechanic is added or changed, update it here.
 
 import { CHEST_FROM, CURSES } from './chest';
@@ -18,136 +18,345 @@ export type HelpIcon =
   | { sprite: string } // a texture key from src/sprites.ts ('hero' means the selected hero, 'glass' its reflection)
   | { dot: number }; // a coloured dot
 
-export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean };
+export type HelpLine = { icon: HelpIcon; label: string; color: string; text: string; indent?: boolean; header?: string }; // header: a heading above it
 
-// Nineteen pages here (basics, spells on two, pairs, trios, relics, enemies on two, traps, the treasure goblin, champions and the Outcast, the trader, his specials with ladders and shards, the Runesmith, the Twins on two, the locked vault and the colosseum, strange floors, boss fights, bosses' tricks), and one or two of heroes after them, because each must fit the screen.
-export const HELP: HelpLine[][] = [[
-  { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
-  { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
-  { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for 15 swipes, even through smoke.' },
-  { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },
-  { icon: { dot: 0x4fd69c }, label: 'Difficulty', color: '#7ff0bf', text: 'Pick a level in Settings, on the title screen. A run keeps the one it began on. Chilling gives you 2 more hearts, 2 back for each floor, more time after a hit and a longer view, with fewer monsters, weaker bosses, ogres that cost 1 heart, and three quarters of the shards.' },
-  { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
-  { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on. Switching to another app pauses the game. Settings has a history of your last 100 runs.' },
-  { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music, sound and screen shake on or off in Settings or in the pause menu. An iPhone\'s silent switch mutes music and sound.' },
-], [
-  { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random, most often one that\'s empty. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
-  { icon: { sprite: 'icon-blast' }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
-  { icon: { sprite: 'icon-reveal' }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
-  { icon: { sprite: 'icon-blink' }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to jump 3 cells through walls.', indent: true },
-  { icon: { sprite: 'icon-freeze' }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit until they thaw.', indent: true },
-  { icon: { sprite: 'icon-ward' }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
-  { icon: { sprite: 'icon-banish' }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
-  { icon: { sprite: 'book' }, label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons instead: bonuses for the rest of the run. Big ones come once each, small ones can repeat. You can still swap a spell.' },
-], [
-  { icon: { sprite: 'orb' }, label: 'More spells', color: '#c77dff', text: 'Find these by leveling up.' },
-  { icon: { sprite: 'icon-lightning' }, label: 'Lightning', color: '#fff27a', text: 'Tap, then swipe at an enemy to kill it. The bolt jumps on to another within 4 cells, even around corners. It only stuns ogres.', indent: true },
-  { icon: { sprite: 'icon-ember' }, label: 'Ember', color: '#ffc65c', text: 'Tap, then glide to leave a trail of fire that kills enemies.', indent: true },
-  { icon: { sprite: 'icon-drain' }, label: 'Drain', color: '#ff6f8b', text: 'Tap, and your next kill within 10 swipes restores a heart.', indent: true },
-  { icon: { sprite: 'icon-thorns' }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
-  { icon: { sprite: 'icon-hex' }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
-  { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
-  { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
-], [
-  { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and "Your build" in the pause menu lists the pairs you have and the ones you\'re one spell away from. The Pair finder upgrade makes pairs and trios turn up more.' },
-  ...PAIRS.map((p): HelpLine => ({ icon: { sprite: `icon-${p.spells[0]}` }, label: `${p.name}: ${p.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: p.text, text: `${p.maze}. Boss fights: ${p.battle}.`, indent: true })),
-], [
-  { icon: { sprite: 'orb' }, label: 'Spell trios', color: '#ffd166', text: `Three spells that do something big together. Hold all three at rank ${TRIO_RANK} or higher and it always works. Each trio includes a pair, which keeps working too. "Your build" in the pause menu shows which spells you still need.` },
-  ...TRIOS.map((t): HelpLine => ({ icon: { sprite: `icon-${t.spells[0]}` }, label: `${t.name}: ${t.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: t.text, text: `${t.maze}. Boss fights: ${t.battle}.`, indent: true })),
-], [
-  { icon: { sprite: 'relic-compass' }, label: 'Relics', color: '#ffd166', text: 'Pick one of three as you reach floor 2, and again after the bosses on floors 6, 12 and 18. They work by themselves for the rest of the run. "Your build" in the pause menu shows the ones you have.' },
-  ...RELICS.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.about}.`, indent: true })),
-], [
-  { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
-  { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'From floor 2. Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
-  { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
-  { icon: { sprite: 'spider' }, label: 'Spiders', color: '#e9d8ff', text: 'From floor 4. Spin webs across corridors. A web stops your glide and breaks, and nearby spiders rush you. Glide into them to kill them safely, but don\'t stand still.' },
-  { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 5. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but takes 1 of your gold. If one runs into you while you stand still, you lose a heart.' },
-  { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 7. Its slam costs 2 hearts, and so does gliding into its face. From behind, you just bounce off. Dodge the red floor to stun it. Glide in to kill it while stunned, frozen or hexed.' },
-], [
-  { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 2s and steals a charge from your fullest spell. Banish it, strike it with Lightning, or glide into it while it\'s frozen or hexed.' },
-  { icon: { sprite: 'rogue' }, label: 'Rogues', color: '#e9d8ff', text: 'From floor 10. Unseen until one spots you down a corridor, then it throws daggers. Step out of line to dodge. Strike between throws: while it glows red, touching it costs a heart.' },
-  { icon: { sprite: 'necromancer' }, label: 'Necromancers', color: '#e9d8ff', text: 'From floor 17. Run from you, but get stuck in dead ends. Monsters that die within 10 steps of one, even through walls, rise again, once each: a purple flash warns you, then the necromancer glows through the fog for 3s. Glide into it to stop that. Freeze, Hex and Banish also keep the dead down.' },
-  { icon: { sprite: 'glass' }, label: 'Your double', color: '#c9d2ff', text: 'From floor 20. Glides when you do, as in a mirror: the same way up and down, the other way left and right. Head-on, it costs a heart. Catch it from behind or against a wall and it shatters safely.' },
-  { icon: { sprite: 'mageCast' }, label: 'Wizards', color: '#e9d8ff', text: 'From floor 22. The air shimmers, one appears in line with you, throws a fireball and vanishes. Glide into it before or after it throws, or step out of line. It keeps coming back until you catch it.' },
-  { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for ogres, necromancers, wizards and your double. Risen monsters pay no gold or XP.' },
-], [
-  { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 6. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
-  { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },
-  { icon: { sprite: 'smokeBomb' }, label: 'Smoke bombs', color: '#c9c3d6', text: 'From floor 13. Hidden until you step on one. Smoke fills the corridors around you for the rest of the floor. In it you see only one step, but a torch sees right through.' },
-  { icon: { sprite: 'ventFire' }, label: 'Flame vents', color: '#ff9a5c', text: 'From floor 14. A grate glows, then spits fire, on a steady beat. The fire costs a heart, so cross right after it dies down. You can see the glow through fog. Monsters chasing you don\'t look, so lure them over it.' },
-  { icon: { sprite: 'boots' }, label: 'Sure-footed', color: '#ffd166', text: 'An upgrade. The first web, wall arrow, flame vent or smoke bomb on each floor does nothing to you. The boot beside your hearts shows it\'s ready.' },
-  { icon: { sprite: 'mirror' }, label: 'Linked mirrors', color: '#c9d2ff', text: 'From floor 19. They stand in dead ends, two to a floor. Glide into one and you step out of the other, wherever it is. To go back, step away and glide in again. Monsters won\'t touch them.' },
-], [
-  { icon: { sprite: 'treasure' }, label: 'Treasure goblin', color: '#ffd166', text: 'May be on any floor from 2. He never hurts you, but runs once you see him, and is gone for good after 5 seconds out of your sight. Glide into him to get a prize you can use: a spell filled up, a heart, a shield, gold or a spell rank. Dead ends trap him, Freeze holds him still, and Lightning or Banish only stuns him.' },
-  { icon: { sprite: 'goldSack' }, label: 'The goblin\'s hoard', color: '#ffd166', text: `From floor 10, about one catch in three also opens a portal to his gold. Glides only stop at walls and pillars there. Grab all you can in ${HOARD_MS / 1000} seconds: sacks hold ${SACK_GOLD}. Nothing can hurt you, and the maze waits.`, indent: true },
-  { icon: { sprite: 'goblin' }, label: 'Champions', color: '#ffb066', text: 'On one in every three floors. A bigger, glowing monster with a trick. Green splits into two small ones, unless you Banish it. Blue, from floor 4, has a shield that takes the first hit, then reels, so hit it again. Red, from 7, is fast. Finish one off for a prize like the treasure goblin\'s.' },
-], [
-  { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every six. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
-  { icon: { sprite: 'door' }, label: 'Lights Out', color: '#d9a6ff', text: 'One of his games. Study a small maze for 3 seconds, then swipe to the exit in the dark. Touch a wall and you lose.', indent: true },
-  { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
-  { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
-], [
-  { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. His prices rise as you go deeper. Tap an item in your bag (top) to use it. "Use now" works even with a full bag.' },
-  { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
-  { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
-  { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
-  { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
-  { icon: { sprite: 'bell' }, label: 'Trader\'s bell', color: '#ffd166', text: 'An upgrade. Opens the shop from anywhere, once per floor, after you\'ve seen the trader yourself.', indent: true },
-], [
-  { icon: { sprite: 'trader' }, label: 'Trader\'s specials', color: '#ffd166', text: 'From floor 10 the trader has a second tab, with one of each per floor. They work as soon as you buy them and take no bag space.' },
-  { icon: { sprite: 'brew' }, label: 'Battle potion', color: '#ffb066', text: `You drink it as the next boss fight starts. All your hits do ${Math.round(POTION_HIT * 100)}% more for ${POTION_TURNS} turns. You can hold one at a time.`, indent: true },
-  { icon: { sprite: 'watch' }, label: 'Watcher\'s scroll', color: '#7bdff2', text: 'Shows every monster through the fog until you leave the floor, even rogues in hiding, and the treasure goblin if he\'s there.', indent: true },
-  { icon: { sprite: 'kit' }, label: 'Trap kit', color: '#b9d977', text: 'Takes apart the next 3 wall arrows, flame vents or smoke bombs that would get you on this floor. Until it\'s used up, floor spikes stay down for free. It doesn\'t help with webs.', indent: true },
-  { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape down to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
-  { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 6 for each boss you beat and 5 for each bet you won. Vaults can add more. Spend them on upgrades, which you keep for good. "Backup" in Settings gives you a code to keep them safe.' },
-  { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
-], [
-  { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 15 gold. The second costs 25, and any after that 40. It lasts for the rest of the run.' },
-  { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A new rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
-  ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
-], [
-  { icon: { sprite: 'twins' }, label: 'The Twins', color: '#8ff0e0', text: 'Two mages in one robe, from floor 11. Bring them both spells of a pair at rank 5 and they fuse them into one stronger spell for the rest of the run. That frees a slot for a new spell at rank 1. With nothing to fuse, they wait for you further down. Turn them down and they come back later in the run, once.' },
-  { icon: { sprite: 'heart' }, label: 'Orbit', color: '#ff8a9a', text: 'The Twins\' game. Your two spells circle a ring in opposite directions. Tap at the moment they cross, for 3 rounds. The first crossing of each round is free, to watch. After that a tap too early, or a crossing you let go by, snaps a strand, and three end it. Failing costs a heart, never your last, and you can try again.' },
-  { icon: { sprite: 'orb' }, label: 'Fused spells', color: '#ffd166', text: 'A fused spell still counts as both of its halves for pairs and trios, and keeps their runes. One charge casts it, and you can\'t swap it away.' },
-], [
-  { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Seven pairs, seven fused spells.' },
-  ...FUSIONS.map((f): HelpLine => ({ icon: { sprite: `icon-${f.pair}` }, label: pairInfo(f.pair).name, color: `#${f.color.toString(16).padStart(6, '0')}`, text: `${spellInfo(f.key).name} + ${spellInfo(f.with).name}. ${f.maze}.`, indent: true })),
-], [
-  { icon: { sprite: 'vaultShut' }, label: 'The locked vault', color: '#ffd166', text: 'On one floor in every three from floor 10. It stands in a dead end behind golden bars, and no spell opens it. You need its key.' },
-  { icon: { sprite: 'key' }, label: 'The golden key', color: '#ffd166', text: 'A monster on that floor carries it, and glows gold. However it dies, the key drops where it fell and shines through the fog. Glide over it, then glide into the vault. The key only works on that floor.' },
-  { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one. There\'s no gold in them before floor 16.' },
-  ...PRIZES.map((p): HelpLine => ({ icon: { sprite: p.icon }, label: p.name, color: p.text, text: `${p.about}.`, indent: true })),
-  { icon: { sprite: 'bones' }, label: 'The colosseum', color: '#ff8a80', text: `About one vault in three is a trap. Look for bones by the door, and listen for a faint cheer. Inside you fight 3 to 5 monsters in a row, as in a boss fight, with only ${ARENA_SPELLS} of your spells. Win and you take two treasures. Lose and it costs 2 hearts, but never your last one. Battle potions and Second wind don't work there.` },
-], [
-  { icon: { sprite: 'chestShut' }, label: 'Cursed chests', color: '#c4a8ff', text: `On about three floors a run, from floor ${CHEST_FROM}. It holds a prize and a curse, and you see both before you choose. The curse lifts once you've cleared three floors.` },
-  ...CURSES.map((c): HelpLine => ({ icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.about}.`, indent: true })),
-], [
-  { icon: { sprite: 'door' }, label: 'Strange floors', color: '#ffd166', text: 'From floor 4, about three floors a run have a twist, named as you arrive. The pause menu reminds you what it does.' },
-  ...STRANGE.map((s): HelpLine => ({ icon: { sprite: s.icon }, label: s.name, color: s.text, text: `${s.to < LAST_FLOOR ? `Floors ${s.from} to ${s.to}` : `From floor ${s.from}`}. ${s.about}`, indent: true })),
-], [
-  { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick. On Gaming, they get up to 10% weaker or stronger to match your build.' },
-  { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },
-  { icon: { sprite: 'orb' }, label: 'Spells in a fight', color: '#c77dff', text: 'Every spell has a battle effect, shown on its button. They need no charges, but most take a few turns to recover.' },
-  { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons, which also make your spells hit harder.' },
-  { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
-  { icon: { sprite: 'icon-freeze' }, label: 'Braced', color: '#8ab4ff', text: 'Dodge an attack with Blink, or cancel a move with Freeze, and the boss braces for 4 turns. Until then both spells only halve its attacks, so mix in Ward and Hex.' },
-  { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 25 XP. The ones on floors 3 and 9 also open a new spell slot each. Upgrades can add gold and spell charges.' },
-], [
-  { icon: { sprite: 'spiderQueen' }, label: 'Venom', color: '#a8f05a', text: 'The Spider Queen\'s bites leave venom, which costs you health every turn for 3 turns. Each bite adds more and starts the count again. Block or dodge the whole bite and none gets in.' },
-  { icon: { sprite: 'forgeGolem' }, label: 'Armor', color: '#ffb36b', text: 'The Forge Golem takes half damage from small hits. One hit of 30 or more cracks his armor for 3 turns: try Banish, or Reveal before Blast. It also opens for 2 turns after his slam, when he vents steam.' },
-  { icon: { sprite: 'mirrorWitch' }, label: 'Reflection', color: '#c9d2ff', text: 'The Mirror Witch copies whatever you do on that turn and turns it on you. Your buttons show what each copy would do. Ward, Blink and Hex don\'t hurt you but help her, and Freeze can stop the copy.' },
-  { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
-]];
+/** A page of text in one place of the menu. `icon` is a sprite, as in HelpIcon. */
+export type HelpTopic = { name: string; icon: string; lines: () => HelpLine[] };
+export type HelpSection = { name: string; icon: string; about: string; topics: HelpTopic[] };
 
-/** What each of the first heroes does. */
-const heroPage = (): HelpLine[] => [
+/** What each of the first heroes does, then how the ones you've rescued play. Before that, nothing in the help may hint at them. */
+const heroLines = (): HelpLine[] => [
   ...firstHeroes().map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
   { icon: { sprite: 'hero' }, label: 'One hero a run', color: '#ffd166', text: 'A run keeps the hero it began with. Picking another on the title screen is for your next new run.' },
+  ...FRIENDS.filter((f) => rescued().includes(f)).map((f, i) => ({ header: i ? undefined : 'Heroes you rescued', icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note })),
 ];
 
-/** The pages to show: those above, the first heroes, and how the ones you've rescued play. Before that, nothing in the help may hint at them. */
-export function helpPages(): HelpLine[][] {
-  const who = FRIENDS.filter((f) => rescued().includes(f));
-  return [...HELP, heroPage(), ...(who.length ? [who.map((f) => ({ icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note }))] : [])];
-}
+// Section, then topic, then its lines. src/helpPage.ts draws it and splits a long topic into pages by itself.
+// A section needs an `about` that fits one line, and at most 7 topics fit its screen (7 sections, too).
+export const HELP: HelpSection[] = [
+  {
+    name: 'The basics',
+    icon: 'door',
+    about: 'Moving, hearts, levels, saving',
+    topics: [
+      {
+        name: 'Moving and the exit',
+        icon: 'hero',
+        lines: () => [
+          { icon: { sprite: 'hero' }, label: 'Move', color: '#e9d8ff', text: 'Swipe to glide until you hit a wall. Keep your finger down to run on around corners, until there\'s a choice to make or something in view. Lift it to stop at the next corner. Each corner counts as a swipe.' },
+          { icon: { sprite: 'door' }, label: 'Goal', color: '#e9d8ff', text: 'Find the exit door hidden in the fog. Each one leads deeper down. Clear all 24 floors to win.' },
+        ],
+      },
+      {
+        name: 'Hearts and torches',
+        icon: 'heart',
+        lines: () => [
+          { icon: { sprite: 'heart' }, label: 'Hearts', color: '#ff8a9a', text: '+1 for each floor cleared, up to 3 (more with upgrades). Lose them all and your run is over.' },
+          { icon: { sprite: 'torch' }, label: 'Torches', color: '#ffb347', text: 'Grab one to see farther for 15 swipes, even through smoke.' },
+        ],
+      },
+      {
+        name: 'Leveling up',
+        icon: 'book',
+        lines: () => [
+          { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
+        ],
+      },
+      {
+        name: 'Difficulty',
+        icon: 'skull',
+        lines: () => [
+          { icon: { dot: 0x4fd69c }, label: 'Difficulty', color: '#7ff0bf', text: 'Pick a level in Settings, on the title screen. A run keeps the one it began on. Chilling gives you 2 more hearts, 2 back for each floor, more time after a hit and a longer view, with fewer monsters, weaker bosses, ogres that cost 1 heart, and three quarters of the shards.' },
+        ],
+      },
+      {
+        name: 'Saving and sound',
+        icon: 'bell',
+        lines: () => [
+          { icon: { sprite: 'door' }, label: 'Saving', color: '#e9d8ff', text: 'Your run saves by itself. Come back any time to the start of the floor you were on. Switching to another app pauses the game. Settings has a history of your last 100 runs.' },
+          { icon: { dot: 0x7bdff2 }, label: 'Sound', color: '#7bdff2', text: 'Turn music, sound and screen shake on or off in Settings or in the pause menu. An iPhone\'s silent switch mutes music and sound.' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Spells',
+    icon: 'orb',
+    about: 'All 13 spells, pairs, trios, boons',
+    topics: [
+      {
+        name: 'How spells work',
+        icon: 'orb',
+        lines: () => [
+          { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random, most often one that\'s empty. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
+        ],
+      },
+      {
+        name: 'All spells',
+        icon: 'icon-blast',
+        lines: () => [
+          { icon: { sprite: 'icon-blast' }, label: 'Blast', color: '#ff8a5c', text: 'Tap, then swipe to break a wall.', indent: true },
+          { icon: { sprite: 'icon-reveal' }, label: 'Reveal', color: '#7bdff2', text: 'Tap to mark the exit through the fog.', indent: true },
+          { icon: { sprite: 'icon-blink' }, label: 'Blink', color: '#d9a6ff', text: 'Tap, then swipe to jump 3 cells through walls.', indent: true },
+          { icon: { sprite: 'icon-freeze' }, label: 'Freeze', color: '#8ab4ff', text: 'Tap to ice enemies in sight. Safe to hit until they thaw.', indent: true },
+          { icon: { sprite: 'icon-ward' }, label: 'Ward', color: '#7ff0bf', text: 'Tap to block one hit. Fades after 10 swipes.', indent: true },
+          { icon: { sprite: 'icon-banish' }, label: 'Banish', color: '#ff8fbf', text: 'Tap, then swipe at an enemy to destroy it for good.', indent: true },
+          { header: 'Found by leveling up', icon: { sprite: 'icon-lightning' }, label: 'Lightning', color: '#fff27a', text: 'Tap, then swipe at an enemy to kill it. The bolt jumps on to another within 4 cells, even around corners. It only stuns ogres.', indent: true },
+          { icon: { sprite: 'icon-ember' }, label: 'Ember', color: '#ffc65c', text: 'Tap, then glide to leave a trail of fire that kills enemies.', indent: true },
+          { icon: { sprite: 'icon-drain' }, label: 'Drain', color: '#ff6f8b', text: 'Tap, and your next kill within 10 swipes restores a heart.', indent: true },
+          { icon: { sprite: 'icon-thorns' }, label: 'Thorns', color: '#aee571', text: 'Tap to grow brambles where you stand. You can pass, enemies can\'t.', indent: true },
+          { icon: { sprite: 'icon-hex' }, label: 'Hex', color: '#dfe3f5', text: 'Tap to make enemies in sight wander for 10s. Glide into them safely, but don\'t let them walk into you.', indent: true },
+          { icon: { sprite: 'icon-decoy' }, label: 'Decoy', color: '#ecc994', text: 'Tap to leave a copy of yourself. Monsters go for it instead of you for 6s, and an ogre that slams at it is stunned. Traps and your double aren\'t fooled.', indent: true },
+          { icon: { sprite: 'icon-recall' }, label: 'Recall', color: '#5fe8d8', text: 'Tap to leave a mark, then tap again to jump back to it from anywhere on the floor. The jump costs no charge.', indent: true },
+        ],
+      },
+      {
+        name: 'Pairs',
+        icon: 'icon-freeze',
+        lines: () => [
+          { icon: { sprite: 'orb' }, label: 'Spell pairs', color: '#ffd166', text: 'Some spells do more together. Hold both and the extra always works, at any rank. Level-up cards tell you when a new spell pairs with one of yours, and "Your build" in the pause menu lists the pairs you have and the ones you\'re one spell away from. The Pair finder upgrade makes pairs and trios turn up more.' },
+          ...PAIRS.map((p): HelpLine => ({ icon: { sprite: `icon-${p.spells[0]}` }, label: `${p.name}: ${p.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: p.text, text: `${p.maze}. Boss fights: ${p.battle}.`, indent: true })),
+        ],
+      },
+      {
+        name: 'Trios',
+        icon: 'icon-lightning',
+        lines: () => [
+          { icon: { sprite: 'orb' }, label: 'Spell trios', color: '#ffd166', text: `Three spells that do something big together. Hold all three at rank ${TRIO_RANK} or higher and it always works. Each trio includes a pair, which keeps working too. "Your build" in the pause menu shows which spells you still need.` },
+          ...TRIOS.map((t): HelpLine => ({ icon: { sprite: `icon-${t.spells[0]}` }, label: `${t.name}: ${t.spells.map((s) => spellInfo(s).name).join(' + ')}`, color: t.text, text: `${t.maze}. Boss fights: ${t.battle}.`, indent: true })),
+        ],
+      },
+      {
+        name: 'Boons',
+        icon: 'book',
+        lines: () => [
+          { icon: { sprite: 'book' }, label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons instead: bonuses for the rest of the run. Big ones come once each, small ones can repeat. You can still swap a spell.' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Monsters',
+    icon: 'goblin',
+    about: 'What they do and how to beat them',
+    topics: [
+      {
+        name: 'Looters to ogres',
+        icon: 'ogre',
+        lines: () => [
+          { icon: { sprite: 'looter' }, label: 'Looters', color: '#e9d8ff', text: 'Wander. Glide into them to take them out safely.' },
+          { icon: { sprite: 'goblin' }, label: 'Goblins', color: '#e9d8ff', text: 'From floor 2. Spot you in a straight line and charge. Touching one costs a heart unless frozen or hexed.' },
+          { icon: { sprite: 'skeleton' }, label: 'Skeletons', color: '#e9d8ff', text: 'Hunt you down. Glide into them to knock them down safely, but they rise again.' },
+          { icon: { sprite: 'spider' }, label: 'Spiders', color: '#e9d8ff', text: 'From floor 4. Spin webs across corridors. A web stops your glide and breaks, and nearby spiders rush you. Glide into them to kill them safely, but don\'t stand still.' },
+          { icon: { sprite: 'rat' }, label: 'Rats', color: '#e9d8ff', text: 'From floor 5. Fast and erratic. Catch one from behind or the side to kill it safely. Head-on, it dies but takes 1 of your gold. If one runs into you while you stand still, you lose a heart.' },
+          { icon: { sprite: 'ogre' }, label: 'Ogres', color: '#e9d8ff', text: 'From floor 7. Its slam costs 2 hearts, and so does gliding into its face. From behind, you just bounce off. Dodge the red floor to stun it. Glide in to kill it while stunned, frozen or hexed.' },
+        ],
+      },
+      {
+        name: 'Ghosts to wizards',
+        icon: 'ghost',
+        lines: () => [
+          { icon: { sprite: 'ghost' }, label: 'Ghosts', color: '#e9d8ff', text: 'From floor 8. Drift through walls and close in on you. A touch freezes you for 2s and steals a charge from your fullest spell. Banish it, strike it with Lightning, or glide into it while it\'s frozen or hexed.' },
+          { icon: { sprite: 'rogue' }, label: 'Rogues', color: '#e9d8ff', text: 'From floor 10. Unseen until one spots you down a corridor, then it throws daggers. Step out of line to dodge. Strike between throws: while it glows red, touching it costs a heart.' },
+          { icon: { sprite: 'necromancer' }, label: 'Necromancers', color: '#e9d8ff', text: 'From floor 17. Run from you, but get stuck in dead ends. Monsters that die within 10 steps of one, even through walls, rise again, once each: a purple flash warns you, then the necromancer glows through the fog for 3s. Glide into it to stop that. Freeze, Hex and Banish also keep the dead down.' },
+          { icon: { sprite: 'glass' }, label: 'Your double', color: '#c9d2ff', text: 'From floor 20. Glides when you do, as in a mirror: the same way up and down, the other way left and right. Head-on, it costs a heart. Catch it from behind or against a wall and it shatters safely.' },
+          { icon: { sprite: 'mageCast' }, label: 'Wizards', color: '#e9d8ff', text: 'From floor 22. The air shimmers, one appears in line with you, throws a fireball and vanishes. Glide into it before or after it throws, or step out of line. It keeps coming back until you catch it.' },
+        ],
+      },
+      {
+        name: 'Champions',
+        icon: 'goblin',
+        lines: () => [
+          { icon: { sprite: 'goblin' }, label: 'Champions', color: '#ffb066', text: 'On one in every three floors. A bigger, glowing monster with a trick. Green splits into two small ones, unless you Banish it. Blue, from floor 4, has a shield that takes the first hit, then reels, so hit it again. Red, from 7, is fast. Finish one off for a prize like the treasure goblin\'s.' },
+        ],
+      },
+      {
+        name: 'Treasure goblin',
+        icon: 'treasure',
+        lines: () => [
+          { icon: { sprite: 'treasure' }, label: 'Treasure goblin', color: '#ffd166', text: 'May be on any floor from 2. He never hurts you, but runs once you see him, and is gone for good after 5 seconds out of your sight. Glide into him to get a prize you can use: a spell filled up, a heart, a shield, gold or a spell rank. Dead ends trap him, Freeze holds him still, and Lightning or Banish only stuns him.' },
+          { icon: { sprite: 'goldSack' }, label: 'The goblin\'s hoard', color: '#ffd166', text: `From floor 10, about one catch in three also opens a portal to his gold. Glides only stop at walls and pillars there. Grab all you can in ${HOARD_MS / 1000} seconds: sacks hold ${SACK_GOLD}. Nothing can hurt you, and the maze waits.`, indent: true },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Bosses',
+    icon: 'goblinKing',
+    about: 'Turns, health, tricks, rewards',
+    topics: [
+      {
+        name: 'How fights work',
+        icon: 'goblinKing',
+        lines: () => [
+          { icon: { sprite: 'goblinKing' }, label: 'Bosses', color: '#ff8a80', text: 'A boss waits behind the exit of every third floor. You take turns, and most show you their next move. Each has its own trick. On Gaming, they get up to 10% weaker or stronger to match your build.' },
+          { icon: { sprite: 'orb' }, label: 'Spells in a fight', color: '#c77dff', text: 'Every spell has a battle effect, shown on its button. They need no charges, but most take a few turns to recover.' },
+          { icon: { sprite: 'hero' }, label: 'Staff', color: '#e9d8ff', text: 'A weak hit that is always ready, even when your spells are recovering. Upgrades replace it with stronger weapons, which also make your spells hit harder.' },
+          { icon: { sprite: 'shield' }, label: 'Big attacks', color: '#ffd166', text: 'When a boss winds up, save a spell like Ward, Freeze, Blink or Hex for the blow that follows.' },
+          { icon: { sprite: 'icon-freeze' }, label: 'Braced', color: '#8ab4ff', text: 'Dodge an attack with Blink, or cancel a move with Freeze, and the boss braces for 4 turns. Until then both spells only halve its attacks, so mix in Ward and Hex.' },
+        ],
+      },
+      {
+        name: 'Health and rewards',
+        icon: 'heart',
+        lines: () => [
+          { icon: { sprite: 'heart' }, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },
+          { icon: { dot: 0xffd166 }, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 25 XP. The ones on floors 3 and 9 also open a new spell slot each. Upgrades can add gold and spell charges.' },
+        ],
+      },
+      {
+        name: 'Bosses\' tricks',
+        icon: 'spiderQueen',
+        lines: () => [
+          { icon: { sprite: 'spiderQueen' }, label: 'Venom', color: '#a8f05a', text: 'The Spider Queen\'s bites leave venom, which costs you health every turn for 3 turns. Each bite adds more and starts the count again. Block or dodge the whole bite and none gets in.' },
+          { icon: { sprite: 'forgeGolem' }, label: 'Armor', color: '#ffb36b', text: 'The Forge Golem takes half damage from small hits. One hit of 30 or more cracks his armor for 3 turns: try Banish, or Reveal before Blast. It also opens for 2 turns after his slam, when he vents steam.' },
+          { icon: { sprite: 'mirrorWitch' }, label: 'Reflection', color: '#c9d2ff', text: 'The Mirror Witch copies whatever you do on that turn and turns it on you. Your buttons show what each copy would do. Ward, Blink and Hex don\'t hurt you but help her, and Freeze can stop the copy.' },
+          { icon: { sprite: 'evilWizard' }, label: 'The Evil Wizard', color: '#ff8fe0', text: 'He waits on floor 24 and takes the shapes of the bosses before him. Hit a shape hard enough and it shatters, costing him his move. Beat him to win.' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Floors and traps',
+    icon: 'spikesUp',
+    about: 'Traps, vaults, chests, strange floors',
+    topics: [
+      {
+        name: 'Traps',
+        icon: 'spikesUp',
+        lines: () => [
+          { icon: { sprite: 'spikesUp' }, label: 'Floor spikes', color: '#cfd6dd', text: 'From floor 6. Holes in the floor mark them. Once you pass over, spikes can shoot up behind you and block the way back for 8s. Monsters slip through them. They never cut you off from the exit.' },
+          { icon: { sprite: 'arrow' }, label: 'Wall arrows', color: '#ffb3a8', text: 'From floor 9. A slit in the wall glows red, then shoots when you step in line with it. The arrow is slow but costs a heart. It kills monsters too, so lure them into its path. Blast the wall to destroy it.' },
+          { icon: { sprite: 'smokeBomb' }, label: 'Smoke bombs', color: '#c9c3d6', text: 'From floor 13. Hidden until you step on one. Smoke fills the corridors around you for the rest of the floor. In it you see only one step, but a torch sees right through.' },
+          { icon: { sprite: 'ventFire' }, label: 'Flame vents', color: '#ff9a5c', text: 'From floor 14. A grate glows, then spits fire, on a steady beat. The fire costs a heart, so cross right after it dies down. You can see the glow through fog. Monsters chasing you don\'t look, so lure them over it.' },
+          { icon: { sprite: 'boots' }, label: 'Sure-footed', color: '#ffd166', text: 'An upgrade. The first web, wall arrow, flame vent or smoke bomb on each floor does nothing to you. The boot beside your hearts shows it\'s ready.' },
+        ],
+      },
+      {
+        name: 'Linked mirrors',
+        icon: 'mirror',
+        lines: () => [
+          { icon: { sprite: 'mirror' }, label: 'Linked mirrors', color: '#c9d2ff', text: 'From floor 19. They stand in dead ends, two to a floor. Glide into one and you step out of the other, wherever it is. To go back, step away and glide in again. Monsters won\'t touch them.' },
+        ],
+      },
+      {
+        name: 'Strange floors',
+        icon: 'door',
+        lines: () => [
+          { icon: { sprite: 'door' }, label: 'Strange floors', color: '#ffd166', text: 'From floor 4, about three floors a run have a twist, named as you arrive. The pause menu reminds you what it does.' },
+          ...STRANGE.map((s): HelpLine => ({ icon: { sprite: s.icon }, label: s.name, color: s.text, text: `${s.to < LAST_FLOOR ? `Floors ${s.from} to ${s.to}` : `From floor ${s.from}`}. ${s.about}`, indent: true })),
+        ],
+      },
+      {
+        name: 'Vaults and the colosseum',
+        icon: 'vaultShut',
+        lines: () => [
+          { icon: { sprite: 'vaultShut' }, label: 'The locked vault', color: '#ffd166', text: 'On one floor in every three from floor 10. It stands in a dead end behind golden bars, and no spell opens it. You need its key.' },
+          { icon: { sprite: 'key' }, label: 'The golden key', color: '#ffd166', text: 'A monster on that floor carries it, and glows gold. However it dies, the key drops where it fell and shines through the fog. Glide over it, then glide into the vault. The key only works on that floor.' },
+          { icon: { sprite: 'vaultOpen' }, label: 'Treasures', color: '#ffd166', text: 'The vault shows you three of these, only ones you can use. You take one. There\'s no gold in them before floor 16.' },
+          ...PRIZES.map((p): HelpLine => ({ icon: { sprite: p.icon }, label: p.name, color: p.text, text: `${p.about}.`, indent: true })),
+          { icon: { sprite: 'bones' }, label: 'The colosseum', color: '#ff8a80', text: `About one vault in three is a trap. Look for bones by the door, and listen for a faint cheer. Inside you fight 3 to 5 monsters in a row, as in a boss fight, with only ${ARENA_SPELLS} of your spells. Win and you take two treasures. Lose and it costs 2 hearts, but never your last one. Battle potions and Second wind don't work there.` },
+        ],
+      },
+      {
+        name: 'Cursed chests',
+        icon: 'chestShut',
+        lines: () => [
+          { icon: { sprite: 'chestShut' }, label: 'Cursed chests', color: '#c4a8ff', text: `On about three floors a run, from floor ${CHEST_FROM}. It holds a prize and a curse, and you see both before you choose. The curse lifts once you've cleared three floors.` },
+          ...CURSES.map((c): HelpLine => ({ icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.about}.`, indent: true })),
+        ],
+      },
+    ],
+  },
+  {
+    name: 'People you meet',
+    icon: 'trader',
+    about: 'Trader, Runesmith, Twins, Outcast',
+    topics: [
+      {
+        name: 'Trader',
+        icon: 'trader',
+        lines: () => [
+          { icon: { sprite: 'trader' }, label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. His prices rise as you go deeper. Tap an item in your bag (top) to use it. "Use now" works even with a full bag.' },
+          { icon: { sprite: 'orb' }, label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
+          { icon: { sprite: 'heart' }, label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
+          { icon: { sprite: 'shield' }, label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
+          { icon: { sprite: 'scroll' }, label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
+          { icon: { sprite: 'bell' }, label: 'Trader\'s bell', color: '#ffd166', text: 'An upgrade. Opens the shop from anywhere, once per floor, after you\'ve seen the trader yourself.', indent: true },
+        ],
+      },
+      {
+        name: 'Trader\'s specials',
+        icon: 'brew',
+        lines: () => [
+          { icon: { sprite: 'trader' }, label: 'Trader\'s specials', color: '#ffd166', text: 'From floor 10 the trader has a second tab, with one of each per floor. They work as soon as you buy them and take no bag space.' },
+          { icon: { sprite: 'brew' }, label: 'Battle potion', color: '#ffb066', text: `You drink it as the next boss fight starts. All your hits do ${Math.round(POTION_HIT * 100)}% more for ${POTION_TURNS} turns. You can hold one at a time.`, indent: true },
+          { icon: { sprite: 'watch' }, label: 'Watcher\'s scroll', color: '#7bdff2', text: 'Shows every monster through the fog until you leave the floor, even rogues in hiding, and the treasure goblin if he\'s there.', indent: true },
+          { icon: { sprite: 'kit' }, label: 'Trap kit', color: '#b9d977', text: 'Takes apart the next 3 wall arrows, flame vents or smoke bombs that would get you on this floor. Until it\'s used up, floor spikes stay down for free. It doesn\'t help with webs.', indent: true },
+        ],
+      },
+      {
+        name: 'Runesmith and runes',
+        icon: 'smith',
+        lines: () => [
+          { icon: { sprite: 'smith' }, label: 'The Runesmith', color: '#ffb066', text: 'A rare craftsman on up to three floors a run, from floor 10. You hear his hammer when he\'s on your floor. Glide into him to buy a rune for one of your spells. He shows you three and carves one a visit, for 15 gold. The second costs 25, and any after that 40. It lasts for the rest of the run.' },
+          { icon: { sprite: 'orb' }, label: 'Runes', color: '#ffd166', text: 'Each spell holds one rune. A new rune on it replaces the old one, and if you swap the spell away, its rune is lost. The mark on the spell\'s button shows which it has.' },
+          ...RUNES.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.maze}. Boss fights: ${r.battle[0].toLowerCase()}${r.battle.slice(1)}.${r.key === 'greed' ? ' Only for spells that kill.' : ''}`, indent: true })),
+        ],
+      },
+      {
+        name: 'The Twins',
+        icon: 'twins',
+        lines: () => [
+          { icon: { sprite: 'twins' }, label: 'The Twins', color: '#8ff0e0', text: 'Two mages in one robe, from floor 11. Bring them both spells of a pair at rank 5 and they fuse them into one stronger spell for the rest of the run. That frees a slot for a new spell at rank 1. With nothing to fuse, they wait for you further down. Turn them down and they come back later in the run, once.' },
+          { icon: { sprite: 'heart' }, label: 'Orbit', color: '#ff8a9a', text: 'The Twins\' game. Your two spells circle a ring in opposite directions. Tap at the moment they cross, for 3 rounds. The first crossing of each round is free, to watch. After that a tap too early, or a crossing you let go by, snaps a strand, and three end it. Failing costs a heart, never your last, and you can try again.' },
+          { icon: { sprite: 'orb' }, label: 'Fused spells', color: '#ffd166', text: 'A fused spell still counts as both of its halves for pairs and trios, and keeps their runes. One charge casts it, and you can\'t swap it away.' },
+          { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Seven pairs, seven fused spells.' },
+          ...FUSIONS.map((f): HelpLine => ({ icon: { sprite: `icon-${f.pair}` }, label: pairInfo(f.pair).name, color: `#${f.color.toString(16).padStart(6, '0')}`, text: `${spellInfo(f.key).name} + ${spellInfo(f.with).name}. ${f.maze}.`, indent: true })),
+        ],
+      },
+      {
+        name: 'The Outcast',
+        icon: 'outcast',
+        lines: () => [
+          { icon: { sprite: 'outcast' }, label: 'The Outcast', color: '#d9a6ff', text: 'Hides on one floor in every six. Glide into him to bet on one of his games. Win and you get 5 shards when your run ends. Lose and it costs a heart, and no ward or shield helps. One bet each time, and he won\'t play for your last heart. Quitting mid-game counts as a loss.' },
+          { icon: { sprite: 'door' }, label: 'Lights Out', color: '#d9a6ff', text: 'One of his games. Study a small maze for 3 seconds, then swipe to the exit in the dark. Touch a wall and you lose.', indent: true },
+          { icon: { sprite: 'skull' }, label: 'Three Skulls', color: '#d9a6ff', text: 'Another. He hides a shard under a skull and shuffles all three. Tap the right one.', indent: true },
+          { icon: { sprite: 'dagger' }, label: 'Knife Dance', color: '#d9a6ff', text: 'The third. Swipe left and right between three lanes to dodge his daggers for 15 seconds.', indent: true },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Heroes and rewards',
+    icon: 'shard',
+    about: 'Heroes, relics, gold, shards, ladders',
+    topics: [
+      { name: 'Heroes', icon: 'hero', lines: heroLines },
+      {
+        name: 'Relics',
+        icon: 'relic-compass',
+        lines: () => [
+          { icon: { sprite: 'relic-compass' }, label: 'Relics', color: '#ffd166', text: 'Pick one of three as you reach floor 2, and again after the bosses on floors 6, 12 and 18. They work by themselves for the rest of the run. "Your build" in the pause menu shows the ones you have.' },
+          ...RELICS.map((r): HelpLine => ({ icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.about}.`, indent: true })),
+        ],
+      },
+      {
+        name: 'Gold and shards',
+        icon: 'coin',
+        lines: () => [
+          { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: '1 for each enemy defeated, 2 for ogres, necromancers, wizards and your double. Risen monsters pay no gold or XP.' },
+          { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 6 for each boss you beat and 5 for each bet you won. Vaults can add more. Spend them on upgrades, which you keep for good. "Backup" in Settings gives you a code to keep them safe.' },
+        ],
+      },
+      {
+        name: 'Ladders and shortcuts',
+        icon: 'ladder',
+        lines: () => [
+          { icon: { sprite: 'ladder' }, label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape down to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
+          { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
+        ],
+      },
+    ],
+  },
+];

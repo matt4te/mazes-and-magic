@@ -737,6 +737,10 @@ Last
 - [x] Messages as a floor starts, leaving someone behind and the endgame's story wait for a tap
 - [ ] Check boss strength against Matt's next run logs
 
+## How to play as a menu
+- [x] Sections, then topics, then the text, instead of one long line of pages
+- [x] Opens from the pause menus too, in the maze and in boss fights
+
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build
