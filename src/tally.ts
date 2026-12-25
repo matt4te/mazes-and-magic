@@ -6,7 +6,7 @@ import type { Spell } from './spells';
 
 export type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure' | 'ratKing';
 /** Whatever takes a heart in the maze: a monster, a trap, or a price you paid. */
-export type Cause = Kind | 'arrow' | 'vent' | 'falseDoor' | 'brimstone' | 'outcast' | 'twins' | 'arena';
+export type Cause = Kind | 'arrow' | 'vent' | 'falseDoor' | 'brimstone' | 'outcast' | 'twins' | 'arena' | 'stall';
 
 export type Hit = { by: Cause; floor: number; n: number };
 export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string; seed?: number }; // hearts: as you arrived. seed: src/seed.ts
@@ -24,6 +24,7 @@ export type Tally = {
   floors: FloorTally[];
   fights: Fight[];
   chests: Chest[]; // cursed ones you took from
+  deals: { floor: number; what: string }[]; // the goblin market's specials
   forks: ForkTally[]; // where the stairs split: the doors, and the one you took
   replays: number; // times a floor was started over, by leaving in the middle of it
   wind: number; // the floor Second wind saved you on; 0: it didn't
@@ -31,7 +32,7 @@ export type Tally = {
   end?: End; // set as the run ends
 };
 
-export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], forks: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
+export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], deals: [], forks: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
 
 /** The tally in a save, or a partial one from this floor on if it has none. */
 export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tally {

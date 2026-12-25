@@ -13,7 +13,7 @@ import { pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { RELICS } from './relics';
 import { FORK_FROM } from './fork';
-import { STRANGE } from './strange';
+import { RELIC_PRICE, MYSTERY_GOLD, MYSTERY_PRICE, STOLEN_CURSE, STRANGE } from './strange';
 import { PRIZES } from './vault';
 
 export type HelpIcon =
@@ -262,6 +262,9 @@ export const HELP: HelpSection[] = [
         lines: () => [
           { icon: { sprite: 'door' }, label: 'Strange floors', color: '#ffd166', text: 'From floor 4, about three floors a run have a twist, named as you arrive. The pause menu reminds you what it does.' },
           ...STRANGE.map((s): HelpLine => ({ icon: { sprite: s.icon }, label: s.name, color: s.text, text: `${s.to < LAST_FLOOR ? `Floors ${s.from} to ${s.to}` : `From floor ${s.from}`}. ${s.about}`, indent: true })),
+          { icon: { sprite: 'chestShut' }, label: 'Market: stolen relic', color: '#c4a8ff', text: `${RELIC_PRICE} gold for a relic, and the curse on it, until you clear ${STOLEN_CURSE} floors. You see both before you pay. Not for sale while you're cursed.`, indent: true },
+          { icon: { sprite: 'sack' }, label: 'Market: mystery sack', color: '#ffc46b', text: `${MYSTERY_PRICE} gold. Three in four hold a prize: ${MYSTERY_GOLD} gold, a shield, a full charge for all your spells, or a level-up card. In the rest hides a looter, who runs off with what you paid. You can see him through the fog. Kill him to get it back.`, indent: true },
+          { icon: { sprite: 'bloodKnife' }, label: 'Market: blood bargain', color: '#ff8a9a', text: 'One heart for a rank on a spell you choose. No ward or shield stops it, and you can heal the heart as usual. The goblin won\'t take your last one.', indent: true },
         ],
       },
       {

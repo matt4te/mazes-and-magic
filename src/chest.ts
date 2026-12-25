@@ -90,6 +90,14 @@ function bites(curse: Curse, prizes: ChestPrize[], you: You) {
   return !has('glass');
 }
 
+/** The relic a goblin stole, and the curse on it, or null if you have them all. The same for the same `dice`. */
+export function dealStolen(you: You, dice: () => number): { relic: Relic; curse: Curse } | null {
+  const relics = shuffle(RELICS.map((r) => r.key), dice);
+  const curses = shuffle(CURSES.map((c) => c.key), dice);
+  const relic = relics.find((key) => !you.relics.includes(key));
+  return relic ? { relic, curse: curses.find((c) => bites(c, [{ kind: 'relic', relic }], you)) ?? 'eyes' } : null;
+}
+
 /** A relic and two ranks for a spell, or two of one kind if you can't use the other, and one curse. The same for the same `dice`. */
 export function dealChest(you: You, dice: () => number): ChestDeal {
   // Everything is rolled before looking at you, so the rest stays the same whatever you hold.

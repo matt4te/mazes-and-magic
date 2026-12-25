@@ -1,6 +1,7 @@
 // Strange floors: now and then a floor has a twist, named as you arrive. No Phaser here: this says which floors, and how each
 // one is explained. How they play is in MazeScene.
 import { LAST_FLOOR } from './battle';
+import { shuffle } from './seed';
 import { askedStrange } from './store';
 
 export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday' | 'silence';
@@ -8,8 +9,25 @@ export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday' | 'silen
 /** What a stall at the goblin market can sell. */
 export type Bargain = 'heart' | 'shield' | 'scroll' | 'brew' | 'watch' | 'kit';
 
-/** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. `done`: the rat king is dead and has paid, so a reload doesn't bring him back. `deal`: everything the goblin market could sell, in the order it's offered. */
-export type StrangeSpot = { floor: number; kind: Strange | null; last?: Strange; done?: boolean; deal?: Bargain[] };
+/** What only the goblin market sells, one at each stall: a stolen relic with a curse, a mystery sack, and a spell rank for a heart. */
+export type Rare = 'relic' | 'sack' | 'blood';
+export const RARES: Rare[] = ['relic', 'sack', 'blood'];
+export const RELIC_PRICE = 10;
+export const STOLEN_CURSE = 2; // floors to clear until its curse lifts
+export const MYSTERY_PRICE = 6;
+export const MYSTERY_GOLD = 12;
+const SACK_BAD = 0.25; // how often a looter jumps out with your gold
+export type SackPrize = 'gold' | 'shield' | 'charges' | 'card';
+const SACK_PRIZES: SackPrize[] = ['gold', 'shield', 'charges', 'card'];
+/** What's in the sack: a looter, or one of the prizes you can use. The same for the same `dice`. */
+export function openSack(dice: () => number, useful: (p: SackPrize) => boolean): SackPrize | 'looter' {
+  const bad = dice() < SACK_BAD;
+  const prizes = shuffle([...SACK_PRIZES], dice).filter(useful);
+  return bad ? 'looter' : (prizes[0] ?? 'gold');
+}
+
+/** Rolled once for each floor and saved, so a reload can't change it. `last`: the one you met most recently, which won't come up twice in a row. `done`: the rat king is dead and has paid, so a reload doesn't bring him back. `deal`: everything the goblin market could sell, in the order it's offered. `spent`: the specials you've had there, saved at once. */
+export type StrangeSpot = { floor: number; kind: Strange | null; last?: Strange; done?: boolean; deal?: Bargain[]; spent?: Rare[] };
 
 /** `from` and `to`: the floors it can be on. */
 type StrangeInfo = { key: Strange; from: number; to: number; name: string; icon: string; text: string; hint: string; about: string };
@@ -18,7 +36,7 @@ export const STRANGE: StrangeInfo[] = [
   { key: 'payday', from: 4, to: 9, name: 'Payday', icon: 'goldSack', text: '#ffd166', hint: 'Only looters here, with full pockets!', about: 'Only looters live here, and each one drops double gold.' },
   { key: 'dark', from: 11, to: LAST_FLOOR, name: 'Pitch dark', icon: 'torch', text: '#aebcff', hint: 'You can barely see. Kills pay double here!', about: 'You see only 2 steps, and forget the way behind you. Kills pay double gold and XP, and there are more torches.' },
   { key: 'rats', from: 11, to: LAST_FLOOR, name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
-  { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends. They all sell the same three things at half price, picked from what you can use. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
+  { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends. They all sell the same three things at half price, picked from what you can use. Each also has one special of its own, with a catch. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
 ];
 const QUIET = 'So quiet... Few monsters here, and poor ones';
 /** Never rolled, and the help doesn't tell: it's only behind a door where the stairs split (src/fork.ts). */

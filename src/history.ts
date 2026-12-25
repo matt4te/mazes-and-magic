@@ -116,6 +116,7 @@ export const CAUSES: Record<Cause, { name: string; by: string }> = {
   outcast: { name: 'Lost bet', by: 'A lost bet' },
   twins: { name: 'The Twins', by: 'The Twins' },
   arena: { name: 'Colosseum', by: 'The colosseum' },
+  stall: { name: 'Blood bargain', by: 'A blood bargain' },
 };
 
 /** Who or what ended it, ready for "got you". */
@@ -187,6 +188,7 @@ export function logText(runs: Entry[]) {
       `boons: ${pairs(e.boons)}`,
       `relics: ${e.relics?.join(', ') || 'none'}`,
       `cursed chests: ${log.chests?.map((c) => `${c.floor} ${c.prize} for ${c.curse}`).join(', ') || 'none'}`,
+      `market specials: ${log.deals?.map((d) => `${d.floor} ${d.what}`).join(', ') || 'none'}`,
       `forks: ${log.forks?.map((f) => `${f.floor} ${f.took} over ${f.doors.find((d) => d !== f.took)}`).join(', ') || 'none'}`,
       `upgrades: ${pairs(e.perks)}`,
       `casts maze/boss: ${Object.entries(log.casts).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ') || 'none'}`,
