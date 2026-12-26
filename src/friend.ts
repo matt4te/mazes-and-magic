@@ -1,5 +1,5 @@
 // The lost heroes: which floor each waits on, and every word they say (approved by Matt). Lead one back to the stairs you came in by, or keep up
-// with one who leads you to the exit, and they join the portraits on the title screen. No Phaser here; how they follow you is in MazeScene, and their talk in src/friendMenu.ts.
+// with one who leads you to the exit, and they join the portraits on the title screen. No Phaser here; how they follow you is in MazeScene, their talk in src/friendMenu.ts, and the story they tell once they're safe in src/introduce.ts.
 import { DEEP_FIRST, DEEP_LAST, LAST_FLOOR } from './battle';
 import { askedFriend, practising, store } from './store';
 
@@ -26,12 +26,11 @@ type FriendInfo = {
   scared: string;
   down: string; // you're about to go down without them: by the exit or a ladder, or only a ladder for one who leads
   leave: string; // you took the exit or a ladder with them behind you
-  bye: string; // said at the entrance
+  line: string[]; // said once they're safe, a box and a tap to each (introduce() in src/introduce.ts): who they are, why they were down here, and why they'll come along
   gone: string;
   leads?: { lag: string }; // she takes you to the exit, instead of following you to the stairs, and says this when you fall behind
   shell?: { sprite: string; hides: string; sound: 'tuck' }; // the first touch only sends him into hiding, and shows this
   perk: string; // what they do, in one line: see src/heroes.ts
-  line?: string | string[]; // what they'd say in introduce(), as in src/deeds/hero.ts
   note: string; // how they play: shown the first time you pick them, and in the help once they're rescued
   sounds: { near: 'smash' | 'meow' | 'plod' | 'hum'; scared: 'farSmash' | 'hiss' | 'huff' | 'shriek'; bye: 'cheer' | 'purr' | 'yawn' | 'giggle' };
 };
@@ -51,7 +50,12 @@ const INFO: Record<Friend, FriendInfo> = {
     scared: 'Petra is long gone. Maybe next run',
     down: '"A ladder? Boring!\nThe exit\'s this way!"',
     leave: 'You left Petra behind. Maybe next run',
-    bye: '"You kept up! Nobody ever keeps up.\nNext time, I\'m coming with you."',
+    line: [
+      '"When the sun went out, the whole castle hid under their beds. I went looking for a bigger hammer."',
+      '"Father\'s knights all came back with scars. So I left him a note: \'Gone to get the sun. Back by breakfast.\'"',
+      '"There hasn\'t been a breakfast since. I\'ve smashed eleven doors and an ogre! It\'s been wonderful. A bit lonely, though."',
+      '"You kept up! Nobody ever keeps up.\nNext time, I\'m coming with you."',
+    ],
     gone: 'Petra kicks the door open and marches out',
     leads: { lag: '"Keep up!"' },
     perk: 'Her own swing is three times as strong, and she glides into monsters unhurt.',
@@ -72,7 +76,12 @@ const INFO: Record<Friend, FriendInfo> = {
     scared: 'Moose hisses and bolts! Maybe next run',
     down: '"That\'s down. I said out.\nYou\'re not leaving me here, are you?"',
     leave: 'Moose won\'t go any deeper. Maybe next run',
-    bye: '"I knew the way all along.\nYou did well, though. For a human."',
+    line: [
+      '"I knew the way all along.\nYou did well, though. For a human."',
+      '"There used to be a patch of sun on my windowsill. Every morning. Mine."',
+      '"Then some wizard took it. No relation, the hat is my own. I came down to complain, and stayed for the rats."',
+      '"I still want my patch back. You may come with me. You can hold the lantern."',
+    ],
     gone: 'Moose trots off, tail high',
     perk: 'Rats freeze in fear when they see him, and pay 1 extra gold.',
     note: 'Rats freeze in fear when they see him. They can\'t hurt him or take his gold, and each one he catches pays 1 extra. He still complains.',
@@ -92,7 +101,12 @@ const INFO: Record<Friend, FriendInfo> = {
     scared: 'Gibbz has had enough, and slips away! Maybe next run',
     down: '"That\'s the wrong way.\nI may be slow, but I noticed."',
     leave: 'Gibbz won\'t go any deeper. Maybe next run',
-    bye: '"Out already? What a rush.\nI may need a nap."',
+    line: [
+      '"Out already? What a rush.\nI may need a nap."',
+      '"When the dawn was stolen, the first heroes ran in to get it back. I ran too. I lost sight of them at the door."',
+      '"Later they all came running back, covered in scars. \'Turn around, Gibbz!\' they said. But I\'d only just got going."',
+      '"Somebody still has to bring back the morning. Let\'s go together this time. Not too fast."',
+    ],
     gone: 'Gibbz sets off up the hall. He\'ll be a while',
     shell: { sprite: 'gibbzShell', hides: 'Gibbz hides in his shell! One more touch and he\'s gone', sound: 'tuck' },
     perk: 'His shell takes the first hit in every boss fight, and one from a monster on each floor if he\'s standing still.',
@@ -113,7 +127,12 @@ const INFO: Record<Friend, FriendInfo> = {
     scared: 'Wick shrieks and runs! Maybe next run',
     down: '"Oh. You\'re going down?\nI was going to be so good at leaving."',
     leave: 'Wick won\'t go any deeper. Maybe next run',
-    bye: '"Is that the way out? It\'s so bright!\nI\'m going to be so nice to everyone."',
+    line: [
+      '"You walked me all the way here! Where I\'m from, \'walking someone out\' means something much worse."',
+      '"My job was to scare people away. I did the scowl and everything! But then they\'d leave, and it got so quiet."',
+      '"You\'re the first one who stayed. So I\'m on your side now. I made you a card, but it caught fire."',
+      '"Is that the way out? It\'s so bright!\nI\'m going to be so nice to everyone."',
+    ],
     gone: 'Wick waves until he\'s out of sight',
     perk: 'The first monster to spot him on each floor becomes his friend.',
     note: 'On each floor, the first monster to spot him becomes his friend. It wanders about until he leaves, and never hurts him. He waves back.',

@@ -2,7 +2,7 @@
 import { ASKED_JOIN, Deed, DEED_HEROES, DeedHero, deedInfo, isDeedHero, reached } from './deeds';
 import { Friend, FRIENDS, friendInfo, keepOrder, keptOrder, NOTED_KEY, noteOrder, rescued, RESCUED_KEY, WELCOMED_KEY, welcomed } from './friend';
 import { loadRun } from './run'; // which imports this too: only use it inside functions
-import { askedHero, practising, store } from './store';
+import { askedHero, askedTell, practising, store } from './store';
 
 export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // the title screen has its own order: heroPages()
 export type Hero = (typeof HEROES)[number] | DeedHero | Friend;
@@ -14,8 +14,26 @@ const isFriend = (hero: Hero): hero is Friend => FRIENDS.some((f) => f === hero)
 // `line` is what they say when they do (src/introduce.ts), one box or several, approved by Matt word for word. `near`: heard as they walk onto the title screen.
 export type BossHero = 'emberRogue' | 'moonGirl';
 export const JOINING: Record<BossHero, { floor: number; line: string | string[]; near: 'torch' | 'shimmer' }> = {
-  emberRogue: { floor: 15, line: '"You put his fire out.\nLucky for you, I kept a spark."', near: 'torch' },
-  moonGirl: { floor: 9, line: '"You fought him in the dark?\nNext time, bring the moon."', near: 'shimmer' },
+  emberRogue: {
+    floor: 15,
+    line: [
+      '"You put his fire out.\nLucky for you, I kept a spark."',
+      '"I\'m the best thief there is. Then someone stole the dawn, and it wasn\'t me. I took that personally."',
+      '"So I came down to steal it back. The Golem caught me and threw me in his furnace. Joke\'s on him. I like it warm."',
+      '"Next time, take me along.\nI bring my own light."',
+    ],
+    near: 'torch',
+  },
+  moonGirl: {
+    floor: 9,
+    line: [
+      '"You fought him in the dark?\nNext time, bring the moon."',
+      '"I look after her. Since the dawn was stolen, she hasn\'t had a single night off."',
+      '"The Lurker snuffed out every moonbeam I sent down here. Then you beat him, and one got through. I was on it."',
+      '"Let\'s find the sun, you and me.\nThe moon would love to sleep in."',
+    ],
+    near: 'shimmer',
+  },
 };
 export const BOSS_HEROES = Object.keys(JOINING) as BossHero[];
 /** Everyone but the two you start with. */
@@ -95,6 +113,9 @@ export const nearSound = (h: Found) => (isFriend(h) ? friendInfo(h).sounds.near 
 
 // &hero=petra on a practice link. Wick is left out: the link mustn't give him away.
 const ASKED = ([...HEROES, ...DEED_HEROES, 'petra', 'moose', 'gibbz'] as Hero[]).find((h) => h.toLowerCase() === askedHero?.toLowerCase());
+
+/** For &tell=petra on a practice link: whose story to show. Not Wick's, for the same reason. */
+export const TELLING = ([...BOSS_HEROES, ...DEED_HEROES, 'petra', 'moose', 'gibbz'] as Found[]).find((h) => h.toLowerCase() === askedTell?.toLowerCase());
 
 /** The hero picked on the title screen (saved between visits). */
 export function savedHero(): Hero {

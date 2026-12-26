@@ -8,6 +8,7 @@ import { Friend, friendInfo } from './friend';
 import { BOSS_HEROES, BossHero, Found, heroInfo, JOINING, Joiner } from './heroes';
 import { shake } from './juice';
 import { foggyMoment } from './moments/foggy';
+import { gibbz, moose, petra, wick } from './moments/friends';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
 import { READ_FONT, skipButton, storyBox } from './ui';
@@ -63,9 +64,12 @@ const stepIn: Moment = {
   pose() {},
 };
 
-// Whoever has no row steps out of a puff of dust.
-const SCENES: Record<Joiner, Moment> & Partial<Record<Friend, Moment>> = {
+const SCENES: Record<Joiner | Friend, Moment> = {
   foggy: foggyMoment,
+  petra,
+  moose,
+  gibbz,
+  wick,
 
   // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
   emberRogue: {
@@ -207,7 +211,7 @@ const isBossHero = (who: Found): who is BossHero => BOSS_HEROES.some((h) => h ==
 /** What they say, a box at a time. */
 function linesOf(who: Found): string[] {
   const line = isDeedHero(who) ? deedInfo(who).line : isBossHero(who) ? JOINING[who].line : friendInfo(who).line;
-  return [line ?? ''].flat();
+  return [line].flat();
 }
 
 /** Plays it over the scene. A tap skips to their words, then each tap goes on to the next box, and the last one ends it. With more than one box there's a Skip button
@@ -215,7 +219,7 @@ function linesOf(who: Found): string[] {
 export function introduce(scene: Phaser.Scene, who: Found, depth: number, onDone: () => void, from: Place = STAND) {
   makeLightTexture(scene);
   const { name, text } = heroInfo(who);
-  const moment = SCENES[who] ?? stepIn;
+  const moment = SCENES[who];
   const lines = linesOf(who);
   const stage = new Act(scene, depth); // stays to the end
   const act = new Act(scene, depth + 1);

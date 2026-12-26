@@ -9206,15 +9206,16 @@ export class MazeScene extends Phaser.Scene {
     if (stairs) this.tweens.add({ targets: [stairs.img, stairs.glow], alpha: 0, delay: 900, duration: 400, onComplete: () => [stairs.img, stairs.glow].forEach((o) => o.destroy()) });
   }
 
-  // Safe at the stairs. They count as rescued before they say a word, so closing the app can't lose them. What that means, the title screen shows.
+  // Safe at the stairs. They count as rescued before they say a word, so closing the app can't lose them. Then they tell their story, in JoinScene.
   // `then` runs once they've left.
   private sayGoodbye(f: Follower, then?: () => void) {
-    const { bye, gone, text, sounds, leads } = friendInfo(f.who);
+    const { gone, text, sounds, leads } = friendInfo(f.who);
     rescue(f.who);
     this.setFrozen(true);
+    this.choosing = true; // the keys are theirs
     play(sounds.bye);
     const leave = () => {
-      this.closeTalk = undefined;
+      this.choosing = false;
       this.setFrozen(false);
       this.partWays();
       this.flashHint(gone, text, 3000);
@@ -9228,11 +9229,9 @@ export class MazeScene extends Phaser.Scene {
       this.tweens.add({ targets: f.img, scale: this.spriteScale() * 0.45, alpha: 0, delay: 420, duration: 450, onComplete: () => f.img.destroy() });
       then?.();
     };
-    const close = openFriend(this, { who: f.who, say: bye, depth: DEPTH_MENU, choices: [{ label: 'Goodbye', act: leave }] });
-    this.closeTalk = () => {
-      close();
-      leave();
-    };
+    const from = { x: f.img.x, y: f.img.y, scale: this.spriteScale() };
+    f.img.setVisible(false); // JoinScene draws them now
+    this.scene.launch('JoinScene', { who: f.who, from, onDone: leave } satisfies Joining);
   }
 
   // Somebody is following you, and this way down would leave them here: asks first. False if there's nobody to ask about.
