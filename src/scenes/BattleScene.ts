@@ -19,7 +19,9 @@ import { runeInfo, runeOn } from '../runes';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { modeInfo } from '../difficulty';
+import { firstWinOn } from '../firstWins';
 import { openRunEnd } from '../runEnd';
+import type { Aftermath } from './AftermathScene';
 import { fusionInfo, lookOf } from '../fusion';
 import { comboInfo, knownOf, PairKey, pairInfo, Spell, spellInfo, XP_BOSS } from '../spells';
 import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
@@ -69,6 +71,7 @@ export class BattleScene extends Phaser.Scene {
   private shortcut: Shortcut | null = null; // earned by winning this fight
   private greed = 0; // gold from the Greed rune, for the final blow
   private rested = false; // the Breather upgrade gave hearts back for this boss
+  private firstWin: BossKey | null = null; // beaten for the first time, so the run is over
   private joining?: BossHero; // they join now that this boss has fallen
   private busy = true; // a turn is playing out, or the fight is over
   protected ended = false;
@@ -153,6 +156,7 @@ export class BattleScene extends Phaser.Scene {
   protected finish(next?: Run) {
     if (next?.deep && this.run.level === FALSE_END) this.falseEnd(next);
     else if (next) this.meetHero(() => this.showWin(next));
+    else if (this.firstWin) this.meetHero(() => this.goHome(this.firstWin!));
     else this.showRunEnd(this.b!.hp > 0);
   }
 
@@ -164,6 +168,7 @@ export class BattleScene extends Phaser.Scene {
     this.b = undefined;
     this.shortcut = null;
     this.joining = undefined;
+    this.firstWin = null;
     this.rested = false;
     this.greed = 0;
     this.closePage = undefined;
@@ -757,7 +762,7 @@ export class BattleScene extends Phaser.Scene {
     void this.play(events, next);
   }
 
-  // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor: the run is won.
+  // The next floor, with the spoils; saved at once so the win can't be lost. Nothing comes after the last floor, or after your first win over a boss: the run is over, and paid here.
   protected reward(): Run | undefined {
     const { atBoss: _a, battle: _b, ...rest } = this.run;
     this.joining = rest.foes?.[rest.level] ? undefined : joinsAfter(rest.level, rest.heroesMet); // introductions show the usual boss (src/introduce.ts)
@@ -766,11 +771,15 @@ export class BattleScene extends Phaser.Scene {
     this.shortcut = earnShortcut(this.run);
     this.run.cleared++;
     this.run.beaten++;
-    if (rest.level >= lastFloor(rest.deep)) {
+    this.firstWin = firstWinOn(this.run);
+    if (this.firstWin || rest.level >= lastFloor(rest.deep)) {
       if (rest.curse?.left === 1) countDeed(rest.deeds, {}, 'curses'); // on any other floor, the next one says it's lifted
-      if (rest.deep) recordDeepWin();
-      else recordWin(this.run);
-      endRun(this.run, { how: 'won' });
+      if (this.firstWin) endRun(this.run, { how: 'first', boss: this.firstWin });
+      else {
+        if (rest.deep) recordDeepWin();
+        else recordWin(this.run);
+        endRun(this.run, { how: 'won' });
+      }
       return undefined;
     }
     const next: Run = { ...rest, level: rest.level + 1, hearts: heartsAfter(rest, rest.level), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten, curse: curseAfter(rest.curse) };
@@ -1500,6 +1509,14 @@ export class BattleScene extends Phaser.Scene {
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
     this.showEnd(`${bossName(this.b!.boss as BossKey)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);
+  }
+
+  // Your first win over this boss. The run is over and paid already.
+  private goHome(boss: BossKey) {
+    this.closePage?.();
+    this.pauseMenu.setVisible(false);
+    this.cameras.main.fadeOut(500, 7, 5, 13);
+    this.time.delayedCall(550, () => this.scene.start('AftermathScene', { run: this.run, boss, shortcut: this.shortcut } satisfies Aftermath));
   }
 
   // It looks like the end of the run. The next floor is saved already, so closing the game here loses nothing.

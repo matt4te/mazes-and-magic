@@ -157,8 +157,8 @@ export function highlight(e: Entry): string {
   const { log } = e;
   const close = log.fights.filter((f) => f.won && f.hp > 0 && f.hp <= f.of * 0.15).sort((a, b) => a.hp / a.of - b.hp / b.of)[0];
   if (close) return `Beat ${killer(close.boss).replace(/^The/, 'the')} with only ${close.hp} health left`;
-  // The floor it ended on wasn't finished, unless you won.
-  const done = e.end.how === 'won' ? log.floors : log.floors.slice(0, -1);
+  // The floor it ended on wasn't finished, unless a win ended it.
+  const done = e.end.how === 'won' || e.end.how === 'first' ? log.floors : log.floors.slice(0, -1);
   let [streak, best] = [0, 0];
   for (const { floor } of done) best = Math.max(best, (streak = log.hits.some((h) => h.floor === floor) ? 0 : streak + 1));
   if (best >= 3) return `${best} floors in a row without losing a heart`;
@@ -183,7 +183,7 @@ export function logText(runs: Entry[]) {
       `${modeInfo(e.mode).name}${e.deep ? ', deep' : ''}`,
       e.hero || 'hero unknown',
       `floors ${e.start}-${e.floor}, cleared ${e.cleared}, bosses ${e.beaten}, bets ${e.bets}`,
-      e.end.how === 'died' ? `died: ${e.end.by}` : e.end.how === 'won' ? 'WON' : 'abandoned',
+      e.end.how === 'died' ? `died: ${e.end.by}` : e.end.how === 'won' ? 'WON' : e.end.how === 'first' ? `ended by a first win: ${e.end.boss}` : 'abandoned',
       ...(log.partial ? [`partial: counted from floor ${log.partial}`] : []),
       `level ${e.level}, ${s(log.ms)}s, ${log.swipes} swipes, replays ${log.replays}`,
       `gold +${log.gold}, ${e.gold} left, shards ${e.shards}${e.bonus ? ` with a ${e.bonus * 100}% bonus` : ''}`,

@@ -28,8 +28,9 @@ function shownRuns() {
 }
 
 const day = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const ending = (e: Entry) => (e.end.how === 'won' ? 'Won!' : `${e.end.how === 'died' ? 'Died' : 'Left'} on floor ${e.floor}`);
-const endColor = (e: Entry) => (e.end.how === 'won' ? GOLD_TEXT : WHITE);
+const ending = (e: Entry) => (e.end.how === 'first' ? `Beat ${killer(e.end.boss).replace(/^The/, 'the')}` : e.end.how === 'won' ? 'Won!' : `${e.end.how === 'died' ? 'Died' : 'Left'} on floor ${e.floor}`);
+const endColor = (e: Entry) => (e.end.how === 'won' || e.end.how === 'first' ? GOLD_TEXT : WHITE);
+const FIRST = 'Your first win over this boss';
 const s = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---- One run ----
@@ -37,7 +38,7 @@ const s = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function storyRows(e: Entry): Row[] {
   const { log } = e;
   const { name, text } = modeInfo(e.mode);
-  const how = e.end.how === 'died' ? `${killer(e.end.by)} got you` : e.end.how === 'won' ? 'You made it out' : 'You started a new run';
+  const how = e.end.how === 'died' ? `${killer(e.end.by)} got you` : e.end.how === 'won' ? 'You made it out' : e.end.how === 'first' ? FIRST : 'You started a new run';
   const seed = log.floors.find((f) => f.floor === e.floor)?.seed;
   const rows: Row[] = [
     {
@@ -156,7 +157,7 @@ export function openHistory(scene: Phaser.Scene, { depth, onClose }: { depth: nu
     const { name, text: tint } = modeInfo(e.mode);
     const bg = frame(scene, 360, y, 688, ROW_H, e.end.how === 'won' ? GOLD : DULL, STONE).press();
     tap(bg, () => openDetails(scene, { entry: e, depth: depth + 1 }));
-    const by = e.end.how === 'died' ? killer(e.end.by) : e.end.how === 'won' ? 'You made it out' : 'New run started';
+    const by = e.end.how === 'died' ? killer(e.end.by) : e.end.how === 'won' ? 'You made it out' : e.end.how === 'first' ? FIRST : 'New run started';
     return [
       bg,
       ...(e.hero ? [scene.add.image(66, y, e.hero).setScale(3.4)] : []),

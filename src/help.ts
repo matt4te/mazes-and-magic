@@ -243,7 +243,7 @@ export const HELP: HelpSection[] = [
         icon: 'heart',
         lines: () => [
           { icon: { sprite: 'heart' }, when: metAnyBoss, label: 'Health', color: '#ff8a9a', text: 'In a boss fight you have health points. Each heart you bring adds 10, and each level adds 5. The fight never costs hearts, but losing it ends your run.' },
-          { icon: { dot: 0xffd166 }, when: metAnyBoss, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 25 XP. The ones on floors 3 and 9 also open a new spell slot each. Upgrades can add gold and spell charges.' },
+          { icon: { dot: 0xffd166 }, when: metAnyBoss, label: 'Rewards', color: '#ffd166', text: 'Beating a boss gives 25 XP. The ones on floors 3 and 9 also open a new spell slot each. Upgrades can add gold and spell charges. The first time you beat each boss, the run ends there as a victory and pays its shards.' },
         ],
       },
       {

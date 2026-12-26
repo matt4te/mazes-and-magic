@@ -824,10 +824,10 @@ Four more heroes
 - [x] One new hero a run at most (was two), so they come at a slower pace
 
 ## A first win ends the run
-Decided by Matt on 2026-12-26, to slow down how fast heroes are unlocked. After the four new heroes are merged.
-- [ ] The first time you beat each boss, the run ends as a victory: it pays its shards, the end screen names the boss, and you go back to the title. Normal runs only. Alternate bosses don't count, and the Evil Wizard ends a run already
-- [ ] A hero who joins after that boss still introduces themselves first
-- [ ] A story beat about that boss plays right after the win, before the end screen and the title. In order: the boss falls, a hero who joins there introduces themselves, the beat, the end screen, the title. The run is paid and ended before any of it, so closing the app loses nothing. Each waits for a tap. Approved by Matt:
+Decided by Matt on 2026-12-26, to slow down how fast heroes are unlocked. Built after the four new heroes.
+- [x] The first time you beat each boss, the run ends as a victory: it pays its shards, the end screen names the boss, and you go back to the title. Normal runs only. Alternate bosses don't count, and the Evil Wizard ends a run already
+- [x] A hero who joins after that boss still introduces themselves first
+- [x] A story beat about that boss plays right after the win, before the end screen and the title. In order: the boss falls, a hero who joins there introduces themselves, the beat, the end screen, the title. The run is paid and ended before any of it, so closing the app loses nothing. Each waits for a tap. Approved by Matt:
   - Goblin King: "The goblins have no king tonight. In the village, someone dares to open a shutter."
   - Spider Queen: "They burned her webs off the old well. It's still frozen, but at least you can see the ice."
   - Lurker: "For the first time in years, nobody checks under the bed."
@@ -835,7 +835,7 @@ Decided by Matt on 2026-12-26, to slow down how fast heroes are unlocked. After 
   - Forge Golem: "The forge has gone cold. The smith says the last of the iron glowed like a sunrise."
   - Wraith: "The wailing has stopped. The whole village slept through the night. It's a long one."
   - Mirror Witch: "Your reflection only does what you do again. You check twice. One door left."
-- [ ] Goes by the bosses you've beaten since your last Start over. Matt has started over, so nobody's record needs resetting
+- [x] Goes by the bosses you've beaten since your last Start over. Matt has started over, so nobody's record needs resetting
 
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.

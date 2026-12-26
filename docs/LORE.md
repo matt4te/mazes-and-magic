@@ -20,6 +20,17 @@ Replaces "The Evil Wizard was the lock. Now something below is waking." Same ani
 3. *The door cracks open.* "They were there to keep something nocturnal locked away. The dawn was its lullaby. While that light burned in the deep, it slept."
 4. *Stars show under the dungeon.* "Now you have carried the light away, and there are stars where the ground should be. Far beneath them, something begins to stir."
 
+## The first time you beat each boss
+The run ends there, and the village is shown at night with one line (`src/firstWins.ts`).
+
+- Goblin King: "The goblins have no king tonight. In the village, someone dares to open a shutter."
+- Spider Queen: "They burned her webs off the old well. It's still frozen, but at least you can see the ice."
+- Lurker: "For the first time in years, nobody checks under the bed."
+- Skeleton Warrior: "The village buried him with honors, and a very heavy stone. Just in case."
+- Forge Golem: "The forge has gone cold. The smith says the last of the iron glowed like a sunrise."
+- Wraith: "The wailing has stopped. The whole village slept through the night. It's a long one."
+- Mirror Witch: "Your reflection only does what you do again. You check twice. One door left."
+
 ## Fojo, as he joins you
 He was a thief until the wizard hired him to do it backwards: he built the dungeon's traps, which is why they don't hurt him. He never asked what they were for. Told in the maze right after a trap gets you (`src/deeds/fojo.ts`), and nothing before that may hint at him.
 
