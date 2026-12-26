@@ -817,9 +817,23 @@ Shard bonus for one hero
 Four more heroes
 - [ ] Latch, a chest with teeth and feet. Takes both prizes from a cursed chest, with its curse. Joins after you outlast 3 curses: the next chest you find stands up
 - [ ] Nib, the treasure goblin, tired of running. His first purchase on each floor is half price. Joins the 5th time you catch him
-- [ ] Foggy, a rogue who relies on traps and dodging. Traps don't affect him. Joins once traps have hurt or caught you 10 times (Matt's idea, details to settle)
-- [ ] Sasha, a purple-haired soldier who loves to eat, and carries bread and a potato. Double helping. Joins once you've healed hearts 10 times (Matt's idea, details to settle)
+- [ ] Foggy, a rogue at home among traps. Perk: traps don't affect him. Arrows and flame vents don't hurt him, he walks over raised spikes and sees through smoke. Joins once traps have got you 10 times: arrows, vents and smoke count, spikes don't, since they rise behind you on their own
+- [ ] Sasha, a purple-haired soldier who loves to eat. Perk: she starts with bread and a potato in her bag, and hearts from refills and treasure count double. Not from Drain, nor for clearing a floor. Joins once you've healed 10 hearts with refills, treasure or Drain
 - [ ] For each: sprite, perk, how they join, their lines, their show, the help, the backup code, a simulation
+
+## A first win ends the run
+Decided by Matt on 2026-12-26, to slow down how fast heroes are unlocked. After the four new heroes are merged.
+- [ ] The first time you beat each boss, the run ends as a victory: it pays its shards, the end screen names the boss, and you go back to the title. Normal runs only. Alternate bosses don't count, and the Evil Wizard ends a run already
+- [ ] A hero who joins after that boss still introduces themselves first
+- [ ] A story beat about that boss plays right after the win, before the end screen and the title. In order: the boss falls, a hero who joins there introduces themselves, the beat, the end screen, the title. The run is paid and ended before any of it, so closing the app loses nothing. Each waits for a tap. Approved by Matt:
+  - Goblin King: "The goblins have no king tonight. In the village, someone dares to open a shutter."
+  - Spider Queen: "They burned her webs off the old well. It's still frozen, but at least you can see the ice."
+  - Lurker: "For the first time in years, nobody checks under the bed."
+  - Skeleton Warrior: "The village buried him with honors, and a very heavy stone. Just in case."
+  - Forge Golem: "The forge has gone cold. The smith says the last of the iron glowed like a sunrise."
+  - Wraith: "The wailing has stopped. The whole village slept through the night. It's a long one."
+  - Mirror Witch: "Your reflection only does what you do again. You check twice. One door left."
+- [ ] Goes by the bosses you've beaten since your last Start over. Matt has started over, so nobody's record needs resetting
 
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
@@ -836,6 +850,8 @@ Picked by Matt from the review on 2026-12-24, to scope and build after the new f
 - [ ] Playable first floor: teach swiping, fog and one spell in play
 - [ ] Use the full screen on tall phones
 - [ ] Check the name: Steam has a similar game called Mazes and Mages
+- [ ] Sasha is close to Sasha from Attack on Titan (a soldier with bread and a potato): give her a new name and a look of her own
+- [ ] Foggy is close to Gojo from Jujutsu Kaisen (white hair, black blindfold and coat): change one or two of those, such as a grey or mist-coloured blindfold and coat
 
 ## Packaging
 - [ ] Capacitor wrap for App Store / Play Store
