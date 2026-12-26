@@ -1,5 +1,6 @@
 // Boons: what a level-up offers once every spell you hold is at the highest rank. They last for the run.
 // The big ones come once each; the small ones repeat, and fill in as the big ones run out. No drawing here: levelUp.ts shows them.
+import type { Hero } from './heroes';
 import { Charges, heldCap, Known, MAX_RANK, Spell } from './spells';
 
 export type BoonKey = 'vigor' | 'sharp' | 'well' | 'head' | 'wick' | 'warm' | 'skin' | 'spoils' | 'health' | 'heart' | 'charge' | 'gold';
@@ -61,10 +62,15 @@ export const boonSwipes = (b: Boons) => WICK * (b.wick ?? 0);
 export const chillTimes = (b: Boons) => (b.warm ? 0.5 : 1);
 export const safeTimes = (b: Boons) => (b.skin ? SKIN : 1);
 
-type Magic = { spells: Known[]; charges: Charges; well: Spell | null };
+type Magic = { spells: Known[]; charges: Charges; well: Spell | null; hero: Hero };
 
 /** The charges a spell can hold, with Deep well. Use this for a spell you hold, never chargeCap() or heldCap(). */
-export const holdsUpTo = ({ spells, well }: Pick<Magic, 'spells' | 'well'>, key: Spell) => heldCap(spells.find((k) => k.key === key)) + (well === key ? WELL : 0);
+export const holdsUpTo = ({ spells, well, hero }: Pick<Magic, 'spells' | 'well' | 'hero'>, key: Spell) => heldCap(spells.find((k) => k.key === key), hero) + (well === key ? WELL : 0);
+
+/** Takes away what's over the limit: from a new run's charges, or a save from before the limit changed. */
+export function trimCharges(c: Magic) {
+  for (const { key } of c.spells) c.charges[key] = Math.min(c.charges[key], holdsUpTo(c, key));
+}
 
 export const allMaxed = (held: Known[]) => held.every((k) => k.rank >= MAX_RANK);
 

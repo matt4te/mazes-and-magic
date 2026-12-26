@@ -589,10 +589,12 @@ const SPELL_BONUS = 0.03;
 export const spellBonus = (weapon = 0, sharp = 0) => SPELL_BONUS * weapon + sharp / 100;
 const sharpen = (n: number, bonus: number) => Math.round(n * (1 + bonus));
 
-// Petra hits harder with her weapon, and softer with spells. Spells do most of the damage: at 1.5 and 0.7 she won 4% of whole runs with
-// half the upgrades, where a hero without a perk wins 52%. These give 56% (HERO=petra in the simulator), and gliding unhurt isn't counted in that.
+// Petra hits harder with her weapon, and softer with spells. Only her own swing is multiplied: what the weapon upgrades add counts once.
+// Matt found her far too strong at 3 (upgrades included) and 0.95. Whole runs won with half the upgrades and with nearly all (HERO=petra in the
+// simulator, SLIP=0.25): 62% and 84% then, 27% and 57% now, where a hero without a perk wins about 55% and 79%. Gliding unhurt and her fewer
+// maze charges aren't counted in that.
 export const BRAWN_WEAPON = 3;
-export const BRAWN_SPELLS = 0.95;
+export const BRAWN_SPELLS = 0.8;
 /** A bonus with her share multiplied in. */
 export const forBrawn = (bonus: number, times: number) => (1 + bonus) * times - 1;
 
@@ -602,9 +604,9 @@ export const POTION_TURNS = 5;
 const potionBonus = (b: Battle, turns = 1) => (b.potion >= turns ? POTION_HIT : 0);
 /** How much harder a spell cast now hits. Banish lands a turn later, by when the potion may have worn off. */
 export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1), b.brawn ? BRAWN_SPELLS : 1);
-const swingBonus = (b: Battle) => forBrawn(potionBonus(b), (b.brawn ? BRAWN_WEAPON : 1) * (b.iced.staff ? ICED_SWING : 1));
+const swingBonus = (b: Battle) => forBrawn(potionBonus(b), b.iced.staff ? ICED_SWING : 1);
 /** What your weapon does to the boss now, before any strong hit. */
-export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon), swingBonus(b));
+export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon, b.brawn), swingBonus(b));
 const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust', 'tame', 'quake', 'flare']; // whose power is damage
 
 // Banish's damage with the Reaper trio, before hitBoss() multiplies it by Reveal's bonus (`boost`). This makes the two bonuses
@@ -756,7 +758,7 @@ const SCYTHE_HEAL = 0.25;
 export const comboTimes = (weapon: number) => (weapon >= 4 ? 3 : weapon >= 2 ? 2 : 1);
 /** Weapon hits until the one that does more, counting it; 0 if the weapon has none. */
 export const comboIn = (b: Battle) => (b.weapon >= 2 ? COMBO - b.swings : 0);
-export const staffDamage = (playerLevel: number, weapon = 0) => Math.min(11, 5 + playerLevel) + 2 * weapon;
+export const staffDamage = (playerLevel: number, weapon = 0, brawn = false) => Math.min(11, 5 + playerLevel) * (brawn ? BRAWN_WEAPON : 1) + 2 * weapon;
 
 // ---- The fight ----
 
@@ -1072,7 +1074,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   const swing = () => {
     b.swings = (b.swings + 1) % COMBO;
     const strong = b.weapon >= 2 && b.swings === 0;
-    const n = hitBoss(staffDamage(playerLevel, b.weapon) * (strong ? comboTimes(b.weapon) : 1), 'staff', true, strong);
+    const n = hitBoss(staffDamage(playerLevel, b.weapon, b.brawn) * (strong ? comboTimes(b.weapon) : 1), 'staff', true, strong);
     if (strong && b.weapon >= 3) for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);
     if (b.weapon >= 5 && b.hp < b.maxHp) healBy(Math.ceil(n * SCYTHE_HEAL));
   };

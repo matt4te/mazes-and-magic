@@ -25,7 +25,7 @@ import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, make
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
-import { allConnected, BELT_SIZE, BELT_VENTS, beltsOn, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, patchesOn, placeTorches, RUN_UP, shutBy, terrainOn, torchesOn } from '../src/terrain';
+import { allConnected, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, patchesOn, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, torchesOn } from '../src/terrain';
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
@@ -816,7 +816,7 @@ if (MAZES) {
   };
   // Everyone and everything that could want a dead end of its own on this floor, all at once, which never really happens.
   const wanted = (floor: number) => 1 + Number(floor < 31) + Number(floor <= LAST_FLOOR) + 2 * Number(floor >= 10) + 4 * Number(floor >= 11 && floor <= LAST_FLOOR) + Number(floor >= 13) + 2 * Number(floor >= 19) + (floor >= 25 && floor < 28 ? 2 : floor >= 28 && floor < 31 ? 1 : 0);
-  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; needsHop: boolean; took: number; tries: number; ice: number; belts: number; saved: number };
+  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; longer: number; took: number; tries: number; ice: number; sand: number; waded: number; saved: number };
   // `tries`: like the game, it draws another maze if this one has no room for its ice.
   const look = (floor: number, i: number, fresh: boolean, tries = 1): Look => {
     const { cols, rows } = mazeSize(floor);
@@ -851,12 +851,12 @@ if (MAZES) {
     let ice = new Set<number>();
     let land = '';
     let needsTurn = false;
-    let needsHop = false; // off a belt, in time
-    let took = 0; // ms to lay the ice or belts
-    let belted = 0;
+    let took = 0; // ms to lay the ice or sand
+    let sandy = 0;
+    let waded = 0; // cells of sand on the shortest way to the exit, at least
+    let longer = 0; // steps more to keep off all of it
     let saved = 0; // steps to the exit, with every fading wall gone
-    const vents = floor >= 16 ? 1 : floor >= 14 ? BELT_VENTS : 0; // as in TRAPS in MazeScene
-    const lay = () => layTerrain(open, floor, i, shape === 'mirrored', start, busy.map(at), vents, (part) => dice(`${part} ${tries}`));
+    const lay = () => layTerrain(open, floor, i, shape === 'mirrored', start, busy.map(at), (part) => dice(`${part} ${tries}`));
     const began = performance.now();
     const laid = lay();
     took = performance.now() - began;
@@ -864,7 +864,7 @@ if (MAZES) {
     newMaze.on = true;
     if (laid.short && tries < LAY_TRIES) return look(floor, i, fresh, tries + 1);
     const lands: string[] = [];
-    const spell = (l: typeof laid) => JSON.stringify([l.ice.map((p) => [...p]), l.belts, l.gates, l.walls]);
+    const spell = (l: typeof laid) => JSON.stringify([l.ice.map((p) => [...p]), l.sand.map((p) => [...p]), l.gates, l.walls]);
     if (spell(laid) !== spell(again)) problems.push('not the same terrain twice');
     let shut = new Set<string>();
     if (kinds.includes('violetTorch')) {
@@ -890,47 +890,24 @@ if (MAZES) {
       if (cells.some((c) => swipesTo(open, at(c.at), goal.at, ice).swipes === Infinity)) problems.push('ice traps you');
       needsTurn = swipesTo(open, start, goal.at, ice, false).swipes === Infinity;
     }
-    if (kinds.includes('belt')) {
-      const belts = laid.belts;
-      lands.push(`${belts.length} belts`);
-      if (belts.length < beltsOn(floor)) problems.push('too few belts');
-      if (belts.filter((b) => b.beyond !== null).length < vents) problems.push('no room for a vent after a belt');
-      const ways = (c: number) => open[Math.floor(c / cols)][c % cols];
-      const pushes = new Map(belts.flatMap((b) => b.cells.map((c) => [c.at, c.d] as const)));
-      const drops = belts.map((b) => b.drop);
-      if (pushes.size !== belts.reduce((sum, b) => sum + b.cells.length, 0) || drops.some((c) => pushes.has(c)) || new Set(drops).size < drops.length) problems.push('belts that meet');
-      if ([...pushes.keys(), ...drops].some((c) => busy.includes(c) || steps[c] < 4)) problems.push('a belt at the start, the exit or someone');
-      if ([...pushes.keys(), ...drops].some((c) => ways(c).size < 2)) problems.push('a belt in a dead end');
-      if (belts.some((b) => b.cells.length < BELT_SIZE[0] || b.cells.length > BELT_SIZE[1])) problems.push('a belt of the wrong length');
-      // Stand still on any of them: you must come off on bare floor, never through a wall or round and round.
-      const ride = (c: number) => {
-        for (let n = 0; pushes.has(c); n++) {
-          const d = pushes.get(c)!;
-          if (!ways(c).has(d) || n > BELT_SIZE[1]) return -1;
-          c += DELTA[d][1] * cols + DELTA[d][0];
-        }
-        return c;
-      };
-      if ([...pushes.keys()].some((c) => !drops.includes(ride(c)))) problems.push('a belt that never lets you off');
-      if (belts.some((b) => !b.cells.some((c, n) => b.cells.length - n >= 2 && ways(c.at).size > 2) && !b.cells.some((c, n) => b.cells.length - n >= 2 && !ways(c.at).has(OPPOSITE[c.d])))) problems.push('a belt you never stop on');
-      // If you never swipe off a belt in time: whether you'd still get out, only ever moving on from where belts leave you.
-      const late = (from: number) => {
-        const seen = new Set([ride(from)]);
-        for (const c of seen) {
-          if (c === goal.at) return true;
-          for (const d of c < 0 ? [] : ways(c)) {
-            let [x, y] = at(c);
-            do {
-              x += DELTA[d][0];
-              y += DELTA[d][1];
-            } while (y * cols + x !== goal.at && open[y][x].size === 2 && open[y][x].has(d));
-            seen.add(ride(y * cols + x));
-          }
-        }
-        return false;
-      };
-      needsHop = !late(start[1] * cols + start[0]);
-      belted = pushes.size / (cols * rows);
+    if (kinds.includes('sand')) {
+      const patches = laid.sand;
+      const sand = new Set(patches.flatMap((p) => [...p]));
+      const ways = (c: number) => [...open[Math.floor(c / cols)][c % cols]].map((d) => c + DELTA[d][1] * cols + DELTA[d][0]);
+      lands.push(`${patches.length} patches of sand`);
+      if (patches.length < sandsOn(floor)) problems.push('too few patches of sand');
+      if (patches.some((p) => p.size < SAND_SIZE[0] || p.size > SAND_SIZE[1])) problems.push('a patch of sand of the wrong size');
+      if (patches.some((p, i) => [...p].some((c) => [c, ...ways(c)].some((n) => patches.some((o, j) => j !== i && o.has(n)))))) problems.push('patches of sand that touch');
+      if ([...sand].some((c) => busy.includes(c) || steps[c] < SAND_FROM_START)) problems.push('sand at the start, the exit or someone');
+      if ([...sand].some((c) => ways(c).length < 2)) problems.push('sand in a dead end');
+      const round = stepsRound(open, start, sand)[goal.at];
+      if (round < 0) problems.push('sand across every way to the exit');
+      longer = round - goal.d;
+      // The least sand on any of the shortest ways.
+      const least = new Map([[start[1] * cols + start[0], 0]]);
+      for (const c of [...cells].reverse()) for (const next of ways(c.at)) if (steps[next] === c.d + 1) least.set(next, Math.min(least.get(next) ?? Infinity, least.get(c.at)! + Number(sand.has(next))));
+      waded = least.get(goal.at)!;
+      sandy = sand.size / (cols * rows);
     }
     if (kinds.includes('fadeWall')) {
       const walls = laid.walls;
@@ -971,12 +948,12 @@ if (MAZES) {
     // Two kinds at once: together they mustn't do what neither does alone, nor share a cell.
     if (kinds.length > 1) {
       const wall = ({ x, y, d }: { x: number; y: number; d: Dir }) => [y * cols + x, (y + DELTA[d][1]) * cols + x + DELTA[d][0]];
-      const under = [laid.ice.flatMap((p) => [...p]), laid.belts.flatMap((b) => [...b.cells.map((c) => c.at), b.drop]), laid.gates.flatMap(wall), laid.walls.flatMap(wall)].filter((u) => u.length);
+      const under = [laid.ice.flatMap((p) => [...p]), laid.sand.flatMap((p) => [...p]), laid.gates.flatMap(wall), laid.walls.flatMap(wall)].filter((u) => u.length);
       if (under.length !== kinds.length || under[0].some((c) => under[1].includes(c))) problems.push('two kinds in one cell');
       if (ice.size && shut.size && cells.some((c) => swipesTo(open, at(c.at), goal.at, ice, true, shut).swipes === Infinity)) problems.push('the two kinds trap you together');
     }
     land = lands.join(' and ');
-    return { shape, problems, belts: belted, saved, swipes: swipesTo(open, start, goal.at, ice, true, shut).swipes, steps: goal.d, ends: free, start, land, needsTurn, needsHop, took, tries, ice: ice.size / (cols * rows) };
+    return { shape, problems, sand: sandy, waded, longer, saved, swipes: swipesTo(open, start, goal.at, ice, true, shut).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
   };
   const pickFor = <T>(list: T[], random: () => number) => list[Math.floor(random() * list.length)];
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -993,8 +970,10 @@ if (MAZES) {
       if (!some.some((m) => m.land)) continue;
       const lands = [...new Set(some.map((m) => m.land))].sort().map((l) => `${l} on ${some.filter((m) => m.land === l).length}`).join(', ');
       const icy = some.some((m) => m.ice) ? `. Ice on ${(mean(some.map((m) => m.ice)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% of all these floors need a turn on ice to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay it, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
-      const moving = some.some((m) => m.belts) ? `. Belts on ${(mean(some.map((m) => m.belts)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsHop).length / some.length) * 100).toFixed(0)}% of all these floors need a swipe before a belt moves you to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay them, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
-      console.log(`     ${lands}${icy}${moving}${some.some((m) => m.saved) ? `. With all of them gone the exit is ${mean(some.map((m) => m.saved)).toFixed(0)} steps nearer, and nearer at all on ${((some.filter((m) => m.saved).length / some.length) * 100).toFixed(0)}%` : ''}`);
+      const sandy = some.filter((m) => m.sand);
+      const wading = sandy.filter((m) => m.waded);
+      const dune = sandy.length ? `. Sand on ${(mean(sandy.map((m) => m.sand)) * 100).toFixed(0)}% of the cells, and across the shortest way to the exit on ${((wading.length / sandy.length) * 100).toFixed(0)}% of the floors that have it: ${mean(wading.map((m) => m.waded)).toFixed(1)} cells of it, or ${mean(wading.map((m) => m.longer)).toFixed(0)} steps more to go round. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay it, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
+      console.log(`     ${lands}${icy}${dune}${some.some((m) => m.saved) ? `. With all of them gone the exit is ${mean(some.map((m) => m.saved)).toFixed(0)} steps nearer, and nearer at all on ${((some.filter((m) => m.saved).length / some.length) * 100).toFixed(0)}%` : ''}`);
     }
   }
   console.log(Object.keys(problems).length ? `Problems:\n${Object.entries(problems).map(([k, v]) => `  ${k}, ${v} of ${n}`).join('\n')}` : 'No problems');

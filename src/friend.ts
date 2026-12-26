@@ -53,8 +53,8 @@ const INFO: Record<Friend, FriendInfo> = {
     bye: '"You kept up! Nobody ever keeps up.\nNext time, I\'m coming with you."',
     gone: 'Petra kicks the door open and marches out',
     leads: { lag: '"Keep up!"' },
-    perk: 'Her weapon hits three times as hard, and she glides into monsters unhurt.',
-    note: 'In fights, her weapon hits three times as hard, but her spells do 5% less damage. She can glide into goblins, rogues and her double unhurt, and rats can\'t take her gold. Her first hit stuns an ogre, and the second fells it. Anything that walks into her still hurts, though.',
+    perk: 'Her own swing is three times as strong, and she glides into monsters unhurt.',
+    note: 'In fights, her own swing is three times as strong, but her spells do 20% less damage. They also hold two fewer charges. She glides into goblins, rogues and her double unhurt, and rats can\'t rob her. Her first hit stuns an ogre, and the second fells it. What walks into her still hurts, though.',
     sounds: { near: 'smash', scared: 'farSmash', bye: 'cheer' },
   },
   moose: {

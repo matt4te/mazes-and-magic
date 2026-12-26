@@ -3,6 +3,7 @@
 // This says what each fusion is, who can have it, and which floors the Twins are on. No Phaser here. What the spells do is in MazeScene
 // (look for `fused(`) and takeTurn() in src/battle.ts; the Twins' talk is TwinsScene, and their game src/orbit.ts. The Tinker's are TinkerScene and src/seam.ts.
 import { holdsUpTo } from './boons';
+import type { Hero } from './heroes';
 import type { Carry } from './run';
 import { mergeRunes } from './runes';
 import { Known, MAX_RANK, PairKey, pairInfo, rankText, Spell, spellInfo, SPELLS } from './spells';
@@ -43,10 +44,10 @@ export const fusionOf = (k: Known | undefined) => (k?.with ? FUSIONS.find((f) =>
 export const fusedMaze = (f: Fusion, rank: number) => f.maze.replace(/\{([^}]*)\}/g, (_, all: string) => all.split('|')[rank >= MAX_RANK ? 2 : rank >= 3 ? 1 : 0]);
 
 /** What reaching this rank adds to a spell you hold, fused or not. */
-export function gainText(k: Known, rank: number) {
+export function gainText(k: Known, rank: number, hero: Hero) {
   const f = fusionOf(k);
-  if (!f) return rankText(k.key, rank);
-  if (rank >= MAX_RANK) return [f.up[1], rankText(k.key, 4)].filter(Boolean).join('. '); // it holds what any spell does from here on
+  if (!f) return rankText(k.key, rank, hero);
+  if (rank >= MAX_RANK) return [f.up[1], rankText(k.key, 4, hero)].filter(Boolean).join('. '); // it holds what any spell does from here on
   return (rank === 3 && f.up[0]) || 'Stronger in boss fights';
 }
 
@@ -100,7 +101,7 @@ export const giftFits = (held: Known[], spell: Spell, replace: Spell) => !!whole
 /** Without such a pair: the new spells that would make one. */
 export const giftSpells = (held: Known[]) => (nearestFusion(held) ? [] : SPELLS.map((s) => s.key).filter((s) => !held.some((k) => k.key === s || k.with === s) && held.some((k) => giftFits(held, s, k.key))));
 
-type Magic = Pick<Carry, 'spells' | 'charges' | 'runes' | 'casts' | 'well' | 'slotPicks'>;
+type Magic = Pick<Carry, 'hero' | 'spells' | 'charges' | 'runes' | 'casts' | 'well' | 'slotPicks'>;
 
 /** Makes two spells one, and opens the slot that frees. It keeps the fuller one's charges, and the runes and Deep well of both. */
 export function fuse(c: Magic, pair: PairKey) {

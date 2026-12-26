@@ -1,9 +1,10 @@
 import { fusedMaze, nearestFusion, TINKER_RANK, weldable, weldRank } from '../fusion';
+import type { Hero } from '../heroes';
 import { Runes } from '../runes';
 import type { Seam } from '../seam';
 import { playSeam } from '../seamPlay';
 import { play } from '../sound';
-import { Known, MAX_RANK, PairKey, spellInfo } from '../spells';
+import { heldCap, Known, MAX_RANK, PairKey, spellInfo } from '../spells';
 import { GOLD, iconKey } from '../ui';
 import { coverWhenAway } from './CoverScene';
 import { Fusion, FuserScene } from './FuserScene';
@@ -14,6 +15,7 @@ import { Fusion, FuserScene } from './FuserScene';
 export type TinkerVisit = {
   goOn: boolean; // you can meet her again below
   held: Known[];
+  hero: Hero;
   runes: Runes;
   onTry: (pair: PairKey) => void; // from here on, quitting loses it
   onLost: (pair: PairKey) => void;
@@ -65,10 +67,11 @@ export class TinkerScene extends FuserScene {
   private explain(f: Fusion) {
     this.clear(0.8);
     const rank = weldRank(this.visit.held, f);
+    const most = heldCap({ key: f.key, rank, with: f.with }, this.visit.hero);
     this.about(f, [
       [`Maze: ${fusedMaze(f, rank)}`, '#e9d8ff'],
       [`Battle: ${f.battle}`, '#ffb3a6'],
-      [`One spell at rank ${rank}${rank < MAX_RANK ? `, the lower of the two. It holds 2 charges until it's rank ${MAX_RANK}` : ''}. A slot opens for a new one at rank 1.`, '#ffd166'],
+      [`One spell at rank ${rank}${rank < MAX_RANK ? `, the lower of the two. It holds ${most} charge${most === 1 ? '' : 's'} until it's rank ${MAX_RANK}` : ''}. A slot opens for a new one at rank 1.`, '#ffd166'],
       ['The Seam: drag her torch along the crack, not too fast and not too slow. Three holes and it\'s ruined.', COPPER_TEXT],
     ]);
     this.text(360, 915, 'One try a floor. If it fails, both spells lose all their charges', 26, '#ff8a9a').setFontStyle('bold');

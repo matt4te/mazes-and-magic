@@ -616,7 +616,7 @@ Steps
 - [x] Moose, a Maine coon tabby in a wizard hat, on a floor from 13 to 18 (it was 24), with a practice link
 - [x] His arrival on the title screen, and the rescued heroes in the backup code
 - [x] Wick, a friendly demon, somewhere in Phase 10
-- [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 5% weaker spells
+- [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 5% weaker spells (nerfed since: see "Notes from Matt's next playthrough")
 - [x] A note on how each found hero plays: the first time you pick them, and in the help once rescued
 - [x] Gibbz, a painted turtle with a beard and a hat too big for him, with a practice link. A touch from a monster sends him into his shell for 4 seconds, and a second touch sends him away. Matt approves every line he says
 
@@ -640,10 +640,10 @@ The maze
 - [x] Varied starts: anywhere along the outer edge, not in the middle, so the exit can still be far away
 - [x] A shape and terrain for each zone (below). The Sanctum's three floors never share a shape. Every floor is checked, so terrain can never trap you or block the exit
 - Ice: 2 patches on floor 10 and 3 on 11 and 12, about 1 cell in 6. Pale blue floor where you slide past openings, until a wall or the end of the ice. A swipe made while sliding turns you at the next opening that way. Slower than a normal glide, with openings a few cells in, so there's time to swipe. Monsters aren't affected, and hitting one ends the slide
-- Conveyor belts: 3 on floor 13, 4 on 14 and 15, each 3 to 6 cells. Glides cross them as usual. Stop on one and it carries you to its end, 3 cells a second, until you swipe. Monsters that stand still are carried too, and being carried into one costs a heart. From floor 14 some end just before a flame vent
+- Sand: 3 patches on floor 13, 4 on 14 and 15, each 5 to 9 cells, about 1 cell in 10. You wade at a third of your speed, monsters at half of theirs, and they notice you from 2 cells closer. On about 9 floors in 10 a patch lies across the shortest way, with a way round about 9 steps longer: cross it to sneak, or go round in a hurry. Never across every way to the exit. It replaced conveyor belts, which were annoying around turns
 - Fading walls: 4 on floor 16, 5 on 17 and 6 on 18. Solid for 4 seconds, gone for 4, each in its own time, and they shimmer for the last second. Only ever shortcuts. Monsters use them, the treasure goblin doesn't, and Blast opens one for good
-- [x] The big switch: all of it on for real runs, with its help page, "Ice, belts and gates"
-- The Sanctum's mix: each floor has two of ice, belts, fading walls and gates, in smaller amounts, and a run never gets the same pair twice
+- [x] The big switch: all of it on for real runs, with its help page, "Ice, sand and gates"
+- The Sanctum's mix: each floor has two of ice, sand, fading walls and gates, in smaller amounts, and a run never gets the same pair twice
 - One-way gates: 2 pairs on floors 19 to 21, each gate with a twin on the other side of the maze that opens the other way. Always on loops, so there's a way round. Monsters obey them, so one can shake off a hunter. Ghosts and Blink pass, and Blast breaks one
 - Violet torches: 3 on floors 7 and 8, 4 on floor 9. They light the cells within 2 steps, even through the fog, and show the monsters there. Those don't count as in sight for spells
 - Snappier swipes and Corridor run shipped first, by themselves, since they're controls. The maze changes below them ship all together. The Waking Dark gets loops and varied starts, but no new terrain
@@ -655,7 +655,7 @@ The maze
 | 4-6 | Webbed Hollow | Long halls | Webs, as now |
 | 7-9 | Violet Crypt | Winding, as now | Violet torches on the walls |
 | 10-12 | Frozen Catacombs | Long halls | Ice |
-| 13-15 | Ember Forge | Branchy | Conveyor belts |
+| 13-15 | Ember Forge | Branchy | Sand |
 | 16-18 | Spectral Deep | Winding | Walls that fade in and out |
 | 19-21 | Mirror Halls | Symmetrical | One-way gates |
 | 22-24 | Wizard's Sanctum | Different each floor | A mix of the four above |
@@ -708,7 +708,7 @@ Variety
 | Broom Rider | Dodges the first hit in the maze in every zone |
 | Ember Rogue | Starts every floor with a lit torch, and his torches last 10 swipes longer |
 | Bunny Girl | Her first spell on each floor is free |
-| Petra | Her own rules: 3x weapon damage, spells 5% weaker (it was 10%), and she glides into monsters unhurt |
+| Petra | Her own rules: her own swing is 3x as strong (weapon upgrades count once), spells do 20% less damage and hold 2 fewer charges, and she glides into monsters unhurt |
 | Moose | Rats that see him freeze, and can't hurt or rob him |
 | Wick | The first monster to spot him on each floor takes him for a friend, and wanders off for 8 seconds |
 | Gibbz | His shell takes the first hit in every boss fight |
@@ -742,7 +742,7 @@ From 2026-12-25, agreed with Matt, in the order to build them.
 - [x] The Twins came too early: on floors 11 to 13, 2 to 58% of simulated runs have a pair ready, depending on upgrades. With nothing to fuse, they now give you something, once a visit, with no game to play: a rank for a spell of your choice from your pairs or, with no pair, a new spell that makes one, at the rank of the one it replaces. They still come along until you're ready to fuse
 - [x] The Tinker: she fuses a pair early, once a run, on one of floors 5 to 9, as soon as both spells are rank 2. The fused spell takes the lower rank and holds 2 charges until rank 5. The Twins stay as they are
   - Her game is the Seam: drag a torch up a crooked crack, not too fast and not too slow, and three holes ruin it. A try is free; a loss empties both spells, and she's there for another go further down
-  - Simulated, 200 runs each, with her game won 3 times in 4: runs that beat floor 24 go from 3 to 9% with no upgrades, 60 to 72% with 180 shards and 77 to 88% with 445
+  - Simulated, 200 runs each, with her game won 3 times in 4: runs that beat floor 24 go from 2 to 11% with no upgrades, 53 to 68% with 180 shards and 84 to 85% with 445 (77 to 88% in an earlier 200)
 - [x] Cursed chests: Matt turned every one down. Now you pick one of two prizes, a relic or two ranks on one spell, with no more heals, and every curse has an upside. Loud steps: kills pay double gold. Dim eyes: double XP. Open wound: every 4th kill charges a spell. Marked purse: each floor starts with a lit torch, and torches last twice as long. If they're too strong, curses that last 4 floors come before weaker prizes
 - [x] Runes that can be upgraded, so the Runesmith and the vault's free rune still matter once your spells have them. Carving the same rune again makes it "deep", once per rune: Echo every 3rd cast, Haste the first two casts on a floor, Shelter 3 seconds, Greed triple gold. Against bosses: Echo every 3rd cast, Haste's first cast of a fight needs no recovery, Shelter 25% (was 15%), Greed +10 gold. The Runesmith shows runes you can deepen first, and fusing two spells with the same rune makes it deep
   - Simulated: whole runs win 1 or 2 more in 100 with them, which is within chance. Only Shelter shows in a single fight: on Ward, in one set on floor 12, it takes careful play from about 26% to 51%, and deep to 73%. Watch it in Matt's run logs
@@ -772,6 +772,9 @@ From 2026-12-25, agreed with Matt, in the order to build them.
   - [x] Trios: Moth to the Flame (Hex + Flare + Ember) walks hexed monsters into the nearest fire, Wild Hunt (Tame + Drain + Gust) sends your pets charging down the corridor, and Bait and Switch (Lightning + Decoy + Swap) trades places with your decoy on a second tap, with lightning where you stood
   - [x] The third spell of a trio no longer has double odds on level-up cards, now that there are nine trios. Pair finder still puts it first
   - [x] Simulated. Fused spells win 73 to 82% on average, against 80 to 92% for the older ones. Trios off and then on: Moth to the Flame 40 → 49%, Wild Hunt 62 → 70%, Bait and Switch 53 → 67%. Whole runs: 53 → 54% with 180 shards, and 74 → 79% with 445, so strong players have it a little easier. If that shows in Matt's run logs, start with Lightning Rod
+- [x] Sand instead of conveyor belts, which Matt found annoying around turns: on floors 13 to 15 and in the Sanctum's mixes. It never moves you. You wade slowly, so do monsters that walk, and it muffles your steps. Petra slows down in it too, so you can keep up with her
+- [x] Petra was far too strong, in the maze and with an upgraded weapon. Her spells do 20% less damage (it was 5%) and hold two fewer charges (1, 2 from rank 2, 3 from rank 4), and only her own swing is tripled: a fully upgraded hit does 43 instead of 63
+  - Simulated: whole runs won go from 62 to 27% with 180 shards, and from 84 to 57% with 445. A hero with no perk wins about 55 and 79%. Gliding into monsters unhurt isn't counted, and neither are the fewer charges. Watch her in Matt's run logs
 
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages

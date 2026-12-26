@@ -1,5 +1,6 @@
 // Every spell, what its ranks do in the maze, and the XP and level-up rules.
 import type { BoonKey } from './boons';
+import type { Hero } from './heroes';
 
 export type Spell = 'blast' | 'reveal' | 'blink' | 'freeze' | 'ward' | 'banish' | 'lightning' | 'ember' | 'drain' | 'thorns' | 'hex' | 'decoy' | 'recall' | 'gust' | 'tame' | 'swap' | 'quake' | 'flare';
 export type Charges = Record<Spell, number>;
@@ -127,13 +128,14 @@ export const comboInfo = (key: ComboKey): Pair | Trio => [...PAIRS, ...TRIOS].fi
 /** Every trio and pair that works now, trios first. */
 export const combosIn = (held: Known[]): (Pair | Trio)[] => [...triosIn(held), ...pairsIn(held)];
 
-// Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4.
-export const chargeCap = (rank: number) => 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0);
+const PETRA_FEWER = 2;
+/** Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4. Petra's hold two fewer. */
+export const chargeCap = (rank: number, hero: Hero) => Math.max(1, 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0) - (hero === 'petra' ? PETRA_FEWER : 0));
 
 // What the Tinker makes holds fewer until it reaches the highest rank.
 const WELDED_CHARGES = 2;
 /** The charges a spell you hold has room for, before boons. */
-export const heldCap = (k: Known | undefined) => (k?.with && k.rank < MAX_RANK ? WELDED_CHARGES : chargeCap(k?.rank ?? 1));
+export const heldCap = (k: Known | undefined, hero: Hero) => (k?.with && k.rank < MAX_RANK ? Math.max(1, WELDED_CHARGES - (hero === 'petra' ? PETRA_FEWER : 0)) : chargeCap(k?.rank ?? 1, hero));
 
 /** What a spell does in the maze at this rank. */
 export const spellNow = (key: Spell, rank: number) => {
@@ -142,10 +144,11 @@ export const spellNow = (key: Spell, rank: number) => {
 };
 
 // What reaching this rank adds.
-export function rankText(key: Spell, rank: number) {
+export function rankText(key: Spell, rank: number, hero: Hero) {
   if (rank === 3) return spellInfo(key).rank3;
   if (rank === 5) return spellInfo(key).rank5;
-  return `Holds up to ${chargeCap(rank)} charges`;
+  const most = chargeCap(rank, hero);
+  return `Holds up to ${most} charge${most === 1 ? '' : 's'}`;
 }
 
 // A spell you learn arrives one rank below the one it replaces.

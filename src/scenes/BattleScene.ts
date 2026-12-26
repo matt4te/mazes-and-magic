@@ -195,6 +195,7 @@ export class BattleScene extends Phaser.Scene {
     openLevelUp(this, {
       cards: run.cards,
       held: run.spells,
+      hero: run.hero,
       magic: run,
       runes: run.runes,
       picks: run.picks,

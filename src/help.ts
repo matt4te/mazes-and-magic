@@ -244,12 +244,12 @@ export const HELP: HelpSection[] = [
         ],
       },
       {
-        name: 'Ice, belts and gates',
+        name: 'Ice, sand and gates',
         icon: 'iceFloor',
         lines: () => [
           { icon: { sprite: 'violetTorch' }, label: 'Violet torches', color: '#d9a6ff', text: 'From floor 7. They hang on the walls and never burn out. You can see what\'s in their light from anywhere, even monsters, but spells only reach the ones in your own sight.' },
           { icon: { sprite: 'iceFloor' }, label: 'Ice', color: '#a9ecf7', text: 'From floor 10. You slide past openings, slower than a glide, until a wall or the end of the ice. Swipe before an opening to turn into it. Running into a monster stops you.' },
-          { icon: { sprite: 'beltFloor' }, label: 'Conveyor belts', color: '#ffc46b', text: 'From floor 13. Stop on one and it carries you to its end. Swipe to get off. Monsters ride them too, and being carried into one costs a heart.' },
+          { icon: { sprite: 'sandFloor' }, label: 'Sand', color: '#ecc878', text: 'From floor 13. You wade through it at a third of your speed. Monsters slow down in it too, except ghosts. It muffles your steps: monsters have to be 2 cells closer to notice you. Cross it to sneak, or go round if you\'re in a hurry.' },
           { icon: { sprite: 'fadeWall' }, label: 'Fading walls', color: '#d5c8ff', text: 'From floor 16. They stand for 4 seconds, then vanish for 4, and shimmer just before they change. There\'s always another way round. Monsters use them too.' },
           { icon: { sprite: 'gate' }, label: 'One-way gates', color: '#8ff0c8', text: 'From floor 19. You can only go through the way the arrow points, but there\'s always a way round. Monsters obey them too, so one can shake off a hunter. Blast breaks one.' },
         ],
@@ -337,7 +337,7 @@ export const HELP: HelpSection[] = [
         lines: () => [
           { icon: { sprite: 'tinker' }, label: 'The Tinker', color: '#ffc27a', text: `She welds spells together on one of floors 5 to 9. Bring her both spells of a pair at rank ${TINKER_RANK} or more and they become one fused spell for the rest of the run. That frees a slot for a new spell at rank 1. If no pair is ready, or you'd rather wait, you'll find her again further down, until floor 9.` },
           { icon: { sprite: 'fire' }, label: 'The Seam', color: '#ff8a9a', text: 'Her game, free to play. Drag her torch up the crack to weld it shut. Go too slowly, too fast or off the crack and it burns through. Let go for too long and it cracks as it cools. Three holes and it\'s ruined: both spells lose all their charges, and you can try again when you next meet her, until floor 9. Quitting mid-game counts as a loss.' },
-          { icon: { sprite: 'orb' }, label: 'What she makes', color: '#ffd166', text: 'It has the rank of the lower of the two, and gains ranks from level-ups like any spell. Until it\'s rank 5 it holds only 2 charges. See The Twins for what each pair becomes at rank 5.' },
+          { icon: { sprite: 'orb' }, label: 'What she makes', color: '#ffd166', text: 'It has the rank of the lower of the two, and gains ranks from level-ups like any spell. Until it\'s rank 5 it holds only 2 charges, or 1 for Petra. See The Twins for what each pair becomes at rank 5.' },
         ],
       },
       {

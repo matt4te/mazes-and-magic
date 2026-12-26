@@ -43,7 +43,7 @@ function spellRows(run: Run): Row[] {
           { msg: `Maze: ${fusedMaze(fusion, rank)}`, color: MAZE },
           { msg: `Battle: ${fusion.battle}`, color: BATTLE },
           { msg: `Counts as ${spellInfo(key).name} and ${spellInfo(fusion.with).name} for your pairs and trios`, color: GOLD_TEXT },
-          ...(rank < MAX_RANK ? [{ msg: `Rank ${rank + 1}: ${gainText(k, rank + 1)}`, color: GOLD_TEXT }] : []),
+          ...(rank < MAX_RANK ? [{ msg: `Rank ${rank + 1}: ${gainText(k, rank + 1, run.hero)}`, color: GOLD_TEXT }] : []),
         ],
       };
     }
@@ -57,7 +57,7 @@ function spellRows(run: Run): Row[] {
         ...runeLine(key),
         { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
         { msg: `Battle: ${battleText(key, rank, false, bonus)}`, color: BATTLE },
-        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
+        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1, run.hero)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
       ],
     };
   });

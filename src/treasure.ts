@@ -1,6 +1,7 @@
 // The treasure goblin: which floors he turns up on, and what he pays when you catch him.
 // No Phaser here, so the odds can be checked in Node. How he runs is in MazeScene.
 import { holdsUpTo } from './boons';
+import type { Hero } from './heroes';
 import { Charges, Known, MAX_RANK, Spell } from './spells';
 import { askedGoblin } from './store';
 
@@ -15,7 +16,7 @@ export const noTreasure = (floor: number): TreasureSpot => ({ floor, here: false
 
 export type Loot = { kind: 'charges'; spell: Spell } | { kind: 'heart' } | { kind: 'shield' } | { kind: 'gold'; amount: number } | { kind: 'rank'; spell: Spell };
 
-type Needs = { hearts: number; maxHearts: number; shield: boolean; spells: Known[]; charges: Charges; well: Spell | null };
+type Needs = { hearts: number; maxHearts: number; shield: boolean; spells: Known[]; charges: Charges; well: Spell | null; hero: Hero };
 
 const ODDS: Record<Loot['kind'], number> = { charges: 30, heart: 25, shield: 20, gold: 15, rank: 10 };
 const GOLD = 5; // and one more for each zone below the first
