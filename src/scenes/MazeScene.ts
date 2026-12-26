@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { heroLook, meet } from '../unlock';
 import { isNew, MeetKey, noteMet } from '../bestiary';
 import { MeetCard, Met, openMeetings, openNotice } from '../meetCard';
+import { countDeed, Deed, DeedHero, Deeds, DeedSpot, deedsOn } from '../deeds';
 import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openDown } from '../downMenu';
 import { openFriend } from '../friendMenu';
@@ -37,6 +38,7 @@ import { askedOutcast, practising, store } from '../store';
 import { SWIPE, SwipeReader } from '../swipe';
 import { markPlayed } from '../games';
 import type { HoardVisit } from './HoardScene';
+import type { Joining } from './JoinScene';
 import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
 import { rollFoe } from '../foes';
@@ -55,7 +57,7 @@ import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { possessedKey, blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
-import { Found, heroInfo, roomFor } from '../heroes';
+import { cameFor, Found, heroInfo, joinNow, mayJoin, noteIntroduced, roomFor } from '../heroes';
 import { noteRun, noteSeen } from '../seen';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -268,6 +270,8 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
 type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; shell: number; hid: boolean; away: number; there: boolean }; // `shell` and `hid` only for one with a shell: ms left in it, and whether he's used it. `wait`, `away` and `there` only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
 // Your spirit pet at your heels, while it isn't in a monster. Only a picture: nothing meets it.
+/** `at`: where they come from, on the screen. `hide`: what they step out of, or turn out to be. `after`: once they've had their say. */
+type Coming = { who: DeedHero; at: { x: number; y: number }; hide?: Phaser.GameObjects.Image; after?: () => void };
 type Beast = { img: Phaser.GameObjects.Image; x: number; y: number; busy: boolean; wait: number };
 // A monster your spirit pet is in. It's out of `enemies` from then on, so nothing takes it for one.
 type Peril = 'burn' | 'spikes' | 'vent'; // what can kill a monster a spell moves
@@ -651,6 +655,9 @@ export class MazeScene extends Phaser.Scene {
   private hasKey = false;
   private keyUi?: Phaser.GameObjects.Image;
   private heroesMet: Found[] = []; // on this run
+  private deedSpot!: DeedSpot; // what this floor has added to the lifetime counts (src/deeds.ts)
+  private deedsNow: Deeds = {}; // and what you've done since it last started
+  private coming?: Coming; // a hero who introduces themselves as soon as the maze can stop
   private arrivals: { msg: string; color: string }[] = []; // to read as the floor starts
   private hoards = 0;
   private bonus = 0;
@@ -683,9 +690,11 @@ export class MazeScene extends Phaser.Scene {
   private pose?: Phaser.Tweens.Tween; // the hero's lean or squash
   private emberWait = 0; // ms until the next ember
   private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
-  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean; by?: Enemy; slit?: Slit }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs); by: who threw it
+  private trapproof = false; // Foggy: no trap does anything to him
+  private foiled = new Set<string>(); // the traps that have already said so on this floor
+  private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean; by?: Enemy; slit?: Slit; missed?: boolean }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs); by: who threw it
   private slits: Slit[] = [];
-  private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number }>(); // t: ms into its beat
+  private vents = new Map<string, { img: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Image; t: number; foiled?: number }>(); // t: ms into its beat
   private glasses = new Map<string, { img: Phaser.GameObjects.Image; to: [number, number] }>(); // linked mirrors, and where each leads
   private glassUsed = false; // the first trip on this floor explains itself
   private bombs = new Set<string>(); // unseen smoke bombs
@@ -867,6 +876,8 @@ export class MazeScene extends Phaser.Scene {
     this.hero = data.hero ?? savedHero();
     this.petra = this.hero === 'petra';
     this.moose = this.hero === 'moose';
+    this.trapproof = this.hero === 'foggy';
+    this.foiled = new Set();
     this.dodged = data.dodged ?? 0;
     this.dodgeIcon = undefined;
     this.freeFirst = this.hero === 'moonGirl';
@@ -874,6 +885,9 @@ export class MazeScene extends Phaser.Scene {
     this.shellReady = this.hero === 'gibbz';
     this.friendSpot = friendFor(this.level, data.friend, this.deep);
     this.heroesMet = [...(data.heroesMet ?? [])];
+    this.deedSpot = deedsOn(this.level, data.deeds);
+    this.deedsNow = {};
+    this.coming = undefined;
     if (!roomFor(this.friendSpot.who, this.heroesMet)) this.friendSpot.floor = 0; // you've met enough heroes on this run
     this.arrivals = [];
     this.friend = this.stairs = null;
@@ -1065,6 +1079,7 @@ export class MazeScene extends Phaser.Scene {
       bonus: this.bonus,
       friend: { ...this.friendSpot },
       heroesMet: [...this.heroesMet],
+      deeds: deedsOn(this.level, this.deedSpot),
       hero: this.hero,
       dodged: this.dodged,
       start: this.startFloor,
@@ -1244,6 +1259,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.lifted) {
       play('lifted');
+      this.deed('curses');
       this.arrivals.push({ msg: 'The curse is lifted!', color: '#7ff0bf' });
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
@@ -1355,6 +1371,10 @@ export class MazeScene extends Phaser.Scene {
     }
     this.here += ms;
     if (this.here >= MEET_FROM_MS && this.greet()) return;
+    if (this.coming) {
+      this.introduceHero(this.coming);
+      return;
+    }
     if (this.hold) this.hold.ms += ms;
     this.spotted ||= this.dangerInView();
     if (this.blowing && !this.moving) {
@@ -1717,7 +1737,7 @@ export class MazeScene extends Phaser.Scene {
         const smoky = this.smoke.has(`${x},${y}`);
         // Smoke hides even the cells you've mapped; where you can see into it, it's a haze (thinner by torchlight).
         const lit = this.torchlit.get(`${x},${y}`) ?? (this.owlLit.has(`${x},${y}`) ? 0 : undefined); // a violet torch shows you a cell without it being in your sight
-        const mine = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
+        const mine = smoky ? (d === undefined ? 1 : this.torchLeft > 0 || this.trapproof ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
         const alpha = smoky || lit === undefined ? mine : Math.min(mine, lit === TORCH_REACH ? FOG_EDGE : 0);
         this.fog.set(x, y, alpha, smoky);
         if (!smoky || d !== undefined) continue;
@@ -2561,6 +2581,7 @@ export class MazeScene extends Phaser.Scene {
     play('loot');
     hitStop(this, 60);
     this.payLoot(img, 'Caught him!');
+    this.deed('goblins', { x: img.x, y: img.y });
     this.portalDue = hoardOpens(this.level);
   }
 
@@ -2607,6 +2628,7 @@ export class MazeScene extends Phaser.Scene {
       this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
       this.updateHearts();
       this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
+      this.deed('heals');
       got('+1 heart', '#ff8a9a');
     } else if (loot.kind === 'shield') {
       this.shield = this.saved.shield = true;
@@ -3171,7 +3193,13 @@ export class MazeScene extends Phaser.Scene {
       k.img.x += DELTA[k.dir][0] * go;
       k.img.y += DELTA[k.dir][1] * go;
       const near = (o: Phaser.GameObjects.Image) => Phaser.Math.Distance.Between(k.img.x, k.img.y, o.x, o.y) < this.cell * 0.5;
-      const hit = near(this.player);
+      // Foggy leans out of an arrow's way, and it flies on to whoever is behind him.
+      const past = !!k.slit && this.trapproof;
+      if (past && !k.missed && near(this.player)) {
+        k.missed = true;
+        this.foil('arrow', 'Missed!');
+      }
+      const hit = !past && near(this.player);
       // An arrow or a fireball also takes out the first monster in its way; ghosts let it through, and it can't give away an unseen rogue.
       const struck = !hit && k.arrow ? this.enemies.find((e) => !e.dead && !e.banished && !e.hidden && e.kind !== 'ghost' && e.kind !== 'mage' && near(e.img)) : undefined;
       if (!hit && !struck && k.left > 0) continue;
@@ -3932,6 +3960,11 @@ export class MazeScene extends Phaser.Scene {
       this.tweens.add({ targets: img, alpha: 0, y: img.y + this.cell * 0.4, scaleY: s * 0.2, duration: 260, ease: 'Cubic.easeIn', onComplete: () => img.destroy() });
     });
     this.time.delayedCall(DOOR_CARD_MS, () => this.sprung.push('falseDoor'));
+    if (this.trapproof) {
+      this.foil('door', 'Missed!');
+      this.flashHint('A false door! It bites, but not fast enough', '#ffb347', 2600);
+      return;
+    }
     if (this.stepSure(() => {})) return;
     this.flashHint('A false door! Its flames hung upside down', '#ffb347', 2600);
     this.hurt('falseDoor');
@@ -3987,6 +4020,11 @@ export class MazeScene extends Phaser.Scene {
     this.runes.delete(key);
     this.tweens.killTweensOf(img);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 2.4, angle: 120, duration: 450, onComplete: () => img.destroy() });
+    if (this.trapproof) {
+      this.foil('rune', 'Fizzled!');
+      this.flashHint('A shifting rune! Not a wall moves', '#ffb3d4', 2600);
+      return false;
+    }
     if (this.stepSure(() => {})) return false;
     this.forget();
     // Nothing moves that anyone or anything is standing on, or hangs from.
@@ -4060,6 +4098,14 @@ export class MazeScene extends Phaser.Scene {
   // Fire from a vent, if you're on one as it erupts. Not while a ghost has you frozen: you couldn't have dodged it.
   private scorch(x: number, y: number) {
     if (!this.erupting(x, y) || this.chill > 0 || this.done || this.time.now < this.invulnUntil) return;
+    if (this.trapproof) {
+      // Once for each time it spits fire, however long he stands in it.
+      const vent = this.vents.get(`${x},${y}`)!;
+      if (this.time.now - (vent.foiled ?? -Infinity) < VENT_FIRE_MS * 2) return;
+      vent.foiled = this.time.now;
+      this.foil('vent', 'Not even warm!');
+      return;
+    }
     if (this.stepSure(() => this.dropVent(`${x},${y}`))) {
       this.invulnUntil = this.time.now + this.safeMs(); // until the fire dies down
       return;
@@ -4109,7 +4155,7 @@ export class MazeScene extends Phaser.Scene {
       b.hot.setAlpha(Math.min(1, hot * (hot > 0.65 ? 0.85 + 0.25 * Math.sin(b.heat / 45) : 1)));
       if (you && was < BRIM_GLOW_MS && b.heat >= BRIM_GLOW_MS) {
         play('sizzle');
-        if (!this.brimMet) this.flashHint('The floor is heating up! Don\'t stand still', '#ff9a5c', 2200);
+        if (!this.brimMet && !this.trapproof) this.flashHint('The floor is heating up! Don\'t stand still', '#ff9a5c', 2200);
         this.brimMet = true;
       }
       if (b.heat < BRIM_BURN_MS) continue;
@@ -4123,7 +4169,11 @@ export class MazeScene extends Phaser.Scene {
         this.brimstone.delete(key);
         b.hot.setAlpha(0);
       };
-      if (!you || this.stepSure(cool)) continue;
+      if (you && this.trapproof) {
+        cool(); // it flares once and goes cold, or it would go on for as long as he stands there
+        this.foil('brimstone', 'Not even warm!');
+      }
+      if (!you || this.trapproof || this.stepSure(cool)) continue;
       this.flashHint('Burned! Brimstone heats up while you stand on it', '#ff9a5c', 2200);
       this.hurt('brimstone');
       if (this.done) return;
@@ -4164,6 +4214,43 @@ export class MazeScene extends Phaser.Scene {
     this.tweens.killTweensOf(img);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.25, duration: 180, onComplete: () => img.destroy() });
     return true;
+  }
+
+  // Foggy's perk: a trap went off and did nothing to him. He leans aside, grey mist stays where he was, and the first of each kind on a floor says so.
+  // Asked before stepSure(), so his boots are left for webs, which are the spiders' and not a trap.
+  private foil(what: string, say: string) {
+    const { x, y } = this.player;
+    play('sidestep');
+    for (const side of [-1, 1]) {
+      const wisp = this.add.circle(x + side * this.cell * 0.12, y, this.cell * 0.3, side < 0 ? 0xc3cde0 : 0x8f9bb3, 0.55).setDepth(DEPTH_FX);
+      this.tweens.add({ targets: wisp, x: wisp.x + side * this.cell * 0.35, y: y - this.cell * 0.2, scale: 1.5, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => wisp.destroy() });
+    }
+    this.afterimage(x, y, 0.5, 320);
+    const s = this.spriteScale();
+    this.pose?.stop();
+    this.pose = this.tweens.add({
+      targets: this.player,
+      scaleX: s * 0.62,
+      scaleY: s * 1.08,
+      angle: this.player.flipX ? -16 : 16,
+      duration: 90,
+      yoyo: true,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        if (!this.moving) this.strikePose(1, 1, 0, 90, 'Sine.easeOut');
+      },
+    });
+    if (this.foiled.has(what)) return;
+    this.foiled.add(what);
+    this.floatText(x, y, say, '#c3cde0');
+  }
+
+  // Over raised spikes, on tiptoe between the blades.
+  private tiptoe(x: number, y: number) {
+    if (!this.trapproof || !this.spikesUp(x, y)) return;
+    const c = this.cellCenter(x, y);
+    this.burst(c.x, c.y, [0xf4f8fb, 0xb9c3cf], 5);
+    this.foil('spikes', 'Tiptoe!');
   }
 
   // The Sure-footed upgrade shrugs off the first trap or web on each floor, and then a trap kit takes the next few. True if one just did.
@@ -4306,19 +4393,25 @@ export class MazeScene extends Phaser.Scene {
       this.tweens.add({ targets: puff, scale: 1.5, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => puff.destroy() });
     }
     shake(this, 140, 0.006);
+    this.deed('traps');
     this.sprung.push('smoke');
-    if (!isNew('smoke')) this.flashHint(this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
+    if (!isNew('smoke')) this.flashHint(this.trapproof ? 'Smoke bomb! You see right through it' : this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
   }
 
-  // What you can see from (cx, cy). Without a torch you see one step while in smoke, and only the near edge of it from outside.
+  // What you can see from (cx, cy). Without a torch, and unless you're Foggy, you see one step while in smoke, and only the near edge of it from outside.
   private look(cx: number, cy: number) {
     const all = this.walkDistances(cx, cy, this.vision());
-    if (this.torchLeft > 0 || !this.smoke.size) return all;
+    if (this.torchLeft > 0 || this.trapproof || !this.smoke.size) return all;
     if (this.smoke.has(`${cx},${cy}`)) return this.walkDistances(cx, cy, 1);
     return this.walkDistances(cx, cy, this.vision(), false, true);
   }
 
+  // Raised spikes that stop you. They never stop Foggy, but they do stop whoever walks with him: for them, ask spikesUp().
   private spiked(x: number, y: number) {
+    return !this.trapproof && this.spikesUp(x, y);
+  }
+
+  private spikesUp(x: number, y: number) {
     return (this.spikes.get(`${x},${y}`)?.up ?? 0) > 0;
   }
 
@@ -4598,11 +4691,12 @@ export class MazeScene extends Phaser.Scene {
     if (this.moose && how === 'rat') return;
     this.thawPlayer();
     this.forget();
-    if (this.block(by) || this.dodge() || this.tuckIn(how) || this.payOff()) return;
+    if (this.block(by) || this.dodge() || this.tuckIn(how) || this.payOff(how)) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
     countHit(this.log, how, this.level, Math.min(n, had));
+    if (how === 'arrow' || how === 'vent') this.deed('traps');
     if (this.hearts === 0 && this.wind) this.secondWind();
     this.saved.hearts = Math.max(1, this.saved.hearts - n);
     if (this.hearts > 0) this.save();
@@ -4621,11 +4715,12 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // The Miser's coin: gold instead of hearts, however many the hit would cost. Saved at once, like a heart.
-  private payOff() {
+  private payOff(how: Cause) {
     if (!this.relics.includes('coin') || this.gold < COIN_GOLD) return false;
     this.gold -= COIN_GOLD;
     this.saved.gold = Math.max(0, this.saved.gold - COIN_GOLD);
     this.save();
+    if (how === 'arrow' || how === 'vent') this.deed('traps');
     play('snatch');
     this.updateGold();
     pop(this, this.goldIcon, 1.4);
@@ -4812,7 +4907,7 @@ export class MazeScene extends Phaser.Scene {
   private runWay({ d, turned }: Stride): Dir | null {
     const { px, py } = this;
     const here = `${px},${py}`;
-    if (this.spotted || this.smoke.has(here) || this.ice.has(here) || this.awaited(px, py) || turned.has(here)) return null;
+    if (this.spotted || (this.smoke.has(here) && !this.trapproof) || this.ice.has(here) || this.awaited(px, py) || turned.has(here)) return null;
     const ways = [...this.ways(px, py)].filter((w) => w !== OPPOSITE[d]);
     if (ways.length !== 1) return null;
     const { path, spikes } = this.glideFrom(px, py, ways[0]);
@@ -4837,6 +4932,7 @@ export class MazeScene extends Phaser.Scene {
   // A trap you know of would get you in this cell, or there's ice: you choose for yourself when to get on. Sand does no harm, so a run goes on through it. Smoke and a hot vent show through the fog; a web shows once you've had it in sight.
   private trapSeen(x: number, y: number, crust: boolean) {
     const key = `${x},${y}`;
+    if (this.trapproof) return !!this.webs.get(key)?.visible || (this.known(x, y) && this.ice.has(key)); // the rest does nothing to him
     if (this.smoke.has(key) || this.webs.get(key)?.visible || (this.vents.get(key)?.t ?? 0) >= VENT_REST_MS) return true;
     if (this.known(x, y) && (this.ice.has(key) || this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || (!crust && this.brimstone.has(key)))) return true;
     return this.slits.some((s) => this.known(s.x, s.y) && this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === x && c.y === y));
@@ -4846,7 +4942,7 @@ export class MazeScene extends Phaser.Scene {
   private dangerInView() {
     return (
       this.enemies.some((e) => !e.dead && !e.banished && this.enemyInSight(e) && (!e.lamp || this.sight.has(`${e.x},${e.y}`))) ||
-      this.daggers.some(({ img }) => this.sight.has(`${Math.floor((img.x - this.ox) / this.cell)},${Math.floor((img.y - this.oy) / this.cell)}`))
+      this.daggers.some(({ img, slit }) => !(slit && this.trapproof) && this.sight.has(`${Math.floor((img.x - this.ox) / this.cell)},${Math.floor((img.y - this.oy) / this.cell)}`))
     );
   }
 
@@ -5038,6 +5134,7 @@ export class MazeScene extends Phaser.Scene {
           this.takeOrb(`${p.cx},${p.cy}`);
           this.takeKey();
           if (this.pull(p.cx, p.cy)) grabbed = true;
+          this.tiptoe(p.cx, p.cy);
           this.tripBomb(p.cx, p.cy);
           const shifted = this.tripRune(p.cx, p.cy);
           this.updateFog(p.cx, p.cy);
@@ -7130,6 +7227,7 @@ export class MazeScene extends Phaser.Scene {
     const from = e.img;
     const had = this.hearts;
     this.hearts = Math.min(this.maxHearts, had + (e.hexed > 0 && paired(this.spells, 'siphon') ? 2 : 1));
+    this.deed('heals', this.player, this.hearts - had);
     play('heal');
     this.updateHearts();
     this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: this.heartSize * 1.4, duration: 120, yoyo: true });
@@ -7209,6 +7307,7 @@ export class MazeScene extends Phaser.Scene {
     const healed = this.hearts - had;
     const spare = givers.length > healed && !this.shield;
     if (healed) {
+      this.deed('heals', this.player, healed);
       play('heal');
       this.updateHearts();
       this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: this.heartSize * 1.4, duration: 120, yoyo: true });
@@ -7418,6 +7517,7 @@ export class MazeScene extends Phaser.Scene {
       this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
     } else {
       this.hearts++;
+      this.deed('heals');
       play('heal');
       this.updateHearts();
       this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
@@ -7981,14 +8081,14 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private hasSpecial(key: Special) {
-    return key === 'brew' ? this.potion : key === 'watch' ? this.watching : this.kitSold;
+    return key === 'brew' ? this.potion : key === 'watch' ? this.watching : this.kitSold || this.trapproof; // Foggy has no use for a trap kit
   }
 
   // Like everything bought here, it isn't saved until you leave the floor: a reload brings back the gold instead.
   private buySpecial(key: Special) {
     const it = SPECIALS.find((s) => s.key === key)!;
     if (this.hasSpecial(key)) {
-      this.refreshShop(it.sold, '#ff8a80');
+      this.refreshShop(key === 'kit' && this.trapproof ? '"A trap kit? For you? Keep your gold."' : it.sold, '#ff8a80');
       return;
     }
     const price = this.cost(it.price);
@@ -8242,6 +8342,7 @@ export class MazeScene extends Phaser.Scene {
       say = 'Your card is waiting on the next floor';
     } else if (heals) {
       this.hearts++;
+      this.deed('heals');
       play('heal');
       this.updateHearts();
       say = `+1 heart. You have ${this.hearts} of ${this.maxHearts}`;
@@ -8312,6 +8413,7 @@ export class MazeScene extends Phaser.Scene {
     if (!this.afford(price)) return;
     this.pay(price);
     this.hearts++;
+    this.deed('heals');
     play('heal');
     this.updateHearts();
     this.refreshShop(`+1 heart. You have ${this.hearts} of ${this.maxHearts}`, text);
@@ -8791,6 +8893,53 @@ export class MazeScene extends Phaser.Scene {
     this.stairs.img.setAlpha(near ? 1 : 0.7).setDepth(near ? 0 : DEPTH_FX);
   }
 
+  // ---- Heroes who join for something you've done often enough (src/deeds.ts) ----
+
+  // Call it once it has really happened. It's saved at once, and starting the floor over can't make it count twice. If it brings someone, they come from `at`.
+  private deed(what: Deed, at: { x: number; y: number } = this.player, n = 1) {
+    if (this.done || n <= 0) return;
+    countDeed(this.deedSpot, this.deedsNow, what, n);
+    this.saved.deeds = deedsOn(this.level, this.deedSpot);
+    this.save();
+    const who = cameFor(what, this.countedOn(), this.hero);
+    if (who) this.callHero({ who, at });
+  }
+
+  // For a hero with a moment of their own. True if they're coming: the maze stops for them on its next frame, or once the menu you're in closes.
+  private callHero(coming: Coming) {
+    if (this.done || this.coming || !mayJoin(coming.who, this.countedOn(), this.hero)) return false;
+    this.coming = coming;
+    return true;
+  }
+
+  // The new heroes this run has met. One who waits on this floor counts before you see them, or there could be a third.
+  private countedOn(): Found[] {
+    const { friend, heroesMet } = this;
+    return friend && !heroesMet.includes(friend.who) ? [...heroesMet, friend.who] : heroesMet;
+  }
+
+  // They join before a word is said, so closing the app can't lose them. If it closes before you've read their line, they come again.
+  private introduceHero({ who, at, hide, after }: Coming) {
+    this.coming = undefined;
+    joinNow(who);
+    this.countMet(who);
+    this.setFrozen(true);
+    this.choosing = true; // the keys are theirs
+    hide?.setVisible(false);
+    const joining: Joining = {
+      who,
+      from: { x: at.x, y: at.y, scale: this.spriteScale() },
+      onDone: () => {
+        noteIntroduced(who);
+        this.choosing = false;
+        this.setFrozen(false);
+        this.invulnUntil = Math.max(this.invulnUntil, this.time.now + MEET_GRACE_MS);
+        after?.();
+      },
+    };
+    this.scene.launch('JoinScene', joining);
+  }
+
   // Seeing them is meeting them. Saved at once, so a reload can't make room for another.
   private countMet(who: Found) {
     if (this.heroesMet.includes(who)) return;
@@ -8902,7 +9051,7 @@ export class MazeScene extends Phaser.Scene {
       }
       for (const d of this.ways(cx, cy)) {
         const [nx, ny] = [cx + DELTA[d][0], cy + DELTA[d][1]];
-        if (from.has(`${nx},${ny}`) || this.isNpc(nx, ny) || this.spiked(nx, ny) || this.glasses.has(`${nx},${ny}`)) continue;
+        if (from.has(`${nx},${ny}`) || this.isNpc(nx, ny) || this.spikesUp(nx, ny) || this.glasses.has(`${nx},${ny}`)) continue;
         from.set(`${nx},${ny}`, `${cx},${cy}`);
         queue.push([nx, ny]);
       }
@@ -8929,7 +9078,7 @@ export class MazeScene extends Phaser.Scene {
       this.showFriend();
       return;
     }
-    const held = ([x, y]: [number, number]) => this.spiked(x, y) || ![...this.ways(f.x, f.y)].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y);
+    const held = ([x, y]: [number, number]) => this.spikesUp(x, y) || ![...this.ways(f.x, f.y)].some((d) => f.x + DELTA[d][0] === x && f.y + DELTA[d][1] === y);
     if (!f.path.length || held(f.path[0])) f.path = this.wayOut(f.x, f.y); // spikes, or a wall that moved
     if (!f.path.length) return;
     const [x, y] = f.path[0];
@@ -9786,6 +9935,7 @@ export class MazeScene extends Phaser.Scene {
     play('heal');
     if (this.spendSaved('heart')) this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
     this.save();
+    this.deed('heals');
     this.updateHearts();
     this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
     this.burst(this.player.x, this.player.y, [0xe8384f, 0xffb3bf], 10);

@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { LIGHT, lightScale, makeLightTexture, themeOf } from './dungeon';
 import { initAudio } from './audio';
 import { Hero, heroInfo, HEROES } from './heroes';
+import { DEED_HEROES } from './deeds';
 import { FRIENDS } from './friend';
 import { SHOWS, showHero } from './heroShow';
 import { makeShowTextures } from './shows/stage';
@@ -12,7 +13,7 @@ import { makeSpriteTextures, SPRITE_SIZE, starKey } from './sprites';
 import { ARCH, HALL, makeHall, TITLE_PX, TORCH_SPOTS } from './titleArt';
 
 const params = new URLSearchParams(location.search);
-const ALL: Hero[] = [...HEROES, ...FRIENDS];
+const ALL: Hero[] = [...HEROES, ...DEED_HEROES, ...FRIENDS];
 let who = ALL.find((h) => h === params.get('hero')) ?? 'wizard';
 let star = params.has('star');
 let slow = false;

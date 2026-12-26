@@ -31,6 +31,7 @@ type FriendInfo = {
   leads?: { lag: string }; // she takes you to the exit, instead of following you to the stairs, and says this when you fall behind
   shell?: { sprite: string; hides: string; sound: 'tuck' }; // the first touch only sends him into hiding, and shows this
   perk: string; // what they do, in one line: see src/heroes.ts
+  line?: string | string[]; // what they'd say in introduce(), as in src/deeds/hero.ts
   note: string; // how they play: shown the first time you pick them, and in the help once they're rescued
   sounds: { near: 'smash' | 'meow' | 'plod' | 'hum'; scared: 'farSmash' | 'hiss' | 'huff' | 'shriek'; bye: 'cheer' | 'purr' | 'yawn' | 'giggle' };
 };
@@ -163,10 +164,4 @@ export function friendFor(level: number, was: Partial<FriendSpot> | undefined, d
   return { who, floor: from > to ? 0 : from + Math.floor(Math.random() * (to - from + 1)) };
 }
 
-export const NOTED_KEY = 'mm.noted'; // whose note you've read. Not in the backup code either
-/** How this hero plays, if you haven't been told yet. */
-export function unreadNote(who: string) {
-  const f = FRIENDS.find((f) => f === who);
-  return f && !(store.get(NOTED_KEY) ?? '').split(',').includes(f) ? { who: f, note: INFO[f].note } : null;
-}
-export const readNote = (who: Friend) => store.set(NOTED_KEY, [...(store.get(NOTED_KEY) ?? '').split(',').filter(Boolean), who].join(','));
+export const NOTED_KEY = 'mm.noted'; // whose note you've read (unreadNote() in src/heroes.ts). Not in the backup code either

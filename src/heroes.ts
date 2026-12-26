@@ -1,42 +1,45 @@
 // Who you can play, and who you've picked. No Phaser here, so a run can remember its hero. Their drawings are in src/sprites.ts.
+import { ASKED_JOIN, Deed, DEED_HEROES, DeedHero, deedInfo, isDeedHero, reached } from './deeds';
 import { Friend, FRIENDS, friendInfo, keepOrder, keptOrder, NOTED_KEY, noteOrder, rescued, RESCUED_KEY, WELCOMED_KEY, welcomed } from './friend';
 import { loadRun } from './run'; // which imports this too: only use it inside functions
 import { askedHero, practising, store } from './store';
 
 export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // the title screen has its own order: heroPages()
-export type Hero = (typeof HEROES)[number] | Friend;
+export type Hero = (typeof HEROES)[number] | DeedHero | Friend;
 export const HERO_KEY = 'mm.hero';
 
 const isFriend = (hero: Hero): hero is Friend => FRIENDS.some((f) => f === hero);
 
 // Two of them only join once the boss of this floor has fallen. Until then nothing may hint at them.
-// `line` is what they say when they do (src/introduce.ts), approved by Matt word for word. `near`: heard as they walk onto the title screen.
+// `line` is what they say when they do (src/introduce.ts), one box or several, approved by Matt word for word. `near`: heard as they walk onto the title screen.
 export type BossHero = 'emberRogue' | 'moonGirl';
-export const JOINING: Record<BossHero, { floor: number; line: string; near: 'torch' | 'shimmer' }> = {
+export const JOINING: Record<BossHero, { floor: number; line: string | string[]; near: 'torch' | 'shimmer' }> = {
   emberRogue: { floor: 15, line: '"You put his fire out.\nLucky for you, I kept a spark."', near: 'torch' },
   moonGirl: { floor: 9, line: '"You fought him in the dark?\nNext time, bring the moon."', near: 'shimmer' },
 };
 export const BOSS_HEROES = Object.keys(JOINING) as BossHero[];
 /** Everyone but the two you start with. */
-export type Found = BossHero | Friend;
-export const isFound = (hero: Hero): hero is Found => isFriend(hero) || BOSS_HEROES.some((h) => h === hero);
+export type Found = BossHero | DeedHero | Friend;
+/** Those who join by themselves, rather than being rescued. */
+export type Joiner = BossHero | DeedHero;
+export const isFound = (hero: Hero): hero is Found => isFriend(hero) || isDeedHero(hero) || BOSS_HEROES.some((h) => h === hero);
 
 const listed = (key: string) => (store.get(key) ?? '').split(',').filter(Boolean);
 const list = (key: string, who: string) => !listed(key).includes(who) && store.set(key, [...listed(key), who].join(','));
 
 const JOINED_KEY = 'mm.joined';
-const joined = (h: BossHero) => listed(JOINED_KEY).includes(h);
+const joined = (h: Joiner) => listed(JOINED_KEY).includes(h);
 /** Whether someone is still to join once this floor's boss has fallen. */
 export const waitsBehind = (floor: number) => BOSS_HEROES.some((h) => JOINING[h].floor === floor && !joined(h));
-export function join(h: BossHero) {
+export function join(h: Joiner) {
   if (joined(h)) return;
   list(JOINED_KEY, h);
   noteOrder(h);
 }
 
 const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code
-export const introduced = (h: BossHero) => listed(INTRODUCED_KEY).includes(h);
-export const noteIntroduced = (h: BossHero) => list(INTRODUCED_KEY, h);
+export const introduced = (h: Joiner) => listed(INTRODUCED_KEY).includes(h);
+export const noteIntroduced = (h: Joiner) => list(INTRODUCED_KEY, h);
 const MOST_MET = 2;
 /** Whether a run that has met these new heroes has room to meet this one. */
 export const roomFor = (h: Found, met: Found[]) => met.length < MOST_MET || met.includes(h);
@@ -48,8 +51,25 @@ export function joinsAfter(floor: number, met: Found[]): BossHero | undefined {
   return practising || !introduced(h) ? h : undefined;
 }
 
+// The others who join by themselves come for something you've done often enough (src/deeds.ts). Nothing may hint at them before they do.
+let cameHere = false; // on a practice link that asks for one
+/** Whether they can introduce themselves now: you've done enough, and this run has room for them. If it hasn't, they wait for another run.
+ *  Someone whose introduction was cut short, by closing the app, comes again. */
+export function mayJoin(who: DeedHero, met: Found[], playing: Hero) {
+  if (!reached(who) || !roomFor(who, met)) return false;
+  return practising ? who === ASKED_JOIN && !cameHere : !deedInfo(who).draft && who !== playing && !(joined(who) && introduced(who));
+}
+/** Who comes right after this deed, if anyone. */
+export const cameFor = (deed: Deed, met: Found[], playing: Hero) => DEED_HEROES.find((h) => deedInfo(h).deed === deed && deedInfo(h).comes === 'then' && mayJoin(h, met, playing));
+/** They're about to say their line: from here on they're one of yours. */
+export function joinNow(who: DeedHero) {
+  cameHere = true;
+  join(who);
+}
+export const deedHeroes = () => DEED_HEROES.filter(joined);
+
 /** Everyone you can play: those above who have joined, then the lost heroes you've rescued. */
-export const heroes = (): Hero[] => [...firstHeroes(), ...rescued()];
+export const heroes = (): Hero[] => [...firstHeroes(), ...deedHeroes(), ...rescued()];
 export const firstHeroes = () => HEROES.filter((h) => !isFound(h) || joined(h as BossHero));
 
 /** Everyone who has joined, the newest last. */
@@ -71,24 +91,24 @@ export function heroPages(leaveOut: Hero[] = []): Hero[][] {
 /** Those the title screen hasn't shown yet, the newest last. */
 export const newcomers = (): Found[] => foundOrder().filter((h) => !welcomed().includes(h));
 /** What you hear as they walk in. */
-export const nearSound = (h: Found) => (isFriend(h) ? friendInfo(h).sounds.near : JOINING[h].near);
+export const nearSound = (h: Found) => (isFriend(h) ? friendInfo(h).sounds.near : isDeedHero(h) ? deedInfo(h).near : JOINING[h].near);
 
 // &hero=petra on a practice link. Wick is left out: the link mustn't give him away.
-const ASKED = ([...HEROES, 'petra', 'moose', 'gibbz'] as Hero[]).find((h) => h.toLowerCase() === askedHero?.toLowerCase());
+const ASKED = ([...HEROES, ...DEED_HEROES, 'petra', 'moose', 'gibbz'] as Hero[]).find((h) => h.toLowerCase() === askedHero?.toLowerCase());
 
 /** The hero picked on the title screen (saved between visits). */
 export function savedHero(): Hero {
   if (ASKED) return ASKED;
   const v = localStorage.getItem(HERO_KEY);
   // One who hasn't joined can still be playing a run from before the reset: see settleHero().
-  return [...HEROES, ...rescued(), ...finishing()].find((h) => h === v) ?? 'wizard';
+  return [...HEROES, ...deedHeroes(), ...rescued(), ...finishing()].find((h) => h === v) ?? 'wizard';
 }
 /** Back to the wizard, if the one picked can't start a new run. */
 export function settleHero() {
   if (!ASKED && !heroes().includes(savedHero())) localStorage.setItem(HERO_KEY, 'wizard');
 }
 
-// What each hero does that nobody else can, in one line (approved by Matt). The rescued ones' are in src/friend.ts, with a longer note.
+// What each hero does that nobody else can, in one line (approved by Matt). The rescued ones' are in src/friend.ts, with a longer note, and those who come for a deed have theirs in src/deeds/.
 // The rules themselves are where they happen: `this.hero` in MazeScene, fightPerks() and bossSpoils() in src/run.ts.
 type HeroInfo = { name: string; text: string; perk: string };
 const INFO: Record<(typeof HEROES)[number], HeroInfo> = {
@@ -97,7 +117,15 @@ const INFO: Record<(typeof HEROES)[number], HeroInfo> = {
   emberRogue: { name: 'Ember Rogue', text: '#ff9a6b', perk: 'Starts every floor with a lit torch. His torches last 10 swipes longer, and each kill adds 3.' },
   moonGirl: { name: 'Bunny Girl', text: '#ffe9a0', perk: 'Her first spell on each floor is free.' },
 };
-export const heroInfo = (hero: Hero): HeroInfo => (isFriend(hero) ? friendInfo(hero) : INFO[hero]);
+export const heroInfo = (hero: Hero): HeroInfo => (isFriend(hero) ? friendInfo(hero) : isDeedHero(hero) ? deedInfo(hero) : INFO[hero]);
+
+/** How this hero plays, if that takes more than a line and you haven't been told yet. */
+export function unreadNote(who: Hero) {
+  if (!isFriend(who) && !isDeedHero(who)) return null;
+  const { note } = isFriend(who) ? friendInfo(who) : deedInfo(who);
+  return note && !listed(NOTED_KEY).includes(who) ? { who, note } : null;
+}
+export const readNote = (who: Hero) => list(NOTED_KEY, who);
 
 /** Who a run saved before heroes had perks was being played by: whoever was picked, except that Petra couldn't be swapped in or out. */
 export const heroThen = (began: Hero | undefined, picked = savedHero()): Hero => (began === 'petra' ? began : picked !== 'petra' ? picked : (began ?? 'wizard'));

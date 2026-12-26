@@ -63,7 +63,7 @@ The details of each system are in `docs/code/`. **Before changing something, rea
 | `monsters.md` | Every monster in the maze, how they see and move, contact, champions, treasure goblin |
 | `bosses.md` | Boss fights, their tricks, boss strength, weapons, the colosseum; adding a boss |
 | `runs.md` | `Carry`, saving, hearts, gold, difficulty levels, upgrades, shards, backup code, Phase 10 runs and unlock, run log |
-| `people.md` | Shop, items, trader, Runesmith, vault, Outcast, Twins, goblin's hoard and market, lost heroes |
+| `people.md` | Shop, items, trader, Runesmith, vault, Outcast, Twins, goblin's hoard and market, lost heroes, heroes who come for a deed |
 | `screens.md` | Heroes, title screen, Your build, story, going down, run history, settings, the look of menus and buttons |
 | `feel.md` | Swipes, corridor run, pausing, first-meeting cards, sound, music, effects, sprites, depth layers |
 | `testing.md` | Testing in the preview pane with `t`, the practice link's options |

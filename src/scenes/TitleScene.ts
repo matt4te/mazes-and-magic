@@ -1,11 +1,10 @@
 import Phaser from 'phaser';
 import { bossName, foeOf } from '../battle';
 import { BONUS, bonusHero } from '../bonus';
-import { readNote, unreadNote } from '../friend';
 import { openFriend } from '../friendMenu';
 import { helpDot, openHelp } from '../helpPage';
 import { HeroRow, ROW_Y } from '../heroRow';
-import { heroInfo, settleHero } from '../heroes';
+import { readNote, unreadNote, heroInfo, settleHero } from '../heroes';
 import { showHero } from '../heroShow';
 import { noteSeen } from '../seen';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';

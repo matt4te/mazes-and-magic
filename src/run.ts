@@ -8,6 +8,7 @@ import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from '.
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { askedFoes, cleanFoes } from './foes';
 import { forkFor, ForkSpot } from './fork';
+import { deedsOn, DeedSpot } from './deeds';
 import { friendFor, friendOn, FriendSpot } from './friend';
 import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from './heroes';
 import { cleanKnown, Gift, TINKER_LAST, tinkerFor, TinkerSpot, TwinsSpot, twinsFor } from './fusion';
@@ -75,6 +76,7 @@ export type Carry = {
   bonus: number; // the share of shards it pays on top, fixed as it began: 0, or BONUS for the hero who had it (src/bonus.ts)
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
   heroesMet: Found[]; // the new heroes you came across this run, whether or not they joined: two at most (roomFor() in src/heroes.ts)
+  deeds: DeedSpot; // what this floor has added to the lifetime counts (src/deeds.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
   dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet
   start: number; // the floor this run began on: 1, or later by a shortcut
@@ -312,6 +314,7 @@ export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()
     bonus: hero === lucky ? BONUS : 0,
     friend,
     heroesMet: [],
+    deeds: deedsOn(from?.floor ?? 1),
     hero,
     dodged: 0,
     start: from?.floor ?? 1,
@@ -624,6 +627,7 @@ export function loadRun(deep = false): Run | null {
       bonus: r.bonus ?? 0,
       friend,
       heroesMet: (r.heroesMet ?? []).filter(isFound),
+      deeds: deedsOn(level, r.deeds),
       hero: playable(r.hero!),
       dodged: r.dodged,
       start: r.start ?? 1,

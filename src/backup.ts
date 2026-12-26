@@ -4,8 +4,9 @@
 import { LAST_FLOOR } from './battle';
 import { cleanKnown, Known, mergeKnown, record } from './bestiary';
 import { Mode } from './difficulty';
+import { cleanPack, isDeedHero, mergeDeeds, packDeeds } from './deeds';
 import { Friend, FRIENDS, rescue } from './friend';
-import { BOSS_HEROES, BossHero, Found, foundOrder, join } from './heroes';
+import { Found, foundOrder, isFound, join, Joiner, noteIntroduced } from './heroes';
 import { pagePanel } from './pagePanel';
 import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { readAll } from './help';
@@ -15,7 +16,7 @@ import { forgetWins } from './unlock';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
-type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; team: Found[]; known: Known; seen: SeenKey[]; levels: Partial<Record<Mode, Marks>> };
+type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; team: Found[]; tally: number[]; known: Known; seen: SeenKey[]; levels: Partial<Record<Mode, Marks>> };
 // What each difficulty level but Gaming keeps for itself. Gaming's are the plain ones above, except that `wins` counts every level.
 type Marks = { shortcut: number; best: number; wins: number };
 const OTHERS: Mode[] = ['chilling', 'locking'];
@@ -50,8 +51,9 @@ function clean(raw: Record<string, unknown>): Progress {
     ...marks(raw),
     winXp: whole(raw.winXp), // missing from older codes, like the next
     deepWins: whole(raw.deepWins),
-    team: Array.isArray(raw.team) ? [...new Set(raw.team)].filter((h) => [...BOSS_HEROES, ...FRIENDS].includes(h)) : [], // in the order they joined, the newest last: older codes have a fixed order, which will do. It was `heroes` in codes from before everyone started over with them, which is left unread on purpose
-    known: cleanKnown(raw.known, whole(raw.wins) > 0), // missing from older codes
+    team: Array.isArray(raw.team) ? [...new Set(raw.team)].filter(isFound) : [], // in the order they joined, the newest last: older codes have a fixed order, which will do. It was `heroes` in codes from before everyone started over with them, which is left unread on purpose
+    tally: cleanPack(raw.tally), // the counts of src/deeds.ts, missing from older codes, like the next
+    known: cleanKnown(raw.known, whole(raw.wins) > 0),
     seen: cleanSeen(raw.seen), // the same
     levels,
   };
@@ -68,6 +70,7 @@ const current = () =>
     winXp: store.get(WIN_XP_KEY),
     deepWins: store.get(DEEP_WINS_KEY),
     team: foundOrder(),
+    tally: packDeeds(),
     known: record(),
     seen: seenKeys(),
     levels: Object.fromEntries(OTHERS.map((mode) => [mode, { shortcut: store.get(modeKey(SHORTCUT_KEY, mode)), best: store.get(modeKey(BEST_KEY, mode)), wins: store.get(modeKey(WINS_KEY, mode)) }])),
@@ -80,9 +83,9 @@ function checksum(text: string) {
 }
 
 export function makeCode(p = current()) {
-  const { deepWins, team, ...rest } = p;
+  const { deepWins, team, tally, ...rest } = p;
   // A code that's been unpicked says nothing about a mode, or a hero, you haven't found.
-  const body = btoa(JSON.stringify({ ...rest, ...(deepWins ? { deepWins } : {}), ...(team.length ? { team } : {}) }));
+  const body = btoa(JSON.stringify({ ...rest, ...(deepWins ? { deepWins } : {}), ...(team.length ? { team } : {}), ...(tally.some(Boolean) ? { tally } : {}) }));
   return `${HEAD}.${checksum(body)}.${body}`;
 }
 
@@ -114,7 +117,9 @@ function restore(p: Progress) {
   }
   put(WIN_XP_KEY, p.winXp ? String(p.winXp) : null);
   put(DEEP_WINS_KEY, p.deepWins ? String(p.deepWins) : null);
-  for (const h of p.team) FRIENDS.includes(h as Friend) ? rescue(h as Friend) : join(h as BossHero); // only ever adds, so a code from before a rescue can't lose anyone. Those already here keep their order
+  for (const h of p.team) FRIENDS.includes(h as Friend) ? rescue(h as Friend) : join(h as Joiner); // only ever adds, so a code from before a rescue can't lose anyone. Those already here keep their order
+  for (const h of p.team) if (isDeedHero(h)) noteIntroduced(h); // you heard their line where the code was made
+  mergeDeeds(p.tally);
   mergeKnown(p.known, p.wins > 0);
   mergeSeen(p.seen);
   readAll(); // or all you've known for years would be new in the help

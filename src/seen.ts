@@ -5,9 +5,11 @@
 import { BOSSES, BossKey } from './battle';
 import { hasMet, MeetKey, meetingInfo, record } from './bestiary';
 import { Curse, CURSES } from './chest';
+import type { DeedHero } from './deeds';
 import { Friend, rescued } from './friend';
 import { FUSIONS } from './fusion';
 import { GameKey, GAMES } from './games';
+import { deedHeroes } from './heroes';
 import { loggedRuns } from './history';
 import { Relic, RELICS } from './relics';
 import { Carry, loadRun } from './run';
@@ -37,7 +39,7 @@ export type SeenKey =
   | `ware:${(typeof WARES)[number]}`
   | `thing:${(typeof THINGS)[number]}`;
 /** And what follows from that, or is kept elsewhere. An entry in the help has one of these. */
-export type KnowKey = SeenKey | `met:${MeetKey}` | `perk:${UpgradeKey}` | `hero:${Friend}` | `pair:${PairKey}` | `trio:${TrioKey}` | `fused:${PairKey}`;
+export type KnowKey = SeenKey | `met:${MeetKey}` | `perk:${UpgradeKey}` | `hero:${Friend | DeedHero}` | `pair:${PairKey}` | `trio:${TrioKey}` | `fused:${PairKey}`;
 
 const KEY = 'mm.seen';
 const ofKind = (kind: string, keys: readonly string[]) => keys.map((key) => `${kind}:${key}`);
@@ -145,7 +147,7 @@ export function knows(id: KnowKey): boolean {
   const [kind, key] = id.split(':');
   if (kind === 'met') return met(key as MeetKey);
   if (kind === 'perk') return !!ownedPerks()[key as UpgradeKey];
-  if (kind === 'hero') return rescued().includes(key as Friend);
+  if (kind === 'hero') return rescued().includes(key as Friend) || deedHeroes().includes(key as DeedHero);
   if (kind === 'pair') return holds(PAIRS.find((p) => p.key === key)!.spells);
   if (kind === 'trio') return holds(TRIOS.find((t) => t.key === key)!.spells);
   if (kind === 'fused') {

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DEED_HEROES, deedInfo } from './deeds';
 import { FRIENDS } from './friend';
 import { Hero, HEROES } from './heroes';
 
@@ -4383,6 +4384,8 @@ SPRITES.falseDoor = doorWith(UPSIDE_DOWN);
 SPRITES.falseDoorEyes = doorWith({ ...UPSIDE_DOWN, ...EYES });
 SPRITES.falseDoorBite = doorWith({ ...UPSIDE_DOWN, ...EYES, 9: '.sSsttttttttsSs.', 10: '.sSstktktktksSs.', 11: '.sLskkkkkkkksLs.', 12: '.sSsktktktktsSs.', 13: '.sSsttttttttsSs.' });
 
+for (const h of DEED_HEROES) SPRITES[h] = deedInfo(h).sprite; // drawn in their own files, in src/deeds/
+
 export const SPRITE_SIZE = 16;
 
 export { HERO_KEY, heroes, savedHero, type Hero } from './heroes';
@@ -4471,7 +4474,7 @@ export function possessedKey(scene: Phaser.Scene, kind: string, who: string, col
 
 export function makeSpriteTextures(scene: Phaser.Scene) {
   const make = (key: string, def: SpriteDef, palette = def.palette) => makeDrawing(scene, key, { ...def, palette });
-  for (const h of [...HEROES, ...FRIENDS]) {
+  for (const h of [...HEROES, ...DEED_HEROES, ...FRIENDS]) {
     make(glassKey(h), SPRITES[h], recolour(SPRITES[h].palette, glassy));
     makeDrawing(scene, starKey(h), SPRITES[h], true);
   }

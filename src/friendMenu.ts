@@ -1,11 +1,12 @@
 // The talk with a lost hero: when you find them, and when they leave. It only asks; MazeScene does the rest.
 import Phaser from 'phaser';
+import { DeedHero, deedInfo, isDeedHero } from './deeds';
 import { Friend, friendInfo } from './friend';
 import { play } from './sound';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
-  who: Friend;
+  who: Friend | DeedHero; // only the note of the second kind is shown here
   say: string;
   rule?: string;
   small?: boolean; // `say` is a longer text
@@ -17,7 +18,7 @@ const READ_MS = 350; // a swipe still on its way can't press anything
 
 /** Opens it. Any choice closes it first. */
 export function openFriend(scene: Phaser.Scene, { who, say, rule, small, choices, depth }: Options) {
-  const { name, color, text } = friendInfo(who);
+  const { name, color, text } = isDeedHero(who) ? deedInfo(who) : friendInfo(who);
   const opened = performance.now(); // the scene's own clock is stopped
   const long = small && say.length > 120; // needs a taller box
   const tall = 430 + (rule ? 110 : 0) + (long ? 110 : 0) + choices.length * 114;
