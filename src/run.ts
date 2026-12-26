@@ -1,7 +1,7 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, foeOf, Foes, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
-import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons } from './boons';
+import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons, trimCharges } from './boons';
 import { countRun } from './bestiary';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
 import { championFor, ChampionSpot, rollChampion } from './champion';
@@ -256,6 +256,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
+  trimCharges({ spells, charges, well: null, hero });
   return {
     level: from?.floor ?? 1,
     charges,
@@ -390,6 +391,7 @@ export function newDeepRun(spells: Known[]): Run {
   const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, gold for the prices down there, and the difficulty level you've picked
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
+  trimCharges({ spells, charges, well: null, hero: run.hero });
   return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), fork: forkFor(DEEP_FIRST, undefined, true), deep: true };
 }
 
@@ -602,6 +604,7 @@ export function loadRun(deep = false): Run | null {
       relicTurns: r.relicTurns ?? 0,
       log: cleanTally(r.log, level),
     };
+    trimCharges(run);
     const boss = foeOf(run);
     if (r.atBoss && boss) {
       run.atBoss = true;

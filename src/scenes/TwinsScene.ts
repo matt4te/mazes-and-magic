@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FUSIONS, fusable, Gift, giftFits, giftRanks, giftSpells, nearestFusion } from '../fusion';
+import type { Hero } from '../heroes';
 import { shake } from '../juice';
 import { openLevelUp } from '../levelUp';
 import { ROUNDS } from '../orbit';
@@ -18,6 +19,7 @@ export type TwinsVisit = {
   goOn: boolean; // they can still turn up on a later floor
   hearts: number;
   held: Known[];
+  hero: Hero;
   runes: Runes;
   gifted: boolean; // you've had this visit's gift
   onReady: () => void; // you met them with a pair to fuse, so leaving ends this visit
@@ -100,7 +102,7 @@ export class TwinsScene extends Phaser.Scene {
       const title = line(165, -26, name, 32, text).setFontStyle('bold').setOrigin(0, 0.5);
       line(title.x + title.width + 16, -24, pairs.map((f) => pairInfo(f.pair).name).join(', '), 22, TEAL_TEXT).setOrigin(0, 0.5);
       line(640, -26, `Rank ${rank} to ${rank + 1}`, 26, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5);
-      line(165, 18, rankText(s, rank + 1), 22, '#cbbbe8').setOrigin(0, 0.5).setWordWrapWidth(475).setLineSpacing(-2);
+      line(165, 18, rankText(s, rank + 1, this.twins.hero), 22, '#cbbbe8').setOrigin(0, 0.5).setWordWrapWidth(475).setLineSpacing(-2);
       this.onTap(bg, () => this.give({ spell: s }));
     });
     this.button(top + height - 75, 'Not now', () => this.leave(null));
@@ -109,11 +111,12 @@ export class TwinsScene extends Phaser.Scene {
   // You hold no pair: a new spell that makes one. Your slots are always full by now, so it takes another's place.
   private giveSpell() {
     this.clear(0.8);
-    const { held, runes } = this.twins;
+    const { held, hero, runes } = this.twins;
     const cards = Phaser.Utils.Array.Shuffle(giftSpells(held)).slice(0, 3).map((spell) => ({ kind: 'new' as const, spell }));
     openLevelUp(this, {
       cards,
       held,
+      hero,
       runes,
       picks: 1,
       depth: 1,

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { battleText } from '../battle';
 import { modeInfo } from '../difficulty';
+import { savedHero } from '../heroes';
 import { openLevelUp } from '../levelUp';
 import { playMusic } from '../music';
 import { chosenMode, DRAFT_SPELLS, Draft, drafted, draftRanks, draftRelic, draftSpell, finishDraft, openDraft, rerollDraft } from '../run';
@@ -76,6 +77,7 @@ export class DraftScene extends Phaser.Scene {
     openLevelUp(this, {
       cards: draft.cards,
       held,
+      hero: savedHero(),
       picks: 1,
       depth: DEPTH_CARDS,
       title: 'Choose a spell',
@@ -134,7 +136,7 @@ export class DraftScene extends Phaser.Scene {
         say(-38, sp.name, 30, sp.text).setFontStyle('bold'),
       );
       for (let r = 0; r < MAX_RANK; r++) parts.push(this.add.rectangle(400 + r * 25, y - 38, 18, 18, r < k.rank ? GOLD : 0x0b0813).setStrokeStyle(2, GOLD, r < k.rank ? 1 : 0.4));
-      const next = say(-2, full ? 'Highest rank' : `Next: ${rankText(k.key, k.rank + 1)}`, 21, '#e9d8ff').setWordWrapWidth(400);
+      const next = say(-2, full ? 'Highest rank' : `Next: ${rankText(k.key, k.rank + 1, savedHero())}`, 21, '#e9d8ff').setWordWrapWidth(400);
       next.setLineSpacing(-3);
       parts.push(next, say(41, `Battle: ${battleText(k.key, k.rank)}`, 20, '#ffb3a8').setWordWrapWidth(400));
       const minus = k.rank > 1;

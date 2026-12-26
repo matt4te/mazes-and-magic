@@ -616,7 +616,7 @@ Steps
 - [x] Moose, a Maine coon tabby in a wizard hat, on a floor from 13 to 18 (it was 24), with a practice link
 - [x] His arrival on the title screen, and the rescued heroes in the backup code
 - [x] Wick, a friendly demon, somewhere in Phase 10
-- [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 5% weaker spells
+- [x] Petra, the warrior princess, thought up by Matt's daughter. She charges to the exit and you keep up. Played, she glides into monsters unhurt, and her weapon hits three times as hard for 5% weaker spells (nerfed since: see "Notes from Matt's next playthrough")
 - [x] A note on how each found hero plays: the first time you pick them, and in the help once rescued
 - [x] Gibbz, a painted turtle with a beard and a hat too big for him, with a practice link. A touch from a monster sends him into his shell for 4 seconds, and a second touch sends him away. Matt approves every line he says
 
@@ -708,7 +708,7 @@ Variety
 | Broom Rider | Dodges the first hit in the maze in every zone |
 | Ember Rogue | Starts every floor with a lit torch, and his torches last 10 swipes longer |
 | Bunny Girl | Her first spell on each floor is free |
-| Petra | Her own rules: 3x weapon damage, spells 5% weaker (it was 10%), and she glides into monsters unhurt |
+| Petra | Her own rules: her own swing is 3x as strong (weapon upgrades count once), spells do 20% less damage and hold 2 fewer charges, and she glides into monsters unhurt |
 | Moose | Rats that see him freeze, and can't hurt or rob him |
 | Wick | The first monster to spot him on each floor takes him for a friend, and wanders off for 8 seconds |
 | Gibbz | His shell takes the first hit in every boss fight |
@@ -770,6 +770,8 @@ From 2026-12-25, agreed with Matt, in the order to build them.
   - [x] The third spell of a trio no longer has double odds on level-up cards, now that there are nine trios. Pair finder still puts it first
   - [x] Simulated. Fused spells win 73 to 82% on average, against 80 to 92% for the older ones. Trios off and then on: Moth to the Flame 40 → 49%, Wild Hunt 62 → 70%, Bait and Switch 53 → 67%. Whole runs: 53 → 54% with 180 shards, and 74 → 79% with 445, so strong players have it a little easier. If that shows in Matt's run logs, start with Lightning Rod
 - [x] Sand instead of conveyor belts, which Matt found annoying around turns: on floors 13 to 15 and in the Sanctum's mixes. It never moves you. You wade slowly, so do monsters that walk, and it muffles your steps. Petra slows down in it too, so you can keep up with her
+- [x] Petra was far too strong, in the maze and with an upgraded weapon. Her spells do 20% less damage (it was 5%) and hold two fewer charges (1, 2 from rank 2, 3 from rank 4), and only her own swing is tripled: a fully upgraded hit does 43 instead of 63
+  - Simulated: whole runs won go from 62 to 27% with 180 shards, and from 84 to 57% with 445. A hero with no perk wins about 55 and 79%. Gliding into monsters unhurt isn't counted, and neither are the fewer charges. Watch her in Matt's run logs
 
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages

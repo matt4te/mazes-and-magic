@@ -56,7 +56,7 @@ function spellRows(run: Run): Row[] {
         ...runeLine(key),
         { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
         { msg: `Battle: ${battleText(key, rank, false, bonus)}`, color: BATTLE },
-        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
+        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1, run.hero)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
       ],
     };
   });

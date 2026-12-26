@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { battleText } from './battle';
 import { BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
 import { lookOf } from './fusion';
+import type { Hero } from './heroes';
 import { runeInfo, Runes } from './runes';
 import { play } from './sound';
 import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, rankText, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
@@ -11,7 +12,8 @@ import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 type Options = {
   cards: Card[];
   held: Known[];
-  magic?: { spells: Known[]; charges: Charges; well: Spell | null; boons: Boons }; // where boons can turn up
+  hero: Hero; // whose spells they are: Petra's hold fewer charges
+  magic?: { spells: Known[]; charges: Charges; well: Spell | null; boons: Boons; hero: Hero }; // where boons can turn up
   picks: number; // including this one
   depth: number;
   onPick: (card: Card | null, replace?: Spell) => void; // null: skipped. replace: for a boon, the spell it goes to
@@ -138,7 +140,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
         text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
         ...(note ? [text(660, y - 48, note, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5)] : []),
-        text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
+        text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1, opts.hero) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
         text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
     });

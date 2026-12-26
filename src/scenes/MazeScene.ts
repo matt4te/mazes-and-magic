@@ -4329,7 +4329,7 @@ export class MazeScene extends Phaser.Scene {
   private openCards() {
     this.choosing = true;
     this.setFrozen(true);
-    openLevelUp(this, { cards: this.cards, held: this.spells, magic: this.carry(), picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace), runes: this.carved, rerolls: this.midFloor ? 0 : this.rerolls, onReroll: () => this.reroll(), ...(this.midFloor ? { title: 'A slot is free!', sub: 'Pick a new spell. It starts at rank 1' } : {}) });
+    openLevelUp(this, { cards: this.cards, held: this.spells, hero: this.hero, magic: this.carry(), picks: this.picks, depth: DEPTH_MENU, onPick: (card, replace) => this.takeCard(card, replace), runes: this.carved, rerolls: this.midFloor ? 0 : this.rerolls, onReroll: () => this.reroll(), ...(this.midFloor ? { title: 'A slot is free!', sub: 'Pick a new spell. It starts at rank 1' } : {}) });
   }
 
   // Saved at once, so a reload can't bring the reroll back.
@@ -4424,7 +4424,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private cap(s: Spell) {
-    return holdsUpTo({ spells: this.spells, well: this.well }, s);
+    return holdsUpTo({ spells: this.spells, well: this.well, hero: this.hero }, s);
   }
 
   // The spell's strength at its current rank.
@@ -7898,6 +7898,7 @@ export class MazeScene extends Phaser.Scene {
       },
       special: () => this.specialOf(rare),
       spells: () => this.spells,
+      hero: this.hero,
       sold: (key) => this.bargains.includes(key),
       gold: () => this.gold,
       depth: DEPTH_MENU,
@@ -8352,6 +8353,7 @@ export class MazeScene extends Phaser.Scene {
       goOn: twinsGoOn(this.level, this.deep),
       hearts: this.hearts,
       held: this.spells.map((k) => ({ ...k })),
+      hero: this.hero,
       runes: { ...this.carved },
       gifted: !!this.twinsSpot.gifted,
       onReady: () => {
@@ -8947,6 +8949,7 @@ export class MazeScene extends Phaser.Scene {
     openChest(this, {
       deal,
       spells: this.spells,
+      hero: this.hero,
       depth: DEPTH_MENU,
       onLeave: () => {
         close();
@@ -8966,7 +8969,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Prize, curse and empty chest go into the save together, so a reload can't part them.
   private takeBoth(prize: ChestPrize, curse: Curse) {
-    const won = prizeRow(prize, this.spells);
+    const won = prizeRow(prize, this.spells, this.hero);
     if (prize.kind === 'relic') this.gainRelic(prize.relic);
     else {
       for (const list of [this.spells, this.saved.spells]) {

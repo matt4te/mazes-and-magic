@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { ChestDeal, ChestPrize, CURSE_FLOORS, curseInfo, RANKS } from './chest';
 import { lookOf } from './fusion';
+import type { Hero } from './heroes';
 import { relicInfo } from './relics';
 import { play } from './sound';
 import { Known, knownOf, rankText } from './spells';
@@ -10,18 +11,18 @@ import { DULL, frame, Frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET }
 type Row = { icon: string; name: string; color: number; text: string; about: string };
 
 /** How a prize looks, on its card and in the hint once it's yours. */
-export function prizeRow(prize: ChestPrize, spells: Known[]): Row {
+export function prizeRow(prize: ChestPrize, spells: Known[], hero: Hero): Row {
   if (prize.kind === 'relic') return relicInfo(prize.relic);
   const known = knownOf(spells, prize.spell) ?? { key: prize.spell, rank: 1 };
   const { icon, name, color, text } = lookOf(known);
-  const gains = Array.from({ length: RANKS }, (_, i) => rankText(prize.spell, known.rank + i + 1));
+  const gains = Array.from({ length: RANKS }, (_, i) => rankText(prize.spell, known.rank + i + 1, hero));
   return { icon, name: `${name}, rank ${known.rank} to ${known.rank + RANKS}`, color, text, about: gains.join('. ') };
 }
 
-type Options = { deal: ChestDeal; spells: Known[]; depth: number; onTake: (prize: ChestPrize) => void; onLeave: () => void };
+type Options = { deal: ChestDeal; spells: Known[]; hero: Hero; depth: number; onTake: (prize: ChestPrize) => void; onLeave: () => void };
 
 /** It closes itself before calling either. */
-export function openChest(scene: Phaser.Scene, { deal, spells, depth, onTake, onLeave }: Options) {
+export function openChest(scene: Phaser.Scene, { deal, spells, hero, depth, onTake, onLeave }: Options) {
   const text = (x: number, y: number, msg: string, size: number, color: string) => scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
   const isTap = (p: Phaser.Input.Pointer) => p.getDistance() < 30 && menu.active; // not the end of a swipe
   const button = (x: number, msg: string, onTap: () => void) => {
@@ -40,7 +41,7 @@ export function openChest(scene: Phaser.Scene, { deal, spells, depth, onTake, on
   let picked: ChestPrize | undefined;
   const cards: { prize: ChestPrize; bg: Frame; color: number }[] = [];
   const prizes = deal.prizes.flatMap((prize, i) => {
-    const r = prizeRow(prize, spells);
+    const r = prizeRow(prize, spells, hero);
     const y = 428 + i * 192;
     const bg = frame(scene, 360, y, 600, 178, r.color, STONE).press();
     cards.push({ prize, bg, color: r.color });

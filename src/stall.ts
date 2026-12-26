@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { Curse, curseInfo } from './chest';
 import { lookOf } from './fusion';
+import type { Hero } from './heroes';
 import { Relic, relicInfo } from './relics';
 import { play } from './sound';
 import { Known, MAX_RANK, rankText, Spell } from './spells';
@@ -17,6 +18,7 @@ type Options = {
   wares: () => Bargained[]; // asked again after each purchase, since a curse can change the prices
   special: () => Special;
   spells: () => Known[];
+  hero: Hero;
   sold: (key: Bargain) => boolean;
   gold: () => number;
   depth: number;
@@ -30,7 +32,7 @@ const NO = '#ff8a80';
 const TRIM = 0x6abf4b;
 
 /** Returns a function that closes it. */
-export function openStall(scene: Phaser.Scene, { wares, special, spells, sold, gold, depth, onBuy, onSpecial, onClose }: Options) {
+export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, sold, gold, depth, onBuy, onSpecial, onClose }: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
@@ -194,7 +196,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, sold, g
       if (top) for (const o of cell) o.setAlpha(0.45);
       return cell;
     });
-    const info = known ? [text(360, 890, rankText(known.key, known.rank + 1), 26, '#7ff0bf').setOrigin(0.5).setAlign('center').setWordWrapWidth(590)] : [];
+    const info = known ? [text(360, 890, rankText(known.key, known.rank + 1, hero), 26, '#7ff0bf').setOrigin(0.5).setAlign('center').setWordWrapWidth(590)] : [];
     const pay = known ? button(990, 'Pay a heart', true, () => show(onSpecial(known.key), '#ff8a9a')) : [];
     page(known ? `A heart for ${lookOf(known).name}, rank ${known.rank + 1}?` : '"One heart. Which spell gets it?"', SAY, [...cells, ...info, ...pay, ...button(1092, 'Back', false, home)]);
   };

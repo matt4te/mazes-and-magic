@@ -1,6 +1,7 @@
 // Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &hoard for the same with his hoard behind every catch, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &runes to have a rune on each spell (&runes=deep for deep ones, &runes=echo for that one on all), &vault to find a locked vault on each of those, &arena for a fake one, &outcast (or &outcast=ratRace, for one of his games) to get the Outcast's offer at the start of every floor from 2, and &champion (or &champion=fast, split or shield) for a champion on every floor, and &strange (or &strange=dark) to make every floor from 4 a strange one, with the twists of that depth unless you name one, and &fuse to meet the Twins on every floor from 11 with pairs they can fuse (&fuse=shatter: with that one already fused; &fuse=gift or &fuse=new: with nothing to fuse yet, so they give a rank or a new spell). &petra puts Petra on every floor from 7, and &moose puts Moose on every floor from 13, and &gibbz puts Gibbz on every floor from 19. &hero=petra plays as her, rescued or not. &relics=ram,magnet holds those relics (src/relics.ts); without it you have what that depth gives, at random, and pick one yourself on floors 2, 7, 13 and 19. &fork splits the stairs before every floor from 4, and &fork=growl,chains picks the doors (growl, gold, chains, light, silence). &cards shows the first-meeting cards, as if you'd met nobody. &boss=monk,queen,wyrm puts those bosses on their floors (9, 12, 15) and among the Evil Wizard's shapes. &seed=1234567890 opens one exact floor (src/seed.ts), with random spells unless you ask for some. &level=chilling or locking picks the difficulty. Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
+import { trimCharges } from './boons';
 import { splitStairs } from './fork';
 import { fuse, FUSIONS } from './fusion';
 import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './run';
@@ -88,6 +89,7 @@ export function practiceRun(at = floor): Run {
   if (askedRunes !== null) giveRunes(run);
   if (FUSED) fuse(run, FUSED.pair);
   for (const { key } of run.spells) run.charges[key] = Math.max(run.charges[key], CHARGES);
+  trimCharges(run);
   nextCards(run);
   run.gold = Math.max(run.gold, askedSmith ? GOLD_SMITH : level >= SPECIALS_FROM ? GOLD_DEEP : GOLD);
   if (askedFork !== null) splitStairs(run);
