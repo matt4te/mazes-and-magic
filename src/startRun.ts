@@ -2,7 +2,9 @@
 // It's saved before `go` is called, so closing the app during the opening story can't lose it.
 import Phaser from 'phaser';
 import { named, foeOf } from './battle';
+import { bonusHero } from './bonus';
 import { modeInfo } from './difficulty';
+import { Hero } from './heroes';
 import { openModes } from './modeMenu';
 import { heldShortcut, modeAsked, newRun, Run, saveRun, shardsEarned, takeShortcut } from './run';
 import { play } from './sound';
@@ -17,8 +19,8 @@ type Options = {
   onCancel?: () => void;
 };
 
-function savedNew() {
-  const run = newRun();
+function savedNew(lucky: Hero | null) {
+  const run = newRun(undefined, undefined, lucky);
   saveRun(run);
   return run;
 }
@@ -31,9 +33,10 @@ export function chooseStart(scene: Phaser.Scene, options: Options) {
 
 function chooseFloor(scene: Phaser.Scene, { depth, incoming = 0, before, go, onCancel }: Options) {
   const cut = heldShortcut();
+  const lucky = bonusHero(); // the one you were shown: `before` may end a run, and that moves it on
   if (!cut) {
     before?.();
-    go(savedNew());
+    go(savedNew(lucky));
     return;
   }
   const bank = bankedShards() + incoming;
@@ -53,7 +56,7 @@ function chooseFloor(scene: Phaser.Scene, { depth, incoming = 0, before, go, onC
     play('tap');
     before?.();
     menu.destroy();
-    go(make() ?? savedNew());
+    go(make() ?? savedNew(lucky));
   };
 
   const price = text(764, short > 0 ? `Costs ${cut.cost}. You need ${short} more` : `${cut.cost} of your ${bank}`, 30, short > 0 ? '#ff8a80' : '#9be8ff').setFontStyle('bold').setX(380);
@@ -62,10 +65,10 @@ function chooseFloor(scene: Phaser.Scene, { depth, incoming = 0, before, go, onC
     scene.add.rectangle(360, 640, 720, 1280, 0x0b0814, 0.88).setInteractive(), // swallows taps
     frame(scene, 360, 640, 660, 800, GOLD, PANEL).setInteractive(),
     text(310, 'Where to begin?', 54, '#ffd166', true),
-    box(450, 150, VIOLET, STONE, () => begin(savedNew)),
+    box(450, 150, VIOLET, STONE, () => begin(() => savedNew(lucky))),
     text(424, 'Floor 1', 38, '#ffffff').setFontStyle('bold'),
     text(474, 'A full run, with every shard to earn', 25, '#cbbbe8'),
-    box(680, 250, short > 0 ? DULL : GOLD, short > 0 ? PANEL : STONE, () => (short > 0 ? play('deny') : begin(takeShortcut))),
+    box(680, 250, short > 0 ? DULL : GOLD, short > 0 ? PANEL : STONE, () => (short > 0 ? play('deny') : begin(() => takeShortcut(lucky)))),
     text(596, `Shortcut to floor ${cut.floor}`, 38, short > 0 ? '#8f7cb3' : '#ffd166').setFontStyle('bold'),
     text(662, `${cut.cards} level-ups and ${cut.slots} spell slot${cut.slots === 1 ? '' : 's'} to start with`, 25, '#cbbbe8'),
     text(706, 'Works once. Skipped floors pay no shards', 25, '#cbbbe8'),

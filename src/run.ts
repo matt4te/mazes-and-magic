@@ -3,6 +3,7 @@
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, foeOf, Foes, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
 import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons, trimCharges } from './boons';
 import { countRun } from './bestiary';
+import { BONUS, bonusAfter, bonusHero } from './bonus';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { askedFoes, cleanFoes } from './foes';
@@ -71,6 +72,7 @@ export type Carry = {
   chest: ChestSpot; // the floor the next cursed chest is on (src/chest.ts)
   curse: Cursed | null; // the one you're under
   hoards: number; // times you took a vault's shards this run
+  bonus: number; // the share of shards it pays on top, fixed as it began: 0, or BONUS for the hero who had it (src/bonus.ts)
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
   heroesMet: Found[]; // the new heroes you came across this run, whether or not they joined: two at most (roomFor() in src/heroes.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
@@ -178,14 +180,17 @@ export const SHARDS_FLOOR = 1;
 export const SHARDS_BOSS = 6;
 export const SHARDS_BET = 5;
 
-export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'hoards' | 'deep' | 'mode'>;
+export type Earnings = Pick<Carry, 'cleared' | 'beaten' | 'bets' | 'hoards' | 'deep' | 'mode' | 'bonus'>;
 
 /** What a floor and a boss pay in this kind of run. */
 export const shardRates = (deep: boolean) => (deep ? { floor: 2, boss: 10 } : { floor: SHARDS_FLOOR, boss: SHARDS_BOSS });
 
 /** Before the difficulty level counts. */
 export const shardsBase = (c: Earnings) => c.cleared * shardRates(c.deep).floor + c.beaten * shardRates(c.deep).boss + c.bets * SHARDS_BET + (c.hoards ?? 0) * VAULT_SHARDS;
-export const shardsEarned = (c: Earnings) => Math.ceil(shardsBase(c) * modeInfo(c.mode).shards);
+/** With the difficulty level, but before the hero's bonus. */
+export const shardsPlain = (c: Earnings) => Math.ceil(shardsBase(c) * modeInfo(c.mode).shards);
+/** All that a run pays. */
+export const shardsEarned = (c: Earnings) => Math.ceil(shardsPlain(c) * (1 + c.bonus));
 
 /** Ends a run for good, won or lost: pays its shards and deletes the save together, so it can't pay twice. Then it goes into the run log. */
 export function endRun(c: Carry & { level?: number }, end: End) {
@@ -195,6 +200,7 @@ export function endRun(c: Carry & { level?: number }, end: End) {
   c.log.end = end;
   countRun(c.log);
   logRun(entryOf(c, end, shards, c.hero));
+  bonusAfter(c);
 }
 
 // ---- Shortcuts ----
@@ -236,18 +242,18 @@ export function earnShortcut(run: Run) {
 }
 
 /** Pays for the shortcut and uses it up. The run is saved at once, so closing the app can't lose both. */
-export function takeShortcut(): Run | null {
+export function takeShortcut(lucky = bonusHero()): Run | null {
   const s = heldShortcut();
   if (!s || bankedShards() < s.cost) return null;
-  const run = newRun(s);
+  const run = newRun(s, undefined, lucky);
   saveRun(run);
   store.remove(modeKey(SHORTCUT_KEY, s.from));
   addShards(-s.cost);
   return run;
 }
 
-/** A run with everything you own, from floor 1 or past a shortcut. */
-export function newRun(from?: Shortcut, mode = chosenMode()): Run {
+/** A run with everything you own, from floor 1 or past a shortcut. `lucky` is whose runs pay the shard bonus. */
+export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()): Run {
   const perks = ownedPerks();
   settleHero();
   const hero = savedHero();
@@ -303,6 +309,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     chest,
     curse: null,
     hoards: 0,
+    bonus: hero === lucky ? BONUS : 0,
     friend,
     heroesMet: [],
     hero,
@@ -402,7 +409,7 @@ export function newDeepRun(spells: Known[]): Run {
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
   trimCharges({ spells, charges, well: null, hero: run.hero });
-  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), fork: forkFor(DEEP_FIRST, undefined, true), deep: true };
+  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), fork: forkFor(DEEP_FIRST, undefined, true), bonus: 0, deep: true };
 }
 
 /** Puts a run on the exact floor this number makes: everyone it had is there, and nobody else. Its difficulty is up to newRun(). */
@@ -614,6 +621,7 @@ export function loadRun(deep = false): Run | null {
       chest,
       curse: cleanCurse(r.curse),
       hoards: r.hoards ?? 0,
+      bonus: r.bonus ?? 0,
       friend,
       heroesMet: (r.heroesMet ?? []).filter(isFound),
       hero: playable(r.hero!),

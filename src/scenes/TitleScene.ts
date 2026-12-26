@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import { bossName, foeOf } from '../battle';
+import { BONUS, bonusHero } from '../bonus';
 import { readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
 import { helpDot, openHelp } from '../helpPage';
 import { Found, heroInfo, nearSound, newcomers, settleHero } from '../heroes';
 import { showHero } from '../heroShow';
+import { noteSeen } from '../seen';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
@@ -63,6 +65,7 @@ export class TitleScene extends Phaser.Scene {
   private noting = false; // a hero's note is open
   private showing?: () => void; // cuts short what a hero does when you pick them
   private onPick = () => {};
+  private lucky: Hero | null = null; // whose new run pays the shard bonus
   private star?: Phaser.GameObjects.Star; // on the chosen hero, once they have a second look
 
   constructor() {
@@ -83,6 +86,7 @@ export class TitleScene extends Phaser.Scene {
     this.showing = undefined;
     this.onPick = () => {};
     settleHero();
+    this.lucky = bonusHero();
     playMusic(titleMusic());
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
@@ -96,11 +100,13 @@ export class TitleScene extends Phaser.Scene {
     const records = () => {
       const [mode, shortcut] = [chosenMode(), heldShortcut()];
       const [won, best] = [winsOn(mode), bestFloor(mode)];
-      return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
+      // The one with the shard bonus: that matters more than a shortcut, which you'll be asked about anyway. Only normal runs pay it.
+      const bonus = savedHero() === this.lucky && `+${BONUS * 100}% shards${unlocked() ? ' (not in the Waking Dark)' : ''}`;
+      return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, bonus, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut && !bonus ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
     };
     const record = this.add.text(360, 1095, '', { fontFamily: READ_FONT, fontSize: '24px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     const showRecords = () => {
-      record.setText(records()).setScale(1);
+      record.setText(records()).setScale(1).setColor(savedHero() === this.lucky ? '#9be8ff' : '#ffd166');
       record.setScale(Math.min(1, 690 / record.width));
     };
     showRecords();
@@ -121,6 +127,7 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH_UI)
       .setStroke('#0b0813', 7);
+    if (this.lucky) this.markBonus(this.lucky, row.size);
     this.select(savedHero());
     if (arriving.length) this.arrive(arriving, here, row, before);
     if (healed()) {
@@ -142,7 +149,10 @@ export class TitleScene extends Phaser.Scene {
       prompt.setScale(Math.min(1, 690 / prompt.width));
     };
     showPrompt();
-    this.onPick = showPrompt;
+    this.onPick = () => {
+      showPrompt();
+      showRecords();
+    };
     const rejoin = (saved: Run) => this.select(saved.hero);
     let started = false;
     const start = (from: object, scene = 'MazeScene', into = { x: W / 2, y: HERO_Y - 10 }) => {
@@ -357,6 +367,18 @@ export class TitleScene extends Phaser.Scene {
         this.time.delayedCall(50, () => (this.noting = false)); // not for the tap that closed it
       } }],
     });
+  }
+
+  // A shard on the portrait of whoever has the bonus. It follows the face, wherever that goes.
+  private markBonus(h: Hero, size: number) {
+    noteSeen('thing:bonus');
+    const { face } = this.picks.get(h)!;
+    const badge = this.add.image(0, 0, 'shard').setScale(3.8 * size).setDepth(DEPTH_UI + 2);
+    const follow = () => badge.setPosition(face.x - 52 * size, face.y - 50 * size);
+    follow();
+    this.events.on('postupdate', follow);
+    this.events.once('shutdown', () => this.events.off('postupdate', follow));
+    this.tweens.add({ targets: badge, scale: 4.5 * size, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private markStar() {
