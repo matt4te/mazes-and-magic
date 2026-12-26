@@ -21,7 +21,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { UnlockScene } from './scenes/UnlockScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { startDeepTest } from './deepTest';
-import { resetHeroes } from './heroes';
+import { resetHeroes, settleOrder } from './heroes';
 import { showPracticeLabel, practiceRun } from './practice';
 import { floorScene } from './relics';
 import type { Spell } from './spells';
@@ -37,6 +37,7 @@ initMusic();
 
 await loadFonts();
 resetHeroes();
+settleOrder();
 startHelp();
 
 // Before the game, since it also keeps frames coming in a preview pane that stalls.

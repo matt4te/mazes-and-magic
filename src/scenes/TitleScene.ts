@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { bossName, foeOf } from '../battle';
-import { readNote, unreadNote, welcome } from '../friend';
+import { readNote, unreadNote } from '../friend';
 import { openFriend } from '../friendMenu';
 import { helpDot, openHelp } from '../helpPage';
-import { Found, heroInfo, nearSound, newcomers, settleHero } from '../heroes';
+import { HeroRow, ROW_Y } from '../heroRow';
+import { heroInfo, settleHero } from '../heroes';
 import { showHero } from '../heroShow';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
 import { modeInfo } from '../difficulty';
@@ -16,9 +17,9 @@ import { bankedShards, canBuyAny } from '../upgrades';
 import { irisOut } from '../juice';
 import { playMusic } from '../music';
 import { play } from '../sound';
-import { HERO_KEY, Hero, heroes, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
+import { HERO_KEY, Hero, makeSpriteTextures, savedHero, SPRITE_SIZE } from '../sprites';
 import { ARCH, HALL, LOGO, makeHall, makeLogo, RIFT, TITLE_PX, TORCH_SPOTS } from '../titleArt';
-import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
+import { Frame, frame, GOLD, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
 const W = 720;
 const H = 1280;
@@ -26,20 +27,6 @@ const FLOOR_Y = ARCH.floor * TITLE_PX; // where the hall's wall meets its floor
 const HERO_SCALE = 10; // the chosen hero, standing in the archway
 const HERO_Y = FLOOR_Y + 6 - (SPRITE_SIZE / 2) * HERO_SCALE;
 const RIFT_SPOT = { x: RIFT.x * TITLE_PX, y: ((RIFT.top + RIFT.bottom) / 2) * TITLE_PX };
-const PICK_Y = 924; // the row of portraits, in heroes() order
-const PICK_BIG = 0.8; // however few there are, so what the hero does fits below
-const PICK_GAP = 156;
-const PICK_ROW = 690; // the most room they take: with more than four, they shrink to fit
-const PICK_SIZE = 136;
-
-// Where everyone stands in a row of so many, and how big, next to a row of four.
-type PickRow = { x: (i: number) => number; size: number };
-const pickRow = (n: number): PickRow => {
-  const gap = Math.min(PICK_GAP, PICK_ROW / n);
-  return { x: (i) => W / 2 + (i - (n - 1) / 2) * gap, size: Math.min(PICK_BIG, gap / PICK_GAP) };
-};
-const ROOM_AT_MS = 900; // when the others make room for someone new
-const ROOM_MS = 700;
 
 // Monsters cross the hall now and then, behind the hero.
 const WALKER_EVERY_MS = 4200;
@@ -56,14 +43,13 @@ const DEPTH_IRIS = 110;
 
 export class TitleScene extends Phaser.Scene {
   private hero!: Phaser.GameObjects.Image;
-  private picks = new Map<Hero, { box: Frame; face: Phaser.GameObjects.Image }>();
+  private row!: HeroRow; // the portraits
   private perkText!: Phaser.GameObjects.Text;
   private bounce?: Phaser.Tweens.Tween;
   private help?: () => void; // closes How to play, set while it's open
   private noting = false; // a hero's note is open
   private showing?: () => void; // cuts short what a hero does when you pick them
   private onPick = () => {};
-  private star?: Phaser.GameObjects.Star; // on the chosen hero, once they have a second look
 
   constructor() {
     super('TitleScene');
@@ -78,7 +64,6 @@ export class TitleScene extends Phaser.Scene {
     makeSpriteTextures(this);
     this.makeFxTextures();
     this.help = undefined;
-    this.star = undefined;
     this.noting = false;
     this.showing = undefined;
     this.onPick = () => {};
@@ -98,7 +83,7 @@ export class TitleScene extends Phaser.Scene {
       const [won, best] = [winsOn(mode), bestFloor(mode)];
       return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
     };
-    const record = this.add.text(360, 1095, '', { fontFamily: READ_FONT, fontSize: '24px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const record = this.add.text(360, 1107, '', { fontFamily: READ_FONT, fontSize: '24px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     const showRecords = () => {
       record.setText(records()).setScale(1);
       record.setScale(Math.min(1, 690 / record.width));
@@ -106,32 +91,17 @@ export class TitleScene extends Phaser.Scene {
     showRecords();
 
     // Hero picker: tap a portrait to select it; tap any empty spot to start, or to continue a saved run.
-    this.picks.clear();
-    const arriving = newcomers();
-    const all = heroes();
-    const here = all.filter((h) => !arriving.some((a) => a === h));
-    const [row, before] = [pickRow(all.length), pickRow(here.length)];
-    for (const [i, h] of all.entries()) {
-      const box = frame(this, row.x(i), PICK_Y, PICK_SIZE * row.size, PICK_SIZE * row.size, DULL, PANEL).setInteractive({ useHandCursor: true }).setData('hero', h).setDepth(DEPTH_UI);
-      this.picks.set(h, { box, face: this.add.image(row.x(i), PICK_Y, heroLook(h)).setScale(6 * row.size).setDepth(DEPTH_UI) });
-    }
+    this.row = new HeroRow(this, { chosen: savedHero(), star: healed(), depth: DEPTH_UI });
     // What the chosen hero does.
     this.perkText = this.add
-      .text(360, PICK_Y + 84, '', { fontFamily: READ_FONT, fontSize: '22px', align: 'center', wordWrap: { width: 690 } })
+      .text(360, ROW_Y + 107, '', { fontFamily: READ_FONT, fontSize: '22px', align: 'center', wordWrap: { width: 690 } })
       .setOrigin(0.5)
       .setDepth(DEPTH_UI)
       .setStroke('#0b0813', 7);
     this.select(savedHero());
-    if (arriving.length) this.arrive(arriving, here, row, before);
-    if (healed()) {
-      // A star on the chosen hero: tapping them again changes their look.
-      this.star = this.add.star(0, PICK_Y - 58 * row.size, 4, 7, 21, 0xffffff).setStrokeStyle(4, 0x0b0813).setDepth(DEPTH_UI + 1);
-      this.tweens.add({ targets: this.star, scale: 0.6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      this.markStar();
-    }
 
     const boss = run?.atBoss && foeOf(run) ? bossName(foeOf(run)!) : null;
-    const prompt = this.add.text(360, 1060, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '36px' : '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
+    const prompt = this.add.text(360, 1073, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '36px' : '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     // A saved run keeps its own level, so say so when you've picked another since.
     const showPrompt = () => {
@@ -178,7 +148,7 @@ export class TitleScene extends Phaser.Scene {
       if (!this.showing || !this.endShow()) go();
     };
     const enterRift = () => {
-      if (started || choosing || this.help) return;
+      if (started || choosing || this.help || this.row.sliding) return;
       this.cutShow();
       const deep = loadRun(true);
       if (!deep) return start({}, 'DraftScene', RIFT_SPOT);
@@ -196,9 +166,9 @@ export class TitleScene extends Phaser.Scene {
       });
     };
     if (unlocked()) this.openRift(enterRift);
-    this.markHelp = helpDot(this, this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp()), 310, 72);
+    this.markHelp = helpDot(this, this.makeButton(run ? 525 : 360, 1233, 310, 66, 'How to play', () => this.openHelp()), 310, 66);
     // The upgrade board, with your shards on its button. Gold when you can afford something.
-    const board = this.makeButton(195, 1148, 310, 72, 'Upgrades', () => this.scene.start('BoardScene'));
+    const board = this.makeButton(195, 1157, 310, 66, 'Upgrades', () => this.scene.start('BoardScene'));
     if (canBuyAny()) (board.getAt(0) as Frame).look({ trim: GOLD });
     const count = this.add.text(0, 0, String(bankedShards()), { fontFamily: READ_FONT, fontSize: '32px', color: '#9be8ff', fontStyle: 'bold' }).setOrigin(0, 0.5);
     const word = board.getAt(1) as Phaser.GameObjects.Text;
@@ -206,7 +176,7 @@ export class TitleScene extends Phaser.Scene {
     const left = -(word.width + 54 + count.width) / 2;
     word.setX(left + word.width / 2);
     board.add([this.add.image(left + word.width + 32, 0, 'shard').setScale(2.4), count.setX(left + word.width + 54)]);
-    this.makeButton(525, 1148, 310, 72, 'Settings', () => {
+    this.makeButton(525, 1157, 310, 66, 'Settings', () => {
       if (started || choosing) return;
       choosing = true;
       play('tap');
@@ -224,7 +194,7 @@ export class TitleScene extends Phaser.Scene {
     if (run) {
       // Starting over deletes the saved run, so it takes a second tap.
       let sure = false;
-      const button = this.makeButton(195, 1230, 310, 72, 'New run', () => {
+      const button = this.makeButton(195, 1233, 310, 66, 'New run', () => {
         if (sure) return fresh();
         sure = true;
         label.setText('End saved run?').setColor('#ff8a80');
@@ -236,8 +206,9 @@ export class TitleScene extends Phaser.Scene {
       const label = button.getAt(1) as Phaser.GameObjects.Text;
     }
     // Scene-level pointerup runs after the objects' own handlers; `over` lists what was under the finger.
-    this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.help || this.noting) return;
+    this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      const tapped = this.row.tapped(p);
+      if (this.help || this.noting || !tapped) return;
       const hero = over.find((o) => o.getData('hero'));
       if (hero) this.tapHero(hero.getData('hero') as Hero);
       else if (!over.length) begin();
@@ -251,7 +222,7 @@ export class TitleScene extends Phaser.Scene {
       if (e.key === 'ArrowLeft') this.cycleHero(-1);
       else if (e.key === 'ArrowRight') this.cycleHero(1);
       else if (e.key === 'ArrowDown' && unlocked()) enterRift();
-      else if (e.key === 'ArrowUp') this.tapHero(savedHero());
+      else if (e.key === 'ArrowUp') (this.row.show(savedHero()), this.tapHero(savedHero()));
       else if (e.key === 'h' || e.key === '?') this.openHelp();
       else begin();
     });
@@ -261,47 +232,9 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private cycleHero(by: number) {
-    const all = [...this.picks].filter(([, { box }]) => box.input?.enabled).map(([h]) => h); // not one who's still walking in
-    const i = all.indexOf(savedHero()) + by;
-    this.pick(all[(i + all.length) % all.length]);
-  }
-
-  // Heroes who have joined, or been rescued, since you were last here: the others make room, and each walks in and takes a place. Nothing announces it.
-  private arrive(who: Found[], here: Hero[], row: PickRow, before: PickRow) {
-    for (const [i, h] of here.entries()) {
-      const { box, face } = this.picks.get(h)!;
-      for (const o of [box, face]) {
-        const [x, scaleX, scaleY] = [o.x, o.scaleX, o.scaleY];
-        const grown = before.size / row.size;
-        o.setX(before.x(i)).setScale(scaleX * grown, scaleY * grown);
-        this.tweens.add({ targets: o, x, scaleX, scaleY, delay: ROOM_AT_MS, duration: ROOM_MS, ease: 'Sine.easeInOut', onUpdate: () => this.markStar() });
-      }
-    }
-    who.forEach((h, n) => {
-      const { box, face } = this.picks.get(h)!;
-      const [x, scale] = [box.x, face.scale];
-      box.disableInteractive().setAlpha(0);
-      face.setX(W + 90).setAlpha(1).setFlipX(true).setDepth(DEPTH_UI + 1);
-      const delay = ROOM_AT_MS + ROOM_MS * 0.6 + n * 1700;
-      const steps = this.tweens.add({ targets: face, y: PICK_Y - 12, duration: 150, delay, yoyo: true, repeat: -1, ease: 'Quad.easeOut' });
-      this.tweens.add({
-        targets: face,
-        x,
-        delay,
-        duration: 1500,
-        ease: 'Sine.easeOut',
-        onStart: () => play(nearSound(h)),
-        onComplete: () => {
-          steps.stop();
-          welcome(h);
-          face.setY(PICK_Y).setFlipX(false).setDepth(DEPTH_UI);
-          box.setInteractive({ useHandCursor: true });
-          this.tweens.add({ targets: box, alpha: 1, duration: 350 });
-          if (h !== savedHero()) this.tweens.add({ targets: face, alpha: 0.55, delay: 900, duration: 500 });
-          this.tweens.add({ targets: face, y: PICK_Y - 26, scaleX: scale * 0.92, scaleY: scale * 1.08, duration: 170, yoyo: true, ease: 'Quad.easeOut' });
-        },
-      });
-    });
+    const h = this.row.next(by);
+    this.row.show(h);
+    this.pick(h);
   }
 
   // Tapping the hero you've already chosen puts starlight on, or takes it off, once you've earned it.
@@ -309,7 +242,7 @@ export class TitleScene extends Phaser.Scene {
     if (h === savedHero() && healed()) {
       wearStarlight(!starlit());
       play(starlit() ? 'lampBack' : 'tap');
-      for (const [key, { face }] of this.picks) face.setTexture(heroLook(key));
+      this.row.redress();
     }
     this.pick(h);
   }
@@ -359,23 +292,12 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
-  private markStar() {
-    const box = this.picks.get(savedHero())?.box;
-    if (box) this.star?.setX(box.x + box.displayWidth * 0.41);
-    this.star?.setFillStyle(starlit() ? 0xffffff : 0xffd166);
-  }
-
   private select(h: Hero) {
     localStorage.setItem(HERO_KEY, h);
     const { name, text, perk } = heroInfo(h);
     this.perkText.setText(`${name}: ${perk}`).setColor(text);
     this.onPick();
-    for (const [key, { box, face }] of this.picks) {
-      const on = key === h;
-      box.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL, heavy: on });
-      face.setAlpha(on ? 1 : 0.55);
-    }
-    this.markStar();
+    this.row.choose(h);
     // Hops into the archway, then breathes.
     this.bounce?.stop();
     this.hero.setTexture(heroLook(h)).setScale(HERO_SCALE).setY(HERO_Y - 26);
@@ -524,7 +446,7 @@ export class TitleScene extends Phaser.Scene {
     const bg = frame(this, 0, 0, w, h, VIOLET, STONE).press();
     const text = this.add.text(0, 0, label, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '36px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5);
     bg.on('pointerup', () => {
-      if (this.help) return;
+      if (this.help || this.row.sliding) return;
       this.cutShow();
       onTap();
     });
