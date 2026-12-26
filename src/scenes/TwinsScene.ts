@@ -6,6 +6,7 @@ import { ROUNDS } from '../orbit';
 import { playOrbit } from '../orbitPlay';
 import { Runes } from '../runes';
 import { play } from '../sound';
+import { rememberedSpells } from '../remembered';
 import { Known, MAX_RANK, PairKey, pairInfo, rankText, Spell, spellInfo } from '../spells';
 import { frame, GOLD, iconKey, READ_FONT, STONE } from '../ui';
 import { coverWhenAway } from './CoverScene';
@@ -55,7 +56,7 @@ export class TwinsScene extends FuserScene {
       this.offer();
     } else if (this.twins.gifted) this.turnAway();
     else if (giftRanks(this.twins.held).length) this.giveRank();
-    else if (giftSpells(this.twins.held).length) this.giveSpell();
+    else if (giftSpells(this.twins.held, rememberedSpells()).length) this.giveSpell();
     else this.turnAway();
   }
 
@@ -104,7 +105,7 @@ export class TwinsScene extends FuserScene {
   private giveSpell() {
     this.clear(0.8);
     const { held, hero, runes } = this.twins;
-    const cards = Phaser.Utils.Array.Shuffle(giftSpells(held)).slice(0, 3).map((spell) => ({ kind: 'new' as const, spell }));
+    const cards = Phaser.Utils.Array.Shuffle(giftSpells(held, rememberedSpells())).slice(0, 3).map((spell) => ({ kind: 'new' as const, spell }));
     openLevelUp(this, {
       cards,
       held,

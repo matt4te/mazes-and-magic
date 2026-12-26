@@ -41,7 +41,9 @@ import { matching, power } from '../src/power';
 import { smithPrice } from '../src/runes';
 import { chestFor, Curse, CURSE_FLOORS, dealChest, haul, PURSE, RANKS } from '../src/chest';
 import { GLASS_HEARTS, Relic } from '../src/relics';
-import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, TRIOS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
+import type { Found } from '../src/heroes';
+import { bossLesson, heroLesson } from '../src/lessons';
+import { addedRank, arrivalRank, EVERY_SPELL, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, TRIOS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
 const ARENA = process.argv[2] === 'arena';
@@ -53,6 +55,13 @@ const MAZES = process.argv[2] === 'mazes';
 const FIGHTS = MAZES || RUNS || ARENA || HOARD || NORMAL || FUSING || TRIPLES ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
 const SPIRIT: Spirit | null = process.env.SPIRIT === 'none' ? null : isSpirit(process.env.SPIRIT) ? process.env.SPIRIT : 'wolf'; // the pet that comes with Possess (`tame`). SPIRIT=none: as strong as the spell was without one
+// LEARNED=2: only the spells you'd have after beating the first 2 bosses. Heroes who joined go after it: LEARNED=3,petra.
+const [FELLED, ...TAUGHT] = (process.env.LEARNED ?? '').split(',');
+const POOL: readonly Spell[] = !process.env.LEARNED ? EVERY_SPELL : [
+  ...START_SPELLS.map((k) => k.key),
+  ...(['goblinKing', 'spiderQueen', 'lurker', 'skeletonWarrior', 'forgeGolem', 'wraith', 'mirrorWitch'] as const).slice(0, Number(FELLED)).flatMap((b) => bossLesson(b)!.spells),
+  ...TAUGHT.flatMap((h) => heroLesson(h as Found)?.spells ?? []),
+];
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
@@ -281,7 +290,7 @@ function draft(finds: boolean): Known[] {
     const has = (keys: Spell[]) => held.filter((k) => keys.includes(k.key)).length;
     const worth = (key: Spell) =>
       (HITS.includes(key) && has(HITS) < 2 ? 3 : 0) + (SAVES.includes(key) && has(SAVES) < 2 ? 3 : 0) + (triosWith(held, key).length ? 4 : pairsWith(held, key).length ? 2 : 0) + Math.random() * 3;
-    const [best] = rollSlotCards(held, finds).map((c) => [worth(c.spell), c.spell] as const).sort((x, y) => y[0] - x[0]);
+    const [best] = rollSlotCards(held, finds, EVERY_SPELL).map((c) => [worth(c.spell), c.spell] as const).sort((x, y) => y[0] - x[0]);
     held.push({ key: best[1], rank: 1 });
   }
   return held;
@@ -333,7 +342,7 @@ function gift(c: { spells: Known[]; runes: Runes }, worth: (key: Spell) => numbe
   const [up] = giftRanks(c.spells);
   if (up) c.spells.find((k) => k.key === up)!.rank++;
   else {
-    const [best] = giftSpells(c.spells).map((key) => [worth(key), key] as const).sort((x, y) => y[0] - x[0]);
+    const [best] = giftSpells(c.spells, POOL).map((key) => [worth(key), key] as const).sort((x, y) => y[0] - x[0]);
     if (!best) return false;
     const [old] = c.spells.filter((k) => giftFits(c.spells, best[1], k.key)).sort((a, b) => a.rank - b.rank);
     c.spells[c.spells.indexOf(old)] = { key: best[1], rank: old.rank };
@@ -444,7 +453,7 @@ function deepRun(p: Player) {
       c.slotPicks = 0;
       const has = (keys: Spell[]) => c.spells.filter((k) => keys.includes(k.key) || (k.with && keys.includes(k.with))).length;
       const worth = (key: Spell) => (HITS.includes(key) && has(HITS) < 2 ? 3 : 0) + (SAVES.includes(key) && has(SAVES) < 2 ? 3 : 0) + (pairsWith(c.spells, key).length ? 3 : 0) + Math.random() * 2;
-      const [best] = rollSlotCards(c.spells, p.finds).map((card) => [worth(card.spell), card.spell] as const).sort((x, y) => y[0] - x[0]);
+      const [best] = rollSlotCards(c.spells, p.finds, POOL).map((card) => [worth(card.spell), card.spell] as const).sort((x, y) => y[0] - x[0]);
       c.spells.push({ key: best[1], rank: addedRank(c.spells) });
     }
     gain(won);
@@ -586,7 +595,8 @@ if (NORMAL) {
     const inCombo = (k: Known) => [...pairsIn(c.spells), ...triosIn(c.spells)].some((x) => (x.spells as Spell[]).includes(k.key));
     const add = () => {
       while (c.slotPicks > 0) {
-        const [best] = rollSlotCards(c.spells, p.finds).map((card) => [worth(card.spell), card.spell] as const).sort((x, y) => y[0] - x[0]);
+        const [best] = rollSlotCards(c.spells, p.finds, POOL).map((card) => [worth(card.spell), card.spell] as const).sort((x, y) => y[0] - x[0]);
+        if (!best) return; // LEARNED=0: nothing to fill it with. In the game that run is over by now
         c.spells.push({ key: best[1], rank: addedRank(c.spells) });
         c.slotPicks--;
       }
@@ -602,9 +612,9 @@ if (NORMAL) {
           if (key === 'gold') gold += 5;
           continue;
         }
-        let deal = rollCards(c.spells, p.finds);
+        let deal = rollCards(c.spells, p.finds, POOL);
         // The Wizard swaps cards that offer neither a rank for a pair nor a spell worth having. Rerolls from upgrades aren't in here, for anyone.
-        for (; rerolls > 0 && !deal.some((d) => (d.kind === 'upgrade' ? inCombo(c.spells.find((k) => k.key === d.spell)!) : worth(d.spell) >= 4)); rerolls--) deal = rollCards(c.spells, p.finds);
+        for (; rerolls > 0 && !deal.some((d) => (d.kind === 'upgrade' ? inCombo(c.spells.find((k) => k.key === d.spell)!) : worth(d.spell) >= 4)); rerolls--) deal = rollCards(c.spells, p.finds, POOL);
         const spare = c.spells.filter((k) => !k.with && !inCombo(k)).sort((a, b) => a.rank - b.rank)[0];
         const swap = deal.filter((d) => d.kind === 'new').map((d) => [worth(d.spell), d.spell] as const).sort((x, y) => y[0] - x[0])[0];
         // Two pairs are enough: after that, ranks are worth more than another swap.

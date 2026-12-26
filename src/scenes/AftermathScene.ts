@@ -4,6 +4,8 @@ import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { aftermath } from '../firstWins';
 import { clearStop } from '../juice';
 import { playMusic } from '../music';
+import { bossLesson } from '../lessons';
+import { openRemembered } from '../rememberCard';
 import type { Run, Shortcut } from '../run';
 import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
@@ -11,7 +13,7 @@ import { tellStory } from '../story';
 import { LIT_WINDOWS, paintVale, VALE_NIGHT } from '../storyArt';
 import { TITLE_PX } from '../titleArt';
 
-// After your first win over a boss: the village that night, a line about what changed, and then the screen that ends the run.
+// After your first win over a boss: the village that night, a line about what changed, the spells it brings back, and then the screen that ends the run.
 // The run is paid and over before this starts (reward() in BattleScene), so closing the game here loses nothing.
 
 export type Aftermath = { run: Run; boss: BossKey; shortcut: Shortcut | null };
@@ -44,17 +46,18 @@ export class AftermathScene extends Phaser.Scene {
     play('victory');
     this.time.delayedCall(1800, () => playMusic('title'));
 
+    const end = () =>
+      openRunEnd(this, {
+        title: 'Victory!',
+        color: '#ffd166',
+        line: `Your first win over ${named(boss).replace(/^The/, 'the')}${shortcut ? `\nends the run, with a shortcut to floor ${shortcut.floor}!` : ' ends the run.'}`,
+        run,
+        depth: DEPTH_MENU,
+      });
     tellStory(this, {
       depth: DEPTH_WORDS,
       lines: [aftermath(boss)],
-      onDone: () =>
-        openRunEnd(this, {
-          title: 'Victory!',
-          color: '#ffd166',
-          line: `Your first win over ${named(boss).replace(/^The/, 'the')}${shortcut ? `\nends the run, with a shortcut to floor ${shortcut.floor}!` : ' ends the run.'}`,
-          run,
-          depth: DEPTH_MENU,
-        }),
+      onDone: () => openRemembered(this, bossLesson(boss), DEPTH_MENU, end),
     });
   }
 }

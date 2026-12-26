@@ -31,6 +31,22 @@ The run ends there, and the village is shown at night with one line (`src/firstW
 - Wraith: "The wailing has stopped. The whole village slept through the night. It's a long one."
 - Mirror Witch: "Your reflection only does what you do again. You check twice. One door left."
 
+## Spells remembered
+The opening's "last four spells anyone remembers": the others come back as bosses fall for the first time and as heroes join (`src/lessons.ts`). Approved by Matt.
+
+- Goblin King (Blink, Lightning, Gust): "With the goblins quiet, people start talking again. Between them, they remember three spells."
+- Spider Queen (Thorns): "Under her webs, the brambles are still alive. Someone remembers how to make them grow."
+- Lurker (Hex): "Now that nobody fears the dark, someone remembers how to confuse what lives in it."
+- Skeleton Warrior (Banish): "The gravedigger remembers the words that keep the dead lying down."
+- Forge Golem (Ember): "The smith finds one coal still warm, and remembers what else fire can do."
+- Wraith (Drain): "After a good night's sleep, the healer remembers a spell she had been too scared to say aloud."
+- Mirror Witch (Decoy): "Your reflection shows you one last trick: how to be in two places."
+- Bunny Girl (Flare): "The moon taught me this one. It's only borrowed, but it's bright."
+- Petra (Quake): "Hit the floor. Really hard. That's it. That's the spell."
+- Moose (Possess): "Stare until they do what you want. I do it to people all the time."
+- Nib (Swap): "My best trade. You stand there, they stand here. No refunds."
+- Fojo (Recall): "First rule of breaking in: know your way out."
+
 ## Fojo, as he joins you
 He was a thief until the wizard hired him to do it backwards: he built the dungeon's traps, which is why they don't hurt him. He never asked what they were for. Told in the maze right after a trap gets you (`src/deeds/fojo.ts`), and nothing before that may hint at him.
 

@@ -6,7 +6,7 @@ import { holdsUpTo } from './boons';
 import type { Hero } from './heroes';
 import type { Carry } from './run';
 import { mergeRunes } from './runes';
-import { Known, MAX_RANK, PairKey, pairInfo, rankText, Spell, spellInfo, SPELLS } from './spells';
+import { Known, MAX_RANK, PairKey, pairInfo, rankText, Spell, spellInfo } from './spells';
 import { askedFuse, askedTinker } from './store';
 
 // `maze` can hold {ranks 1 and 2|3 and 4|5}: read it with fusedMaze(). `up`: what ranks 3 and 5 add in the maze ('': nothing).
@@ -98,8 +98,8 @@ export function giftRanks(held: Known[]) {
 /** Whether swapping `replace` for `spell` leaves you a pair they could fuse. */
 export const giftFits = (held: Known[], spell: Spell, replace: Spell) => !!whole(held, replace) && !!nearestFusion(held.map((k) => (k.key === replace ? { key: spell, rank: k.rank } : k)));
 
-/** Without such a pair: the new spells that would make one. */
-export const giftSpells = (held: Known[]) => (nearestFusion(held) ? [] : SPELLS.map((s) => s.key).filter((s) => !held.some((k) => k.key === s || k.with === s) && held.some((k) => giftFits(held, s, k.key))));
+/** Without such a pair: the new spells of `pool` that would make one. */
+export const giftSpells = (held: Known[], pool: readonly Spell[]) => (nearestFusion(held) ? [] : pool.filter((s) => !held.some((k) => k.key === s || k.with === s) && held.some((k) => giftFits(held, s, k.key))));
 
 type Magic = Pick<Carry, 'hero' | 'spells' | 'charges' | 'runes' | 'casts' | 'well' | 'slotPicks'>;
 

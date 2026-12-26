@@ -14,6 +14,7 @@ import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from 
 import { cleanKnown, Gift, TINKER_LAST, tinkerFor, TinkerSpot, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
+import { rememberedSpells } from './remembered'; // which imports this too: only use it inside functions
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { cleanRelics, dealRelics, Relic, RelicState, takeRelic } from './relics';
 import { dropDeepRuns, entryOf, logRun } from './history';
@@ -349,7 +350,7 @@ const DRAFT_KEY = 'mm.draft';
 export const drafted = (d: Draft): Known[] => d.spells.map((key) => ({ key, rank: 1 }));
 
 const saveDraft = (d: Draft) => store.set(DRAFT_KEY, JSON.stringify(d));
-const dealDraft = (d: Draft) => (d.cards = d.spells.length < DRAFT_SPELLS ? rollSlotCards(drafted(d), findsPairs(ownedPerks())) : []);
+const dealDraft = (d: Draft) => (d.cards = d.spells.length < DRAFT_SPELLS ? rollSlotCards(drafted(d), findsPairs(ownedPerks()), rememberedSpells()) : []);
 
 /** The draft under way, or a new one. */
 export function openDraft(): Draft {
@@ -504,7 +505,10 @@ const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c,
 // Deals the cards for the next choice waiting, if there is one. Hearts and charges must be up to date, since boons depend on them.
 export function nextCards(c: Carry) {
   const pair = findsPairs(c.perks);
-  c.cards = c.slotPicks > 0 ? rollSlotCards(c.spells, pair) : c.picks > 0 ? [...boonCards(c), ...rollCards(c.spells, pair)] : [];
+  const pool = rememberedSpells();
+  const fill = c.slotPicks > 0 ? rollSlotCards(c.spells, pair, pool) : [];
+  // With no spell left to fill a slot, it waits until there is one, and doesn't hold up your level-ups.
+  c.cards = fill.length ? fill : c.picks > 0 ? [...boonCards(c), ...rollCards(c.spells, pair, pool)] : [];
 }
 
 // Swaps the cards on offer for new ones.

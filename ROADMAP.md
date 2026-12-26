@@ -837,6 +837,14 @@ Decided by Matt on 2026-12-26, to slow down how fast heroes are unlocked. Built 
   - Mirror Witch: "Your reflection only does what you do again. You check twice. One door left."
 - [x] Goes by the bosses you've beaten since your last Start over. Matt has started over, so nobody's record needs resetting
 
+## Spells are remembered over time
+Asked for by Matt on 2026-12-26. You start with Blast, Ward, Freeze and Reveal, and the other 14 come back one by one.
+- [x] First wins: Goblin King (Blink, Lightning, Gust), Spider Queen (Thorns), Lurker (Hex), Skeleton Warrior (Banish), Forge Golem (Ember), Wraith (Drain), Mirror Witch (Decoy)
+- [x] Heroes: Bunny Girl (Flare), Petra (Quake), Moose (Possess), Nib (Swap), Fojo (Recall)
+- [x] Locked spells stay hidden, and are never on offer anywhere. The practice link has them all
+- [x] Everyone starts over from nothing, once
+- [x] Matt approved the twelve lines (`docs/LORE.md`)
+
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build

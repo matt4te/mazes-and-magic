@@ -6,6 +6,7 @@ import { chooseStart } from '../startRun';
 import { play } from '../sound';
 import { Spell, spellInfo } from '../spells';
 import { makeSpriteTextures } from '../sprites';
+import { rememberedSpells } from '../remembered';
 import { bankedShards, buy, canBuy, DEFAULTS, Group, GROUPS, nextCost, ownedPerks, resetStartSpells, setStartSpell, spellChoices, startSpells, UPGRADES } from '../upgrades';
 import { DULL, frame, GOLD, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 
@@ -205,7 +206,8 @@ export class BoardScene extends Phaser.Scene {
       this.draw();
     };
     const held = startSpells();
-    const choices = spellChoices();
+    const choices = spellChoices(rememberedSpells());
+    if (!choices.length) parts.push(this.text(360, 640, 'These are the only spells\nanyone remembers, for now.', 30, '#cbbbe8', 0.5).setAlign('center'));
     const pages = Math.ceil(choices.length / PER_PAGE);
     choices.slice(this.page * PER_PAGE, (this.page + 1) * PER_PAGE).forEach((key, i) => {
       const sp = spellInfo(key);

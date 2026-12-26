@@ -38,7 +38,11 @@ export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the T
 
 export const askedTinker = practising ? params.get('tinker') : null; // &tinker: the Tinker is on every floor from 5 to 9, and you hold two pairs she can fuse; &tinker=shatter: that pair is one of them; &tinker=none: you hold no pair (src/fusion.ts)
 
-const KEEP = ['mm.sound', 'mm.music', 'mm.shake']; // how the phone is set up, not how you've played
+const FRESH_KEY = 'mm.fresh'; // which of the times everyone started over this browser has had
+const FRESH = 'spells';
+const BEFORE_KEY = 'mm.before'; // a backup code of what that erased
+
+const KEEP = ['mm.sound', 'mm.music', 'mm.shake', FRESH_KEY]; // how the phone is set up, not how you've played
 
 /** Erases everything the game has saved but those, so it's as a new player finds it. Reload the page straight after: some of it is also held in memory. */
 export function eraseAll() {
@@ -46,6 +50,26 @@ export function eraseAll() {
   // By prefix, so a key added later is erased too. Other pages of the same site keep theirs.
   for (const key of Object.keys(localStorage)) if (key.startsWith('mm.') && !KEEP.includes(key)) localStorage.removeItem(key);
 }
+
+/** Everyone starts over from nothing, once in each browser: Matt's choice, when spells began to be unlocked. `code` makes the backup code that's
+ *  kept from before (`bring back` in the restore box). True if something was erased, and then the page has to be reloaded. */
+export function startAfresh(code: () => string) {
+  if (practising || localStorage.getItem(FRESH_KEY) === FRESH) return false;
+  const played = Object.keys(localStorage).some((key) => key.startsWith('mm.') && !KEEP.includes(key));
+  if (played) {
+    let was = '';
+    try {
+      was = code();
+    } catch {
+      // What's there can't be read, so there's nothing to keep.
+    }
+    eraseAll();
+    if (was) localStorage.setItem(BEFORE_KEY, was);
+  }
+  localStorage.setItem(FRESH_KEY, FRESH);
+  return played;
+}
+export const codeFromBefore = () => localStorage.getItem(BEFORE_KEY) ?? '';
 
 const memory = new Map<string, string | null>(); // null: deleted
 

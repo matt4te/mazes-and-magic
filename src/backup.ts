@@ -11,7 +11,7 @@ import { pagePanel } from './pagePanel';
 import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
 import { readAll } from './help';
 import { cleanSeen, mergeSeen, SeenKey, seenKeys } from './seen';
-import { eraseAll, store } from './store';
+import { codeFromBefore, eraseAll, store } from './store';
 import { forgetWins } from './unlock';
 import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades';
 
@@ -23,6 +23,8 @@ const OTHERS: Mode[] = ['chilling', 'locking'];
 
 const HEAD = 'MAGIC1';
 const FORGET = 'forgetwins'; // typed in place of a code, spaces and capitals aside: goes back to before you ever won
+
+const BEFORE = 'bringback'; // the same, for the code kept from before everyone started over (startAfresh())
 
 const whole = (n: unknown) => Math.max(0, Math.floor(Number(n)) || 0);
 const parse = (text: string | null): unknown => {
@@ -174,7 +176,8 @@ export function openBackup(onClose: (restored: boolean) => void) {
       note.textContent = 'This forgets every win and all that winning opened. You keep your shards, upgrades and shortcuts. Copy your code first if you may want it back.';
       return;
     }
-    const found = readCode(theirs.value);
+    const typed = theirs.value.replace(/\s/g, '').toLowerCase();
+    const found = readCode(typed === BEFORE ? codeFromBefore() : theirs.value);
     if (!found) {
       calm();
       note.textContent = theirs.value.trim() ? 'That code isn\'t complete. Copy all of it and try again.' : 'Paste a code first.';

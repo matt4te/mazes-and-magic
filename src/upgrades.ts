@@ -155,10 +155,10 @@ export function startSpells(): Spell[] {
   return real && (tier > 1 || changed <= 1) ? (raw as Spell[]) : [...DEFAULTS];
 }
 
-/** The spells that can go into a slot. With one swap, they're the ones you don't normally start with. */
-export function spellChoices(): Spell[] {
+/** The spells that can go into a slot, of those in `pool`. With one swap, they're the ones you don't normally start with. */
+export function spellChoices(pool: readonly Spell[]): Spell[] {
   const taken = (ownedPerks().loadout ?? 0) > 1 ? startSpells() : DEFAULTS;
-  return SPELLS.map((s) => s.key).filter((k) => !taken.includes(k));
+  return pool.filter((k) => !taken.includes(k));
 }
 
 /** Puts a spell in a slot. With only one swap, any earlier change goes back to normal. */

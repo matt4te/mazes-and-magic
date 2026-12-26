@@ -11,7 +11,8 @@ import { GOLD_TEXT, Line, NOTE, openRows, Row } from './rows';
 import { Run, shardsEarned } from './run';
 import { runeInfo, runeOn } from './runes';
 import { spiritInfo } from './spirit';
-import { Known, knownOf, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
+import { rememberedSpells } from './remembered';
+import { Known, knownOf, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, GOLD, iconKey } from './ui';
 import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
 
@@ -83,7 +84,7 @@ function synergyRows(held: Known[]): Row[] {
   // A fused pair is a spell of its own by now, on the Spells tab.
   const fused = held.flatMap((k) => fusionOf(k)?.pair ?? []);
   active.push(...pairsIn(held).filter((p) => !fused.includes(p.key)).map((p): Row => ({ icons: p.spells.map(iconKey), trim: GOLD, name: p.name, color: p.text, right: p.spells.map((s) => spellInfo(s).name).join(' + '), lines: both(p) })));
-  const missing = SPELLS.map((s) => s.key).filter((key) => !knownOf(held, key));
+  const missing = rememberedSpells().filter((key) => !knownOf(held, key));
   const near = missing.flatMap((key: Spell) =>
     triosWith(held, key).map((t): Row => ({ icons: [iconKey(key)], trim: DULL, name: `Learn ${spellInfo(key).name}`, color: spellInfo(key).text, right: `${t.name} trio`, lines: [{ msg: `With ${names(t.spells.filter((s) => s !== key)).join(' and ')}, all at rank ${TRIO_RANK}`, color: GOLD_TEXT }, ...both(t)] })),
   );

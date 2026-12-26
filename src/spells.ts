@@ -186,9 +186,12 @@ function shuffle<T>(a: T[]) {
   return a;
 }
 
-// Spells you don't hold, in random order. With the Pair finder upgrade one that completes a trio always comes first, or else one that completes a pair.
-function newSpells(held: Known[], findPair: boolean) {
-  const keys = SPELLS.map((s) => s.key).filter((key) => !holds(held, key));
+/** Every spell there is. What you may be offered in a real run is rememberedSpells() (src/remembered.ts). */
+export const EVERY_SPELL: readonly Spell[] = SPELLS.map((s) => s.key);
+
+// The spells of `pool` you don't hold, in random order. With the Pair finder upgrade one that completes a trio always comes first, or else one that completes a pair.
+function newSpells(held: Known[], findPair: boolean, pool: readonly Spell[]) {
+  const keys = pool.filter((key) => !holds(held, key));
   const all = shuffle(keys);
   const trio = findPair ? all.findIndex((key) => triosWith(held, key).length > 0) : 0;
   const i = trio < 0 ? all.findIndex((key) => pairsWith(held, key).length > 0) : trio;
@@ -196,14 +199,14 @@ function newSpells(held: Known[], findPair: boolean) {
 }
 
 // Up to three different cards, with at least one upgrade and one new spell when there are any.
-export function rollCards(held: Known[], findPair = false): SpellCard[] {
+export function rollCards(held: Known[], findPair: boolean, pool: readonly Spell[]): SpellCard[] {
   const ups = shuffle(held.filter((k) => k.rank < MAX_RANK).map((k): SpellCard => ({ kind: 'upgrade', spell: k.key })));
-  const news = newSpells(held, findPair).map((spell): SpellCard => ({ kind: 'new', spell }));
+  const news = newSpells(held, findPair, pool).map((spell): SpellCard => ({ kind: 'new', spell }));
   const sure = [...ups.splice(0, 1), ...news.splice(0, 1)];
   return shuffle([...sure, ...shuffle([...ups, ...news])].slice(0, 3));
 }
 
-// Three new spells to fill a slot a boss opened.
-export function rollSlotCards(held: Known[], findPair = false): SpellCard[] {
-  return shuffle(newSpells(held, findPair).slice(0, 3).map((spell): SpellCard => ({ kind: 'add', spell })));
+// Up to three new spells to fill a slot a boss opened.
+export function rollSlotCards(held: Known[], findPair: boolean, pool: readonly Spell[]): SpellCard[] {
+  return shuffle(newSpells(held, findPair, pool).slice(0, 3).map((spell): SpellCard => ({ kind: 'add', spell })));
 }

@@ -20,6 +20,8 @@ import { quitToTitle } from '../practice';
 import { practising } from '../store';
 import { modeInfo } from '../difficulty';
 import { firstWinOn } from '../firstWins';
+import { heroLesson } from '../lessons';
+import { openRemembered } from '../rememberCard';
 import { openRunEnd } from '../runEnd';
 import type { Aftermath } from './AftermathScene';
 import { fusionInfo, lookOf } from '../fusion';
@@ -1495,7 +1497,7 @@ export class BattleScene extends Phaser.Scene {
     this.pauseMenu.setVisible(false);
     introduce(this, who, DEPTH_MENU, () => {
       noteIntroduced(who);
-      go();
+      openRemembered(this, heroLesson(who), DEPTH_MENU, go);
     });
   }
 

@@ -11,6 +11,7 @@ import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS, fusedMaze, TINKER_RANK } from './fusion';
 import { deedHeroes, firstHeroes, heroInfo } from './heroes';
 import { DEEP_RUNES, RUNES } from './runes';
+import { heroTaught } from './remembered';
 import { MAX_RANK, pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { knows, KnowKey, metAnyBoss, metFuser, seenAny } from './seen';
@@ -116,7 +117,9 @@ export const HELP: HelpSection[] = [
         name: 'How spells work',
         icon: 'orb',
         lines: () => [
-          { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and find the rest by leveling up. Glowing orbs charge one at random, most often one that\'s empty. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
+          { icon: { sprite: 'orb' }, label: 'Spells', color: '#c77dff', text: 'You start with 4 and can swap them for others by leveling up. Glowing orbs charge one at random, most often one that\'s empty. Tap a spell to use it. "Your build" in the pause menu says what each does.' },
+          { icon: { sprite: 'book' }, when: metAnyBoss, label: 'Forgotten spells', color: '#ffd166', text: 'The first time you beat a boss, someone may remember a spell. From then on it can turn up on your cards.' },
+          { icon: { sprite: 'book' }, when: heroTaught, label: 'Taught by heroes', color: '#ffd166', text: 'Some heroes teach you a spell as they join.' },
         ],
       },
       {

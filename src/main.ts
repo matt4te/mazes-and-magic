@@ -28,7 +28,8 @@ import { STAND } from './introduce';
 import { showPracticeLabel, practiceRun } from './practice';
 import { floorScene } from './relics';
 import type { Spell } from './spells';
-import { practising } from './store';
+import { practising, startAfresh } from './store';
+import { makeCode } from './backup';
 import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
 import { soundOn } from './sound';
@@ -39,6 +40,10 @@ initAudio(() => soundOn() || musicOn());
 initMusic();
 
 await loadFonts();
+if (startAfresh(makeCode)) {
+  location.reload(); // some of what was erased is held in memory by now
+  await new Promise(() => {});
+}
 resetHeroes();
 settleOrder();
 startHelp();
