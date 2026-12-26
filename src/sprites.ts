@@ -85,7 +85,7 @@ export const SPRITES: Record<string, SpriteDef> = {
   // Drawn side-on facing right; MazeScene flips her when she heads west.
   broomRider: {
     finish: 'outline',
-    palette: { n: '#6469b8', N: '#9aa2f0', r: '#e0506a', R: '#ff9aa8', y: '#f0c04a', Y: '#fff0a8', b: '#7a4a38', B: '#b87850', s: '#fbdcc4', e: '#b3283c', t: '#a8703e', T: '#d9a066', k: '#8a5a38' },
+    palette: { n: '#6469b8', N: '#9aa2f0', r: '#e0506a', R: '#ff9aa8', y: '#f0c04a', Y: '#fff0a8', b: '#7a4a38', B: '#b87850', s: '#fbdcc4', e: '#2f7de0', t: '#a8703e', T: '#d9a066', k: '#8a5a38' },
     rows: [
       '....NNn.........',
       '...NNnnn........',
