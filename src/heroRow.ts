@@ -35,6 +35,7 @@ export class HeroRow {
   private strip: Phaser.GameObjects.Container; // every page, side by side
   private dots: Phaser.GameObjects.Arc[] = [];
   private star?: Phaser.GameObjects.Star;
+  private marker?: { page: number; img: Phaser.GameObjects.Image }; // on a dot
   private drag?: { pointer: Phaser.Input.Pointer; from: number; far: number };
   private chosen: Hero;
 
@@ -67,6 +68,17 @@ export class HeroRow {
   /** Where to put a badge on this hero's portrait: its top left corner (the star has the other). It moves with the portrait and is never dimmed. */
   badge(h: Hero) {
     return this.portraits.get(h)?.badge;
+  }
+
+  /** Puts a small picture by the dot of the page this hero is on, for as long as another page is open. */
+  flag(h: Hero, texture: string) {
+    const page = this.pageOf(h);
+    const dot = this.dots[page];
+    if (!dot) return;
+    const img = this.scene.add.image(dot.x + 13, dot.y - 9, texture).setScale(1.7).setDepth(dot.depth + 1);
+    this.marker = { page, img };
+    if (dot.alpha < 1) this.scene.tweens.add({ targets: img.setAlpha(0), alpha: 1, delay: ROOM_AT_MS, duration: ROOM_MS }); // the dots are only just appearing
+    this.markDots();
   }
 
   /** Lights up this hero's portrait, on whichever page it is. */
@@ -149,6 +161,7 @@ export class HeroRow {
   private markDots() {
     const gold = this.pageOf(this.chosen);
     this.dots.forEach((dot, i) => dot.setFillStyle(i === gold ? 0xffd166 : i === this.open ? 0xe9d8ff : DULL).setRadius(i === this.open ? 10 : 7));
+    this.marker?.img.setVisible(this.marker.page !== this.open);
   }
 
   private turn(page: number) {

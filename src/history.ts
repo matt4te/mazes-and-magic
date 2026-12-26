@@ -26,6 +26,7 @@ export type Entry = {
   level: number; // yours
   gold: number; // left over
   shards: number;
+  bonus?: number; // the share of them on top, if the hero had the shard bonus
   perks: Perks;
   spells: Known[];
   runes: Runes;
@@ -51,6 +52,7 @@ export const entryOf = (c: Ended, end: End, shards: number, hero: string): Entry
   level: c.playerLevel,
   gold: c.gold,
   shards,
+  ...(c.bonus ? { bonus: c.bonus } : {}),
   perks: c.perks,
   spells: c.spells,
   runes: c.runes,
@@ -184,7 +186,7 @@ export function logText(runs: Entry[]) {
       e.end.how === 'died' ? `died: ${e.end.by}` : e.end.how === 'won' ? 'WON' : 'abandoned',
       ...(log.partial ? [`partial: counted from floor ${log.partial}`] : []),
       `level ${e.level}, ${s(log.ms)}s, ${log.swipes} swipes, replays ${log.replays}`,
-      `gold +${log.gold}, ${e.gold} left, shards ${e.shards}`,
+      `gold +${log.gold}, ${e.gold} left, shards ${e.shards}${e.bonus ? ` with a ${e.bonus * 100}% bonus` : ''}`,
       `spells: ${e.spells.map((k) => `${k.key}${k.with ? `+${k.with}` : ''} ${k.rank}`).join(', ')}`,
       `runes: ${pairs(e.runes)}`,
       `boons: ${pairs(e.boons)}`,

@@ -113,7 +113,7 @@ function runRows(run: Run, wind: boolean): Row[] {
     right: `Level ${run.playerLevel}`,
     lines: [
       { msg: `${run.xp} of ${xpNeeded(run.playerLevel)} XP to level ${run.playerLevel + 1}`, color: MAZE },
-      { msg: `${shards} shard${shards === 1 ? '' : 's'} earned, paid when the run ends`, color: '#9be8ff' },
+      { msg: `${shards} shard${shards === 1 ? '' : 's'} earned${run.bonus ? `, with the ${run.bonus * 100}% bonus` : ''}, paid when the run ends`, color: '#9be8ff' },
       { msg: `Difficulty: ${modeInfo(run.mode).name}`, color: modeInfo(run.mode).text },
       ...(left.length ? [{ msg: left.join(' · '), color: GOLD_TEXT }] : []),
       ...(run.seed.floor === run.level ? [{ msg: `Seed of this floor: ${run.seed.n}`, color: NOTE }] : []),

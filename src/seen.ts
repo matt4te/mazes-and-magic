@@ -20,7 +20,7 @@ import { ownedPerks, UpgradeKey } from './upgrades';
 import { PrizeKey, PRIZES } from './vault';
 
 const WARES = ['scroll', 'brew', 'watch', 'kit'] as const; // what the trader doesn't have from the start
-const THINGS = ['fork', 'boon', 'hoard'] as const;
+const THINGS = ['fork', 'boon', 'hoard', 'bonus'] as const;
 
 /** What this file keeps. */
 export type SeenKey =

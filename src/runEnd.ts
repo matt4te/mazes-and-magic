@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { modeInfo } from './difficulty';
 import { entryOf } from './history';
 import { openDetails } from './historyPage';
-import { Carry, SHARDS_BET, shardRates, shardsBase, shardsEarned } from './run';
+import { Carry, SHARDS_BET, shardRates, shardsBase, shardsEarned, shardsPlain } from './run';
 import { practiceRun, quitToTitle } from './practice';
 import { floorScene } from './relics';
 import { practising } from './store';
@@ -66,10 +66,11 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   const extra: (readonly [string, number])[] = [
     ...(run.bets ? [[`Bets won: ${run.bets}`, run.bets * SHARDS_BET] as const] : []),
     ...(run.hoards ? [[`Shards from vaults`, run.hoards * VAULT_SHARDS] as const] : []),
-    ...(shards !== 1 ? [[`${name}: ${shards} times the shards`, earned - shardsBase(run)] as const] : []),
+    ...(shards !== 1 ? [[`${name}: ${shards} times the shards`, shardsPlain(run) - shardsBase(run)] as const] : []),
+    ...(run.bonus ? [[`Shard bonus: +${run.bonus * 100}%`, earned - shardsPlain(run)] as const] : []),
   ];
-  const rowY = (i: number) => [495 + i * 55, 480 + i * 45, 469 + i * 36, 470 + i * 31][extra.length];
-  const full = extra.length > 2; // five rows need all the room there is
+  const rowY = (i: number) => [495 + i * 55, 480 + i * 45, 469 + i * 36, 470 + i * 31, 472 + i * 26][extra.length];
+  const full = extra.length > 2; // five or six rows need all the room there is
   const total = text(375, 676, String(bank - earned), 48, SHARD_TEXT, 0).setFontStyle('bold');
   const gem = scene.add.image(335, 676, 'shard').setScale(3.6);
   const menu = scene.add

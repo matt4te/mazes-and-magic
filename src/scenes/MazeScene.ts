@@ -653,6 +653,7 @@ export class MazeScene extends Phaser.Scene {
   private heroesMet: Found[] = []; // on this run
   private arrivals: { msg: string; color: string }[] = []; // to read as the floor starts
   private hoards = 0;
+  private bonus = 0;
   private treasure!: TreasureSpot; // whether the treasure goblin is on this floor
   private champion!: ChampionSpot; // the floor this zone's champion is on
   private championMet = false;
@@ -888,6 +889,7 @@ export class MazeScene extends Phaser.Scene {
     this.curse = data.curse && !this.lifted ? { ...data.curse } : null;
     this.curseUi = undefined;
     this.hoards = data.hoards ?? 0;
+    this.bonus = data.bonus ?? 0;
     this.vault = this.bearer = this.keyDrop = null;
     this.vaultX = this.vaultY = -1;
     this.vaultSeen = marksAll(this.perks);
@@ -1060,6 +1062,7 @@ export class MazeScene extends Phaser.Scene {
       chest: { ...this.chestSpot },
       curse: this.curse && { ...this.curse },
       hoards: this.hoards,
+      bonus: this.bonus,
       friend: { ...this.friendSpot },
       heroesMet: [...this.heroesMet],
       hero: this.hero,

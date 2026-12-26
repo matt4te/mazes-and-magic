@@ -805,13 +805,14 @@ From Matt's run logs, once he had played with the perks. Lil' Witch, Bunny Girl,
 Asked for by Matt on 2026-12-26.
 
 Portraits in pages of four
-- [ ] Swipe the portraits sideways, or tap the dots under them. The main page always has the Wizard, Lil' Witch and the two newest unlocks; older ones follow on the next pages, newest first
-- [ ] Newcomers always walk in on the main page. Dots only count pages you can fill, so they hint at nobody
-- [ ] Save the order heroes joined in, in the backup code too. Today only `mm.welcomed` has it, and the code doesn't keep that
+- [x] Swipe the portraits sideways, or tap the dots under them. The main page always has the Wizard, Lil' Witch and the two newest unlocks; older ones follow on the next pages, newest first
+- [x] Newcomers always walk in on the main page. Dots only count pages with heroes, so they hint at nobody
+- [x] The order heroes joined in is saved, and in the backup code
 
 Shard bonus for one hero
-- [ ] One hero on the title screen pays extra shards for a run, more likely one you've played less lately (proposed: +50%, from the last 20 runs in the log, never the same hero twice in a row)
-- [ ] It stays until a run that cleared at least 3 floors ends, so neither a reload nor giving up at once rolls a new one. The run keeps its bonus from the start
+- [x] One hero on the title screen pays 50% more shards for a run, more likely one you've played less in your last 20 runs, and never the same one twice in a row. Not in the Waking Dark
+- [x] It stays until a run that cleared at least 3 floors ends, so neither a reload nor giving up at once rolls a new one
+- [x] A small shard by a page's dot when the bonus hero is on another page
 
 Four more heroes
 - [ ] Latch, a chest with teeth and feet. Takes both prizes from a cursed chest, with its curse. Joins after you outlast 3 curses: the next chest you find stands up
