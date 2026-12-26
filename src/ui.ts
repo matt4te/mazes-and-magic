@@ -130,9 +130,10 @@ export function storyBox(scene: Phaser.Scene, depth: number) {
   return { box, words, hint };
 }
 
-/** Skip, in the top right corner. */
-export function skipButton(scene: Phaser.Scene, depth: number, onTap: () => void) {
+/** Skip, in the top right corner. Returns what it's made of, for a scene that goes on after it. */
+export function skipButton(scene: Phaser.Scene, depth: number, onTap: (p: Phaser.Input.Pointer) => void) {
   const skip = frame(scene, 626, 60, 156, 80, VIOLET, STONE).press().setDepth(depth).setScrollFactor(0);
-  scene.add.text(626, 60, 'Skip', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '40px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(depth).setScrollFactor(0);
+  const label = scene.add.text(626, 60, 'Skip', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '40px', color: '#e9d8ff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(depth).setScrollFactor(0);
   skip.on('pointerup', onTap);
+  return [skip, label];
 }
