@@ -1,5 +1,6 @@
 // The Runesmith's menu: pick one of his runes, then the spell it's carved on. It only asks: the scene pays and carves.
 import Phaser from 'phaser';
+import { halfTag, HalfPrice } from './bargain';
 import { lookOf } from './fusion';
 import { deepens, isDeep, RuneKey, runeInfo, Runes, runeTargets } from './runes';
 import { play } from './sound';
@@ -10,6 +11,7 @@ import { noteSeen } from './seen';
 type Options = {
   offers: RuneKey[];
   price: number; // 0: a gift from a vault, not from him
+  half?: () => HalfPrice; // Nib's, if this is a sale
   gold: number;
   held: Known[];
   runes: Runes;
@@ -62,7 +64,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
       frame(scene, 360, 655, 660, 1040, 0xff8a3c, PANEL).setInteractive(),
       scene.add.image(140, 244, gift ? 'vaultOpen' : 'smith').setScale(8),
       scene.add.text(230, 206, gift ? 'A free rune' : 'The Runesmith', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '46px', color: '#ffb066', fontStyle: 'bold' }).setOrigin(0, 0.5),
-      ...(gift ? [] : [scene.add.image(250, 270, 'coin').setScale(3), text(284, 270, `${gold}`, 34, '#ffd166', true)]),
+      ...(gift ? [] : [scene.add.image(250, 270, 'coin').setScale(3), text(284, 270, `${gold}`, 34, '#ffd166', true), ...halfTag(scene, 672, 270, opts.half?.())]),
       gift ? text(230, 278, say, 25, color).setWordWrapWidth(440) : text(360, 346, say, 27, color).setOrigin(0.5).setAlign('center').setWordWrapWidth(610),
     ];
     view = scene.add.container(0, 0, [...base, ...parts]).setDepth(opts.depth);

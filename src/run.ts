@@ -84,6 +84,7 @@ export type Carry = {
   deeds: DeedSpot; // what this floor has added to the lifetime counts (src/deeds.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
   dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet
+  halvedOn: number; // the floor Nib last got his half price on. 0: not yet
   start: number; // the floor this run began on: 1, or later by a shortcut
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
@@ -322,6 +323,7 @@ export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()
     deeds: deedsOn(from?.floor ?? 1),
     hero,
     dodged: 0,
+    halvedOn: 0,
     start: from?.floor ?? 1,
     mode,
     deep: false,
@@ -635,6 +637,7 @@ export function loadRun(deep = false): Run | null {
       deeds: deedsOn(level, r.deeds),
       hero: playable(r.hero!),
       dodged: r.dodged,
+      halvedOn: r.halvedOn ?? 0,
       start: r.start ?? 1,
       mode,
       deep,

@@ -2,6 +2,7 @@
 // Each hero has a file in src/deeds/. When they may join is in src/heroes.ts, how they do in MazeScene (callHero()) and src/introduce.ts.
 // Nothing in the game may show these counts, or hint that anything is being counted.
 import { foggy } from './deeds/foggy';
+import { nib } from './deeds/nib';
 import type { DeedInfo } from './deeds/hero';
 import { sasha } from './deeds/sasha';
 import { askedJoin, practising, store } from './store';
@@ -11,6 +12,7 @@ import { askedJoin, practising, store } from './store';
 const INFO = {
   foggy,
   sasha,
+  nib,
 } satisfies Record<string, DeedInfo>;
 
 export type DeedHero = keyof typeof INFO; // also the key of their sprite

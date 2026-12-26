@@ -27,3 +27,11 @@ He was a thief until the wizard hired him to do it backwards: he built the dunge
 2. "Foggy. I used to break into places. Then a wizard paid me to make one nobody could break into. Good gold. I never asked what for."
 3. "I went home and slept till morning. Morning never came."
 4. "So I'm taking my traps back. They won't hurt me. You, they like. Let me go first."
+
+## Nib, as he joins
+Four boxes, after he has dropped his sack (`src/deeds/nib.ts`). He sold things at the morning market, so when the dawn went, so did his stall. The treasure goblins you still meet are his cousins.
+
+1. "You again? Stop. Stop! I can't run another step."
+2. "Name's Nib. I had a market stall. Open every morning, until somebody stole the morning."
+3. "So I hid down here with my gold. But everyone who comes down sees a goblin with a sack, and gives chase. I haven't sat down since."
+4. "My cousins can have the sack. You get the morning back, and I'll do the haggling."

@@ -31,6 +31,8 @@ import { PrizeKey, prizeInfo, VAULT_GOLD, VAULT_SHARDS, vaultFor, vaultLeft, vau
 import { openVault } from '../vaultMenu';
 import { chestFor, ChestPrize, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, dealStolen, DIM, DIM_XP, fits, floorsLeft, isCursed, LOUD, LOUD_GOLD, PURSE, PURSE_TORCH, RANKS, WOUND_KILLS } from '../chest';
 import { openChest, prizeRow } from '../chestMenu';
+import { halfTag, HalfPrice } from '../bargain';
+import { halved } from '../deeds/nib';
 import { ARENA_HEARTS, arenaSpells } from '../arena';
 import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
@@ -628,6 +630,8 @@ export class MazeScene extends Phaser.Scene {
   private hero!: Hero; // who this run belongs to
   private petra = false; // it's her, and she has rules of her own
   private moose = false; // it's him, and rats are terrified
+  private halvedOn = 0; // the floor Nib last got his half price on
+  private halfTag: Phaser.GameObjects.GameObject[] = []; // in the trader's shop
   private dodged = 0; // the zone the Broom Rider last dodged a hit in
   private dodgeIcon?: Phaser.GameObjects.Image; // or Gibbz's shell
   private shellReady = false; // Gibbz's shell will still take a hit on this floor
@@ -685,7 +689,7 @@ export class MazeScene extends Phaser.Scene {
   private specialsSeen = false; // you've opened that tab on this floor, so it stops flashing
   private shopTabs?: Phaser.GameObjects.Container; // none until he has specials
   private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
-  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; desc: Phaser.GameObjects.Text; price: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
+  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; desc: Phaser.GameObjects.Text; price: Phaser.GameObjects.Text; usual: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
   private shopSpells: Phaser.GameObjects.Container | null = null; // choosing the spell for an orb used in the shop
   private ox = 0;
   private oy = 0;
@@ -882,6 +886,8 @@ export class MazeScene extends Phaser.Scene {
     this.trapproof = this.hero === 'foggy';
     this.foiled = new Set();
     this.dodged = data.dodged ?? 0;
+    this.halvedOn = data.halvedOn ?? 0;
+    this.halfTag = [];
     this.dodgeIcon = undefined;
     this.freeFirst = this.hero === 'moonGirl';
     this.befriends = this.hero === 'wick';
@@ -1085,6 +1091,7 @@ export class MazeScene extends Phaser.Scene {
       deeds: deedsOn(this.level, this.deedSpot),
       hero: this.hero,
       dodged: this.dodged,
+      halvedOn: this.halvedOn,
       start: this.startFloor,
       mode: this.mode,
       deep: this.deep,
@@ -2535,7 +2542,7 @@ export class MazeScene extends Phaser.Scene {
     if (seen) this.treasureLost = 0;
     if (e.frozen > 0 || e.stunned > 0 || e.banished) return;
     if (seen && !e.hunt && e.hexed <= 0) {
-      this.floatText(e.img.x, e.img.y, '!', '#ffd166');
+      this.floatText(e.img.x, e.img.y, this.hero === 'nib' ? 'Cousin!' : '!', '#ffd166'); // which doesn't slow him down
       play('cackle');
       e.wait = TREASURE_START_MS;
       e.hunt = this.quarry();
@@ -7989,8 +7996,9 @@ export class MazeScene extends Phaser.Scene {
       const usable = it.key === 'orb' || it.key === 'heart';
       const buy = this.makeButton(usable ? 66 : special ? 216 : 153, 0, usable ? 96 : special ? 140 : 266, h - 28, 'Buy', 25, () => this.buy(it.key));
       const use = usable ? this.makeButton(204, 0, 164, h - 28, 'Use now', 25, () => (it.key === 'orb' ? this.pickShopSpell() : this.healNow())) : undefined;
-      const row = this.add.container(360, top + i * gap, [bg, icon, name, desc, price, c, buy, ...(use ? [use] : [])]);
-      this.shopRows.set(it.key, { row, desc, price, buy, use });
+      const usual = this.add.text(0, 37, '', { fontFamily: READ_FONT, fontSize: '23px', color: '#8f7cb3' }).setOrigin(0, 0.5);
+      const row = this.add.container(360, top + i * gap, [bg, icon, name, desc, price, usual, c, buy, ...(use ? [use] : [])]);
+      this.shopRows.set(it.key, { row, desc, price, usual, buy, use });
       return row;
     });
     if (tabbed) this.shopTabs = this.add.container(0, 0, [this.makeButton(211, 410, 286, 64, 'Goods', 27, () => this.showTab('goods')), this.makeButton(509, 410, 286, 64, 'Specials', 27, () => this.showTab('specials'))]);
@@ -8049,34 +8057,62 @@ export class MazeScene extends Phaser.Scene {
   private refreshShop(msg: string, color: string) {
     this.shopGold.setText(`${this.gold}   ·   Bag ${this.bag.length}/${this.bagSize}`);
     this.shopMsg.setText(msg).setColor(color);
+    for (const o of this.halfTag) o.destroy();
+    this.halfTag = halfTag(this, 672, 189, this.halfPrice());
+    this.shopMenu.add(this.halfTag);
     for (const it of this.wares()) {
       const room = isSpecial(it.key) ? !this.hasSpecial(it.key) : it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
-      const { desc, price, buy, use } = this.shopRows.get(it.key)!;
+      const { desc, price, usual, buy, use } = this.shopRows.get(it.key)!;
       desc.setText(it.desc); // a refill's goes by the hearts you're missing
-      price.setText(`${it.price}`).setColor(this.under('purse') ? '#ff8a80' : '#ffd166'); // a curse can change it on the way
+      const less = it.price < it.usual;
+      price.setText(`${it.price}`).setColor(less ? heroInfo(this.hero).text : this.under('purse') ? '#ff8a80' : '#ffd166'); // a curse can change it on the way
+      usual.setText(less ? `usually ${it.usual}` : '').setX(price.x + price.width + 10);
       const rich = this.gold >= it.price;
       buy.setAlpha(rich && room ? 1 : 0.45);
       use?.setAlpha(rich && (it.key === 'heart' ? this.hearts < this.maxHearts : !this.spellsFull()) ? 1 : 0.45);
     }
   }
 
-  // What anyone asks you for something: more, with a Marked purse. Every price goes through here once.
+  // What anyone asks you for something: more, with a Marked purse, and half for the first thing Nib buys on a floor. Every price goes through here once.
   private cost(price: number) {
+    return this.forNib(this.usual(price));
+  }
+
+  // Without Nib's half price: what it says beside it.
+  private usual(price: number) {
     return price * (this.under('purse') ? PURSE : 1);
+  }
+
+  private forNib(price: number) {
+    return this.halfPrice() === 'ready' ? halved(price) : price;
+  }
+
+  private halfPrice(): HalfPrice {
+    return this.hero !== 'nib' ? undefined : this.halvedOn === this.level ? 'used' : 'ready';
+  }
+
+  // Call it as gold is paid. True if that used up the half price. It's saved or undone together with the purchase: see sellRare().
+  private useHalfPrice(price: number) {
+    if (price <= 0 || this.halfPrice() !== 'ready') return false;
+    this.halvedOn = this.level;
+    return true;
   }
 
   // The rest of what he sells.
   private rares() {
-    return [SCROLL, ...SPECIALS].map((w) => ({ ...w, price: this.cost(w.price) }));
+    return [SCROLL, ...SPECIALS].map((w) => ({ ...w, price: this.cost(w.price), usual: this.usual(w.price) }));
   }
 
   // Everyday items, at this depth's prices.
   private goods() {
     const zone = Math.floor((this.level - 1) / ZONE_FLOORS);
-    return ITEMS.map((i) => ({ ...i, desc: i.key === 'heart' ? this.refillText() : i.desc, price: this.cost(i.price + Math.round(i.rise * zone)) }));
+    return ITEMS.map((i) => {
+      const price = i.price + Math.round(i.rise * zone);
+      return { ...i, desc: i.key === 'heart' ? this.refillText() : i.desc, price: this.cost(price), usual: this.usual(price) };
+    });
   }
 
-  private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
+  private wares(): { key: Ware; name: string; price: number; usual: number; text: string; desc: string }[] {
     return [...this.goods(), ...this.rares().filter(({ key }) => (key === 'scroll' ? this.perks.trade : this.level >= SPECIALS_FROM))];
   }
 
@@ -8194,12 +8230,13 @@ export class MazeScene extends Phaser.Scene {
         const all = [...this.goods(), ...this.rares()];
         return keys.map((key) => {
           const ware = all.find((w) => w.key === key)!;
-          return { ...ware, key, desc: key === 'heart' ? heartsText(this.refillNow()) : ware.desc, price: Math.ceil(ware.price / 2), usual: ware.price };
+          return { ...ware, key, desc: key === 'heart' ? heartsText(this.refillNow()) : ware.desc, price: this.forNib(Math.ceil(ware.usual / 2)) };
         });
       },
       special: () => this.specialOf(rare),
       spells: () => this.spells,
       hero: this.hero,
+      half: () => this.halfPrice(),
       sold: (key) => this.bargains.includes(key),
       gold: () => this.gold,
       depth: DEPTH_MENU,
@@ -8223,16 +8260,17 @@ export class MazeScene extends Phaser.Scene {
     const sold = this.isSpent(rare);
     if (rare === 'relic') {
       const no = this.curse ? `One curse at a time: ${floorsLeft(this.curse.left)}` : this.stolen || sold ? undefined : 'You already have every relic';
-      return { key: rare, sold, no, price: this.cost(RELIC_PRICE), deal: this.stolen ?? undefined };
+      return { key: rare, sold, no, price: this.cost(RELIC_PRICE), usual: this.usual(RELIC_PRICE), deal: this.stolen ?? undefined };
     }
-    if (rare === 'sack') return { key: rare, sold, price: this.cost(MYSTERY_PRICE) };
+    if (rare === 'sack') return { key: rare, sold, price: this.cost(MYSTERY_PRICE), usual: this.usual(MYSTERY_PRICE) };
     const no = this.spells.every((k) => k.rank >= MAX_RANK) ? 'Your spells are all at the top rank' : this.hearts <= 1 ? 'He won\'t take your last heart' : undefined;
-    return { key: rare, sold, no, price: 0 };
+    return { key: rare, sold, no, price: 0, usual: 0 };
   }
 
   // Unlike the bargains, the specials go into the save at once, with what they cost, so a reload can't take back a catch.
   private sellRare(rare: Rare, price: number, what: string) {
-    this.pay(price);
+    // Only the half price this purchase used is saved with it. One used on the trader's goods is undone by a reload, like those are.
+    if (this.pay(price)) this.saved.halvedOn = this.level;
     this.saved.gold = Math.max(0, this.saved.gold - price);
     this.strange.spent = [...(this.strange.spent ?? []), rare];
     this.saved.strange = { ...this.strange };
@@ -8394,10 +8432,13 @@ export class MazeScene extends Phaser.Scene {
     return false;
   }
 
+  // True if it was at Nib's half price.
   private pay(price: number) {
+    const half = this.useHalfPrice(price);
     this.gold -= price;
     play('gold');
     this.updateGold();
+    return half;
   }
 
   // Bought and used in one go. Like the rest of the shop it isn't saved: a reload brings back the gold instead.
@@ -8593,11 +8634,13 @@ export class MazeScene extends Phaser.Scene {
     this.closeSmith = openSmith(this, {
       offers,
       price,
+      half: () => this.halfPrice(),
       gold: this.gold,
       held: this.spells,
       runes: this.carved,
       depth: DEPTH_MENU,
       onBuy: (rune, on) => {
+        this.useHalfPrice(price);
         this.gold -= price;
         this.updateGold();
         this.smithDone = true;

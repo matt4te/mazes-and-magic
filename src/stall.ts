@@ -1,6 +1,7 @@
 // The menu of a stall at the goblin market: its own special, with a catch, and the bargains every stall has. It only asks: the
 // scene pays and hands things over.
 import Phaser from 'phaser';
+import { halfTag, HalfPrice } from './bargain';
 import { Curse, curseInfo } from './chest';
 import { gainText, lookOf } from './fusion';
 import type { Hero } from './heroes';
@@ -12,14 +13,15 @@ import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '
 import { noteSeen } from './seen';
 
 type Bargained = { key: Bargain; name: string; desc: string; text: string; price: number; usual: number }; // usual: what the trader would ask
-/** `no`: why you can't have it. `price`: 0 when it costs a heart. `deal`: the stolen relic. */
-export type Special = { key: Rare; sold: boolean; no?: string; price: number; deal?: { relic: Relic; curse: Curse } };
+/** `no`: why you can't have it. `price`: 0 when it costs a heart. `usual`: without Nib's half price. `deal`: the stolen relic. */
+export type Special = { key: Rare; sold: boolean; no?: string; price: number; usual: number; deal?: { relic: Relic; curse: Curse } };
 
 type Options = {
   wares: () => Bargained[]; // asked again after each purchase, since a curse can change the prices
   special: () => Special;
   spells: () => Known[];
   hero: Hero;
+  half: () => HalfPrice; // Nib's
   sold: (key: Bargain) => boolean;
   gold: () => number;
   depth: number;
@@ -33,7 +35,7 @@ const NO = '#ff8a80';
 const TRIM = 0x6abf4b;
 
 /** Returns a function that closes it. */
-export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, sold, gold, depth, onBuy, onSpecial, onClose }: Options) {
+export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, half, sold, gold, depth, onBuy, onSpecial, onClose }: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   const text = (x: number, y: number, msg: string, size: number, color: string, bold = false) =>
     scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0, 0.5);
@@ -68,6 +70,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
         text(220, 162, 'Goblin stall', 46, '#a5f58c').setFontFamily(PIXEL_FONT).setLetterSpacing(1),
         scene.add.image(240, 222, 'coin').setScale(3),
         text(274, 222, `${gold()}`, 34, '#ffd166', true),
+        ...halfTag(scene, 672, 222, half()),
         text(360, 292, say, 27, color).setOrigin(0.5).setAlign('center').setWordWrapWidth(600),
         ...parts,
       ])
@@ -93,6 +96,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
     return [...parts, ...cost, ...buy];
   };
   const priceTag = (y: number, price: number) => [scene.add.image(192, y, 'coin').setScale(2.4), text(216, y, `${price}`, 32, gold() >= price ? '#ffd166' : NO, true)];
+  const usually = (x: number, y: number, usual: number) => text(x, y, `usually ${usual}`, 23, '#8f7cb3');
 
   const LOOK: Record<Rare, { icon: string; name: string; color: string; desc: string; act: string }> = {
     relic: { icon: 'chestShut', name: 'Stolen relic', color: '#c4a8ff', desc: 'It comes with a curse', act: 'Look' },
@@ -103,7 +107,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
   const show = (say: string, color: string) => {
     const own = special();
     noteSeen(`rare:${own.key}`, ...wares().flatMap(({ key }) => (key === 'heart' || key === 'shield' ? [] : [`ware:${key}` as const])));
-    const { key, deal, no, price } = own;
+    const { key, deal, no, price, usual } = own;
     const look = LOOK[key];
     const poor = gold() < price;
     const relic = deal && relicInfo(deal.relic);
@@ -124,7 +128,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
         else if (poor) refuse(`You need ${price - gold()} more gold`);
         else show(onSpecial(), look.color);
       },
-      cost: key === 'blood' ? [scene.add.image(192, 488, 'heart').setScale(2.2), text(216, 488, '1 heart', 28, '#ff8a9a', true)] : priceTag(488, price),
+      cost: key === 'blood' ? [scene.add.image(192, 488, 'heart').setScale(2.2), text(216, 488, '1 heart', 28, '#ff8a9a', true)] : [...priceTag(488, price), ...(price < usual ? [usually(262, 488, usual)] : [])],
     });
     const rows = wares().flatMap((ware, i) => {
       const y = 630 + i * 156;
@@ -143,7 +147,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
           if (done) show(say, ware.text);
           else refuse(say);
         },
-        cost: [...priceTag(y + 48, ware.price), text(262, y + 48, `usually ${ware.usual}`, 23, '#8f7cb3')],
+        cost: [...priceTag(y + 48, ware.price), usually(262, y + 48, ware.usual)],
       });
     });
     page(say, color, [text(64, 347, 'Only at this stall', 25, '#ffd166'), ...top, text(64, 536, 'At every stall, half price', 25, '#a5f58c'), ...rows, ...button(1092, 'Leave', false, close)]);
@@ -151,7 +155,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
 
   // The relic and its curse, side by side, before you pay.
   const showRelic = (note?: string) => {
-    const { deal, price } = special();
+    const { deal, price, usual } = special();
     const relic = relicInfo(deal!.relic);
     const curse = curseInfo(deal!.curse);
     noteSeen(`relic:${deal!.relic}`, `curse:${deal!.curse}`);
@@ -176,6 +180,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
       text(190, 786, curse.good, 26, '#7ff0bf').setOrigin(0, 0).setWordWrapWidth(450),
       scene.add.image(330, 970, 'coin').setScale(3),
       text(364, 970, `${price}`, 38, short > 0 ? NO : '#ffd166', true),
+      ...(price < usual ? [usually(430, 972, usual)] : []),
       ...button(1092, 'Back', false, home, 211, 286),
       ...buy,
     ]);
