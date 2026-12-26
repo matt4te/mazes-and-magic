@@ -47,6 +47,21 @@ export const SOUNDS = {
     run(o, [494, 587, 740], 0.11, { type: 'sine', len: 0.3, vol: 0.16 });
     run(o, [622, 740, 932], 0.11, { at: 0.05, type: 'triangle', len: 0.28, vol: 0.09 });
   },
+  // The Tinker: two taps on a tin pot, and her torch catches.
+  tinker: (o) => {
+    for (const [at, f] of [[0, 1180], [0.13, 1480]]) {
+      tone(o, { f, at, type: 'triangle', len: 0.16, vol: 0.13 });
+      tone(o, { f: f * 2.7, at, len: 0.07, vol: 0.05 });
+    }
+    noise(o, { f: 1800, to: 4200, type: 'bandpass', q: 1.2, at: 0.3, len: 0.35, vol: 0.4, attack: 0.05 });
+  },
+  // Her torch eats along the crack, heard over and over.
+  weld: (o) => noise(o, { f: 4200 * vary(), to: 2600, type: 'bandpass', q: 1.6, len: 0.12, vol: 0.26 }),
+  // It burned through.
+  hole: (o) => {
+    noise(o, { f: 2200, to: 200, len: 0.26, vol: 0.6 });
+    tone(o, { f: 300, to: 70, type: 'triangle', len: 0.24, vol: 0.26 });
+  },
   // Two spells spin into one: two tones that rise until they're the same, then a burst.
   fuse: (o) => {
     tone(o, { f: 196, to: 880, type: 'triangle', len: 1.5, vol: 0.15 });
