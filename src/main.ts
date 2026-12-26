@@ -10,7 +10,7 @@ import { DraftScene } from './scenes/DraftScene';
 import { HoardScene } from './scenes/HoardScene';
 import { HomeScene } from './scenes/HomeScene';
 import { InterludeScene } from './scenes/InterludeScene';
-import { JoinScene } from './scenes/JoinScene';
+import { JoinScene, type Joining } from './scenes/JoinScene';
 import { MazeScene } from './scenes/MazeScene';
 import { RelicScene } from './scenes/RelicScene';
 import { OpeningScene } from './scenes/OpeningScene';
@@ -22,7 +22,8 @@ import { TitleScene } from './scenes/TitleScene';
 import { UnlockScene } from './scenes/UnlockScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { startDeepTest } from './deepTest';
-import { resetHeroes, settleOrder } from './heroes';
+import { resetHeroes, settleOrder, TELLING } from './heroes';
+import { STAND } from './introduce';
 import { showPracticeLabel, practiceRun } from './practice';
 import { floorScene } from './relics';
 import type { Spell } from './spells';
@@ -63,7 +64,9 @@ if (practising) {
   game.events.once(Phaser.Core.Events.READY, () => {
     for (const [key, scene] of Object.entries({ MazeScene, RelicScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, ArenaScene, VictoryScene, CoverScene })) game.scene.add(key, scene);
     const run = practiceRun();
-    game.scene.start(floorScene(run), run);
+    const play = () => game.scene.start(floorScene(run), run);
+    if (TELLING) game.scene.start('JoinScene', { who: TELLING, from: { x: STAND.x, y: 420, scale: 4 }, onDone: play } satisfies Joining);
+    else play();
   });
 }
 

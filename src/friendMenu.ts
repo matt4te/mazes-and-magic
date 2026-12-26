@@ -1,4 +1,4 @@
-// The talk with a lost hero: when you find them, and when they leave. It only asks; MazeScene does the rest.
+// The talk with a lost hero: when you find them, and when you're about to leave without them. It only asks; MazeScene does the rest.
 import Phaser from 'phaser';
 import { DeedHero, deedInfo, isDeedHero } from './deeds';
 import { Friend, friendInfo } from './friend';
