@@ -19,3 +19,11 @@ Replaces "The Evil Wizard was the lock. Now something below is waking." Same ani
 2. *The black sun slides over the dawn.* "Twenty-four floors, and he filled every one with monsters. You thought they were there to keep you out."
 3. *The door cracks open.* "They were there to keep something nocturnal locked away. The dawn was its lullaby. While that light burned in the deep, it slept."
 4. *Stars show under the dungeon.* "Now you have carried the light away, and there are stars where the ground should be. Far beneath them, something begins to stir."
+
+## Foggy, as he joins you
+He was a thief until the wizard hired him to do it backwards: he built the dungeon's traps, which is why they don't hurt him. He never asked what they were for. Told in the maze right after a trap gets you (`src/deeds/foggy.ts`), and nothing before that may hint at him.
+
+1. "That's one way to find a trap. I should know. I built it."
+2. "Foggy. I used to break into places. Then a wizard paid me to make one nobody could break into. Good gold. I never asked what for."
+3. "I went home and slept till morning. Morning never came."
+4. "So I'm taking my traps back. They won't hurt me. You, they like. Let me go first."
