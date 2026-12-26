@@ -7,8 +7,8 @@ import { openDown } from '../downMenu';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, loopsOn, mazeSize, shapedMaze, shapeOf } from '../shapes';
-import { Belt, BELT_VENTS, Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
-import { BeltArt, cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
+import { Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
+import { cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
@@ -62,7 +62,10 @@ const BOTTOM = 190; // space for the spell bar
 const SIDE = 24;
 const STEP_MS = 55; // tween time per cell while sliding
 const ICE_STEP_MS = 130; // and on ice: slower, so there's time to swipe before an opening
-const BELT_MS = 333; // a conveyor belt carries you a cell in this time
+const SAND_STEP_MS = 165; // wading through sand: about a third of your usual speed
+const SAND_DRAG = 2; // times as long for a monster to take a step into it. They're slow enough already
+const SAND_HUSH = 2; // cells closer before a monster notices you while you're in it, like Soft shoes
+const SAND_COLORS = [0xfff0c0, 0xf0d890, 0xe2c277]; // its grains, as they're kicked up
 const FADE_MS = 4000; // a fading wall stands for this long, then is gone as long
 const FADE_WARN_MS = 1000; // and shimmers for the last of each
 const HOLD_MS = 250; // a finger still down this long after its swipe starts a run, so a slow swipe doesn't
@@ -673,11 +676,7 @@ export class MazeScene extends Phaser.Scene {
   private sprung: MeetKey[] = []; // what has just gone off, for a card about something you couldn't see before
   private terrain = new Map<string, MeetKey>(); // the ground in each cell that has a card of its own: it opens once the cell is in sight
   private ice = new Set<string>(); // you slide past openings here
-  private laid: Belt[] = []; // conveyor belts
-  private belts = new Map<string, Dir>(); // each cell of them, and the way it carries you
-  private beltArt?: BeltArt;
-  private beltRun = 0; // cells they've moved
-  private riding: { x: number; y: number; tween: Phaser.Tweens.Tween; off: boolean } | null = null; // a belt is carrying you to this cell. `off`: you've swiped, so you're nearly off it
+  private sand = new Set<string>(); // cells you wade through
   private toFade: Laid['walls'] = []; // where they go
   private fading: Fade[] = [];
   private gates: (Gate & { img?: Phaser.GameObjects.Image })[] = [];
@@ -960,11 +959,7 @@ export class MazeScene extends Phaser.Scene {
     this.sprung = [];
     this.terrain = new Map();
     this.ice = new Set();
-    this.laid = [];
-    this.belts = new Map();
-    this.beltArt = undefined;
-    this.beltRun = 0;
-    this.riding = null;
+    this.sand = new Set();
     this.toFade = [];
     this.fading = [];
     this.gates = [];
@@ -1138,11 +1133,9 @@ export class MazeScene extends Phaser.Scene {
     this.lampText = timer('#ffd98a');
     this.kitText = timer('#b9d977');
 
-    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice);
+    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice, this.sand);
     this.addFading();
     this.addGates();
-    const { cols } = this;
-    this.beltArt = new BeltArt(this, this.ox, this.oy, this.cell, this.laid.map((b) => b.cells.map(({ at, d }) => ({ x: at % cols, y: Math.floor(at / cols), d }))));
     makeLightTexture(this);
     const start = this.cellCenter(this.startX, this.startY);
     // The hero's own light; a torch makes it wider and warmer. It and the shadows are made before everything that
@@ -1334,10 +1327,7 @@ export class MazeScene extends Phaser.Scene {
       this.kept = null;
       if (d) this.swipe(d);
       else this.runOn(ms);
-      this.ride();
     }
-    this.beltRun += ms / BELT_MS;
-    this.beltArt?.turn(this.beltRun);
     if (this.chill > 0) this.tickChill(delta);
     this.idle(time);
     this.tickNeedle(time);
@@ -1376,7 +1366,6 @@ export class MazeScene extends Phaser.Scene {
         if (this.bewitched(e)) this.holdHex(e);
         else if (e.hexed > 0) this.tickHex(e, delta);
         if (!e.stepping) this.think(e, delta);
-        if (this.belts.size) this.carryEnemy(e);
       }
     }
     if (this.fused('permafrost')) this.spreadIce();
@@ -1415,7 +1404,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Everyone's cell and the exit: no terrain there, and no torch lights them, so nothing gives them away.
   private spokenFor() {
-    const all: [number, number][] = [[this.goalX, this.goalY]];
+    const all: [number, number][] = [[this.goalX, this.goalY]]; // the exit first: layTerrain() counts on it
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) if (this.isNpc(x, y)) all.push([x, y]);
     return all;
   }
@@ -1423,15 +1412,13 @@ export class MazeScene extends Phaser.Scene {
   // Before anything is put on the floor, and once everyone has a place. False if this maze hasn't enough room.
   private layTerrain(tries: number) {
     const mirrored = shapeOf(this.level, this.seed.n) === 'mirrored';
-    const vents = Math.min(BELT_VENTS, trapsOn(this.level).vents ?? 0);
-    const laid = layTerrain(this.open, this.level, this.seed.n, mirrored, [this.startX, this.startY], this.spokenFor(), vents, (part) => this.dice(`${part} ${tries}`));
+    const laid = layTerrain(this.open, this.level, this.seed.n, mirrored, [this.startX, this.startY], this.spokenFor(), (part) => this.dice(`${part} ${tries}`));
     if (laid.short && tries < LAY_TRIES) return false;
     const mark = (key: string, kind: MeetKey) => this.terrain.set(key, kind);
     for (const patch of laid.ice) for (const at of patch) this.ice.add(this.keyOf(at));
     for (const key of this.ice) mark(key, 'ice');
-    this.laid = laid.belts;
-    for (const { cells } of laid.belts) for (const { at, d } of cells) this.belts.set(this.keyOf(at), d);
-    for (const key of this.belts.keys()) mark(key, 'belt');
+    for (const patch of laid.sand) for (const at of patch) this.sand.add(this.keyOf(at));
+    for (const key of this.sand) mark(key, 'sand');
     this.gates = laid.gates;
     this.shut = shutBy(laid.gates);
     this.toFade = laid.walls;
@@ -1548,67 +1535,6 @@ export class MazeScene extends Phaser.Scene {
   // The name of a cell that src/terrain.ts gives by its number.
   private keyOf(at: number) {
     return `${at % this.cols},${Math.floor(at / this.cols)}`;
-  }
-
-  // You're standing still, so if there's a belt under you it carries you on by a cell. That isn't a swipe: nothing that counts them does.
-  // It holds you where you are while something blocks the way, or a ghost has you frozen, since you couldn't get off.
-  private ride() {
-    const d = this.belts.get(`${this.px},${this.py}`);
-    if (!d || this.paused || this.done || this.moving || this.recalling || this.kept || this.chill > 0 || this.nudge?.isPlaying()) return;
-    const [x, y] = [this.px + DELTA[d][0], this.py + DELTA[d][1]];
-    if (this.isNpc(x, y) || this.spiked(x, y) || this.enemies.some((e) => !e.dead && e.x === x && e.y === y && this.repels(e))) return;
-    this.settle();
-    this.moving = true;
-    this.stride = null;
-    const c = this.cellCenter(x, y);
-    const tween = this.tweens.add({ targets: this.player, x: c.x, y: c.y, duration: BELT_MS, onComplete: () => this.rideTo(x, y) });
-    this.riding = { x, y, tween, off: false };
-  }
-
-  // The belt has brought you here. A monster in the way counts as having walked into you.
-  private rideTo(x: number, y: number) {
-    this.riding = null;
-    if (this.done) return;
-    const [fromX, fromY] = [this.px, this.py];
-    const e = this.enemyMeeting(x, y, fromX, fromY);
-    if (e && this.repels(e)) {
-      this.bounceTo(fromX, fromY, () => (this.moving = false));
-      return;
-    }
-    this.px = x;
-    this.py = y;
-    this.arriveAt(x, y);
-    if (e && !this.done) this.collide(e, false);
-    this.moving = false;
-    this.ride(); // at once, so it runs smoothly
-  }
-
-  // You swiped while a belt carried you: you're put on the nearer of the two cells, or the other if only that one is open your way.
-  private getOff(d: Dir) {
-    const r = this.riding;
-    if (!r || r.off) return;
-    r.off = true;
-    const here = { x: this.px, y: this.py };
-    const [near, other] = r.tween.progress < 0.5 ? [here, r] : [r, here];
-    const to = !this.armed && !this.ways(near.x, near.y).has(d) && this.ways(other.x, other.y).has(d) ? other : near;
-    r.tween.stop();
-    const c = this.cellCenter(to.x, to.y);
-    const landed = () => {
-      if (to === r) this.rideTo(r.x, r.y);
-      else {
-        this.riding = null;
-        this.moving = false;
-      }
-    };
-    r.tween = this.tweens.add({ targets: this.player, x: c.x, y: c.y, duration: STEP_MS, onComplete: landed });
-  }
-
-  // Monsters that stand still are carried too. Not one that floats, winds up a blow, or is frozen to the floor.
-  private carryEnemy(e: Enemy) {
-    const d = this.belts.get(`${e.x},${e.y}`);
-    if (!d || e.dead || e.stepping || e.banished || e.frozen > 0 || e.windup > 0 || e.rising > 0 || e.kind === 'ghost' || e.kind === 'mage') return;
-    const [x, y] = [e.x + DELTA[d][0], e.y + DELTA[d][1]];
-    if (!this.solid(x, y) && !this.enemyAt(x, y)) this.stepEnemy(e, d, true);
   }
 
   private addWallTorches() {
@@ -2302,7 +2228,14 @@ export class MazeScene extends Phaser.Scene {
   private stepMs(e: Enemy) {
     // Not whatever runs from you, or it could never be caught, nor your double, which has to keep step with you.
     const hastens = !e.lamp && !e.loot && !['treasure', 'necromancer', 'ratKing', 'double'].includes(e.kind);
-    return (this.paceMs(e) * (e.champ === 'fast' ? CHAMPION_PACE : 1)) / (hastens ? this.rules.haste : 1);
+    // Your double wades as slowly as you do.
+    const drag = !this.wades(e) ? 1 : e.kind === 'double' && e.hexed <= 0 ? SAND_STEP_MS / STEP_MS : SAND_DRAG;
+    return (this.paceMs(e) * drag * (e.champ === 'fast' ? CHAMPION_PACE : 1)) / (hastens ? this.rules.haste : 1);
+  }
+
+  // Whether it's in sand, or stepping into it. What floats goes over it.
+  private wades(e: Enemy) {
+    return this.sand.has(`${e.x},${e.y}`) && e.kind !== 'ghost' && e.kind !== 'moth';
   }
 
   private paceMs(e: Enemy) {
@@ -3268,10 +3201,14 @@ export class MazeScene extends Phaser.Scene {
     if (e.kind === 'rogue') e.img.setTexture('rogue');
   }
 
-  // How near you have to be before it notices you, with the relics and the curse that change that. Once it's after you, it sees as far as ever.
+  // How near you have to be before it notices you, with the relics, the curse and the sand that change that. They all add up, but it always
+  // notices you right beside it. Once it's after you, it sees as far as ever. Where you are is quarry(), so your decoy's steps are muffled too.
   private notices(e: Enemy, range: number) {
     const after = e.hunt || (e.kind === 'goblin' && e.dir);
-    return range + (e.kind === 'ghost' && this.relics.includes('moth') ? MOTH_REACH : 0) - (this.relics.includes('shoes') && !after ? QUIET : 0) + (this.under('steps') && !after ? LOUD : 0);
+    const far = range + (e.kind === 'ghost' && this.relics.includes('moth') ? MOTH_REACH : 0);
+    if (after) return far;
+    const { x, y } = this.quarry();
+    return Math.max(1, far - (this.relics.includes('shoes') ? QUIET : 0) + (this.under('steps') ? LOUD : 0) - (this.sand.has(`${x},${y}`) ? SAND_HUSH : 0));
   }
 
   private goblinSees(e: Enemy) {
@@ -3415,25 +3352,23 @@ export class MazeScene extends Phaser.Scene {
     e.img.setAngle(d === 'N' ? -90 : d === 'S' ? 90 : 0);
   }
 
-  // `carried`: by a belt, so it doesn't turn that way, and a goblin doesn't take it for a charge.
-  private stepEnemy(e: Enemy, d: Dir, carried = false) {
+  private stepEnemy(e: Enemy, d: Dir) {
     e.fx = e.x;
     e.fy = e.y;
     e.x += DELTA[d][0];
     e.y += DELTA[d][1];
     e.stepping = true;
     this.swing(e.fx, e.fy, d, () => this.cue(e, 'gate'));
-    if (!carried) {
-      e.dir = d;
-      this.face(e, d);
-    }
+    e.dir = d;
+    this.face(e, d);
     this.showEnemy(e);
+    if (this.wades(e) && this.enemyInSight(e)) this.kickSand(e.img, 3);
     const c = this.cellCenter(e.x, e.y);
     e.walk = this.tweens.add({
       targets: e.img,
       x: c.x,
       y: c.y,
-      duration: carried ? BELT_MS : this.stepMs(e),
+      duration: this.stepMs(e),
       onComplete: () => {
         e.stepping = false;
         e.fx = e.x;
@@ -3446,7 +3381,7 @@ export class MazeScene extends Phaser.Scene {
         // Its shield broke on its way onto your cell: back it goes, still reeling.
         if (!e.dead && e.champ && e.stunned > 0 && e.x === this.px && e.y === this.py && this.shove(e)) return;
         // Walked into you. If you're mid-slide it counts as your hit instead, except for a ghost or a gargoyle: it came at you.
-        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && !this.riding && e.kind !== 'ghost' && !(e.kind === 'gargoyle' && e.hexed <= 0));
+        if (!e.dead && !this.done && e.x === this.px && e.y === this.py) this.collide(e, this.moving && e.kind !== 'ghost' && !(e.kind === 'gargoyle' && e.hexed <= 0));
       },
     });
   }
@@ -3834,12 +3769,11 @@ export class MazeScene extends Phaser.Scene {
 
   private spawnTraps() {
     const what = trapsOn(this.level);
-    // Never near the start, in a dead end, on the exit, the trader, an item, ice or a belt, or where a belt leaves you.
-    const drops = new Set(this.laid.map((b) => this.keyOf(b.drop)));
+    // Never near the start, in a dead end, on the exit, the trader, an item, ice or sand.
     const cells: [number, number][] = [];
     for (const [key, d] of this.walkDistances(this.startX, this.startY, Infinity)) {
       const [x, y] = key.split(',').map(Number);
-      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key) || this.ice.has(key) || this.belts.has(key) || drops.has(key)) continue;
+      if (d < TRAP_SAFE || this.open[y][x].size < 2 || this.isGoal(x, y) || this.isNpc(x, y) || this.torches.has(key) || this.orbs.has(key) || this.ice.has(key) || this.sand.has(key)) continue;
       cells.push([x, y]);
     }
     shuffle(cells, this.dice('traps'));
@@ -3864,10 +3798,6 @@ export class MazeScene extends Phaser.Scene {
     const grates = cells.filter(([x, y]) => !this.taken(x, y));
     const lead = grates.findIndex(onRoute);
     if (lead > 0) grates.unshift(...grates.splice(lead, 1));
-    // Then some just past the end of a belt, which leaves you with one cell to spare.
-    const ends = this.laid.flatMap((b) => (b.beyond === null ? [] : [this.keyOf(b.beyond)])).slice(0, BELT_VENTS);
-    const past = grates.slice(1).filter(([x, y]) => ends.includes(`${x},${y}`));
-    grates.splice(1, grates.length, ...past, ...grates.slice(1).filter((g) => !past.includes(g)));
     const beats = this.dice('beats');
     for (const [x, y] of grates.slice(0, what.vents ?? 0)) this.addVent(x, y, beats());
     this.layBrimstone(what.brimstone ?? 0, cells);
@@ -4145,7 +4075,7 @@ export class MazeScene extends Phaser.Scene {
     const key = `${x},${y}`;
     const [a, b, more] = [...this.open[y][x]];
     if (!b || more || b !== OPPOSITE[a]) return false;
-    return !this.isGoal(x, y) && !this.ice.has(key) && !this.belts.has(key) && !this.laid.some((b) => this.keyOf(b.drop) === key) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.brimstone.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
+    return !this.isGoal(x, y) && !this.ice.has(key) && !this.sand.has(key) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.brimstone.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
   }
 
   private addWeb(x: number, y: number) {
@@ -4232,7 +4162,7 @@ export class MazeScene extends Phaser.Scene {
           if (this.open[y][x].has(back) || !this.inBounds(x + DELTA[back][0], y + DELTA[back][1])) continue;
           const line = this.lineFrom(x, y, dir);
           if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.solid(x, y) || this.isGoal(x, y) || (back === 'N' && this.wallTorches.has(`${x},${y}`)) || this.fadeAt(x, y, back)) continue;
-          if (line.some((c) => this.ice.has(`${c.x},${c.y}`) || this.belts.has(`${c.x},${c.y}`))) continue; // sliding, you couldn't step out of its way, and a belt would carry you into it
+          if (line.some((c) => this.ice.has(`${c.x},${c.y}`) || this.sand.has(`${c.x},${c.y}`))) continue; // sliding or wading, you couldn't step out of its way
           spots.push({ x, y, dir });
         }
       }
@@ -4779,7 +4709,7 @@ export class MazeScene extends Phaser.Scene {
   private runWay({ d, turned }: Stride): Dir | null {
     const { px, py } = this;
     const here = `${px},${py}`;
-    if (this.spotted || this.smoke.has(here) || this.ice.has(here) || this.belts.has(here) || this.awaited(px, py) || turned.has(here)) return null;
+    if (this.spotted || this.smoke.has(here) || this.ice.has(here) || this.awaited(px, py) || turned.has(here)) return null;
     const ways = [...this.ways(px, py)].filter((w) => w !== OPPOSITE[d]);
     if (ways.length !== 1) return null;
     const { path, spikes } = this.glideFrom(px, py, ways[0]);
@@ -4801,11 +4731,11 @@ export class MazeScene extends Phaser.Scene {
     return this.sight.has(`${x},${y}`) || this.explored[y][x] || this.torchlit.has(`${x},${y}`);
   }
 
-  // A trap you know of would get you in this cell, or there's ice or a belt: you choose for yourself when to get on. Smoke and a hot vent show through the fog; a web shows once you've had it in sight.
+  // A trap you know of would get you in this cell, or there's ice: you choose for yourself when to get on. Sand does no harm, so a run goes on through it. Smoke and a hot vent show through the fog; a web shows once you've had it in sight.
   private trapSeen(x: number, y: number, crust: boolean) {
     const key = `${x},${y}`;
     if (this.smoke.has(key) || this.webs.get(key)?.visible || (this.vents.get(key)?.t ?? 0) >= VENT_REST_MS) return true;
-    if (this.known(x, y) && (this.ice.has(key) || this.belts.has(key) || this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || (!crust && this.brimstone.has(key)))) return true;
+    if (this.known(x, y) && (this.ice.has(key) || this.vents.has(key) || this.spikes.has(key) || this.runes.has(key) || (!crust && this.brimstone.has(key)))) return true;
     return this.slits.some((s) => this.known(s.x, s.y) && this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === x && c.y === y));
   }
 
@@ -4895,8 +4825,11 @@ export class MazeScene extends Phaser.Scene {
     this.settle();
     this.leanInto(d);
     this.dust(d, 4);
-    const pace = (i: number) => (this.ice.has(`${path[i].cx},${path[i].cy}`) ? ICE_STEP_MS : STEP_MS);
-    play('glide', path.slice(1).reduce((sum, _, i) => sum + pace(i + 1), 0) / STEP_MS);
+    const sandy = (i: number) => this.sand.has(`${path[i].cx},${path[i].cy}`);
+    const pace = (i: number) => (sandy(i) ? SAND_STEP_MS : this.ice.has(`${path[i].cx},${path[i].cy}`) ? ICE_STEP_MS : STEP_MS);
+    // The whoosh is for bare floor and ice: each step in sand has a sound of its own.
+    const swift = path.slice(1).reduce((sum, _, i) => sum + (sandy(i + 1) ? 0 : pace(i + 1)), 0);
+    if (swift) play('glide', swift / STEP_MS);
     this.slideDir = d;
     this.mirror(d);
     let grabbed = false;
@@ -4969,7 +4902,10 @@ export class MazeScene extends Phaser.Scene {
       const p = path[i];
       this.glided = i;
       this.swing(path[i - 1].cx, path[i - 1].cy, d, () => play('gate'));
-      if (turned) this.afterimage(this.player.x, this.player.y, 0.4, 420);
+      if (sandy(i)) {
+        this.kickSand(this.player, 6);
+        play('wade');
+      } else if (turned) this.afterimage(this.player.x, this.player.y, 0.4, 420);
       else this.afterimage(this.player.x, this.player.y);
       this.tweens.add({
         targets: this.player,
@@ -5209,6 +5145,18 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
+  // Sand thrown up by whoever wades through it: grains that hop to both sides and fall back.
+  private kickSand(at: { x: number; y: number }, count: number) {
+    const { cell } = this;
+    for (let i = 0; i < count; i++) {
+      const size = cell * (0.12 + Math.random() * 0.06);
+      const grain = this.add.rectangle(at.x, at.y + cell * 0.32, size, size, SAND_COLORS[i % SAND_COLORS.length]).setDepth(DEPTH_FX);
+      const [side, ms] = [(i % 2 ? 1 : -1) * (0.3 + Math.random() * 0.35), 260 + Math.random() * 120];
+      this.tweens.add({ targets: grain, x: grain.x + side * cell, alpha: { from: 1, to: 0.3 }, duration: ms, onComplete: () => grain.destroy() });
+      this.tweens.add({ targets: grain, y: grain.y - cell * (0.3 + Math.random() * 0.3), duration: ms / 2, yoyo: true, ease: 'Quad.easeOut' });
+    }
+  }
+
   // Embers rise off your torch, and off one torch or fire in sight at a time. Those out of sight stay dark, so they give nothing away.
   private tickEmbers(delta: number) {
     this.emberWait -= delta;
@@ -5268,10 +5216,8 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.paused || this.done || this.chill > 0) return;
     this.hold = { ms: 0, down };
-    if (this.moving || this.recalling) {
-      this.kept = d;
-      this.getOff(d);
-    } else this.swipe(d);
+    if (this.moving || this.recalling) this.kept = d;
+    else this.swipe(d);
   }
 
   // A swipe casts the armed spell that way, otherwise it moves you.
@@ -8740,7 +8686,8 @@ export class MazeScene extends Phaser.Scene {
       const [cx, cy] = key.split(',').map(Number);
       this.explored[cy][cx] = true;
     }
-    this.stepFriend(f, x, y, LEAD_STEP_MS, () => (f.stepping = false));
+    // She wades too, or she'd leave you behind in the sand.
+    this.stepFriend(f, x, y, LEAD_STEP_MS * (this.sand.has(`${x},${y}`) ? SAND_DRAG : 1), () => (f.stepping = false));
     this.updateFog(this.px, this.py);
   }
 
@@ -8799,6 +8746,7 @@ export class MazeScene extends Phaser.Scene {
     if (x !== f.x) f.img.setFlipX(x < f.x);
     f.x = x;
     f.y = y;
+    if (f.img.visible && this.sand.has(`${x},${y}`)) this.kickSand(f.img, 3);
     f.stepping = true;
     this.showFriend();
     const c = this.cellCenter(x, y);

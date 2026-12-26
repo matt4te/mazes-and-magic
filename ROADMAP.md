@@ -640,10 +640,10 @@ The maze
 - [x] Varied starts: anywhere along the outer edge, not in the middle, so the exit can still be far away
 - [x] A shape and terrain for each zone (below). The Sanctum's three floors never share a shape. Every floor is checked, so terrain can never trap you or block the exit
 - Ice: 2 patches on floor 10 and 3 on 11 and 12, about 1 cell in 6. Pale blue floor where you slide past openings, until a wall or the end of the ice. A swipe made while sliding turns you at the next opening that way. Slower than a normal glide, with openings a few cells in, so there's time to swipe. Monsters aren't affected, and hitting one ends the slide
-- Conveyor belts: 3 on floor 13, 4 on 14 and 15, each 3 to 6 cells. Glides cross them as usual. Stop on one and it carries you to its end, 3 cells a second, until you swipe. Monsters that stand still are carried too, and being carried into one costs a heart. From floor 14 some end just before a flame vent
+- Sand: 3 patches on floor 13, 4 on 14 and 15, each 5 to 9 cells, about 1 cell in 10. You wade at a third of your speed, monsters at half of theirs, and they notice you from 2 cells closer. On about 9 floors in 10 a patch lies across the shortest way, with a way round about 9 steps longer: cross it to sneak, or go round in a hurry. Never across every way to the exit. It replaced conveyor belts, which were annoying around turns
 - Fading walls: 4 on floor 16, 5 on 17 and 6 on 18. Solid for 4 seconds, gone for 4, each in its own time, and they shimmer for the last second. Only ever shortcuts. Monsters use them, the treasure goblin doesn't, and Blast opens one for good
-- [x] The big switch: all of it on for real runs, with its help page, "Ice, belts and gates"
-- The Sanctum's mix: each floor has two of ice, belts, fading walls and gates, in smaller amounts, and a run never gets the same pair twice
+- [x] The big switch: all of it on for real runs, with its help page, "Ice, sand and gates"
+- The Sanctum's mix: each floor has two of ice, sand, fading walls and gates, in smaller amounts, and a run never gets the same pair twice
 - One-way gates: 2 pairs on floors 19 to 21, each gate with a twin on the other side of the maze that opens the other way. Always on loops, so there's a way round. Monsters obey them, so one can shake off a hunter. Ghosts and Blink pass, and Blast breaks one
 - Violet torches: 3 on floors 7 and 8, 4 on floor 9. They light the cells within 2 steps, even through the fog, and show the monsters there. Those don't count as in sight for spells
 - Snappier swipes and Corridor run shipped first, by themselves, since they're controls. The maze changes below them ship all together. The Waking Dark gets loops and varied starts, but no new terrain
@@ -655,7 +655,7 @@ The maze
 | 4-6 | Webbed Hollow | Long halls | Webs, as now |
 | 7-9 | Violet Crypt | Winding, as now | Violet torches on the walls |
 | 10-12 | Frozen Catacombs | Long halls | Ice |
-| 13-15 | Ember Forge | Branchy | Conveyor belts |
+| 13-15 | Ember Forge | Branchy | Sand |
 | 16-18 | Spectral Deep | Winding | Walls that fade in and out |
 | 19-21 | Mirror Halls | Symmetrical | One-way gates |
 | 22-24 | Wizard's Sanctum | Different each floor | A mix of the four above |
@@ -769,6 +769,7 @@ From 2026-12-25, agreed with Matt, in the order to build them.
   - [x] Trios: Moth to the Flame (Hex + Flare + Ember) walks hexed monsters into the nearest fire, Wild Hunt (Tame + Drain + Gust) sends your pets charging down the corridor, and Bait and Switch (Lightning + Decoy + Swap) trades places with your decoy on a second tap, with lightning where you stood
   - [x] The third spell of a trio no longer has double odds on level-up cards, now that there are nine trios. Pair finder still puts it first
   - [x] Simulated. Fused spells win 73 to 82% on average, against 80 to 92% for the older ones. Trios off and then on: Moth to the Flame 40 → 49%, Wild Hunt 62 → 70%, Bait and Switch 53 → 67%. Whole runs: 53 → 54% with 180 shards, and 74 → 79% with 445, so strong players have it a little easier. If that shows in Matt's run logs, start with Lightning Rod
+- [x] Sand instead of conveyor belts, which Matt found annoying around turns: on floors 13 to 15 and in the Sanctum's mixes. It never moves you. You wade slowly, so do monsters that walk, and it muffles your steps. Petra slows down in it too, so you can keep up with her
 
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages

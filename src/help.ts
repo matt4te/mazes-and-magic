@@ -244,12 +244,12 @@ export const HELP: HelpSection[] = [
         ],
       },
       {
-        name: 'Ice, belts and gates',
+        name: 'Ice, sand and gates',
         icon: 'iceFloor',
         lines: () => [
           { icon: { sprite: 'violetTorch' }, label: 'Violet torches', color: '#d9a6ff', text: 'From floor 7. They hang on the walls and never burn out. You can see what\'s in their light from anywhere, even monsters, but spells only reach the ones in your own sight.' },
           { icon: { sprite: 'iceFloor' }, label: 'Ice', color: '#a9ecf7', text: 'From floor 10. You slide past openings, slower than a glide, until a wall or the end of the ice. Swipe before an opening to turn into it. Running into a monster stops you.' },
-          { icon: { sprite: 'beltFloor' }, label: 'Conveyor belts', color: '#ffc46b', text: 'From floor 13. Stop on one and it carries you to its end. Swipe to get off. Monsters ride them too, and being carried into one costs a heart.' },
+          { icon: { sprite: 'sandFloor' }, label: 'Sand', color: '#ecc878', text: 'From floor 13. You wade through it at a third of your speed. Monsters slow down in it too, except ghosts. It muffles your steps: monsters have to be 2 cells closer to notice you. Cross it to sneak, or go round if you\'re in a hurry.' },
           { icon: { sprite: 'fadeWall' }, label: 'Fading walls', color: '#d5c8ff', text: 'From floor 16. They stand for 4 seconds, then vanish for 4, and shimmer just before they change. There\'s always another way round. Monsters use them too.' },
           { icon: { sprite: 'gate' }, label: 'One-way gates', color: '#8ff0c8', text: 'From floor 19. You can only go through the way the arrow points, but there\'s always a way round. Monsters obey them too, so one can shake off a hunter. Blast breaks one.' },
         ],

@@ -16,6 +16,11 @@ export const SOUNDS = {
     const len = 0.1 + n * 0.05;
     noise(o, { f: 700 * vary(), to: 1700, type: 'bandpass', q: 1.2, len, vol: 0.22, attack: len * 0.25 });
   },
+  // A step through sand: a soft crunch and a sift. You hear a lot of them, so it's quiet.
+  wade: (o) => {
+    noise(o, { f: 1500 * vary(), to: 500, type: 'bandpass', q: 0.8, len: 0.13, vol: 0.18, attack: 0.03 });
+    noise(o, { f: 4200 * vary(), type: 'bandpass', q: 2, at: 0.05, len: 0.06, vol: 0.08 });
+  },
   bump: (o) => {
     tone(o, { f: 240 * vary(), to: 90, type: 'triangle', len: 0.09, vol: 0.26 });
     noise(o, { f: 900, to: 300, len: 0.05, vol: 0.1 });

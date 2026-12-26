@@ -282,13 +282,14 @@ function freshCanvas(scene: Phaser.Scene, key: string, w: number, h: number) {
 
 const MAZE_KEY = 'dungeon';
 const ICE = { flat: 0x4f8fa8, deep: 0x4785a0, shine: 0x86c6d6, rim: 0x9fdce6 }; // greener than the walls of the Frozen Catacombs, so they stay apart
+const SAND = { flat: 0x8f6f35, deep: 0x755828, crest: 0xb08c48, shine: 0xd0ad66 }; // yellower than the walls of the Ember Forge, and darker
 
 /** The floor and walls, as one image. A cell with no way in or out is solid stone (only the goblin's hoard has those). Call `draw()` again whenever a wall opens. */
 export class DungeonArt {
   private tex: Phaser.Textures.CanvasTexture;
   private data: ImageData;
 
-  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY, private ice = new Set<string>()) {
+  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY, private ice = new Set<string>(), private sand = new Set<string>()) {
     const w = open[0].length * ART + PAD * 2;
     const h = open.length * ART + PAD * 2;
     this.tex = freshCanvas(scene, key, w, h);
@@ -342,6 +343,7 @@ export class DungeonArt {
           }
         }
         if (this.ice.has(`${x},${y}`)) this.freeze(x, y, left, top);
+        else if (this.sand.has(`${x},${y}`)) this.pour(x, y, left, top);
         else this.decorate(x, y, left, top);
       }
     }
@@ -350,17 +352,35 @@ export class DungeonArt {
   // Ice over a cell: smooth and pale, with streaks of light all one way, and a ragged edge where bare floor begins.
   private freeze(x: number, y: number, left: number, top: number) {
     const { seed } = this;
-    const bare = (d: Dir) => this.open[y][x].has(d) && !this.ice.has(`${x + DELTA[d][0]},${y + DELTA[d][1]}`);
+    this.cover(x, y, left, top, this.ice, (ax, ay, edge) => {
+      const band = (ax + ay) % 23; // the streaks run on from cell to cell
+      const streak = (band === 0 || band === 1 || band === 4) && noise((ax - ay) >> 3, Math.floor((ax + ay) / 23), seed + 10) < 0.5;
+      return edge ? ICE.rim : streak ? ICE.shine : noise(ax >> 2, ay >> 2, seed + 11) < 0.2 ? ICE.deep : ICE.flat;
+    });
+  }
+
+  // Sand over a cell: long ripples that run on from cell to cell, and loose grains.
+  private pour(x: number, y: number, left: number, top: number) {
+    const { seed } = this;
+    this.cover(x, y, left, top, this.sand, (ax, ay, edge) => {
+      if (edge) return SAND.deep;
+      const wave = (((ay + Math.round(Math.sin(ax / 3.5) * 1.4 + Math.sin(ax / 9 + ay / 13))) % 5) + 5) % 5;
+      const grain = noise(ax, ay, seed + 12);
+      return grain < 0.04 ? SAND.shine : wave === 0 ? SAND.crest : wave === 1 || grain > 0.95 ? SAND.deep : SAND.flat;
+    });
+  }
+
+  // Paints a cell of `cells`, with a ragged edge where bare floor begins.
+  private cover(x: number, y: number, left: number, top: number, cells: Set<string>, paint: (ax: number, ay: number, edge: boolean) => number) {
+    const { seed } = this;
+    const bare = (d: Dir) => this.open[y][x].has(d) && !cells.has(`${x + DELTA[d][0]},${y + DELTA[d][1]}`);
     const edge = { N: bare('N'), S: bare('S'), W: bare('W'), E: bare('E') };
     for (let j = 0; j < ART; j++) {
       for (let i = 0; i < ART; i++) {
         const [ax, ay] = [x * ART + i, y * ART + j];
         const rag = (n: number) => Math.floor(noise(n >> 1, x + y * 40, seed + 9) * 3);
         const gap = Math.min(edge.W ? i - rag(ay) : 9, edge.E ? ART - 1 - i - rag(ay) : 9, edge.N ? j - rag(ax) : 9, edge.S ? ART - 1 - j - rag(ax) : 9);
-        if (gap < 0) continue;
-        const band = (ax + ay) % 23; // the streaks run on from cell to cell
-        const streak = (band === 0 || band === 1 || band === 4) && noise((ax - ay) >> 3, Math.floor((ax + ay) / 23), seed + 10) < 0.5;
-        this.set(left + i, top + j, gap === 0 ? ICE.rim : streak ? ICE.shine : noise(ax >> 2, ay >> 2, seed + 11) < 0.2 ? ICE.deep : ICE.flat);
+        if (gap >= 0) this.set(left + i, top + j, paint(ax, ay, gap === 0));
       }
     }
   }
@@ -546,65 +566,6 @@ export function fadeWallArt(scene: Phaser.Scene, ox: number, oy: number, cell: n
   const s = cell / ART;
   const [left, top] = across ? [x * ART + 2, (y + 1) * ART - 2] : [(x + 1) * ART - 2, y * ART + 1];
   return scene.add.image(ox + left * s, oy + top * s, key).setOrigin(0).setScale(s);
-}
-
-// ---- Conveyor belts (src/terrain.ts) ----
-
-const BELT = { rail: 0x7d7886, track: 0x34323b, arrow: 0xc98a34 };
-const BELT_FRAMES = 8; // one art pixel further each, until the next arrow is where the last one was
-const BELT_ANGLE: Record<Dir, number> = { N: 0, E: 90, S: 180, W: 270 };
-const beltKey = (turns: boolean, frame: number) => `belt-${turns ? 'turn' : 'on'}-${frame}`;
-
-function makeBeltTextures(scene: Phaser.Scene) {
-  if (scene.textures.exists(beltKey(false, 0))) return;
-  const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-  for (const turns of [false, true]) {
-    for (let f = 0; f < BELT_FRAMES; f++) {
-      const tex = scene.textures.createCanvas(beltKey(turns, f), ART, ART)!;
-      const g = tex.getContext();
-      for (let y = 0; y < ART; y++) {
-        for (let x = 0; x < ART; x++) {
-          // Up the cell, or in from below and out to the right. `side`: across the belt, 0 to 7. `on`: along it, 0 to 16.
-          const [dx, dy] = [ART - 0.5 - x, ART - 0.5 - y];
-          const side = turns ? Math.floor(12 - Math.hypot(dx, dy)) : x - 4;
-          const on = turns ? (Math.atan2(dy, dx) / (Math.PI / 2)) * ART : dy;
-          if (side < 0 || side > 7) continue;
-          const arrow = (((Math.floor(on + Math.abs(side - 3.5) - f) % BELT_FRAMES) + BELT_FRAMES) % BELT_FRAMES) < 2;
-          g.fillStyle = hex(side === 0 || side === 7 ? BELT.rail : arrow ? BELT.arrow : BELT.track);
-          g.fillRect(x, y, 1, 1);
-        }
-      }
-      tex.refresh();
-      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
-  }
-}
-
-/** The moving belts, laid over the floor. `belts`: each one's cells in order, with the way they push you. Call `turn()` every frame. */
-export class BeltArt {
-  private parts: { img: Phaser.GameObjects.Image; turns: boolean }[] = [];
-  private frame = -1;
-
-  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, belts: { x: number; y: number; d: Dir }[][]) {
-    makeBeltTextures(scene);
-    for (const belt of belts) {
-      belt.forEach(({ x, y, d }, i) => {
-        const from = belt[i - 1]?.d ?? d;
-        const left = BELT_ANGLE[d] === (BELT_ANGLE[from] + 270) % 360;
-        // An art pixel low, to keep clear of the wall's front.
-        const img = scene.add.image(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell + cell / ART, beltKey(d !== from, 0)).setScale(cell / ART).setFlipX(left).setAngle(BELT_ANGLE[from]);
-        this.parts.push({ img, turns: d !== from });
-      });
-    }
-  }
-
-  /** `cells`: how far the belts have moved. */
-  turn(cells: number) {
-    const frame = Math.floor(cells * ART) % BELT_FRAMES;
-    if (frame === this.frame) return;
-    this.frame = frame;
-    for (const { img, turns } of this.parts) img.setTexture(beltKey(turns, frame));
-  }
 }
 
 const FOG_KEY = 'fog';
