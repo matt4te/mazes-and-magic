@@ -9,7 +9,12 @@ export const sasha: DeedInfo = {
   name: 'Sasha',
   color: 0xa45fe0,
   text: '#d9a8ff',
-  line: '"Hearts again? That\'s no meal.\nHere, I packed bread."',
+  line: [
+    '"Sasha, of the village guard.\nI watched over the granary, until\nthere was nothing in it to watch."',
+    '"No dawn, no wheat. No wheat,\nno bread. These loaves are\nthe last ones anybody baked."',
+    '"The others came down here for\nglory. I came down for breakfast.\nIt can\'t be breakfast until\nthere\'s a morning."',
+    '"And you live on hearts?\nThat\'s no meal. I\'m coming along,\nand I\'m bringing the bread."',
+  ],
   perk: 'Starts with bread and a potato. Hearts from refills and treasure count double.',
   note: 'Starts each run with bread and a potato in her bag, which take two of its slots. Each gives back 2 hearts, and so does every heart refill or heart from treasure. Clearing a floor gives her no more than anyone else, and nothing takes her past full hearts.',
   near: 'munch',
