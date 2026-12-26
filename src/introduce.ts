@@ -9,7 +9,7 @@ import { BOSS_HEROES, BossHero, Found, heroInfo, JOINING, Joiner } from './heroe
 import { shake } from './juice';
 import nib from './moments/nib';
 import sasha from './moments/sasha';
-import { foggyMoment } from './moments/foggy';
+import { fojoMoment } from './moments/fojo';
 import { gibbz, moose, petra, wick } from './moments/friends';
 import { standsUp } from './moments/latch';
 import { play } from './sound';
@@ -43,7 +43,7 @@ export type Moment = {
 export const STAND: Place = { x: X, y: STAND_Y, scale: SCALE };
 
 const SCENES: Record<Joiner | Friend, Moment> = {
-  foggy: foggyMoment,
+  fojo: fojoMoment,
   petra,
   moose,
   gibbz,

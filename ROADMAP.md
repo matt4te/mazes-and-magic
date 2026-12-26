@@ -815,11 +815,13 @@ Shard bonus for one hero
 - [x] A small shard by a page's dot when the bonus hero is on another page
 
 Four more heroes
-- [ ] Latch, a chest with teeth and feet. Takes both prizes from a cursed chest, with its curse. Joins after you outlast 3 curses: the next chest you find stands up
-- [ ] Nib, the treasure goblin, tired of running. His first purchase on each floor is half price. Joins the 5th time you catch him
-- [ ] Foggy, a rogue at home among traps. Perk: traps don't affect him. Arrows and flame vents don't hurt him, he walks over raised spikes and sees through smoke. Joins once traps have got you 10 times: arrows, vents and smoke count, spikes don't, since they rise behind you on their own
-- [ ] Sasha, a purple-haired soldier who loves to eat. Perk: she starts with bread and a potato in her bag, and hearts from refills and treasure count double. Not from Drain, nor for clearing a floor. Joins once you've healed 10 hearts with refills, treasure or Drain
-- [ ] For each: sprite, perk, how they join, their lines, their show, the help, the backup code, a simulation
+- [x] Latch, a chest with teeth and feet. Takes both prizes from a cursed chest, with its curse. Joins after you outlast 3 curses: the next chest you find stands up
+- [x] Nib, the treasure goblin, tired of running. His first purchase on each floor is half price. Joins the 5th time you catch him
+- [x] Fojo, a rogue at home among traps. Perk: traps don't affect him. Arrows and flame vents don't hurt him, he walks over raised spikes and sees through smoke. Joins once traps have got you 10 times: arrows, vents and smoke count, spikes don't, since they rise behind you on their own
+- [x] Sasha, a purple-haired soldier who loves to eat. Perk: she starts with bread and a potato in her bag, and hearts from refills and treasure count double. Not from Drain, nor for clearing a floor. Joins once you've healed 10 hearts with refills, treasure or Drain
+- [x] For each: sprite, perk, how they join, their lines, their show, the help, the backup code, a simulation (not for Fojo: traps only bite in the maze, which the sim doesn't play)
+- [x] Every hero you unlock tells their story as they join, in a few boxes. The Wizard and Lil' Witch are there from the start and have none
+- [x] One new hero a run at most (was two), so they come at a slower pace
 
 ## A first win ends the run
 Decided by Matt on 2026-12-26, to slow down how fast heroes are unlocked. After the four new heroes are merged.
@@ -851,7 +853,7 @@ Picked by Matt from the review on 2026-12-24, to scope and build after the new f
 - [ ] Use the full screen on tall phones
 - [ ] Check the name: Steam has a similar game called Mazes and Mages
 - [ ] Sasha is close to Sasha from Attack on Titan (a soldier with bread and a potato): give her a new name and a look of her own
-- [ ] Foggy is close to Gojo from Jujutsu Kaisen (white hair, black blindfold and coat): change one or two of those, such as a grey or mist-coloured blindfold and coat
+- [ ] Fojo is close to Gojo from Jujutsu Kaisen (the name, white hair, black blindfold and coat): change the name and one or two of those, such as a grey or mist-coloured blindfold and coat
 
 ## Packaging
 - [ ] Capacitor wrap for App Store / Play Store

@@ -1,17 +1,17 @@
-// Foggy, a rogue at home among traps: a blindfold he sees through better than most do without, and a long black coat. His show is in src/shows/foggy.ts, how he joins in src/moments/foggy.ts,
+// Fojo, a rogue at home among traps: a blindfold he sees through better than most do without, and a long black coat. His show is in src/shows/fojo.ts, how he joins in src/moments/fojo.ts,
 // and what he can do in MazeScene, under `trapproof`.
 import type { DeedInfo } from './hero';
 
-export const foggy: DeedInfo = {
+export const fojo: DeedInfo = {
   deed: 'traps',
   need: 10,
   comes: 'then',
-  name: 'Foggy',
+  name: 'Fojo',
   color: 0x8f9bb3,
   text: '#c3cde0',
   line: [
     '"That\'s one way to find a trap.\nI should know. I built it."',
-    '"Foggy. I used to break into places.\nThen a wizard paid me to make one\nnobody could break into.\nGood gold. I never asked what for."',
+    '"Fojo. I used to break into places.\nThen a wizard paid me to make one\nnobody could break into.\nGood gold. I never asked what for."',
     '"I went home and slept till morning.\nMorning never came."',
     '"So I\'m taking my traps back.\nThey won\'t hurt me. You, they like.\nLet me go first."',
   ],

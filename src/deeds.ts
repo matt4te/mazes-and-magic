@@ -1,7 +1,7 @@
 // Heroes who join for something you've done often enough, over any number of runs: what's counted, and who for. No Phaser here.
 // Each hero has a file in src/deeds/. When they may join is in src/heroes.ts, how they do in MazeScene (callHero()) and src/introduce.ts.
 // Nothing in the game may show these counts, or hint that anything is being counted.
-import { foggy } from './deeds/foggy';
+import { fojo } from './deeds/fojo';
 import { nib } from './deeds/nib';
 import type { DeedInfo } from './deeds/hero';
 import { latch } from './deeds/latch';
@@ -11,7 +11,7 @@ import { askedJoin, practising, store } from './store';
 // ---- The heroes. The order is only for the help and the like: the title screen goes by who joined last ----
 
 const INFO = {
-  foggy,
+  fojo,
   sasha,
   nib,
   latch,
@@ -22,7 +22,7 @@ export const DEED_HEROES = Object.keys(INFO) as DeedHero[];
 export const deedInfo = (who: DeedHero): DeedInfo => INFO[who];
 export const isDeedHero = (who: string): who is DeedHero => DEED_HEROES.some((h) => h === who);
 
-/** &join=foggy on a practice link: one deed short of joining, whoever has joined already. One with a moment of their own has done them all, and only waits for that. */
+/** &join=fojo on a practice link: one deed short of joining, whoever has joined already. One with a moment of their own has done them all, and only waits for that. */
 export const ASKED_JOIN = DEED_HEROES.find((h) => h === askedJoin?.toLowerCase());
 
 // ---- What's counted ----

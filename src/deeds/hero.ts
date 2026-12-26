@@ -7,7 +7,7 @@ export type DeedInfo = {
   deed: Deed; // what you've to do
   need: number; // and how many times, over any number of runs
   comes: 'then' | 'called'; // right after the deed that reaches it, or when MazeScene calls callHero() for a moment of their own
-  draft?: true; // still being made: the count is kept, but they only join on a practice link (&join=foggy)
+  draft?: true; // still being made: the count is kept, but they only join on a practice link (&join=fojo)
   name: string;
   color: number;
   text: string;

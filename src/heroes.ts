@@ -58,8 +58,8 @@ export function join(h: Joiner) {
 const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code
 export const introduced = (h: Joiner) => listed(INTRODUCED_KEY).includes(h);
 export const noteIntroduced = (h: Joiner) => list(INTRODUCED_KEY, h);
-const MOST_MET = 2;
-/** Whether a run that has met these new heroes has room to meet this one. */
+const MOST_MET = 1;
+/** Whether a run that has met these new heroes has room to meet this one: one a run, so they come at a pace. */
 export const roomFor = (h: Found, met: Found[]) => met.length < MOST_MET || met.includes(h);
 /** Call as a boss falls: who joins, if their introduction is still to come. Practice always shows it. Someone there's no room for waits for another run. */
 export function joinsAfter(floor: number, met: Found[]): BossHero | undefined {
@@ -74,7 +74,7 @@ let cameHere = false; // on a practice link that asks for one
 /** Whether they can introduce themselves now: you've done enough, and this run has room for them. If it hasn't, they wait for another run.
  *  Someone whose introduction was cut short, by closing the app, comes again. */
 export function mayJoin(who: DeedHero, met: Found[], playing: Hero) {
-  if (!reached(who) || !roomFor(who, met)) return false;
+  if (!reached(who) || (!practising && !roomFor(who, met))) return false; // a link that asks for one always gets them
   return practising ? who === ASKED_JOIN && !cameHere : !deedInfo(who).draft && who !== playing && !(joined(who) && introduced(who));
 }
 /** Who comes right after this deed, if anyone. */

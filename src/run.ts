@@ -80,7 +80,7 @@ export type Carry = {
   hoards: number; // times you took a vault's shards this run
   bonus: number; // the share of shards it pays on top, fixed as it began: 0, or BONUS for the hero who had it (src/bonus.ts)
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
-  heroesMet: Found[]; // the new heroes you came across this run, whether or not they joined: two at most (roomFor() in src/heroes.ts)
+  heroesMet: Found[]; // the new heroes you came across this run, whether or not they joined: one at most (roomFor() in src/heroes.ts)
   deeds: DeedSpot; // what this floor has added to the lifetime counts (src/deeds.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
   dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet

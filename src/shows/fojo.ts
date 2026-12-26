@@ -1,11 +1,11 @@
 // Strolls through a volley of arrows, never notices the one that nails down his blindfold, and gets even in a cloud of smoke.
-import { foggy } from '../deeds/foggy';
+import { fojo } from '../deeds/fojo';
 import { shake } from '../juice';
-import { fogBank, lenses } from '../moments/foggy';
+import { fogBank, lenses } from '../moments/fojo';
 import { play } from '../sound';
 import { BEHIND, defineShow } from './stage';
 
-const ROWS = foggy.sprite.rows;
+const ROWS = fojo.sprite.rows;
 const BLANK = '.'.repeat(16);
 // His usual drawing with each row pushed sideways: how he leans.
 const lean = (by: number[]) => ROWS.map((row, i) => (by[i] < 0 ? row.slice(-by[i]) + '.'.repeat(-by[i]) : '.'.repeat(by[i]) + row.slice(0, 16 - by[i])));

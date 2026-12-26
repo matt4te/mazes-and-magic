@@ -1,4 +1,4 @@
-// Foggy joins: smoke fills the dark, two eyes light up in it, one arrow goes past them and the next one never comes out.
+// Fojo joins: smoke fills the dark, two eyes light up in it, one arrow goes past them and the next one never comes out.
 // Also his fog and the light of his eyes, which his show on the title screen uses too.
 import type { Act } from '../act';
 import type { Moment, Place } from '../introduce';
@@ -54,7 +54,7 @@ export function lenses(act: Act, x: number, y: number, scale: number, above: num
 
 const arrowIn = (act: Act, hand: Place) => act.add(act.scene.add.image(hand.x + 5.8 * hand.scale, hand.y + 3.2 * hand.scale, 'arrow').setScale(hand.scale * 0.62).setAngle(-68), 5);
 
-export const foggyMoment: Moment = {
+export const fojoMoment: Moment = {
   dusk: 350,
   play(act, hero, from) {
     const { x, y, scale } = { x: hero.x, y: hero.y, scale: hero.scaleX };

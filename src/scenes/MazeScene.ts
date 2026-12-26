@@ -698,7 +698,7 @@ export class MazeScene extends Phaser.Scene {
   private pose?: Phaser.Tweens.Tween; // the hero's lean or squash
   private emberWait = 0; // ms until the next ember
   private nudge?: Phaser.Tweens.Tween; // the hero bumping into a wall
-  private trapproof = false; // Foggy: no trap does anything to him
+  private trapproof = false; // Fojo: no trap does anything to him
   private foiled = new Set<string>(); // the traps that have already said so on this floor
   private daggers: { img: Phaser.GameObjects.Image; dir: Dir; left: number; ms: number; arrow: boolean; by?: Enemy; slit?: Slit; missed?: boolean }[] = []; // left: pixels to the wall; ms: per cell; arrow: hits monsters too (arrows and fireballs); by: who threw it
   private slits: Slit[] = [];
@@ -884,7 +884,7 @@ export class MazeScene extends Phaser.Scene {
     this.hero = data.hero ?? savedHero();
     this.petra = this.hero === 'petra';
     this.moose = this.hero === 'moose';
-    this.trapproof = this.hero === 'foggy';
+    this.trapproof = this.hero === 'fojo';
     this.foiled = new Set();
     this.dodged = data.dodged ?? 0;
     this.halvedOn = data.halvedOn ?? 0;
@@ -3199,7 +3199,7 @@ export class MazeScene extends Phaser.Scene {
       k.img.x += DELTA[k.dir][0] * go;
       k.img.y += DELTA[k.dir][1] * go;
       const near = (o: Phaser.GameObjects.Image) => Phaser.Math.Distance.Between(k.img.x, k.img.y, o.x, o.y) < this.cell * 0.5;
-      // Foggy leans out of an arrow's way, and it flies on to whoever is behind him.
+      // Fojo leans out of an arrow's way, and it flies on to whoever is behind him.
       const past = !!k.slit && this.trapproof;
       if (past && !k.missed && near(this.player)) {
         k.missed = true;
@@ -4222,7 +4222,7 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
-  // Foggy's perk: a trap went off and did nothing to him. He leans aside, grey mist stays where he was, and the first of each kind on a floor says so.
+  // Fojo's perk: a trap went off and did nothing to him. He leans aside, grey mist stays where he was, and the first of each kind on a floor says so.
   // Asked before stepSure(), so his boots are left for webs, which are the spiders' and not a trap.
   private foil(what: string, say: string) {
     const { x, y } = this.player;
@@ -4404,7 +4404,7 @@ export class MazeScene extends Phaser.Scene {
     if (!isNew('smoke')) this.flashHint(this.trapproof ? 'Smoke bomb! You see right through it' : this.torchLeft > 0 ? 'Smoke bomb! Your torch sees through it' : 'Smoke bomb! Only a torch sees through it', '#c9c3d6');
   }
 
-  // What you can see from (cx, cy). Without a torch, and unless you're Foggy, you see one step while in smoke, and only the near edge of it from outside.
+  // What you can see from (cx, cy). Without a torch, and unless you're Fojo, you see one step while in smoke, and only the near edge of it from outside.
   private look(cx: number, cy: number) {
     const all = this.walkDistances(cx, cy, this.vision());
     if (this.torchLeft > 0 || this.trapproof || !this.smoke.size) return all;
@@ -4412,7 +4412,7 @@ export class MazeScene extends Phaser.Scene {
     return this.walkDistances(cx, cy, this.vision(), false, true);
   }
 
-  // Raised spikes that stop you. They never stop Foggy, but they do stop whoever walks with him: for them, ask spikesUp().
+  // Raised spikes that stop you. They never stop Fojo, but they do stop whoever walks with him: for them, ask spikesUp().
   private spiked(x: number, y: number) {
     return !this.trapproof && this.spikesUp(x, y);
   }
@@ -8118,7 +8118,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private hasSpecial(key: Special) {
-    return key === 'brew' ? this.potion : key === 'watch' ? this.watching : this.kitSold || this.trapproof; // Foggy has no use for a trap kit
+    return key === 'brew' ? this.potion : key === 'watch' ? this.watching : this.kitSold || this.trapproof; // Fojo has no use for a trap kit
   }
 
   // Like everything bought here, it isn't saved until you leave the floor: a reload brings back the gold instead.
@@ -8950,7 +8950,7 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
-  // The new heroes this run has met. One who waits on this floor counts before you see them, or there could be a third.
+  // The new heroes this run has met. One who waits on this floor counts before you see them, or there could be a second.
   private countedOn(): Found[] {
     const { friend, heroesMet } = this;
     return friend && !heroesMet.includes(friend.who) ? [...heroesMet, friend.who] : heroesMet;

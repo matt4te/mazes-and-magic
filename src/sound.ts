@@ -184,12 +184,12 @@ export const SOUNDS = {
     for (const at of [0, 0.08]) noise(o, { f: 3200, type: 'bandpass', q: 3, at, len: 0.04, vol: 0.5 });
     tone(o, { f: 1480, to: 1100, at: 0.16, type: 'triangle', len: 0.16, vol: 0.2 });
   },
-  // A trap goes off and Foggy isn't there: a flick of cloth and a light, rising note. You hear a lot of them, so it's soft.
+  // A trap goes off and Fojo isn't there: a flick of cloth and a light, rising note. You hear a lot of them, so it's soft.
   sidestep: (o) => {
     noise(o, { f: 900, to: 3000, type: 'bandpass', q: 1, len: 0.12, vol: 0.32, attack: 0.03 });
     tone(o, { f: 740 * vary(), to: 1110, at: 0.05, type: 'triangle', len: 0.12, vol: 0.11 });
   },
-  // Foggy's blindfold goes taut: a rubbery twang that wobbles back down.
+  // Fojo's blindfold goes taut: a rubbery twang that wobbles back down.
   twang: (o) => {
     tone(o, { f: 150, to: 520, type: 'sawtooth', len: 0.1, vol: 0.22 });
     for (const [i, f] of [480, 390, 300].entries()) tone(o, { f, to: f * 0.7, at: 0.09 + i * 0.07, type: 'triangle', len: 0.09, vol: 0.2 });
