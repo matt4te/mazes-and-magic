@@ -47,8 +47,8 @@ export const floorsLeft = (n: number) => `${n} floor${n === 1 ? '' : 's'} left`;
 const STRETCHES: [number, number][] = [[CHEST_FROM, 8], [9, 15], [16, 22], [DEEP_FIRST, DEEP_LAST - CURSE_FLOORS + 1]];
 const stretchOf = (floor: number) => STRETCHES.findIndex(([, to]) => floor <= to);
 
-/** The chest from the save if it's still for this stretch, or else a new one, never so near the last that you could still be cursed. */
-export function chestFor(level: number, was?: ChestSpot): ChestSpot {
+/** `avoid`: a floor with somebody else on it. The chest from the save if it's still for this stretch, or else a new one, never so near the last that you could still be cursed. */
+export function chestFor(level: number, was?: ChestSpot, avoid = 0): ChestSpot {
   const s = stretchOf(level);
   if (askedChest !== null && level >= CHEST_FROM) return was?.floor === level ? { ...was } : { floor: level, taken: false };
   if (was && was.floor > 0 && (was.floor > level || stretchOf(was.floor) === s)) return { ...was };
@@ -56,7 +56,10 @@ export function chestFor(level: number, was?: ChestSpot): ChestSpot {
   if (s < 0 || (s === 3 && level < DEEP_FIRST)) return { floor: 0, taken: false };
   const [from, to] = STRETCHES[s];
   const first = Math.min(to, Math.max(level, from, (was?.floor ?? 0) + CURSE_FLOORS));
-  return { floor: first + Math.floor(Math.random() * (to - first + 1)), taken: false };
+  const all = Array.from({ length: to - first + 1 }, (_, i) => first + i);
+  const free = all.filter((f) => f !== avoid);
+  const pick = free.length ? free : all;
+  return { floor: pick[Math.floor(Math.random() * pick.length)], taken: false };
 }
 
 // One from when chests held a single prize is dealt again.

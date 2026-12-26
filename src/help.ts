@@ -6,10 +6,10 @@ import { CHEST_FROM, CURSES } from './chest';
 import { HOARD_MS, SACK_GOLD } from './hoard';
 import { LAST_FLOOR, POTION_HIT, POTION_TURNS } from './battle';
 import { FRIENDS, friendInfo, rescued } from './friend';
-import { FUSIONS } from './fusion';
+import { FUSIONS, fusedMaze, TINKER_RANK } from './fusion';
 import { firstHeroes, heroInfo } from './heroes';
 import { DEEP_RUNES, RUNES } from './runes';
-import { pairInfo, PAIRS, spellInfo, SPELLS, TRIO_RANK, TRIOS } from './spells';
+import { MAX_RANK, pairInfo, PAIRS, spellInfo, SPELLS, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { RELICS } from './relics';
 import { FORK_FROM } from './fork';
@@ -296,7 +296,7 @@ export const HELP: HelpSection[] = [
   {
     name: 'People you meet',
     icon: 'trader',
-    about: 'Trader, Runesmith, Twins, Outcast',
+    about: 'Trader, Tinker, Runesmith, Twins, Outcast',
     topics: [
       {
         name: 'Trader',
@@ -332,6 +332,15 @@ export const HELP: HelpSection[] = [
         ],
       },
       {
+        name: 'The Tinker',
+        icon: 'tinker',
+        lines: () => [
+          { icon: { sprite: 'tinker' }, label: 'The Tinker', color: '#ffc27a', text: `She welds spells together on one of floors 5 to 9. Bring her both spells of a pair at rank ${TINKER_RANK} or more and they become one fused spell for the rest of the run. That frees a slot for a new spell at rank 1. If no pair is ready, or you'd rather wait, you'll find her again further down, until floor 9.` },
+          { icon: { sprite: 'fire' }, label: 'The Seam', color: '#ff8a9a', text: 'Her game, free to play. Drag her torch up the crack to weld it shut. Go too slowly, too fast or off the crack and it burns through. Let go for too long and it cracks as it cools. Three holes and it\'s ruined: both spells lose all their charges, and you can try again when you next meet her, until floor 9. Quitting mid-game counts as a loss.' },
+          { icon: { sprite: 'orb' }, label: 'What she makes', color: '#ffd166', text: 'It has the rank of the lower of the two, and gains ranks from level-ups like any spell. Until it\'s rank 5 it holds only 2 charges. See The Twins for what each pair becomes at rank 5.' },
+        ],
+      },
+      {
         name: 'The Twins',
         icon: 'twins',
         lines: () => [
@@ -339,7 +348,7 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'heart' }, label: 'Orbit', color: '#ff8a9a', text: 'The Twins\' game. Your two spells circle a ring in opposite directions. Tap at the moment they cross, for 3 rounds. The first crossing of each round is free, to watch. After that a tap too early, or a crossing you let go by, snaps a strand, and three end it. Failing costs a heart, never your last, and you can try again.' },
           { icon: { sprite: 'orb' }, label: 'Fused spells', color: '#ffd166', text: 'A fused spell still counts as both of its halves for pairs and trios, and keeps their runes. One charge casts it, and you can\'t swap it away.' },
           { icon: { sprite: 'twins' }, label: 'What they make', color: '#8ff0e0', text: 'Every pair has a fused spell of its own.' },
-          ...FUSIONS.map((f): HelpLine => ({ icon: { sprite: `icon-${f.pair}` }, label: pairInfo(f.pair).name, color: `#${f.color.toString(16).padStart(6, '0')}`, text: `${spellInfo(f.key).name} + ${spellInfo(f.with).name}. ${f.maze}.`, indent: true })),
+          ...FUSIONS.map((f): HelpLine => ({ icon: { sprite: `icon-${f.pair}` }, label: pairInfo(f.pair).name, color: `#${f.color.toString(16).padStart(6, '0')}`, text: `${spellInfo(f.key).name} + ${spellInfo(f.with).name}. ${fusedMaze(f, MAX_RANK)}.`, indent: true })),
         ],
       },
       {

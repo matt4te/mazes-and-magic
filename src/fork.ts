@@ -6,6 +6,7 @@ import { chestFor } from './chest';
 import type { Run } from './run';
 import { smithFor } from './runes';
 import { askedFork } from './store';
+import { tinkerFor } from './fusion';
 import { canBeStrange, rollStrange, twist } from './strange';
 import { vaultFor } from './vault';
 
@@ -55,13 +56,14 @@ export function splitStairs(run: Run) {
   const asked = askedFork !== null && level >= FORK_FROM && level <= LAST_FLOOR;
   if (deep || (!asked && run.fork.floor !== level)) return;
   run.champion = championFor(level, run.champion);
-  run.chest = chestFor(level, run.chest);
+  run.chest = chestFor(level, run.chest, run.tinker.floor && Math.max(level, run.tinker.floor));
+  run.tinker = tinkerFor(level, run.tinker, [run.outcast.floor, run.chest.floor, run.friend.floor], deep);
   run.smith = smithFor(level, run.smith, run.outcast.floor);
   run.vault = vaultFor(level, run.vault, [run.smith.floor, run.outcast.floor]);
   const champion = run.champion.trick !== null && run.champion.floor >= level;
-  const chest = !run.chest.taken && run.chest.floor >= level && !(run.curse && run.curse.left > 0);
+  const chest = !run.chest.taken && run.chest.floor >= level && run.tinker.floor !== level && !(run.curse && run.curse.left > 0);
   const before = run.strange.floor === level - 1 && run.strange.kind && run.strange.kind !== 'silence';
-  const strange = !before && canBeStrange(level) && ![run.smith.floor, run.vault.floor, run.friend.floor].includes(level);
+  const strange = !before && canBeStrange(level) && ![run.smith.floor, run.vault.floor, run.friend.floor, run.tinker.floor].includes(level);
 
   // What was already on this floor is always behind one of the doors, or it would be there unannounced.
   const doors: Door[] = [];

@@ -31,6 +31,8 @@ export const askedMode = practising ? params.get('level') : null; // &level=chil
 export const askedSeed = practising && /^\d{1,10}$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) : 0; // &seed=1234567890: that exact floor, with the difficulty and everyone it had (src/seed.ts). Only for the floor in the link
 export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the Twins are on every floor from 11, and you hold a pair they can fuse; &fuse=shatter: you hold that fused spell already; &fuse=gift or new: nothing to fuse, so they give a rank or a new spell
 
+export const askedTinker = practising ? params.get('tinker') : null; // &tinker: the Tinker is on every floor from 5 to 9, and you hold two pairs she can fuse; &tinker=shatter: that pair is one of them; &tinker=none: you hold no pair (src/fusion.ts)
+
 const memory = new Map<string, string | null>(); // null: deleted
 
 export const store = {

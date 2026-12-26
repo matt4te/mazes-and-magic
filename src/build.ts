@@ -4,7 +4,7 @@ import { battleText, BRAWN_SPELLS, forBrawn, LAST_FLOOR, spellBonus } from './ba
 import { curseInfo, floorsLeft } from './chest';
 import { RELICS } from './relics';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
-import { fusionOf, lookOf } from './fusion';
+import { fusedMaze, fusionOf, gainText, lookOf } from './fusion';
 import { modeInfo } from './difficulty';
 import { heroInfo } from './heroes';
 import { GOLD_TEXT, Line, NOTE, openRows, Row } from './rows';
@@ -36,13 +36,14 @@ function spellRows(run: Run): Row[] {
         trim: sp.color,
         name: sp.name,
         color: sp.text,
-        right: `Fused · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
+        right: `${rank < MAX_RANK ? `Rank ${rank}` : 'Fused'} · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
         lines: [
           ...runeLine(key),
           ...runeLine(fusion.with),
-          { msg: `Maze: ${fusion.maze}`, color: MAZE },
+          { msg: `Maze: ${fusedMaze(fusion, rank)}`, color: MAZE },
           { msg: `Battle: ${fusion.battle}`, color: BATTLE },
           { msg: `Counts as ${spellInfo(key).name} and ${spellInfo(fusion.with).name} for your pairs and trios`, color: GOLD_TEXT },
+          ...(rank < MAX_RANK ? [{ msg: `Rank ${rank + 1}: ${gainText(k, rank + 1)}`, color: GOLD_TEXT }] : []),
         ],
       };
     }

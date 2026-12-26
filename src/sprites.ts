@@ -1418,6 +1418,29 @@ export const SPRITES: Record<string, SpriteDef> = {
       '....r...r..r....',
     ],
   },
+  // The Tinker: goggles up on red hair, a leather apron, and a torch that's always lit.
+  tinker: {
+    blink: { e: 's' },
+    palette: { h: '#c8502e', H: '#8f3420', g: '#7bdff2', k: '#3d3f4d', s: '#f2c29b', S: '#c98f63', e: '#2a1d14', t: '#4a6a8c', T: '#33496b', a: '#a5703f', A: '#7a4e2a', m: '#8d96a6', o: '#ff8a3c', y: '#fff3a0' },
+    rows: [
+      '................',
+      '.....hhhhh......',
+      '....hhhhhhh.....',
+      '...hkggkggkh....',
+      '...hkkkkkkkh..y.',
+      '..hhsssssssh.oyo',
+      '..hhsesssesh.oyo',
+      '..hHsssssssH..o.',
+      '...HhsSSSsh...m.',
+      '....ttsssttt..m.',
+      '...tttaaattttsm.',
+      '..tttaaaaattTsm.',
+      '..tTtaaaaat.....',
+      '..s.taAAAat.....',
+      '....tAaaaAt.....',
+      '....kkk.kkk.....',
+    ],
+  },
   // The Twins: two mages in one robe, and the spells they can make.
   twins: {
     blink: { e: 's' },

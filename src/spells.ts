@@ -130,6 +130,11 @@ export const combosIn = (held: Known[]): (Pair | Trio)[] => [...triosIn(held), .
 // Charges a spell can hold: 3, then 4 from rank 2 and 5 from rank 4.
 export const chargeCap = (rank: number) => 3 + (rank >= 2 ? 1 : 0) + (rank >= 4 ? 1 : 0);
 
+// What the Tinker makes holds fewer until it reaches the highest rank.
+const WELDED_CHARGES = 2;
+/** The charges a spell you hold has room for, before boons. */
+export const heldCap = (k: Known | undefined) => (k?.with && k.rank < MAX_RANK ? WELDED_CHARGES : chargeCap(k?.rank ?? 1));
+
 /** What a spell does in the maze at this rank. */
 export const spellNow = (key: Spell, rank: number) => {
   const { about, at3, at5 } = spellInfo(key);

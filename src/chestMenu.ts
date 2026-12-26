@@ -1,10 +1,10 @@
 // The open chest: its prizes and its curse. You take one prize and the curse, or nothing. It only asks: the scene does the rest.
 import Phaser from 'phaser';
 import { ChestDeal, ChestPrize, CURSE_FLOORS, curseInfo, RANKS } from './chest';
-import { lookOf } from './fusion';
+import { gainText, lookOf } from './fusion';
 import { relicInfo } from './relics';
 import { play } from './sound';
-import { Known, knownOf, rankText } from './spells';
+import { Known, knownOf } from './spells';
 import { DULL, frame, Frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Row = { icon: string; name: string; color: number; text: string; about: string };
@@ -14,7 +14,7 @@ export function prizeRow(prize: ChestPrize, spells: Known[]): Row {
   if (prize.kind === 'relic') return relicInfo(prize.relic);
   const known = knownOf(spells, prize.spell) ?? { key: prize.spell, rank: 1 };
   const { icon, name, color, text } = lookOf(known);
-  const gains = Array.from({ length: RANKS }, (_, i) => rankText(prize.spell, known.rank + i + 1));
+  const gains = Array.from({ length: RANKS }, (_, i) => gainText(known, known.rank + i + 1));
   return { icon, name: `${name}, rank ${known.rank} to ${known.rank + RANKS}`, color, text, about: gains.join('. ') };
 }
 

@@ -2,10 +2,10 @@
 import Phaser from 'phaser';
 import { battleText } from './battle';
 import { BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
-import { lookOf } from './fusion';
+import { gainText, lookOf } from './fusion';
 import { runeInfo, Runes } from './runes';
 import { play } from './sound';
-import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, rankText, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
+import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 
 type Options = {
@@ -125,21 +125,22 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   const showCards = () => {
     const parts: Phaser.GameObjects.GameObject[] = boons.length ? heading('New spell', 'Swap one of yours for it, instead of a boon') : opts.title ? heading(opts.title, opts.sub ?? '') : opts.cards[0]?.kind === 'add' ? heading('New spell slot!', 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
     spellCards.forEach((card, i) => {
-      const sp = spellInfo(card.spell);
+      const held = opts.held.find((k) => k.key === card.spell);
+      const sp = lookOf(held ?? { key: card.spell, rank: 1 });
       const y = 425 + i * 246;
-      const rank = opts.held.find((k) => k.key === card.spell)?.rank ?? 0;
+      const rank = held?.rank ?? 0;
       const up = card.kind === 'upgrade';
       const tag = up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : card.kind === 'add' ? `NEW SPELL · RANK ${addedRank(opts.held)}` : 'NEW SPELL · REPLACES ONE OF YOURS';
       const note = comboNote(card);
       const shownRank = up ? rank + 1 : card.kind === 'add' ? addedRank(opts.held) : 1;
       parts.push(
         box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card) : pick(card))),
-        scene.add.image(112, y, iconKey(card.spell)).setScale(5),
+        scene.add.image(112, y, sp.icon).setScale(5),
         text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
         text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
         ...(note ? [text(660, y - 48, note, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5)] : []),
-        text(172, y + 14, `Maze: ${up ? rankText(card.spell, rank + 1) : sp.about}`, 24, '#e9d8ff').setWordWrapWidth(490),
-        text(172, y + 80, `Battle: ${battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
+        text(172, y + 14, `Maze: ${up ? gainText(held!, rank + 1) : spellInfo(card.spell).about}`, 24, '#e9d8ff').setWordWrapWidth(490),
+        text(172, y + 80, `Battle: ${held?.with ? 'Both halves get stronger' : battleText(card.spell, shownRank)}`, 24, '#ffb3a8'),
       );
     });
     parts.push(...rerollButton());

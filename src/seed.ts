@@ -9,11 +9,12 @@ export type SeedSpot = { floor: number; n: number; shapes?: string[]; lands?: st
 
 /** What a floor held as you first reached it, which the number also says: the save forgets some of them once they're gone, and
  * everything else must stay where it was. */
+// `twins`: whoever fuses spells here, the Twins or the Tinker.
 export type Guests = { mode: Mode; outcast: boolean; smith: boolean; twins: boolean; vault: boolean; fake: boolean; friend: boolean; treasure: boolean; trick: Trick | null; chest: boolean; strange: Strange | null };
 
 // How they're packed into the number's last 16 bits. Only ever add to the end of these lists, or old numbers change their meaning.
 const MODES: Mode[] = ['chilling', 'gaming', 'locking']; // room for 4
-const FLAGS = ['outcast', 'smith', 'twins', 'vault', 'fake', 'friend', 'treasure'] as const; // full
+const FLAGS = ['outcast', 'smith', 'twins', 'vault', 'fake', 'friend', 'treasure'] as const; // full. `twins` is the Tinker on her floors, 5 to 9, where they never are
 const TRICKS: (Trick | null)[] = [null, 'fast', 'split', 'shield']; // full: the 4 after them mean the same, with a cursed chest
 const TWISTS: (Strange | null)[] = [null, 'dark', 'rats', 'market', 'lantern', 'payday', 'silence']; // room for 16
 const PACKED = 2 ** 16;

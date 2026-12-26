@@ -1,14 +1,14 @@
-// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &hoard for the same with his hoard behind every catch, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &runes to have a rune on each spell (&runes=deep for deep ones, &runes=echo for that one on all), &vault to find a locked vault on each of those, &arena for a fake one, &outcast (or &outcast=ratRace, for one of his games) to get the Outcast's offer at the start of every floor from 2, and &champion (or &champion=fast, split or shield) for a champion on every floor, and &strange (or &strange=dark) to make every floor from 4 a strange one, with the twists of that depth unless you name one, and &fuse to meet the Twins on every floor from 11 with pairs they can fuse (&fuse=shatter: with that one already fused; &fuse=gift or &fuse=new: with nothing to fuse yet, so they give a rank or a new spell). &petra puts Petra on every floor from 7, and &moose puts Moose on every floor from 13, and &gibbz puts Gibbz on every floor from 19. &hero=petra plays as her, rescued or not. &relics=ram,magnet holds those relics (src/relics.ts); without it you have what that depth gives, at random, and pick one yourself on floors 2, 7, 13 and 19. &fork splits the stairs before every floor from 4, and &fork=growl,chains picks the doors (growl, gold, chains, light, silence). &cards shows the first-meeting cards, as if you'd met nobody. &boss=monk,queen,wyrm puts those bosses on their floors (9, 12, 15) and among the Evil Wizard's shapes. &seed=1234567890 opens one exact floor (src/seed.ts), with random spells unless you ask for some. &level=chilling or locking picks the difficulty. Nothing you do there is kept (see src/store.ts).
+// Practice: open the game with ?floor=14 to start on that floor, for trying things out. Add &spells=ward,thorns to hold those spells, at the rank trios need, &goblin to meet the treasure goblin on every floor, &hoard for the same with his hoard behind every catch, &boons to start with every spell at rank 5 and boons to pick, &runesmith to meet the Runesmith on every floor from 10, &runes to have a rune on each spell (&runes=deep for deep ones, &runes=echo for that one on all), &vault to find a locked vault on each of those, &arena for a fake one, &outcast (or &outcast=ratRace, for one of his games) to get the Outcast's offer at the start of every floor from 2, and &champion (or &champion=fast, split or shield) for a champion on every floor, and &strange (or &strange=dark) to make every floor from 4 a strange one, with the twists of that depth unless you name one, and &fuse to meet the Twins on every floor from 11 with pairs they can fuse (&fuse=shatter: with that one already fused; &fuse=gift or &fuse=new: with nothing to fuse yet, so they give a rank or a new spell). &tinker puts the Tinker on every floor from 5 to 9 with two pairs she can fuse (&tinker=shatter: that one is one of them; &tinker=none: no pair). &petra puts Petra on every floor from 7, and &moose puts Moose on every floor from 13, and &gibbz puts Gibbz on every floor from 19. &hero=petra plays as her, rescued or not. &relics=ram,magnet holds those relics (src/relics.ts); without it you have what that depth gives, at random, and pick one yourself on floors 2, 7, 13 and 19. &fork splits the stairs before every floor from 4, and &fork=growl,chains picks the doors (growl, gold, chains, light, silence). &cards shows the first-meeting cards, as if you'd met nobody. &boss=monk,queen,wyrm puts those bosses on their floors (9, 12, 15) and among the Evil Wizard's shapes. &seed=1234567890 opens one exact floor (src/seed.ts), with random spells unless you ask for some. &level=chilling or locking picks the difficulty. Nothing you do there is kept (see src/store.ts).
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
 import { splitStairs } from './fork';
-import { fuse, FUSIONS } from './fusion';
+import { fuse, FUSIONS, TINKER_LAST, TINKER_RANK } from './fusion';
 import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './run';
 import { dealRelics, RELIC_FLOORS, RELICS, relicsBy, takeRelic } from './relics';
 import { carve, isDeep, RUNES, runeTargets } from './runes';
 import { guestsIn } from './seed';
 import { Known, MAX_RANK, NO_CHARGES, pairsWith, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedStrange, askedVault, practising } from './store';
+import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedStrange, askedTinker, askedVault, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
@@ -40,11 +40,21 @@ function loners() {
 
 const GIFT = askedFuse?.toLowerCase(); // 'gift': pairs that aren't ready. 'new': no pair at all
 function fuseLoadout(): Known[] {
-  if (GIFT === 'new') return loners().map((key) => ({ key, rank: 1 }));
-  const [first, ...rest] = FUSED ? [FUSED] : Phaser.Utils.Array.Shuffle([...FUSIONS]);
+  return GIFT === 'new' ? loners().map((key) => ({ key, rank: 1 })) : twoPairs(FUSED);
+}
+
+function twoPairs(named?: (typeof FUSIONS)[number]): Known[] {
+  const [first, ...rest] = named ? [named] : Phaser.Utils.Array.Shuffle([...FUSIONS]);
   const other = rest.find((f) => ![f.key, f.with].some((s) => s === first.key || s === first.with));
   const keys = [first.key, first.with, ...(other ? [other.key, other.with] : START_SPELLS.map((k) => k.key).filter((s) => s !== first.key && s !== first.with).slice(0, 2))];
   return keys.map((key) => ({ key, rank: MAX_RANK }));
+}
+
+// For &tinker: two pairs at rank 2, one of them the pair it names, or with &tinker=none no pair at all.
+function tinkerLoadout(level: number): Known[] {
+  const named = FUSIONS.find((f) => f.pair.toLowerCase() === askedTinker?.toLowerCase());
+  const keys = askedTinker === 'none' ? loners().slice(0, slotsBy(level - 1)) : twoPairs(named).map((k) => k.key);
+  return keys.map((key) => ({ key, rank: TINKER_RANK }));
 }
 
 // For &runes: the one it names on every spell that can have it, or else each in turn, as far as they go.
@@ -66,7 +76,7 @@ export function practiceRun(at = floor): Run {
   const seed = level === askedFloor ? askedSeed : 0;
   const run = newRun({ floor: level, cost: 0, cards: Math.round((level - 1) * CARDS_PER_FLOOR), slots: slotsBy(level - 1) - START_SPELLS.length }, seed ? guestsIn(seed).mode : undefined);
   if (seed) seatGuests(run, seed);
-  const loadout = askedLoadout() ?? (askedFuse === null ? null : fuseLoadout());
+  const loadout = askedLoadout() ?? (askedTinker !== null && level <= TINKER_LAST ? tinkerLoadout(level) : askedFuse === null ? null : fuseLoadout());
   if (loadout) {
     run.slotPicks = Math.max(0, run.slotPicks + START_SPELLS.length - loadout.length);
     run.spells = loadout;
@@ -99,7 +109,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}`);
+  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

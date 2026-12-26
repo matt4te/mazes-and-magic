@@ -9,7 +9,7 @@ import { askedFoes, cleanFoes } from './foes';
 import { forkFor, ForkSpot } from './fork';
 import { friendFor, friendOn, FriendSpot } from './friend';
 import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from './heroes';
-import { cleanKnown, Gift, TwinsSpot, twinsFor } from './fusion';
+import { cleanKnown, Gift, TINKER_LAST, tinkerFor, TinkerSpot, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
@@ -64,6 +64,7 @@ export type Carry = {
   smith: SmithSpot; // the floor he's on next, and what he deals there
   runesBought: number; // from him, this run: each costs more
   twins: TwinsSpot; // the floor the Twins are on next, who fuse two spells into one
+  tinker: TinkerSpot; // the floor the Tinker is on, who does it early
   vault: VaultSpot; // the floor the next locked vault is on, and what's in it
   chest: ChestSpot; // the floor the next cursed chest is on (src/chest.ts)
   curse: Cursed | null; // the one you're under
@@ -86,13 +87,13 @@ const OUTCAST_FLOORS = 6;
 /** Which of his stretches of the dungeon a floor is in: 0 to 3. */
 export const outcastZone = (floor: number) => Math.floor((floor - 1) / OUTCAST_FLOORS);
 
-/** Picks his floor among those left in this stretch, but not `avoid`, the Runesmith's. Never floor 1. */
-export function placeOutcast(level: number, avoid = 0): OutcastSpot {
+/** Picks his floor among those left in this stretch, but none of `avoid`: the Runesmith's and the Tinker's. Never floor 1. */
+export function placeOutcast(level: number, avoid: number[] = []): OutcastSpot {
   if (askedOutcast !== null) return { floor: Math.max(2, level), game: pickGame(), played: false };
   const first = Math.max(2, level);
   const last = (outcastZone(level) + 1) * OUTCAST_FLOORS;
   const all = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-  const free = all.filter((f) => f !== avoid);
+  const free = all.filter((f) => !avoid.includes(f));
   const from = free.length ? free : all;
   return { floor: from[Math.floor(Math.random() * from.length)], game: pickGame(), played: false };
 }
@@ -249,10 +250,12 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
   settleHero();
   const hero = savedHero();
   const smith = smithFor(from?.floor ?? 1, undefined, 0);
-  const outcast = placeOutcast(from?.floor ?? 1, smith.floor);
+  const outcast = placeOutcast(from?.floor ?? 1, [smith.floor]);
   const vault = vaultFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor]);
   const friend = friendFor(from?.floor ?? 1, undefined);
   const champion = rollChampion(from?.floor ?? 1);
+  const chest = chestFor(from?.floor ?? 1);
+  const tinker = tinkerFor(from?.floor ?? 1, undefined, [outcast.floor, chest.floor, friend.floor]);
   const spells = startingKnown();
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = startCharges(perks);
@@ -275,7 +278,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     outcast,
     treasure: rollTreasure(from?.floor ?? 1),
     champion,
-    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor, champion.floor]),
+    strange: strangeFor(from?.floor ?? 1, undefined, [smith.floor, vault.floor, friend.floor, champion.floor, tinker.floor]),
     fork: forkFor(from?.floor ?? 1),
     foes: askedFoes(),
     seed: noSeed(),
@@ -291,8 +294,9 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     smith,
     runesBought: 0,
     twins: twinsFor(from?.floor ?? 1, undefined, [smith.floor, outcast.floor, vault.floor], (from?.floor ?? 1) >= DEEP_FIRST),
+    tinker,
     vault,
-    chest: chestFor(from?.floor ?? 1),
+    chest,
     curse: null,
     hoards: 0,
     friend,
@@ -404,7 +408,10 @@ export function seatGuests(run: Run, n: number) {
   run.smith = { ...run.smith, floor: spot(g.smith, (floor) => smithFor(level, { ...run.smith, floor }, 0).floor === floor) };
   run.vault = { ...run.vault, floor: spot(g.vault, (floor) => vaultFor(level, { ...run.vault, floor }, []).floor === floor), fake: g.fake, taken: [] };
   run.chest = { floor: spot(g.chest, (floor) => chestFor(level, { floor, taken: false }).floor === floor), taken: false };
-  run.twins = { visit: run.twins.visit, floor: g.twins ? level : level + 1, from: 0 };
+  // The number has one flag for whoever fuses spells: the Tinker down to her last floor, and the Twins below it.
+  const tinkers = level <= TINKER_LAST;
+  run.tinker = { floor: tinkers && g.twins ? level : 0 };
+  if (!tinkers) run.twins = { visit: run.twins.visit, floor: g.twins ? level : level + 1, from: 0 };
   run.friend = { who: friendOn(level, run.deep), floor: g.friend ? level : 0 };
   run.treasure = { floor: level, here: g.treasure };
   run.champion = { floor: level, trick: g.trick };
@@ -546,11 +553,13 @@ export function loadRun(deep = false): Run | null {
     const relics = cleanRelics(r.relics);
     const most = maxHearts(perks, mode, relics);
     const held = spells.length ? spells : START_SPELLS.map((k) => ({ ...k }));
-    const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level);
+    const outcast = r.outcast ? { ...r.outcast, game: isGame(r.outcast.game) ? r.outcast.game : pickGame() } : deep ? noOutcast() : placeOutcast(level, [r.tinker?.floor ?? 0]);
     const smith = smithFor(level, r.smith, outcast.floor);
     const vault = vaultFor(level, r.vault, [smith.floor, outcast.floor]);
     const friend = friendFor(r.friend ? level : level + 1, r.friend, deep); // a run from before there was one: not on this floor, whose twist is already rolled
     const champion = championFor(level, r.champion);
+    const chest = cleanChest(r.chest) ?? chestFor(level + 1); // a run from before there were any: this floor is already made
+    const tinker = tinkerFor(r.tinker ? level : level + 1, r.tinker && { floor: Number(r.tinker.floor) || 0 }, [outcast.floor, chest.floor, friend.floor], deep); // the same
     const run: Run = {
       level,
       charges: { ...NO_CHARGES, ...r.charges },
@@ -570,7 +579,7 @@ export function loadRun(deep = false): Run | null {
       outcast,
       treasure: deep ? noTreasure(level) : r.treasure?.floor === level ? { floor: level, here: !!r.treasure.here } : rollTreasure(level),
       champion,
-      strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor, champion.floor]),
+      strange: strangeFor(level, r.strange, [smith.floor, vault.floor, friend.floor, champion.floor, tinker.floor]),
       fork: forkFor(level, r.fork, deep),
       foes: cleanFoes(r.foes),
       seed: cleanSeed(r.seed),
@@ -586,8 +595,9 @@ export function loadRun(deep = false): Run | null {
       smith,
       runesBought: r.runesBought ?? Object.keys(r.runes ?? {}).length, // before they were counted: near enough
       twins: twinsFor(level, r.twins, [smith.floor, outcast.floor, vault.floor], deep),
+      tinker,
       vault,
-      chest: cleanChest(r.chest) ?? chestFor(level + 1), // a run from before there were any: this floor is already made
+      chest,
       curse: cleanCurse(r.curse),
       hoards: r.hoards ?? 0,
       friend,

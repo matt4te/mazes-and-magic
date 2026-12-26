@@ -7,7 +7,7 @@ import type { Kind, Tally } from './tally';
 
 type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'falseDoor' | 'shiftRune' | 'brimstone';
 type Ground = 'violetTorch' | 'ice' | 'belt' | 'fadeWall' | 'gate'; // src/terrain.ts
-type Person = 'trader' | 'outcast' | 'smith' | 'twins' | 'hawker';
+type Person = 'trader' | 'outcast' | 'smith' | 'tinker' | 'twins' | 'hawker';
 export type MeetKey = Kind | BossKey | Trap | Ground | Person | 'champion' | 'vault' | 'arena' | 'chest';
 
 /** Lines approved by Matt word for word. `line` is missing for what's kept secret: those cards show only a name. */
@@ -66,6 +66,7 @@ export const MEETINGS: Meeting[] = [
   { key: 'trader', name: 'Trader', sprite: 'trader', text: '#ffd166', line: 'Glide into him to buy things with your gold.' },
   { key: 'outcast', name: 'The Outcast', sprite: 'outcast', text: '#d9a6ff', line: 'Glide into him to bet a heart on a game. Win, and he pays in shards.' },
   { key: 'smith', name: 'The Runesmith', sprite: 'smith', text: '#ffb066', line: 'Glide into him to buy a rune for one of your spells.' },
+  { key: 'tinker', name: 'The Tinker', sprite: 'tinker', text: '#ffc27a', line: 'She welds two spells into one, if they make a pair.' },
   { key: 'twins', name: 'The Twins', sprite: 'twins', text: '#8ff0e0', line: 'Bring them both spells of a pair at rank 5, and they fuse them into one.' },
   { key: 'hawker', name: 'Goblin stall', sprite: 'hawker', text: '#a5f58c', line: 'Half-price goods, and one special at each stall. Every special has a catch.' },
   // Bosses

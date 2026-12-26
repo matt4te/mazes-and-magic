@@ -1,6 +1,6 @@
 // Boons: what a level-up offers once every spell you hold is at the highest rank. They last for the run.
 // The big ones come once each; the small ones repeat, and fill in as the big ones run out. No drawing here: levelUp.ts shows them.
-import { chargeCap, Charges, Known, MAX_RANK, Spell } from './spells';
+import { Charges, heldCap, Known, MAX_RANK, Spell } from './spells';
 
 export type BoonKey = 'vigor' | 'sharp' | 'well' | 'head' | 'wick' | 'warm' | 'skin' | 'spoils' | 'health' | 'heart' | 'charge' | 'gold';
 export type Boons = Partial<Record<BoonKey, number>>; // how many times each has been taken
@@ -63,8 +63,8 @@ export const safeTimes = (b: Boons) => (b.skin ? SKIN : 1);
 
 type Magic = { spells: Known[]; charges: Charges; well: Spell | null };
 
-/** The charges a spell can hold, with Deep well. Use this for a spell you hold, never chargeCap(). */
-export const holdsUpTo = ({ spells, well }: Pick<Magic, 'spells' | 'well'>, key: Spell) => chargeCap(spells.find((k) => k.key === key)?.rank ?? 1) + (well === key ? WELL : 0);
+/** The charges a spell can hold, with Deep well. Use this for a spell you hold, never chargeCap() or heldCap(). */
+export const holdsUpTo = ({ spells, well }: Pick<Magic, 'spells' | 'well'>, key: Spell) => heldCap(spells.find((k) => k.key === key)) + (well === key ? WELL : 0);
 
 export const allMaxed = (held: Known[]) => held.every((k) => k.rank >= MAX_RANK);
 
