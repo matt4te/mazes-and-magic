@@ -9,6 +9,7 @@ import { play } from './sound';
 import { Known, MAX_RANK, Spell } from './spells';
 import { Bargain, Rare, STOLEN_CURSE } from './strange';
 import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+import { noteSeen } from './seen';
 
 type Bargained = { key: Bargain; name: string; desc: string; text: string; price: number; usual: number }; // usual: what the trader would ask
 /** `no`: why you can't have it. `price`: 0 when it costs a heart. `deal`: the stolen relic. */
@@ -101,6 +102,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
 
   const show = (say: string, color: string) => {
     const own = special();
+    noteSeen(`rare:${own.key}`, ...wares().flatMap(({ key }) => (key === 'heart' || key === 'shield' ? [] : [`ware:${key}` as const])));
     const { key, deal, no, price } = own;
     const look = LOOK[key];
     const poor = gold() < price;
@@ -152,6 +154,7 @@ export function openStall(scene: Phaser.Scene, { wares, special, spells, hero, s
     const { deal, price } = special();
     const relic = relicInfo(deal!.relic);
     const curse = curseInfo(deal!.curse);
+    noteSeen(`relic:${deal!.relic}`, `curse:${deal!.curse}`);
     const short = price - gold();
     const take = () => {
       if (short <= 0) return show(onSpecial(), relic.text);

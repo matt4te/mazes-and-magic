@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { bossName, foeOf } from '../battle';
 import { readNote, unreadNote, welcome } from '../friend';
 import { openFriend } from '../friendMenu';
-import { openHelp } from '../helpPage';
+import { helpDot, openHelp } from '../helpPage';
 import { Found, heroInfo, nearSound, newcomers, settleHero } from '../heroes';
 import { showHero } from '../heroShow';
 import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../dungeon';
@@ -196,7 +196,7 @@ export class TitleScene extends Phaser.Scene {
       });
     };
     if (unlocked()) this.openRift(enterRift);
-    this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp());
+    this.markHelp = helpDot(this, this.makeButton(run ? 525 : 360, 1230, 310, 72, 'How to play', () => this.openHelp()), 310, 72);
     // The upgrade board, with your shards on its button. Gold when you can afford something.
     const board = this.makeButton(195, 1148, 310, 72, 'Upgrades', () => this.scene.start('BoardScene'));
     if (canBuyAny()) (board.getAt(0) as Frame).look({ trim: GOLD });
@@ -531,11 +531,13 @@ export class TitleScene extends Phaser.Scene {
     return this.add.container(x, y, [bg, text]).setDepth(DEPTH_UI);
   }
 
+  private markHelp?: () => void; // its dot
+
   private openHelp() {
     if (this.help) return;
     this.cutShow();
     play('tap');
     // The flag clears a beat later, so the tap that closes the help doesn't also start the game.
-    this.help = openHelp(this, { depth: DEPTH_HELP, onClose: () => this.time.delayedCall(0, () => (this.help = undefined)) });
+    this.help = openHelp(this, { depth: DEPTH_HELP, onClose: () => (this.markHelp?.(), this.time.delayedCall(0, () => (this.help = undefined))) });
   }
 }

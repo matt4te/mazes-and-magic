@@ -3,11 +3,13 @@ import Phaser from 'phaser';
 import { Relic, relicInfo } from './relics';
 import { play } from './sound';
 import { frame, PIXEL_FONT, READ_FONT, STONE } from './ui';
+import { noteSeen } from './seen';
 
 type Options = { deal: Relic[]; sub: string; depth: number; onPick: (key: Relic) => void };
 
 /** It closes itself before calling onPick. */
 export function openRelics(scene: Phaser.Scene, { deal, sub, depth, onPick }: Options) {
+  noteSeen(...deal.map((key) => `relic:${key}` as const));
   const text = (x: number, y: number, msg: string, size: number, color: string) => scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
   const parts: Phaser.GameObjects.GameObject[] = [
     scene.add.rectangle(360, 640, 720, 1280, 0x0b0814, 0.93).setInteractive(), // swallows taps

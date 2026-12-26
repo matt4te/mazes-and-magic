@@ -7,6 +7,7 @@ import { relicInfo } from './relics';
 import { play } from './sound';
 import { Known, knownOf } from './spells';
 import { DULL, frame, Frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+import { noteSeen } from './seen';
 
 type Row = { icon: string; name: string; color: number; text: string; about: string };
 
@@ -23,6 +24,7 @@ type Options = { deal: ChestDeal; spells: Known[]; hero: Hero; depth: number; on
 
 /** It closes itself before calling either. */
 export function openChest(scene: Phaser.Scene, { deal, spells, hero, depth, onTake, onLeave }: Options) {
+  noteSeen(`curse:${deal.curse}`, ...deal.prizes.flatMap((p) => (p.kind === 'relic' ? [`relic:${p.relic}` as const] : [])));
   const text = (x: number, y: number, msg: string, size: number, color: string) => scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
   const isTap = (p: Phaser.Input.Pointer) => p.getDistance() < 30 && menu.active; // not the end of a swipe
   const button = (x: number, msg: string, onTap: () => void) => {

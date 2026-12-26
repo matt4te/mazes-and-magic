@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { play } from './sound';
 import { frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE } from './ui';
 import { PrizeKey, prizeInfo } from './vault';
+import { noteSeen } from './seen';
 
 type Options = {
   offers: PrizeKey[];
@@ -13,6 +14,7 @@ type Options = {
 
 /** There's no way out but to take something, so a prize can't be lost by a stray tap. */
 export function openVault(scene: Phaser.Scene, { offers, say, depth, onTake }: Options) {
+  noteSeen(...offers.map((key) => `prize:${key}` as const));
   const text = (x: number, y: number, msg: string, size: number, color: string) => scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
   const tall = 235 + offers.length * 180;
   const rows = offers.flatMap((key, i) => {

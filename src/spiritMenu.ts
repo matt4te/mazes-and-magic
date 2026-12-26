@@ -3,9 +3,11 @@ import Phaser from 'phaser';
 import { play } from './sound';
 import { Spirit, spiritFrame, SPIRITS } from './spirit';
 import { frame, PIXEL_FONT, READ_FONT, STONE } from './ui';
+import { noteSeen } from './seen';
 
 /** It closes itself before calling onPick. */
 export function openSpirits(scene: Phaser.Scene, depth: number, onPick: (key: Spirit) => void) {
+  noteSeen(...SPIRITS.map((s) => `spirit:${s.key}` as const));
   const text = (x: number, y: number, msg: string, size: number, color: string) => scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
   const parts: Phaser.GameObjects.GameObject[] = [
     scene.add.rectangle(360, 640, 720, 1280, 0x0b0814, 0.93).setInteractive(), // swallows taps

@@ -14,6 +14,7 @@ export type Row = {
   color: string;
   right?: string; // beside the name
   lines: Line[];
+  fresh?: () => void; // it gets a NEW tag, and this is called once it's on screen
 };
 export type RowTab = { name: string; rows: () => Row[] };
 
@@ -73,7 +74,7 @@ export function openRows(scene: Phaser.Scene, { title: heading, tabs, depth, onC
 
   // One row, drawn from y = 0 so it can be measured before it's placed.
   const drawRow = (row: Row, size: number) => {
-    const parts: (Phaser.GameObjects.Text | Phaser.GameObjects.Image | Phaser.GameObjects.Arc)[] = [];
+    const parts: (Phaser.GameObjects.Text | Phaser.GameObjects.Image | Phaser.GameObjects.Arc | Phaser.GameObjects.Rectangle)[] = [];
     let y = 0;
     if (row.header) {
       parts.push(scene.add.text(24, y + 4, row.header, { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '32px', color: GOLD_TEXT, fontStyle: 'bold' }));
@@ -97,7 +98,12 @@ export function openRows(scene: Phaser.Scene, { title: heading, tabs, depth, onC
     const spots = ICON_SPOTS[(row.icons?.length ?? 1) - 1];
     const icons = (row.icons ?? []).map((key, i) => scene.add.image(72 + spots.at[i][0], mid + spots.at[i][1], key)).map((icon) => icon.setScale(spots.scale * Math.min(1, 16 / icon.width))); // bosses are drawn twice as large
     parts.push(frame(scene, 360, mid, 688, h, row.trim ?? DULL, PANEL), ...(row.dot !== undefined ? [scene.add.circle(72, mid, 14, row.dot).setStrokeStyle(2, 0xffffff, 0.6)] : []), ...icons, ...texts);
-    return { parts, h: top + h };
+    if (row.fresh) {
+      // On the edge of the box, clear of a long name.
+      parts.push(scene.add.rectangle(654, top, 68, 28, GOLD).setStrokeStyle(3, 0x14101f));
+      parts.push(scene.add.text(654, top, 'NEW', { fontFamily: READ_FONT, fontSize: '20px', color: '#14101f', fontStyle: 'bold' }).setOrigin(0.5));
+    }
+    return { parts, h: top + h, fresh: row.fresh };
   };
   type Drawn = ReturnType<typeof drawRow>;
   const tall = (rows: Drawn[]) => rows.reduce((sum, r) => sum + r.h + GAP, -GAP);
@@ -148,6 +154,7 @@ export function openRows(scene: Phaser.Scene, { title: heading, tabs, depth, onC
       for (const r of rows) {
         for (const p of r.parts) p.y += y;
         parts.push(...r.parts);
+        r.fresh?.();
         y += r.h + GAP;
       }
     });

@@ -10,7 +10,7 @@ import { anyShape, edgeStart, loopsOn, mazeSize, shapedMaze, shapeOf } from '../
 import { Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
 import { cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
-import { openHelp } from '../helpPage';
+import { helpDot, openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
 import { needsSpirit, OWL_SIGHT, Spirit, spiritFrame, spiritInfo } from '../spirit';
 import { openSpirits } from '../spiritMenu';
@@ -56,6 +56,7 @@ import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { possessedKey, blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 import { Found, heroInfo, roomFor } from '../heroes';
+import { noteRun, noteSeen } from '../seen';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -1107,6 +1108,8 @@ export class MazeScene extends Phaser.Scene {
   create() {
     makeSpriteTextures(this);
     practiceAt(this.level);
+    noteRun(this.carry());
+    if (this.strange.kind) noteSeen(`strange:${this.strange.kind}`);
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
@@ -1815,6 +1818,7 @@ export class MazeScene extends Phaser.Scene {
     const resume = this.makeButton(360, 460, 420, 92, 'Resume', 38, () => this.resume());
     const build = this.makeButton(360, 566, 420, 92, 'Your build', 38, () => this.showBuild());
     const help = this.makeButton(360, 672, 420, 92, 'How to play', 38, () => this.showHelp());
+    this.markHelp = helpDot(this, help, 420, 92);
     const quit = this.makeButton(360, 778, 420, 92, practising ? 'Leave practice' : 'Quit to title', 38, () => quitToTitle(this));
     const toggle = (x: number, label: () => string, flip: () => void) => {
       const button = this.makeButton(x, 890, 202, 92, label(), 32, () => {
@@ -1852,11 +1856,15 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done) return;
     this.setFrozen(true);
     this.save(); // for the run log: you may be about to quit
+    noteRun(this.carry());
+    this.markHelp?.();
     this.pauseMenu.setVisible(true);
   }
 
+  private markHelp?: () => void; // the dot on its button
+
   private showHelp() {
-    this.closePage = openHelp(this, { depth: DEPTH_MENU + 1, onClose: () => (this.closePage = undefined) });
+    this.closePage = openHelp(this, { depth: DEPTH_MENU + 1, onClose: () => (this.markHelp?.(), (this.closePage = undefined)) });
   }
 
   private showBuild() {
@@ -7918,6 +7926,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done) return;
     this.shopOpen = true;
     this.setFrozen(true);
+    noteSeen(...this.wares().flatMap(({ key }) => (key === 'scroll' || isSpecial(key) ? [`ware:${key}` as const] : [])));
     this.refreshShop(greeting, '#e9d8ff');
     this.shopMenu.setVisible(true);
   }

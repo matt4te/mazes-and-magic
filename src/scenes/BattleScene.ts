@@ -7,7 +7,7 @@ import { MeetCard, openMeetings } from '../meetCard';
 import { LIGHT, lightScale, makeLightTexture } from '../dungeon';
 import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
-import { openHelp } from '../helpPage';
+import { helpDot, openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
 import { needsSpirit, spiritFrame, spiritInfo, TRIP } from '../spirit';
 import { openSpirits } from '../spiritMenu';
@@ -30,6 +30,7 @@ import { TITLE_PX } from '../titleArt';
 import { heroLook, starlit } from '../unlock';
 import { bossCharges, bossGold } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
+import { noteRun } from '../seen';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
 // The fight is saved as soon as a turn is decided, before it's animated, so closing the app can't undo one.
@@ -175,6 +176,7 @@ export class BattleScene extends Phaser.Scene {
 
   create() {
     makeSpriteTextures(this);
+    noteRun(this.run);
     this.drawHall();
     clearStop(this);
     this.cameras.main.fadeIn(500, 60, 0, 10);
@@ -544,6 +546,8 @@ export class BattleScene extends Phaser.Scene {
       toggleShake(this);
       (shaking.getAt(1) as Phaser.GameObjects.Text).setText(shakeLabel());
     });
+    const help = this.menuButton(360, 672, 420, 92, 'How to play', 38, () => this.showHelp());
+    this.markHelp = helpDot(this, help, 420, 92);
     this.pauseMenu = this.add
       .container(0, 0, [
         shade,
@@ -551,7 +555,7 @@ export class BattleScene extends Phaser.Scene {
         mode,
         this.menuButton(360, 460, 420, 92, 'Resume', 38, () => this.setPaused(false)),
         this.menuButton(360, 566, 420, 92, 'Your build', 38, () => this.showBuild()),
-        this.menuButton(360, 672, 420, 92, 'How to play', 38, () => this.showHelp()),
+        help,
         this.menuButton(360, 778, 420, 92, practising ? 'Leave practice' : 'Quit to title', 38, () => this.quit()),
         toggle(251, musicLabel, toggleMusic),
         toggle(469, soundLabel, toggleSound),
@@ -562,8 +566,10 @@ export class BattleScene extends Phaser.Scene {
       .setVisible(false);
   }
 
+  private markHelp?: () => void; // the dot on its button
+
   private showHelp() {
-    this.closePage = openHelp(this, { depth: DEPTH_MENU + 1, onClose: () => (this.closePage = undefined) });
+    this.closePage = openHelp(this, { depth: DEPTH_MENU + 1, onClose: () => (this.markHelp?.(), (this.closePage = undefined)) });
   }
 
   private showBuild() {
@@ -572,6 +578,7 @@ export class BattleScene extends Phaser.Scene {
 
   private setPaused(on: boolean) {
     if (!this.b || this.ended) return;
+    if (on) this.markHelp?.();
     this.pauseMenu.setVisible(on);
     if (!on && this.b.charging > 0 && !this.playing && !this.b.deal) this.act('banish'); // it was waiting to strike
   }

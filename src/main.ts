@@ -30,12 +30,14 @@ import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
 import { soundOn } from './sound';
 import { loadFonts } from './ui';
+import { startHelp } from './help';
 
 initAudio(() => soundOn() || musicOn());
 initMusic();
 
 await loadFonts();
 resetHeroes();
+startHelp();
 
 // Before the game, since it also keeps frames coming in a preview pane that stalls.
 const dev = import.meta.env.DEV ? await import('./devTools') : null;

@@ -9,6 +9,7 @@ import { play } from './sound';
 import type { Spirit } from './spirit';
 import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+import { noteSeen } from './seen';
 
 type Options = {
   cards: Card[];
@@ -32,6 +33,8 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   const boons = opts.cards.flatMap((c) => (c.kind === 'boon' ? [c] : []));
   const arrives = (rank: number) => (opts.gift ? rank : arrivalRank(rank));
   const spellCards = opts.cards.flatMap((c) => (c.kind === 'boon' ? [] : [c]));
+
+  noteSeen(...opts.cards.map((c) => (c.kind === 'boon' ? ('thing:boon' as const) : (`spell:${c.spell}` as const))));
 
   const show = (parts: Phaser.GameObjects.GameObject[]) => {
     view?.destroy();

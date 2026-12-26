@@ -11,6 +11,7 @@ import { makeSpriteTextures, SPRITE_SIZE } from '../sprites';
 import { TITLE_PX } from '../titleArt';
 import { frame, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { heroLook } from '../unlock';
+import { noteSeen } from '../seen';
 
 // The stairs split (src/fork.ts): two doors, and you tap one. Both were saved as you cleared the floor above, so closing the app
 // here brings the same two back. There's no other way out, and nothing says what was behind the one you left.
@@ -48,6 +49,7 @@ export class ForkScene extends Phaser.Scene {
     this.add.text(360, 250, 'Pick a door', { fontFamily: READ_FONT, fontSize: '32px', color: '#e9d8ff' }).setOrigin(0.5).setStroke('#14101f', 10);
     this.hero = this.add.image(360, FOOT + 40 - HERO_PX / 2, heroLook()).setScale(HERO_PX / SPRITE_SIZE).setDepth(2);
 
+    noteSeen('thing:fork');
     const opened = performance.now() + READ_MS;
     this.run.fork.doors!.forEach((door, i) => {
       const { hint, text } = doorInfo(door);

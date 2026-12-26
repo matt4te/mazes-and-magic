@@ -51,7 +51,7 @@ Matt has beaten it and read all its texts, so talk about it freely with him, in 
 - One Claude Code session per feature; follow-up tweaks to that feature stay in the same session. Run one session at a time, since each pushes straight to `main`.
 - Matt usually tests away from home, so the deploy to Pages is the real test. Sessions run in a git worktree: `npm run ship` pushes to `main` from there.
 - `ROADMAP.md` is the feature plan. Tick items off as they ship. Name new sections by their subject, never by a phase number, and ask Matt before restructuring it.
-- `src/help.ts` is the in-game "How to play" text. Any change that adds or alters a mechanic the player sees (controls, items, spells, enemies, hearts) must update it in the same commit.
+- `src/help.ts` is the in-game "How to play" text. Any change that adds or alters a mechanic the player sees (controls, items, spells, enemies, hearts) must update it in the same commit. Entries stay hidden until you've met the thing, so a new one needs an `id` (`docs/code/screens.md`).
 
 ## How the code works
 The details of each system are in `docs/code/`. **Before changing something, read its file**, and grep the folder for the names of the functions you touch. When you change how a system works, update its file in the same commit. Put new details there, not here: this file is read in full at the start of every session.

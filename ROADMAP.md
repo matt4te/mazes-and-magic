@@ -799,7 +799,8 @@ Picked by Matt from the review on 2026-12-24, to scope and build after the new f
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build
 - [ ] Safer saves: move progress out of localStorage, which the phone may wipe
 - [ ] Vibration on hits, walls and boss blows
-- [ ] Bestiary: monsters, traps, bosses and spells fill in as you meet them. Phase 10 pages stay hidden until the unlock
+- [x] "How to play" only shows what you've come across, with a NEW tag on what you haven't read yet
+- [ ] Bestiary, what's left of it: how many of each monster and boss you've beaten, and Phase 10 pages once it's unlocked
 - [ ] Feats: a visible list of goals that pay shards, looks or unlocks
 - [ ] Daily dungeon: the same run for everyone, one try, with a result to share
 - [ ] Endless mode, after the true ending

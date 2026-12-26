@@ -8,6 +8,7 @@ import { SPRITE_SIZE } from '../sprites';
 import { PIXEL_FONT, READ_FONT } from '../ui';
 import { heroLook } from '../unlock';
 import { coverWhenAway } from './CoverScene';
+import { noteSeen } from '../seen';
 
 // The goblin's hoard (src/hoard.ts makes the room). It runs on top of MazeScene, which is paused underneath and owns the gold:
 // it's told of every coin as you take it, so a reload keeps them.
@@ -67,6 +68,7 @@ export class HoardScene extends Phaser.Scene {
     this.scene.bringToTop(); // a practice link adds MazeScene last
     clearStop(this);
     coverWhenAway(this);
+    noteSeen('thing:hoard');
     this.add.rectangle(360, 640, 720, 1280, 0x07050d, 0.001).setInteractive(); // swallows taps
     const { x, y } = this.visit;
     play('portal');

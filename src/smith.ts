@@ -5,6 +5,7 @@ import { deepens, isDeep, RuneKey, runeInfo, Runes, runeTargets } from './runes'
 import { play } from './sound';
 import { Known, Spell } from './spells';
 import { DULL, frame, GOLD, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
+import { noteSeen } from './seen';
 
 type Options = {
   offers: RuneKey[];
@@ -24,6 +25,7 @@ const NO = '#ff8a80';
 export function openSmith(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
   let gold = opts.gold;
+  noteSeen(...opts.offers.map((key) => `rune:${key}` as const));
   const gift = opts.price === 0;
   const known = (key: Spell) => opts.held.find((k) => k.key === key)!;
   const look = (key: Spell) => lookOf(known(key));
@@ -99,6 +101,7 @@ export function openSmith(scene: Phaser.Scene, opts: Options) {
   const showSpells = (rune: RuneKey, on?: Spell, note?: string) => {
     const deep = !!on && goesDeep(rune, on); // it has this rune already, and gets the deep one
     const r = runeInfo(deep ? `${rune}+` : rune);
+    if (deep) noteSeen(`deep:${rune}`);
     const can = runeTargets(rune, opts.held, opts.runes);
     const why = (key: Spell) => ([key, known(key).with].some((s) => s && opts.runes[s] === `${rune}+`) ? `${look(key).name}'s ${r.name} is as deep as it goes` : `${look(key).name} can't kill anything yet, so ${r.name} does nothing on it`);
     const old = on && !deep && opts.runes[on]; // the rune this one would replace
