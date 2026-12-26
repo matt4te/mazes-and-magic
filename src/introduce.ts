@@ -7,6 +7,7 @@ import { makeLightTexture } from './dungeon';
 import { Friend, friendInfo } from './friend';
 import { BOSS_HEROES, BossHero, Found, heroInfo, JOINING, Joiner } from './heroes';
 import { shake } from './juice';
+import sasha from './moments/sasha';
 import { foggyMoment } from './moments/foggy';
 import { gibbz, moose, petra, wick } from './moments/friends';
 import { play } from './sound';
@@ -70,6 +71,7 @@ const SCENES: Record<Joiner | Friend, Moment> = {
   moose,
   gibbz,
   wick,
+  sasha,
 
   // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
   emberRogue: {

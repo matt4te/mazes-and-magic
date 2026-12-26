@@ -1,7 +1,7 @@
 # Runs, saving, difficulty and lasting progress
 
 - Carry-over: everything that survives a floor is in the `Carry` type in `src/run.ts` (charges, hearts, gold, bag, shield, spells, XP, pending cards). `carry()` snapshots it. Add new persistent state there, with a default in `loadRun()` so older saves keep loading.
-- Saving: `saved` holds the floor's starting state and `save()` writes it (`mm.run` in localStorage). Reloading restarts the floor, so anything lost must also go into `saved` at once (hearts, a broken shield, used bag hearts/shields) or a reload undoes it. `win()` saves the next floor straight away. There is no restart or retry: death is permanent.
+- Saving: `saved` holds the floor's starting state and `save()` writes it (`mm.run` in localStorage). Reloading restarts the floor, so anything lost must also go into `saved` at once (hearts, a broken shield, used bag hearts/shields) or a reload undoes it. `win()` saves the next floor straight away. `refill(true)` does both for a refill that's gone from the save's bag too. There is no restart or retry: death is permanent.
 - Hearts: `hearts` carry over through `init` data (+1 per level cleared, capped at `maxHearts`). At 0, `gameOver()` sets `done`, calls `endRun()` and shows the end screen; the only way on is a new run.
 - Second wind (`wind`) saves you once, in `hurt()` or `takeTurn()`. `maxHearts` replaces a fixed 3. `rerolls` are spent from the level-up screen, in either scene.
 - Gold: `killEnemy()` pays `e.gold` and `KILL_XP` (gold 1; `respawnSkeleton()` sets 0, so skeletons can't be farmed).

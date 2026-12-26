@@ -45,10 +45,14 @@ export type HelpSection = { name: string; icon: string; about?: string; topics: 
 const FIRST: KnowKey[] = ['spell:blast', 'spell:reveal', 'spell:blink', 'spell:freeze', 'spell:ward', 'spell:banish']; // these have no heading
 const WARES: KnowKey[] = ['ware:brew', 'ware:watch', 'ware:kit'];
 
+const FOOD_LINES: HelpLine[] = [
+  { icon: { sprite: 'bread' }, label: 'Bread', color: '#f0b768', text: 'A heart refill by another name. Tap it in the bag to eat it. The trader doesn\'t sell it.', indent: true },
+  { icon: { sprite: 'potato' }, label: 'Potato', color: '#e6c184', text: 'The same, with butter.', indent: true },
+];
 /** What each of the first heroes does, then those who came for a deed, then how the ones you've rescued play. Before that, nothing in the help may hint at them. */
 const heroLines = (): HelpLine[] => [
   ...firstHeroes().map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
-  ...deedHeroes().map((h): HelpLine => ({ id: `hero:${h}`, icon: { sprite: h }, label: deedInfo(h).name, color: deedInfo(h).text, text: deedInfo(h).note ?? deedInfo(h).perk })),
+  ...deedHeroes().flatMap((h): HelpLine[] => [{ id: `hero:${h}`, icon: { sprite: h }, label: deedInfo(h).name, color: deedInfo(h).text, text: deedInfo(h).note ?? deedInfo(h).perk }, ...(h === 'sasha' ? FOOD_LINES : [])]),
   ...FRIENDS.filter((f) => rescued().includes(f)).map((f, i): HelpLine => ({ id: `hero:${f}`, header: i ? undefined : 'Heroes you rescued', icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note })),
 ];
 

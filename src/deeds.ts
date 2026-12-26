@@ -3,12 +3,14 @@
 // Nothing in the game may show these counts, or hint that anything is being counted.
 import { foggy } from './deeds/foggy';
 import type { DeedInfo } from './deeds/hero';
+import { sasha } from './deeds/sasha';
 import { askedJoin, practising, store } from './store';
 
 // ---- The heroes. The order is only for the help and the like: the title screen goes by who joined last ----
 
 const INFO = {
   foggy,
+  sasha,
 } satisfies Record<string, DeedInfo>;
 
 export type DeedHero = keyof typeof INFO; // also the key of their sprite
