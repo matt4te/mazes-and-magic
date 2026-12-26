@@ -801,6 +801,25 @@ From Matt's run logs, once he had played with the perks. Lil' Witch, Bunny Girl,
 ## Starting over
 - [x] "Start over" in Settings erases everything but the sound, music and shake settings. It shows the backup code first and takes a second tap
 
+## More heroes on the title screen
+Asked for by Matt on 2026-12-26.
+
+Portraits in pages of four
+- [ ] Swipe the portraits sideways, or tap the dots under them. The main page always has the Wizard, Lil' Witch and the two newest unlocks; older ones follow on the next pages, newest first
+- [ ] Newcomers always walk in on the main page. Dots only count pages you can fill, so they hint at nobody
+- [ ] Save the order heroes joined in, in the backup code too. Today only `mm.welcomed` has it, and the code doesn't keep that
+
+Shard bonus for one hero
+- [ ] One hero on the title screen pays extra shards for a run, more likely one you've played less lately (proposed: +50%, from the last 20 runs in the log, never the same hero twice in a row)
+- [ ] It stays until a run that cleared at least 3 floors ends, so neither a reload nor giving up at once rolls a new one. The run keeps its bonus from the start
+
+Four more heroes
+- [ ] Latch, a chest with teeth and feet. Takes both prizes from a cursed chest, with its curse. Joins after you outlast 3 curses: the next chest you find stands up
+- [ ] Nib, the treasure goblin, tired of running. His first purchase on each floor is half price. Joins the 5th time you catch him
+- [ ] Foggy, a rogue who relies on traps and dodging. Traps don't affect him. Joins once traps have hurt or caught you 10 times (Matt's idea, details to settle)
+- [ ] Sasha, a purple-haired soldier who loves to eat, and carries bread and a potato. Double helping. Joins once you've healed hearts 10 times (Matt's idea, details to settle)
+- [ ] For each: sprite, perk, how they join, their lines, their show, the help, the backup code, a simulation
+
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build

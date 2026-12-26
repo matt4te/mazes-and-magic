@@ -40,3 +40,4 @@ Ranked, from the list Matt picked the first eight pairs and trios from (2026-12-
 - 44. **Shareable seeds (S, once runs are seeded):** send someone your exact run.
 - 45. **Challenge switches (M):** no trader, always dark, double champions. More shards for each one turned on.
 - 50. **A village that fills up (L):** rescued heroes and friends live there between runs.
+- **Play as the Evil Wizard, then as Satan (L each):** beating the Evil Wizard unlocks him, and beating Satan unlocks him. Each has a special playthrough of his own. Matt's idea, 2026-12-26. Satan is part of Phase 10, so nothing in the game may hint at him before then.
