@@ -29,7 +29,7 @@ import type { TwinsVisit } from './TwinsScene';
 import { openSmith } from '../smith';
 import { PrizeKey, prizeInfo, VAULT_GOLD, VAULT_SHARDS, vaultFor, vaultLeft, vaultOffers, VaultSpot } from '../vault';
 import { openVault } from '../vaultMenu';
-import { chestFor, ChestPrize, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, dealStolen, DIM, DIM_XP, fits, floorsLeft, isCursed, LOUD, LOUD_GOLD, PURSE, PURSE_TORCH, RANKS, WOUND_KILLS } from '../chest';
+import { chestFor, ChestPrize, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, dealStolen, DIM, DIM_XP, fits, floorsLeft, haul, isCursed, LOUD, LOUD_GOLD, PURSE, PURSE_TORCH, RANKS, WOUND_KILLS } from '../chest';
 import { openChest, prizeRow } from '../chestMenu';
 import { halfTag, HalfPrice } from '../bargain';
 import { halved } from '../deeds/nib';
@@ -650,6 +650,7 @@ export class MazeScene extends Phaser.Scene {
   private chestX = -1;
   private chestY = -1;
   private chestSeen = false;
+  private chestIsLatch = false; // he has stood up out of it, and holds the lid open for you
   private curse: Cursed | null = null;
   private curseUi?: Phaser.GameObjects.Container;
   private lifted = false; // a curse ended with the floor before this one
@@ -907,7 +908,7 @@ export class MazeScene extends Phaser.Scene {
     this.tinkerSpot = tinkerFor(this.level, data.tinker, [this.spot.floor, this.chestSpot.floor, this.friendSpot.floor], this.deep);
     this.chest = null;
     this.chestX = this.chestY = -1;
-    this.chestSeen = false;
+    this.chestSeen = this.chestIsLatch = false;
     this.lifted = data.curse?.left === 0;
     this.curse = data.curse && !this.lifted ? { ...data.curse } : null;
     this.curseUi = undefined;
@@ -9373,6 +9374,21 @@ export class MazeScene extends Phaser.Scene {
       this.flashHint(`It won't open. One curse at a time: ${floorsLeft(this.curse.left)}`, CHEST_TEXT, 2600);
       return;
     }
+    // After enough curses, the next one you open is somebody. Until this moment it's a chest like any other.
+    const { chest } = this;
+    if (this.callHero({ who: 'latch', at: chest, hide: chest, after: () => this.latchOpens() })) return;
+    this.openDeal();
+  }
+
+  // Meeting him costs nothing: what's in him is what the chest would have had, and you choose as at any other. He's off once you've taken something.
+  private latchOpens() {
+    this.chestIsLatch = true;
+    this.openDeal();
+  }
+
+  private openDeal() {
+    const latch = this.chestIsLatch;
+    const spot = this.chestSpot;
     const you = { ...this.carry(), floor: this.level, strange: this.strange.kind };
     if (!spot.shown?.prizes.every((p) => fits(p, you))) {
       spot.shown = dealChest(you, this.dice('chest deal'));
@@ -9380,7 +9396,7 @@ export class MazeScene extends Phaser.Scene {
     }
     const deal = spot.shown!;
     play('unlock');
-    this.chest.setTexture('chestOpen');
+    this.chest!.setTexture(latch ? 'latch' : 'chestOpen').setVisible(true);
     this.setFrozen(true);
     this.choosing = true;
     const close = () => {
@@ -9389,6 +9405,8 @@ export class MazeScene extends Phaser.Scene {
     };
     openChest(this, {
       deal,
+      all: this.hero === 'latch' ? haul(deal, you) : undefined,
+      face: latch ? 'latch' : undefined,
       spells: this.spells,
       hero: this.hero,
       depth: DEPTH_MENU,
@@ -9396,9 +9414,10 @@ export class MazeScene extends Phaser.Scene {
         close();
         this.chest?.setTexture('chestShut');
       },
-      onTake: (prize) => {
+      onTake: (prizes) => {
         close();
-        this.takeBoth(prize, deal.curse);
+        this.takeBoth(prizes, deal.curse);
+        if (latch) this.latchLeaves();
       },
     });
   }
@@ -9408,11 +9427,34 @@ export class MazeScene extends Phaser.Scene {
     this.save();
   }
 
-  // Prize, curse and empty chest go into the save together, so a reload can't part them.
-  private takeBoth(prize: ChestPrize, curse: Curse) {
-    const won = prizeRow(prize, this.spells, this.hero);
-    if (prize.kind === 'relic') this.gainRelic(prize.relic);
-    else {
+  // He's yours now, so he doesn't stay here. A reload has nobody on that cell either.
+  private latchLeaves() {
+    const chest = this.chest!;
+    this.chest = null;
+    this.chestX = this.chestY = -1;
+    chest.disableInteractive();
+    this.tweens.add({ targets: chest, y: chest.y - this.cell * 0.5, duration: 130, yoyo: true, repeat: 1, ease: 'Quad.easeOut' });
+    this.tweens.add({
+      targets: chest,
+      scale: 0,
+      delay: 520,
+      duration: 160,
+      onComplete: () => {
+        this.burst(chest.x, chest.y, [0x8a5cc2, 0xc3cde0]);
+        chest.destroy();
+      },
+    });
+  }
+
+  // Prizes, curse and empty chest go into the save together, so a reload can't part them. Only Latch gets more than one prize.
+  private takeBoth(prizes: ChestPrize[], curse: Curse) {
+    const won: { name: string; text: string }[] = [];
+    for (const prize of prizes) {
+      won.push(prizeRow(prize, this.spells, this.hero));
+      if (prize.kind === 'relic') {
+        this.gainRelic(prize.relic);
+        continue;
+      }
       for (const list of [this.spells, this.saved.spells]) {
         const known = list.find((k) => k.key === prize.spell);
         if (known) known.rank = Math.min(MAX_RANK, known.rank + RANKS);
@@ -9423,14 +9465,14 @@ export class MazeScene extends Phaser.Scene {
     this.curse = { key: curse, left: CURSE_FLOORS, kills: 0 };
     this.saved.curse = { ...this.curse };
     this.chestSpot.taken = true;
-    this.log.chests.push({ floor: this.level, prize: prize.kind === 'relic' ? prize.relic : `${prize.spell} +${RANKS}`, curse });
+    this.log.chests.push({ floor: this.level, prize: prizes.map((p) => (p.kind === 'relic' ? p.relic : `${p.spell} +${RANKS}`)).join(' and '), curse });
     this.saveChest();
     play('loot');
     this.time.delayedCall(450, () => play('curse'));
     const { name, text, color } = curseInfo(curse);
     this.burst(this.chest!.x, this.chest!.y, [color, 0x8a5cc2, 0x8dff6a], 18);
     this.wearCurse();
-    this.floatText(this.player.x, this.player.y, won.name, won.text);
+    for (const [i, { name, text }] of won.entries()) this.floatText(this.player.x, this.player.y - i * 34, name, text);
     this.flashHint(`${name}! Clear ${CURSE_FLOORS} floors to lift it`, text, 3200);
   }
 

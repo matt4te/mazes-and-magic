@@ -10,6 +10,7 @@
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
 // WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card FUSE=0 whoever fuses spells, GIFT=0 only the Twins' gifts and TINKER=0 only the Tinker (TINKER=0.5: her game is won half the time). MODE=chilling or locking plays another difficulty level.
 // HERO=gibbz plays `normal` or `run` as that hero.
+// CHEST=relic, ranks or both opens every cursed chest in `normal` and takes that. HERO=latch means both. Without either there are no chests.
 // MATCH=0 stops bosses from adjusting to the build, HAS=weapon:2,wind:0 changes what the players own, WHO=anyone draws random upgrades for each run, and OUT=file.json saves every fight with its build.
 // `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
 // random others that pair with nothing. PAIR=trueSight runs one, and NUM=trueSight:4:0.8,siphon:3:1 tries other cooldowns and power than FUSED has.
@@ -38,6 +39,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, tinkerFor, tinkerNext, twinsDone, twinsFor, weld, weldable, weldRank } from '../src/fusion';
 import { matching, power } from '../src/power';
 import { smithPrice } from '../src/runes';
+import { chestFor, Curse, CURSE_FLOORS, dealChest, haul, PURSE, RANKS } from '../src/chest';
+import { GLASS_HEARTS, Relic } from '../src/relics';
 import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, TRIOS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
 
 const RUNS = process.argv[2] === 'run';
@@ -211,12 +214,15 @@ for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x
 // HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
 // What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend, Gibbz's shell on each floor. LOST=1.1 shows what fewer hits are worth.
 const HERO = process.env.HERO ?? '';
-if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick', 'sasha', 'nib'].includes(HERO)) throw Error(`No hero called ${HERO}`);
+if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick', 'sasha', 'nib', 'latch'].includes(HERO)) throw Error(`No hero called ${HERO}`);
 const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells
 const SHELL = HERO === 'gibbz'; // his shell takes the first hit
 const REFILL = refillHearts(HERO as Hero); // hearts in a refill or from treasure
 const FOOD = startBag(HERO as Hero).length; // refills in the bag as a run starts, eaten once nothing of one is wasted, or on the last heart
 const ratGold = () => (HERO === 'moose' ? 2 : HERO === 'petra' || Math.random() >= 0.5 ? 1 : 0); // half of them meet you head-on, and rob anyone else
+// Cursed chests in `normal`: what's taken from them. Of the curses, only Open wound (no hearts back) and Marked purse (double prices) are counted, and of the relics only Glass heart.
+const CHEST = process.env.CHEST ?? (HERO === 'latch' ? 'both' : '');
+if (CHEST && !['relic', 'ranks', 'both'].includes(CHEST)) throw Error('CHEST is relic, ranks or both');
 // The Broom Rider dodges one hit in each zone.
 const dodged = (hits: number, floor: number, left: { zone: number }) => {
   const zone = Math.ceil(floor / ZONE_FLOORS);
@@ -558,7 +564,11 @@ if (NORMAL) {
   let welded: number[] = []; // the floor of each fusion by the Tinker
   let welds = 0; // tries at her game
   let falls = 0; // floors where the maze would have ended the run. It goes on, so every boss is met
-  const run = (p: Player) => {
+  const run = (who: Player) => {
+    const p = { ...who }; // a Glass heart adds to it
+    const relics: Relic[] = [];
+    let chest: ReturnType<typeof chestFor> | undefined;
+    let curse: { key: Curse; left: number } | null = null;
     const c = { spells: START_SPELLS.map((k) => ({ ...k })) as Known[], charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null as Spell | null, slotPicks: 0 };
     const boons: Boons = {};
     let { hearts, wind } = p;
@@ -615,7 +625,8 @@ if (NORMAL) {
       else if (roll < 0.5) levelUp(1);
     };
     let half = false; // Nib's, on each floor's first purchase
-    const pay = (price: number) => {
+    const pay = (usual: number) => {
+      const price = usual * (curse?.key === 'purse' ? PURSE : 1);
       const asked = half ? halved(price) : price;
       if (gold < asked) return false;
       gold -= asked;
@@ -640,6 +651,25 @@ if (NORMAL) {
         if (NEW && floor >= 10 && Math.random() < 0.3) gold += 20;
       }
       if (NEW && Math.random() < FIND / 3) loot(zone);
+      if (CHEST) {
+        chest = chestFor(floor, chest);
+        if (chest.floor === floor && !curse && Math.random() < FIND) {
+          const you = { spells: c.spells, relics, floor, strange: null };
+          const deal = dealChest(you, Math.random);
+          const wanted = CHEST === 'both' ? haul(deal, you) : [deal.prizes.find((d) => d.kind === CHEST) ?? deal.prizes[0]];
+          for (const prize of wanted) {
+            if (prize.kind === 'ranks') c.spells.find((k) => k.key === prize.spell)!.rank += RANKS;
+            else {
+              relics.push(prize.relic);
+              if (prize.relic === 'glass') {
+                p.hearts += GLASS_HEARTS;
+                hearts += GLASS_HEARTS;
+              }
+            }
+          }
+          curse = { key: deal.curse, left: CURSE_FLOORS };
+        }
+      }
       smith = smithFor(floor, smith, 0);
       vault = vaultFor(floor, vault, [smith.floor]);
       if (NEW && vault.floor === floor && Math.random() < FIND) {
@@ -715,7 +745,9 @@ if (NORMAL) {
         c.slotPicks = Math.max(0, slotsBy(floor) - c.spells.length);
         add();
       }
-      hearts = Math.min(p.hearts, hearts + RULES.heal(floor) + (bossOn(floor) ? breatherHearts({ breather: p.breather }) : 0));
+      const barred = curse?.key === 'wound' || (relics.includes('glass') && !bossOn(floor)); // as in heartsAfter()
+      hearts = Math.min(p.hearts, hearts + (barred ? 0 : RULES.heal(floor) + (bossOn(floor) ? breatherHearts({ breather: p.breather }) : 0)));
+      if (curse && --curse.left === 0) curse = null;
     }
     return rows;
   };

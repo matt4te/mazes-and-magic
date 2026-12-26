@@ -11,6 +11,7 @@ import nib from './moments/nib';
 import sasha from './moments/sasha';
 import { foggyMoment } from './moments/foggy';
 import { gibbz, moose, petra, wick } from './moments/friends';
+import { standsUp } from './moments/latch';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
 import { READ_FONT, skipButton, storyBox } from './ui';
@@ -41,31 +42,6 @@ export type Moment = {
 /** Where the hero stands as they speak. */
 export const STAND: Place = { x: X, y: STAND_Y, scale: SCALE };
 
-// The plain one: out of a puff of dust in the maze, and one leap towards you.
-const stepIn: Moment = {
-  dusk: 500,
-  play(act, hero, from) {
-    act.burst(from.x, from.y, [0xc3cde0, 0x8f9bb3, 0xffffff], 14, 70);
-    play('smoke');
-    hero.setPosition(from.x, from.y).setScale(0);
-    act.tween({ targets: hero, scale: from.scale, alpha: 1, duration: 260, ease: 'Back.easeOut' });
-    act.at(850, () => {
-      play('lunge');
-      const leap = { t: 0 };
-      act.tween({
-        targets: leap,
-        t: 1,
-        duration: 480,
-        ease: 'Sine.easeInOut',
-        onUpdate: () => hero.setPosition(from.x + (X - from.x) * leap.t, from.y + (STAND_Y - from.y) * leap.t - Math.sin(leap.t * Math.PI) * 130).setScale(from.scale + (SCALE - from.scale) * leap.t),
-      });
-    });
-    act.at(1330, () => play('bump'));
-    return 1600;
-  },
-  pose() {},
-};
-
 const SCENES: Record<Joiner | Friend, Moment> = {
   foggy: foggyMoment,
   petra,
@@ -74,6 +50,7 @@ const SCENES: Record<Joiner | Friend, Moment> = {
   wick,
   sasha,
   nib,
+  latch: standsUp,
 
   // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
   emberRogue: {

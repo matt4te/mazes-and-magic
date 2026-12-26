@@ -6,6 +6,7 @@ import broomRider from './shows/broomRider';
 import emberRogue from './shows/emberRogue';
 import foggy from './shows/foggy';
 import gibbz from './shows/gibbz';
+import latch from './shows/latch';
 import moonGirl from './shows/moonGirl';
 import moose from './shows/moose';
 import nib from './shows/nib';
@@ -15,7 +16,7 @@ import { AnyShow, makeShowTextures, makeStage } from './shows/stage';
 import wick from './shows/wick';
 import wizard from './shows/wizard';
 
-export const SHOWS: Record<Hero, AnyShow> = { wizard, broomRider, emberRogue, moonGirl, foggy, sasha, nib, petra, moose, gibbz, wick };
+export const SHOWS: Record<Hero, AnyShow> = { wizard, broomRider, emberRogue, moonGirl, foggy, sasha, nib, latch, petra, moose, gibbz, wick };
 
 type Show = { hero: Phaser.GameObjects.Image; who: Hero; x: number; y: number; scale: number; look: string; torches: { x: number; y: number }[]; depth: number; onDone: () => void };
 
