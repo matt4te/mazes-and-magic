@@ -17,7 +17,7 @@ function testRun(floor: number, keys: Spell[], seed: number): Run {
     if (!open.length) break;
     (Phaser.Utils.Array.GetRandom(open) as Known).rank++;
   }
-  if (floor > DEEP_FIRST) takeRelic(run, dealRelics([])[0]); // on the first floor you pick it yourself
+  if (floor > DEEP_FIRST) takeRelic(run, dealRelics([], run.perks)[0]); // on the first floor you pick it yourself
   run.level = Phaser.Math.Clamp(floor, DEEP_FIRST, DEEP_LAST);
   run.cleared = run.level - DEEP_FIRST;
   run.beaten = Math.floor(run.cleared / ZONE_FLOORS);

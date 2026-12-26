@@ -6,7 +6,7 @@ import { makeSpriteTextures } from '../sprites';
 import { DULL, frame, PANEL, READ_FONT } from '../ui';
 
 // Picks the run is owed, one after the other, before its floor is made: some relics change how a floor starts.
-// The three on offer are saved, so closing the app can't deal new ones.
+// The ones on offer are saved, so closing the app can't deal new ones.
 
 export class RelicScene extends Phaser.Scene {
   private run!: Run;
@@ -32,7 +32,7 @@ export class RelicScene extends Phaser.Scene {
       return;
     }
     if (!run.relicDeal.length) {
-      run.relicDeal = dealRelics(run.relics);
+      run.relicDeal = dealRelics(run.relics, run.perks);
       saveRun(run);
     }
     const view = openRelics(this, {

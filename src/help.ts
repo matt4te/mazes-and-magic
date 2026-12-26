@@ -79,6 +79,7 @@ export const HELP: HelpSection[] = [
         name: 'Leveling up',
         icon: 'book',
         lines: () => [
+          { icon: { sprite: 'campfire' }, id: 'perk:breather', label: 'Breather', color: '#ffb347', text: 'An upgrade. Beating a boss gives back 1 more heart, or all of them once you\'ve bought it twice.' },
           { icon: { dot: 0xffd166 }, label: 'Leveling up', color: '#ffd166', text: 'Enemies and cleared floors give XP. Each level, pick a card: upgrade a spell, or swap one for a new spell.' },
         ],
       },
@@ -327,11 +328,11 @@ export const HELP: HelpSection[] = [
         name: 'Trader',
         icon: 'trader',
         lines: () => [
-          { icon: { sprite: 'trader' }, id: 'met:trader', label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. His prices rise as you go deeper. Tap an item in your bag (top) to use it. "Use now" works even with a full bag.' },
+          { icon: { sprite: 'trader' }, id: 'met:trader', label: 'Trader', color: '#ffd166', text: 'One on every floor. Glide into him to buy items. The Trader\'s map upgrade marks him from the start. Bought twice, it also marks vaults and anyone who works on your spells. His prices rise as you go deeper. Tap an item in your bag (top) to use it. "Use now" works even with a full bag.' },
           { icon: { sprite: 'orb' }, when: () => knows('met:trader'), label: 'Spell orb', color: '#d9a6ff', text: 'Tap, then tap a spell to charge it.', indent: true },
           { icon: { sprite: 'heart' }, when: () => knows('met:trader'), label: 'Heart refill', color: '#ff8a9a', text: 'Restores 1 heart.', indent: true },
           { icon: { sprite: 'shield' }, when: () => knows('met:trader'), label: 'Shield', color: '#ffd166', text: 'Blocks one hit. Never fades, even between floors.', indent: true },
-          { icon: { sprite: 'scroll' }, id: 'ware:scroll', label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor. Pick it when you leave the floor.', indent: true },
+          { icon: { sprite: 'scroll' }, id: 'ware:scroll', label: 'Level-up card', color: '#7bdff2', text: 'With the Rare goods upgrade, one per floor for 10 gold. Pick it when you leave the floor.', indent: true },
           { icon: { sprite: 'bell' }, id: 'perk:bell', label: 'Trader\'s bell', color: '#ffd166', text: 'An upgrade. Opens the shop from anywhere, once per floor, after you\'ve seen the trader yourself.', indent: true },
         ],
       },
@@ -396,7 +397,7 @@ export const HELP: HelpSection[] = [
         name: 'Relics',
         icon: 'relic-compass',
         lines: () => [
-          { icon: { sprite: 'relic-compass' }, when: () => seenAny('relic'), label: 'Relics', color: '#ffd166', text: 'Pick one of three as you reach floor 2, and again after the bosses on floors 6, 12 and 18. They work by themselves for the rest of the run. "Your build" in the pause menu shows the ones you have.' },
+          { icon: { sprite: 'relic-compass' }, when: () => seenAny('relic'), label: 'Relics', color: '#ffd166', text: 'Pick one of three as you reach floor 2, and again after the bosses on floors 6, 12 and 18. The Relic hunter upgrade offers four, and bought twice it adds a pick on floor 10. They work by themselves for the rest of the run. "Your build" in the pause menu shows the ones you have.' },
           ...RELICS.map((r): HelpLine => ({ id: `relic:${r.key}`, icon: { sprite: r.icon }, label: r.name, color: r.text, text: `${r.about}.`, indent: true })),
         ],
       },

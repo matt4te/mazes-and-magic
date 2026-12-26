@@ -24,7 +24,7 @@ import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
-import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
+import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, breatherHearts, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
 export type Item = 'orb' | 'heart' | 'shield';
 
@@ -344,7 +344,7 @@ export function openDraft(): Draft {
       const draft: Draft = { spells, cards, rerolls: Math.max(0, Math.floor(Number(d.rerolls)) || 0), relics: cleanRelics(d.relics), relic: cleanRelics([d.relic])[0] ?? null };
       if (!cards.length) dealDraft(draft);
       if (!draft.relics.length) {
-        draft.relics = dealRelics([]);
+        draft.relics = dealRelics([], ownedPerks());
         saveDraft(draft);
       }
       return draft;
@@ -352,7 +352,7 @@ export function openDraft(): Draft {
   } catch {
     // It can't be read, so start again.
   }
-  const draft: Draft = { spells: [], cards: [], rerolls: rerollsOf(ownedPerks()), relics: dealRelics([]), relic: null };
+  const draft: Draft = { spells: [], cards: [], rerolls: rerollsOf(ownedPerks()), relics: dealRelics([], ownedPerks()), relic: null };
   dealDraft(draft);
   saveDraft(draft);
   return draft;
@@ -451,8 +451,12 @@ export function bossSpoils(c: Carry) {
   else if (c.bag.length < bagSize(c.perks)) c.bag = [...c.bag, 'shield'];
 }
 
-/** Hearts back for clearing `floor`, by the level you play on. With the Glass heart only bosses give any, and with an Open wound nothing does. */
-export const heartsAfter = (c: Carry, floor: number) => Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts + (isCursed(c, 'wound') || (c.relics.includes('glass') && !bossOn(floor)) ? 0 : modeInfo(c.mode).heal(floor)));
+/** Hearts back for clearing `floor`, by the level you play on, and more for a boss with the Breather. With the Glass heart only bosses give any, and with an Open wound nothing does. */
+export function heartsAfter(c: Carry, floor: number) {
+  const boss = !!bossOn(floor);
+  if (isCursed(c, 'wound') || (c.relics.includes('glass') && !boss)) return Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts);
+  return Math.min(maxHearts(c.perks, c.mode, c.relics), c.hearts + modeInfo(c.mode).heal(floor) + (boss ? breatherHearts(c.perks) : 0));
+}
 
 /** What the Head start boon does as you reach a new floor. Call it once, on the run about to be saved for that floor. */
 export function arrive(c: Carry) {

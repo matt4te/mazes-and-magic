@@ -1,4 +1,4 @@
-// Where you pick one of three relics (src/relics.ts). It looks like the level-up cards.
+// Where you pick one of three or four relics (src/relics.ts). It looks like the level-up cards.
 import Phaser from 'phaser';
 import { Relic, relicInfo } from './relics';
 import { play } from './sound';
@@ -16,10 +16,12 @@ export function openRelics(scene: Phaser.Scene, { deal, sub, depth, onPick }: Op
     scene.add.text(360, 190, 'Choose a relic', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '76px', color: '#ffd166' }).setOrigin(0.5),
     text(360, 265, sub, 28, '#cbbbe8').setOrigin(0.5),
   ];
+  // Four have to end above the relics you hold.
+  const [top, step, h] = deal.length > 3 ? [394, 198, 182] : [445, 226, 208];
   deal.forEach((key, i) => {
     const r = relicInfo(key);
-    const y = 445 + i * 226;
-    const bg = frame(scene, 360, y, 640, 208, r.color, STONE).press();
+    const y = top + i * step;
+    const bg = frame(scene, 360, y, 640, h, r.color, STONE).press();
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (p.getDistance() >= 30 || !view.active) return;
       play('levelUp');

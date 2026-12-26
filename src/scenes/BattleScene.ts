@@ -28,7 +28,7 @@ import { makeSpriteTextures, SPRITE_SIZE, torchKey } from '../sprites';
 import { countCastIn, fightOn, newTally } from '../tally';
 import { TITLE_PX } from '../titleArt';
 import { heroLook, starlit } from '../unlock';
-import { bossCharges, bossGold } from '../upgrades';
+import { bossCharges, bossGold, maxHearts } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { noteRun } from '../seen';
 
@@ -67,6 +67,7 @@ export class BattleScene extends Phaser.Scene {
   private foe = ''; // the name of who's on screen
   private shortcut: Shortcut | null = null; // earned by winning this fight
   private greed = 0; // gold from the Greed rune, for the final blow
+  private rested = false; // the Breather upgrade gave hearts back for this boss
   private joining?: BossHero; // they join now that this boss has fallen
   private busy = true; // a turn is playing out, or the fight is over
   protected ended = false;
@@ -162,6 +163,7 @@ export class BattleScene extends Phaser.Scene {
     this.b = undefined;
     this.shortcut = null;
     this.joining = undefined;
+    this.rested = false;
     this.greed = 0;
     this.closePage = undefined;
     this.dealing = undefined;
@@ -770,6 +772,7 @@ export class BattleScene extends Phaser.Scene {
       return undefined;
     }
     const next: Run = { ...rest, level: rest.level + 1, hearts: heartsAfter(rest, rest.level), wind: this.b!.wind, cleared: this.run.cleared, beaten: this.run.beaten, curse: curseAfter(rest.curse) };
+    this.rested = next.hearts > heartsAfter({ ...rest, perks: { ...rest.perks, breather: 0 } }, rest.level);
     next.gold += this.greed;
     bossSpoils(next);
     next.log.gold += next.gold - rest.gold;
@@ -1491,6 +1494,7 @@ export class BattleScene extends Phaser.Scene {
     const lines = [`+${XP_BOSS} XP${gold ? `, +${gold} gold` : ''}`];
     if (bossCharges(next.perks)) lines.push('Every spell gained a charge');
     if (next.boons.spoils) lines.push('Spoils: a shield');
+    if (this.rested) lines.push('Breather: ' + (next.hearts === maxHearts(next.perks, next.mode, next.relics) ? 'all your hearts are back' : 'an extra heart back'));
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
     if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
     this.showEnd(`${bossName(this.b!.boss as BossKey)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);

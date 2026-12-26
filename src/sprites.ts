@@ -4222,6 +4222,27 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  campfire: {
+    palette: { r: '#e8482f', o: '#ff8a3d', y: '#ffd166', w: '#fff3c4', b: '#8a5a2b', B: '#5e3a1c' },
+    rows: [
+      '................',
+      '.......r........',
+      '.......rr.......',
+      '......rrr..r....',
+      '....r.roor.r....',
+      '....rrroorrr....',
+      '....roooooor....',
+      '...rrooyyoorr...',
+      '...rooyyyyoor...',
+      '...rooywwyoor...',
+      '....roywwyor....',
+      '..bb.rywwyr.bb..',
+      '..bbbbbyybbbbb..',
+      '....BBbbbbBB....',
+      '..bbbbBBBBbbbb..',
+      '..BB........BB..',
+    ],
+  },
   boots: {
     palette: { b: '#b5793f', B: '#7d4d22', l: '#d9a066', y: '#ffd166', k: '#4a2d16' },
     rows: [

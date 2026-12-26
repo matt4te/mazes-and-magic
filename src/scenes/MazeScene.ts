@@ -42,7 +42,7 @@ import { crowd, Mode, modeInfo } from '../difficulty';
 import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
-import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, maxHearts, Perks } from '../upgrades';
+import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, marksAll, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, MAX_RANK, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { forkFor, ForkSpot, splitStairs } from '../fork';
@@ -644,7 +644,8 @@ export class MazeScene extends Phaser.Scene {
   private lifted = false; // a curse ended with the floor before this one
   private vaultX = -1;
   private vaultY = -1;
-  private vaultSeen = false;
+  private vaultSeen = false; // on the map
+  private vaultMet = false; // and in sight, at least once
   private bearer: { e: Enemy; glow: Phaser.GameObjects.Image; icon: Phaser.GameObjects.Image; met: boolean } | null = null; // the monster with its key
   private keyDrop: { x: number; y: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image } | null = null; // the key on the floor
   private hasKey = false;
@@ -833,7 +834,7 @@ export class MazeScene extends Phaser.Scene {
     this.bagUi = [];
     this.shield = data.shield ?? false;
     this.pickingOrb = false;
-    this.traderSeen = !!this.perks.map; // the Trader's map upgrade marks him from the start
+    this.traderSeen = !!this.perks.map; // the Trader's map upgrade marks him from the start, and its second purchase the others below
     this.traderMet = false;
     this.bellRung = false;
     this.bellUi = undefined;
@@ -859,7 +860,8 @@ export class MazeScene extends Phaser.Scene {
     this.twinsSpot = twinsFor(this.level, data.twins, [this.smithSpot.floor, this.spot.floor, data.vault?.floor ?? 0], this.deep);
     this.twins = null;
     this.twinsX = this.twinsY = -1;
-    this.twinsSeen = this.midFloor = this.judging = false;
+    this.midFloor = this.judging = false;
+    this.twinsSeen = marksAll(this.perks);
     this.briarGlides = 0;
     this.hero = data.hero ?? savedHero();
     this.petra = this.hero === 'petra';
@@ -888,11 +890,13 @@ export class MazeScene extends Phaser.Scene {
     this.hoards = data.hoards ?? 0;
     this.vault = this.bearer = this.keyDrop = null;
     this.vaultX = this.vaultY = -1;
-    this.vaultSeen = this.hasKey = false;
+    this.vaultSeen = marksAll(this.perks);
+    this.vaultMet = this.hasKey = false;
     this.keyUi = undefined;
     this.smith = null;
     this.smithX = this.smithY = -1;
-    this.smithSeen = this.smithDone = false;
+    this.smithSeen = marksAll(this.perks);
+    this.smithDone = false;
     this.runesBought = data.runesBought ?? 0;
     this.closeSmith = undefined;
     this.carved = { ...data.runes };
@@ -1772,8 +1776,8 @@ export class MazeScene extends Phaser.Scene {
     }
     if (this.vault) {
       const near = clear(`${this.vaultX},${this.vaultY}`);
-      if (near && !this.vaultSeen) {
-        this.vaultSeen = true;
+      if (near && !this.vaultMet) {
+        this.vaultMet = this.vaultSeen = true;
         if (this.vaultSpot.fake && !this.vaultSpot.beaten) play('cheer');
         if (this.spellUi.size && !isNew('vault')) this.flashHint(this.hasKey ? 'The vault! Glide into it' : 'A locked vault! A glowing monster has the key', KEY_COLOR, 2600);
       }

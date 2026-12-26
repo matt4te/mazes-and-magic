@@ -28,7 +28,7 @@ import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
 import { allConnected, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, patchesOn, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, torchesOn } from '../src/terrain';
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
-import { startGold } from '../src/upgrades';
+import { breatherHearts, startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -191,13 +191,13 @@ for (let floor = RUNS || ARENA || HOARD || NORMAL || FUSING || TRIPLES ? Infinit
 
 // ---- Players, difficulty levels and the game's own tables, for whole runs of either kind ----
 
-type Player = { shards: number; hearts: number; hp: number; wind: boolean; quick: boolean; weapon: number; trade: boolean; study: number; finds: boolean; purse: number };
+type Player = { shards: number; hearts: number; hp: number; wind: boolean; quick: boolean; weapon: number; trade: boolean; study: number; finds: boolean; purse: number; breather?: number };
 const PLAYERS: Record<string, Player> = {
   fresh: { shards: 0, hearts: 3, hp: 0, wind: false, quick: false, weapon: 0, trade: false, study: 0, finds: false, purse: 0 },
   early: { shards: 90, hearts: 3, hp: 20, wind: false, quick: false, weapon: 1, trade: true, study: 0, finds: false, purse: 0 },
   halfway: { shards: 180, hearts: 3, hp: 20, wind: true, quick: true, weapon: 1, trade: true, study: 0, finds: false, purse: 0 },
   well: { shards: 445, hearts: 4, hp: 30, wind: true, quick: true, weapon: 3, trade: true, study: 1, finds: true, purse: 0 },
-  everything: { shards: 1230, hearts: 5, hp: 30, wind: true, quick: true, weapon: 5, trade: true, study: 2, finds: true, purse: 8 },
+  everything: { shards: 1435, hearts: 5, hp: 30, wind: true, quick: true, weapon: 5, trade: true, study: 2, finds: true, purse: 8, breather: 2 },
 };
 const MODE = (process.env.MODE ?? 'gaming') as Mode; // chilling, gaming or locking
 const RULES = modeInfo(MODE); // how many monsters there are makes no difference here, since a floor pays the same in every mode
@@ -421,7 +421,7 @@ function deepRun(p: Player) {
       gold += p.purse;
       gain(XP_BOSS);
     }
-    hearts = Math.min(p.hearts, hearts + RULES.heal(floor));
+    hearts = Math.min(p.hearts, hearts + RULES.heal(floor) + (bossOn(floor) ? breatherHearts({ breather: p.breather }) : 0));
   }
   return { falls, fused, real: falls.every(Boolean) && deaths <= Number(p.wind) };
 }
@@ -670,7 +670,7 @@ if (NORMAL) {
         c.slotPicks = Math.max(0, slotsBy(floor) - c.spells.length);
         add();
       }
-      hearts = Math.min(p.hearts, hearts + RULES.heal(floor));
+      hearts = Math.min(p.hearts, hearts + RULES.heal(floor) + (bossOn(floor) ? breatherHearts({ breather: p.breather }) : 0));
     }
     return rows;
   };

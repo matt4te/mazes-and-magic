@@ -787,6 +787,13 @@ From Matt's run logs, once he had played with the perks. Lil' Witch, Bunny Girl,
 - [x] Moose: rats pay him 1 extra gold
 - [ ] Watch Petra in the run logs. If she's still too easy, trim her gliding, not her spells
 
+## Shard shop review
+- [x] Breather (Body, 30 and 50): beating a boss gives back 1 more heart, then all of them. Simulated boss wins don't move (74, 72 and 74% with 180 shards on Gaming), so it only helps in the maze
+- [x] Relic hunter (Explore, 30 and 60): four relics to choose from instead of three, then one more pick on floor 10
+- [x] Trader's map, second purchase (35): also marks vaults, the Runesmith, the Tinker and the Twins. The Outcast, cursed chests and lost heroes stay a surprise
+- [x] Rare goods first in Gear, with a clearer text. It's worth the most by far: 38% of runs beat all 8 bosses without it and 68% with it
+- [x] Sure-footed costs 25 (was 35)
+
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages
 - [x] Opens from the pause menus too, in the maze and in boss fights

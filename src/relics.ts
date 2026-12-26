@@ -1,6 +1,8 @@
 // Relics: passive items that change how you move and explore, for the rest of the run. You pick one of three as you reach
 // certain floors. No Phaser here: the menu is src/relicMenu.ts, the screen RelicScene, and what each does is mostly in MazeScene.
 
+import { Perks, relicOffers } from './upgrades';
+
 export type Relic = 'ram' | 'shoes' | 'magnet' | 'dust' | 'coin' | 'twin' | 'glass' | 'heel' | 'compass' | 'moth';
 
 /** What a run keeps about them. `relicDeal`: the ones on offer, saved so a reload can't change them. `relicTurns`: how many times you've picked. */
@@ -32,25 +34,27 @@ export const relicInfo = (key: Relic) => RELICS.find((r) => r.key === key)!;
 /** Only real ones, once each. */
 export const cleanRelics = (raw: unknown): Relic[] => (Array.isArray(raw) ? RELICS.map((r) => r.key).filter((key) => raw.includes(key)) : []);
 
-export const RELIC_FLOORS = [2, 7, 13, 19]; // you pick as you arrive: on floor 2, and after the bosses on 6, 12 and 18
-const OFFERS = 3;
+const FLOORS = [2, 7, 13, 19]; // you pick as you arrive: on floor 2, and after the bosses on 6, 12 and 18
+const HUNTER_FLOOR = 10; // one more, with the last Relic hunter upgrade
+/** The floors where this run picks a relic. */
+export const relicFloors = ({ perks }: Pick<Where, 'perks'>) => ((perks.relic ?? 0) >= 2 ? [...FLOORS, HUNTER_FLOOR] : FLOORS);
 
-type Where = { level: number; deep: boolean };
+type Where = { level: number; deep: boolean; perks: Perks };
 type Fork = { fork?: { doors?: unknown[] } }; // src/fork.ts
 /** Picks a run has had by the time it's on this floor. A `deep` one has a single pick, with its draft. */
-export const relicsBy = ({ level, deep }: Where) => (deep ? 1 : RELIC_FLOORS.filter((f) => f <= level).length);
+export const relicsBy = ({ level, deep, perks }: Where) => (deep ? 1 : relicFloors({ perks }).filter((f) => f <= level).length);
 /** Picks still waiting. Whoever skips a floor, by a ladder or a shortcut, still gets its pick. */
 export const relicsOwed = (run: Where & RelicState) => Math.max(0, relicsBy(run) - (run.relicTurns ?? 0));
 
 /** The screen to go to for this run's floor. Always ask this rather than starting MazeScene for a new floor or a saved run. */
 export const floorScene = (run: Where & RelicState & Fork) => (run.fork?.doors ? 'ForkScene' : relicsOwed(run) ? 'RelicScene' : 'MazeScene');
 
-/** Three you don't have. */
-export const dealRelics = (held: Relic[]): Relic[] =>
+/** Three you don't have, or four with Relic hunter. */
+export const dealRelics = (held: Relic[], perks: Perks): Relic[] =>
   RELICS.filter((r) => !held.includes(r.key))
     .map((r) => [Math.random(), r.key] as const)
     .sort((a, b) => a[0] - b[0])
-    .slice(0, OFFERS)
+    .slice(0, relicOffers(perks))
     .map(([, key]) => key);
 
 /** Adds it to the run and counts the pick. Save the run after. */

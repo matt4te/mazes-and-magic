@@ -6,7 +6,7 @@ import { WEAPONS, ZONE_FLOORS } from './battle';
 import { store } from './store';
 import { Known, Spell, SPELLS, START_SPELLS } from './spells';
 
-export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll' | 'weapon' | 'bag' | 'purse' | 'trade' | 'bell' | 'sight' | 'torch' | 'ladder' | 'boots' | 'map';
+export type UpgradeKey = 'hearts' | 'wind' | 'vigor' | 'quick' | 'loadout' | 'charges' | 'study' | 'reroll' | 'weapon' | 'bag' | 'purse' | 'trade' | 'bell' | 'sight' | 'torch' | 'ladder' | 'boots' | 'map' | 'breather' | 'relic';
 export type Perks = Partial<Record<UpgradeKey, number>>; // how many times each has been bought
 export type Group = 'Body' | 'Magic' | 'Gear' | 'Explore';
 
@@ -27,12 +27,14 @@ export const UPGRADES: Upgrade[] = [
   { key: 'hearts', group: 'Body', name: 'Extra heart', icon: 'heart', costs: [35, 65], texts: ['4 hearts instead of 3', '5 hearts instead of 3'] },
   { key: 'wind', group: 'Body', name: 'Second wind', icon: 'feather', costs: [50], texts: ['Once per run, survive a blow that would end it'] },
   { key: 'vigor', group: 'Body', name: 'Battle health', icon: 'potion', costs: [15, 25, 40], texts: ['+10 health in boss fights', '+20 health in boss fights', '+30 health in boss fights'] },
-  { key: 'boots', group: 'Body', name: 'Sure-footed', icon: 'boots', costs: [35], texts: ['The first web, arrow, flame vent or smoke bomb on each floor does nothing to you'] },
+  { key: 'boots', group: 'Body', name: 'Sure-footed', icon: 'boots', costs: [25], texts: ['The first web, arrow, flame vent or smoke bomb on each floor does nothing to you'] },
+  { key: 'breather', group: 'Body', name: 'Breather', icon: 'campfire', costs: [30, 50], texts: ['Beating a boss gives back 1 more heart', 'Beating a boss gives back all your hearts'] },
   { key: 'quick', group: 'Magic', name: 'Quick cast', icon: 'hourglass', costs: [40], texts: ['Your first spell in each boss fight recovers at once. Slow ones (3+ turns) recover a turn sooner'] },
   { key: 'loadout', group: 'Magic', name: 'Starting spells', icon: 'book', costs: [15, 30], texts: ['Swap one of your 4 starting spells', 'Choose all 4 of your starting spells'] },
   { key: 'charges', group: 'Magic', name: 'Charged up', icon: 'orb', costs: [10, 20, 30], texts: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell', 'Each boss you beat also gives every spell a charge'], now: ['Start with 1 charge of each spell', 'Start with 2 charges of each spell', 'Start with 2 charges of each spell. Each boss you beat gives every spell a charge'] },
   { key: 'study', group: 'Magic', name: 'Early study', icon: 'scroll', costs: [20, 40], texts: ['Start with a level-up card to pick', 'Start with 2 level-up cards to pick'] },
   { key: 'reroll', group: 'Magic', name: 'New cards', icon: 'dice', costs: [15, 25, 35], names: ['New cards', 'New cards', 'Pair finder'], texts: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones', 'New-spell cards always include one that completes a trio, or else a pair, if any can'], now: ['Once per run, swap the cards on offer for new ones', '3 times per run, swap the cards on offer for new ones', '3 card swaps per run. New-spell cards always include one that completes a trio, or else a pair, if any can'] },
+  { key: 'trade', group: 'Gear', name: 'Rare goods', icon: 'trader', costs: [25], texts: ['The trader sells a level-up card on each floor, for 10 gold'] }, // first, since nothing else in the shop helps as much (npm run sim)
   {
     key: 'weapon',
     group: 'Gear',
@@ -58,12 +60,12 @@ export const UPGRADES: Upgrade[] = [
   },
   { key: 'bag', group: 'Gear', name: 'Bigger bag', icon: 'satchel', costs: [20], texts: ['A 4th slot in your bag'] },
   { key: 'purse', group: 'Gear', name: 'Purse', icon: 'coin', costs: [10, 20, 30], texts: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Each boss you beat also pays 8 gold'], now: ['Start with 3 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper', 'Start with 6 gold, or more when you start deeper. Each boss you beat pays 8 gold'] },
-  { key: 'trade', group: 'Gear', name: 'Rare goods', icon: 'trader', costs: [25], texts: ['The trader also sells a level-up card, one per floor'] },
   { key: 'bell', group: 'Gear', name: 'Trader\'s bell', icon: 'bell', costs: [40], texts: ['Once per floor, after you find the trader, open his shop from anywhere'] },
   { key: 'sight', group: 'Explore', name: 'Keen eyes', icon: 'icon-reveal', costs: [30], texts: ['See 1 step farther'] },
-  { key: 'map', group: 'Explore', name: 'Trader\'s map', icon: 'map', costs: [20], texts: ['The trader is marked on every floor from the start'] },
+  { key: 'map', group: 'Explore', name: 'Trader\'s map', icon: 'map', costs: [20, 35], texts: ['The trader is marked on every floor from the start', 'Vaults and anyone who works on your spells are marked too'], now: ['The trader is marked on every floor from the start', 'The trader, vaults and anyone who works on your spells are marked from the start'] },
   { key: 'torch', group: 'Explore', name: 'Torches', icon: 'torch', costs: [10, 25, 40], texts: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Torches also light 4 extra steps instead of 2'], now: ['Start each run with a lit torch', 'Start every floor with a lit torch', 'Start every floor with a lit torch. Torches light 4 extra steps instead of 2'] },
   { key: 'ladder', group: 'Explore', name: 'Ladders', icon: 'ladder', costs: [30, 45, 60], texts: ['1 ladder per run: escape down to the next floor, with +2 hearts', '2 ladders per run', '3 ladders per run'] },
+  { key: 'relic', group: 'Explore', name: 'Relic hunter', icon: 'relic-compass', costs: [30, 60], texts: ['Choose from 4 relics instead of 3', 'Choose one more relic, on floor 10'], now: ['Choose from 4 relics instead of 3', 'Choose from 4 relics instead of 3, and choose one more on floor 10'] },
 ];
 
 /** All that an upgrade does once it's been bought n times. */
@@ -82,6 +84,12 @@ export const startGold = (p: Perks, floor: number) => Math.min(2, p.purse ?? 0) 
 export const bossGold = (p: Perks) => ((p.purse ?? 0) >= 3 ? 8 : 0);
 export const startCharges = (p: Perks) => Math.min(2, p.charges ?? 0);
 export const bossCharges = (p: Perks) => ((p.charges ?? 0) >= 3 ? 1 : 0);
+/** Hearts the Breather adds to what a beaten boss gives back. */
+export const breatherHearts = (p: Perks) => [0, 1, Infinity][p.breather ?? 0];
+/** Relics on offer at each pick. */
+export const relicOffers = (p: Perks) => (p.relic ? 4 : 3);
+/** Trader's map: the second purchase marks more than him. */
+export const marksAll = (p: Perks) => (p.map ?? 0) >= 2;
 export const LADDER_HEARTS = 2;
 export const rerollsOf = (p: Perks) => [0, 1, 3, 3][p.reroll ?? 0];
 export const findsPairs = (p: Perks) => (p.reroll ?? 0) >= 3;

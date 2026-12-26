@@ -5,12 +5,13 @@ import { trimCharges } from './boons';
 import { splitStairs } from './fork';
 import { fuse, FUSIONS, TINKER_LAST, TINKER_RANK } from './fusion';
 import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './run';
-import { dealRelics, RELIC_FLOORS, RELICS, relicsBy, takeRelic } from './relics';
+import { dealRelics, relicFloors, RELICS, relicsBy, takeRelic } from './relics';
 import { carve, isDeep, RUNES, runeTargets } from './runes';
 import { guestsIn } from './seed';
 import { isSpirit } from './spirit';
 import { Known, MAX_RANK, NO_CHARGES, pairsWith, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedSpirit, askedStrange, askedTinker, askedVault, practising } from './store';
+import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedPerks, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedSpirit, askedStrange, askedTinker, askedVault, practising, store } from './store';
+import { cleanPerks, OWNED_KEY, ownedPerks } from './upgrades';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
@@ -74,6 +75,10 @@ function giveRunes(run: Run) {
 
 /** A run as if you'd played your way to this floor, with its level-ups already picked at random. */
 export function practiceRun(at = floor): Run {
+  if (askedPerks) {
+    const asked = Object.fromEntries(askedPerks.split(',').map((p) => p.split(':')).map(([key, n = '1']) => [key, Number(n)]));
+    store.set(OWNED_KEY, JSON.stringify(cleanPerks({ ...ownedPerks(), ...asked }))); // only in memory, like all of practice
+  }
   const level = Phaser.Math.Clamp(at, 1, LAST_FLOOR);
   const seed = level === askedFloor ? askedSeed : 0;
   const run = newRun({ floor: level, cost: 0, cards: Math.round((level - 1) * CARDS_PER_FLOOR), slots: slotsBy(level - 1) - START_SPELLS.length }, seed ? guestsIn(seed).mode : undefined);
@@ -88,7 +93,7 @@ export function practiceRun(at = floor): Run {
   if (isSpirit(askedSpirit)) run.spirit = askedSpirit;
   const relics = RELICS.map((r) => r.key).filter((key) => askedRelics.toLowerCase().split(',').includes(key));
   if (relics.length) for (const key of relics) takeRelic(run, key);
-  else for (let left = relicsBy(run) - (RELIC_FLOORS.includes(level) ? 1 : 0); left > 0; left--) takeRelic(run, dealRelics(run.relics)[0]);
+  else for (let left = relicsBy(run) - (relicFloors(run).includes(level) ? 1 : 0); left > 0; left--) takeRelic(run, dealRelics(run.relics, run.perks)[0]);
   if (relics.length) run.relicTurns = relicsBy(run);
   while (run.slotPicks + run.picks > 0) {
     nextCards(run);
@@ -113,7 +118,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedSpirit ? `&spirit=${encodeURIComponent(askedSpirit)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
+  history.replaceState(null, '', `?floor=${level}${askedPerks ? `&perks=${encodeURIComponent(askedPerks)}` : ''}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedSpirit ? `&spirit=${encodeURIComponent(askedSpirit)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */
