@@ -6,6 +6,7 @@ import { deedInfo, isDeedHero } from './deeds';
 import { makeLightTexture } from './dungeon';
 import { heroInfo, JOINING, Joiner } from './heroes';
 import { shake } from './juice';
+import { foggyMoment } from './moments/foggy';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
 import { READ_FONT, storyBox } from './ui';
@@ -37,7 +38,7 @@ export type Moment = {
 export const STAND: Place = { x: X, y: STAND_Y, scale: SCALE };
 
 // The plain one: out of a puff of dust in the maze, and one leap towards you.
-const stepIn: Moment = {
+export const stepIn: Moment = {
   dusk: 500,
   play(act, hero, from) {
     act.burst(from.x, from.y, [0xc3cde0, 0x8f9bb3, 0xffffff], 14, 70);
@@ -62,7 +63,7 @@ const stepIn: Moment = {
 };
 
 const SCENES: Record<Joiner, Moment> = {
-  foggy: stepIn,
+  foggy: foggyMoment,
 
   // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
   emberRogue: {
