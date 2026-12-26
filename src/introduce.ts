@@ -6,6 +6,7 @@ import { deedInfo, isDeedHero } from './deeds';
 import { makeLightTexture } from './dungeon';
 import { heroInfo, JOINING, Joiner } from './heroes';
 import { shake } from './juice';
+import sasha from './moments/sasha';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
 import { READ_FONT, storyBox } from './ui';
@@ -63,6 +64,7 @@ const stepIn: Moment = {
 
 const SCENES: Record<Joiner, Moment> = {
   foggy: stepIn,
+  sasha,
 
   // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
   emberRogue: {

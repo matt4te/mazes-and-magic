@@ -21,7 +21,7 @@ import { killer } from '../history';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
 import { bossOn, foeOf, Foes, named, LAST_FLOOR, POTION_HIT, POTION_TURNS, ZONE_FLOORS } from '../battle';
 import { boonInfo, Boons, boonSwipes, chillTimes, holdsUpTo, safeTimes } from '../boons';
-import { addXp, applyCard, arrive, Carry, endRun, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, takeGift, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
+import { addXp, applyCard, arrive, Carry, endRun, Goods, heartsAfter, Item, nextCards, noOutcast, OutcastSpot, placeOutcast, recordFloor, rerollCards, Run, saveRun, takeGift, SHARDS_BET, outcastZone, SPECIALS_FROM } from '../run';
 import { carve, Casts, countCast, freeCast, runeInfo, runeOn, RUNES, Runes, runeTargets, smithFor, smithOffers, smithPrice, SmithSpot } from '../runes';
 import { fuse, fusionInfo, fusionOf, lookOf, TINKER_LAST, tinkerFor, tinkerNext, TinkerSpot, twinsDone, twinsFor, twinsGoOn, TwinsSpot, weld } from '../fusion';
 import type { TinkerVisit } from './TinkerScene';
@@ -44,6 +44,7 @@ import { crowd, Mode, modeInfo } from '../difficulty';
 import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
+import { Food, isFood, refillHearts } from '../refill';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, marksAll, maxHearts, Perks } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, MAX_RANK, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
@@ -195,7 +196,7 @@ const BAR_Y = 1200;
 
 // Items: bought from the trader with gold, carried in the bag until tapped.
 // `price` is on floors 1 to 3. `rise` is added for each zone after that, rounded, because gold piles up faster the deeper you go.
-const ITEMS: { key: Item; name: string; price: number; rise: number; text: string; desc: string }[] = [
+const ITEMS: { key: Goods; name: string; price: number; rise: number; text: string; desc: string }[] = [
   { key: 'orb', name: 'Spell orb', price: 2, rise: 0.5, text: '#d9a6ff', desc: '+1 spell charge' },
   { key: 'heart', name: 'Heart refill', price: HEART_PRICE, rise: HEART_RISE, text: '#ff8a9a', desc: '+1 heart' },
   { key: 'shield', name: 'Shield', price: 4, rise: 0.7, text: '#ffd166', desc: 'Blocks 1 hit' },
@@ -215,7 +216,9 @@ const SPECIALS: { key: Special; name: string; price: number; text: string; desc:
 const SPECIALS_COLOR = 0x4fe0a0; // their tab, which flashes until you open it
 const SPECIALS_TEXT = '#7dffc4';
 const FLASH_MS = 400;
-type Ware = Item | 'scroll' | Special;
+type Ware = Goods | 'scroll' | Special;
+const heartsText = (n: number) => `+${n} heart${n === 1 ? '' : 's'}`;
+const CRUMBS: Record<Food, number[]> = { bread: [0xe0a052, 0xffe9c0, 0xa8642c], potato: [0xd9b26a, 0xfff0b8, 0x94683a] };
 const isSpecial = (key: Ware): key is Special => SPECIALS.some((s) => s.key === key);
 const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows it
 
@@ -579,7 +582,7 @@ export class MazeScene extends Phaser.Scene {
   private xpText!: Phaser.GameObjects.Text;
   private orbsMarked = false; // Reveal at rank 5 leaves the orbs visible through the fog
   private bag: Item[] = [];
-  private bagUi: { bg: Frame; icon: Phaser.GameObjects.Image }[] = [];
+  private bagUi: { bg: Frame; icon: Phaser.GameObjects.Image; gives: Phaser.GameObjects.Text }[] = [];
   private pickingOrb = false; // a bag orb was tapped: the next spell tapped gets a charge
   private shield = false;
   private shieldBubble!: Phaser.GameObjects.Arc;
@@ -682,7 +685,7 @@ export class MazeScene extends Phaser.Scene {
   private specialsSeen = false; // you've opened that tab on this floor, so it stops flashing
   private shopTabs?: Phaser.GameObjects.Container; // none until he has specials
   private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
-  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; price: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
+  private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; desc: Phaser.GameObjects.Text; price: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
   private shopSpells: Phaser.GameObjects.Container | null = null; // choosing the spell for an orb used in the shop
   private ox = 0;
   private oy = 0;
@@ -2620,12 +2623,7 @@ export class MazeScene extends Phaser.Scene {
       said = { msg, color };
     };
     if (loot.kind === 'heart') {
-      this.hearts++;
-      this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
-      this.updateHearts();
-      this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
-      this.deed('heals');
-      got('+1 heart', '#ff8a9a');
+      got(this.refill(true), '#ff8a9a');
     } else if (loot.kind === 'shield') {
       this.shield = this.saved.shield = true;
       this.shieldBubble.setVisible(true).setScale(0.2);
@@ -4561,6 +4559,7 @@ export class MazeScene extends Phaser.Scene {
 
   private updateHearts() {
     this.heartImgs.forEach((h, i) => h.setTexture(i < this.hearts ? 'heart' : 'heartEmpty'));
+    this.refreshBag(); // it says what a refill gives you now
     this.warnLastHeart(this.hearts === 1);
   }
 
@@ -7915,7 +7914,7 @@ export class MazeScene extends Phaser.Scene {
       const buy = this.makeButton(usable ? 66 : special ? 216 : 153, 0, usable ? 96 : special ? 140 : 266, h - 28, 'Buy', 25, () => this.buy(it.key));
       const use = usable ? this.makeButton(204, 0, 164, h - 28, 'Use now', 25, () => (it.key === 'orb' ? this.pickShopSpell() : this.healNow())) : undefined;
       const row = this.add.container(360, top + i * gap, [bg, icon, name, desc, price, c, buy, ...(use ? [use] : [])]);
-      this.shopRows.set(it.key, { row, price, buy, use });
+      this.shopRows.set(it.key, { row, desc, price, buy, use });
       return row;
     });
     if (tabbed) this.shopTabs = this.add.container(0, 0, [this.makeButton(211, 410, 286, 64, 'Goods', 27, () => this.showTab('goods')), this.makeButton(509, 410, 286, 64, 'Specials', 27, () => this.showTab('specials'))]);
@@ -7976,7 +7975,8 @@ export class MazeScene extends Phaser.Scene {
     this.shopMsg.setText(msg).setColor(color);
     for (const it of this.wares()) {
       const room = isSpecial(it.key) ? !this.hasSpecial(it.key) : it.key === 'scroll' ? !this.scrollSold : this.bag.length < this.bagSize;
-      const { price, buy, use } = this.shopRows.get(it.key)!;
+      const { desc, price, buy, use } = this.shopRows.get(it.key)!;
+      desc.setText(it.desc); // a refill's goes by the hearts you're missing
       price.setText(`${it.price}`).setColor(this.under('purse') ? '#ff8a80' : '#ffd166'); // a curse can change it on the way
       const rich = this.gold >= it.price;
       buy.setAlpha(rich && room ? 1 : 0.45);
@@ -7997,7 +7997,7 @@ export class MazeScene extends Phaser.Scene {
   // Everyday items, at this depth's prices.
   private goods() {
     const zone = Math.floor((this.level - 1) / ZONE_FLOORS);
-    return ITEMS.map((i) => ({ ...i, price: this.cost(i.price + Math.round(i.rise * zone)) }));
+    return ITEMS.map((i) => ({ ...i, desc: i.key === 'heart' ? this.refillText() : i.desc, price: this.cost(i.price + Math.round(i.rise * zone)) }));
   }
 
   private wares(): { key: Ware; name: string; price: number; text: string; desc: string }[] {
@@ -8118,7 +8118,7 @@ export class MazeScene extends Phaser.Scene {
         const all = [...this.goods(), ...this.rares()];
         return keys.map((key) => {
           const ware = all.find((w) => w.key === key)!;
-          return { ...ware, key, price: Math.ceil(ware.price / 2), usual: ware.price };
+          return { ...ware, key, desc: key === 'heart' ? heartsText(this.refillNow()) : ware.desc, price: Math.ceil(ware.price / 2), usual: ware.price };
         });
       },
       special: () => this.specialOf(rare),
@@ -8265,13 +8265,10 @@ export class MazeScene extends Phaser.Scene {
       this.picks++;
       say = 'Your card is waiting on the next floor';
     } else if (heals) {
-      this.hearts++;
-      this.deed('heals');
+      say = `${this.refill()}. You have ${this.hearts} of ${this.maxHearts}`;
       play('heal');
-      this.updateHearts();
-      say = `+1 heart. You have ${this.hearts} of ${this.maxHearts}`;
     } else {
-      this.bag.push(key as Item);
+      this.bag.push(key as Goods);
       this.refreshBag();
     }
     return { sold: true, say };
@@ -8336,11 +8333,8 @@ export class MazeScene extends Phaser.Scene {
     }
     if (!this.afford(price)) return;
     this.pay(price);
-    this.hearts++;
-    this.deed('heals');
     play('heal');
-    this.updateHearts();
-    this.refreshShop(`+1 heart. You have ${this.hearts} of ${this.maxHearts}`, text);
+    this.refreshShop(`${this.refill()}. You have ${this.hearts} of ${this.maxHearts}`, text);
   }
 
   // The wares make way for your spells. You pay once you've picked one, so backing out is free.
@@ -9769,18 +9763,21 @@ export class MazeScene extends Phaser.Scene {
         if (this.isTap(p)) this.tapBag(i);
       });
       const icon = this.add.image(x, 66, 'orb').setScale(4.5).setDepth(DEPTH_HUD);
-      this.bagUi.push({ bg, icon });
+      const gives = this.add.text(x + size / 2 - 6, 66 + size / 2 - 3, '', { fontFamily: READ_FONT, fontSize: '26px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(1, 1).setStroke('#14101f', 7).setDepth(DEPTH_HUD);
+      this.bagUi.push({ bg, icon, gives });
     }
     this.refreshBag();
   }
 
   private refreshBag() {
     const picked = this.pickingOrb ? this.bag.indexOf('orb') : -1;
-    this.bagUi.forEach(({ bg, icon }, i) => {
+    const doubles = refillHearts(this.hero) > 1;
+    this.bagUi.forEach(({ bg, icon, gives }, i) => {
       const item = this.bag[i];
       bg.look({ fill: i === picked ? 0x45246b : item ? STONE : PANEL, trim: i === picked ? 0xc77dff : item ? GOLD : DULL, heavy: i === picked });
       icon.setVisible(!!item);
       if (item) icon.setTexture(item);
+      gives.setText(doubles && item && item !== 'orb' && item !== 'shield' ? `+${this.refillNow()}` : ''); // only for Sasha: everyone else's give 1
     });
   }
 
@@ -9791,8 +9788,8 @@ export class MazeScene extends Phaser.Scene {
     this.stopPicking();
     this.armed = null;
     if (!item) this.flashHint('Empty. The trader sells items for gold', '#8f7cb3');
-    else if (item === 'heart') this.useHeart(i);
     else if (item === 'shield') this.useShield(i);
+    else if (item !== 'orb') this.useRefill(i, item);
     else if (this.spellsFull()) this.flashHint('Spells full', '#8f7cb3');
     else if (!wasPicking) {
       this.pickingOrb = true;
@@ -9849,21 +9846,46 @@ export class MazeScene extends Phaser.Scene {
     return i >= 0;
   }
 
-  private useHeart(i: number) {
+  // A heart refill, or one of Sasha's foods.
+  private useRefill(i: number, item: 'heart' | Food) {
+    const food = isFood(item);
     if (this.hearts >= this.maxHearts) {
-      this.flashHint('Your hearts are already full', '#ff8a9a');
+      this.flashHint(food ? `Your hearts are already full. Keep the ${item} for later` : 'Your hearts are already full', '#ff8a9a');
       return;
     }
     this.bag.splice(i, 1);
-    this.hearts++;
-    play('heal');
-    if (this.spendSaved('heart')) this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + 1);
+    const got = this.refill(this.spendSaved(item));
     this.save();
-    this.deed('heals');
+    play(food ? 'munch' : 'heal');
+    if (food) this.time.delayedCall(300, () => play('heal'));
+    this.burst(this.player.x, this.player.y, food ? CRUMBS[item] : [0xe8384f, 0xffb3bf], 10);
+    this.floatText(this.player.x, this.player.y, got, '#ff8a9a');
+  }
+
+  // Hearts from a refill or treasure, never past the most you can have. `kept`: they go into the save too, because what they came from is
+  // gone from it. Returns what you really got, in words.
+  private refill(kept = false) {
+    const had = this.hearts;
+    const n = refillHearts(this.hero);
+    this.hearts = Math.min(this.maxHearts, had + n);
+    if (kept) this.saved.hearts = Math.min(this.maxHearts, this.saved.hearts + n);
     this.updateHearts();
-    this.tweens.add({ targets: this.heartImgs[this.hearts - 1], scale: this.heartSize * 1.4, duration: 120, yoyo: true });
-    this.burst(this.player.x, this.player.y, [0xe8384f, 0xffb3bf], 10);
-    this.floatText(this.player.x, this.player.y, '+1 heart', '#ff8a9a');
+    this.tweens.add({ targets: this.heartImgs.slice(had, this.hearts), scale: this.heartSize * 1.4, duration: 120, yoyo: true });
+    this.deed('heals', this.player, this.hearts - had);
+    return heartsText(this.hearts - had);
+  }
+
+  // What one would give you right now. With full hearts, what it gives once you need it.
+  private refillNow() {
+    const each = refillHearts(this.hero);
+    return Math.min(each, this.maxHearts - this.hearts || each);
+  }
+
+  // The same for the shop, where you can also keep it for later.
+  private refillText() {
+    const each = refillHearts(this.hero);
+    const now = this.refillNow();
+    return heartsText(each) + (now < each ? `, ${now} now` : '');
   }
 
   // Unlike a ward it never fades: it stays up, even between floors, until something hits you.

@@ -29,6 +29,8 @@ import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom }
 import { allConnected, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, patchesOn, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, torchesOn } from '../src/terrain';
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { breatherHearts, startGold } from '../src/upgrades';
+import type { Hero } from '../src/heroes';
+import { refillHearts, startBag } from '../src/refill';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -208,9 +210,11 @@ for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x
 // HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
 // What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend, Gibbz's shell on each floor. LOST=1.1 shows what fewer hits are worth.
 const HERO = process.env.HERO ?? '';
-if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick'].includes(HERO)) throw Error(`No hero called ${HERO}`);
+if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick', 'sasha'].includes(HERO)) throw Error(`No hero called ${HERO}`);
 const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells
 const SHELL = HERO === 'gibbz'; // his shell takes the first hit
+const REFILL = refillHearts(HERO as Hero); // hearts in a refill or from treasure
+const FOOD = startBag(HERO as Hero).length; // refills in the bag as a run starts, eaten once nothing of one is wasted, or on the last heart
 const ratGold = () => (HERO === 'moose' ? 2 : HERO === 'petra' || Math.random() >= 0.5 ? 1 : 0); // half of them meet you head-on, and rob anyone else
 // The Broom Rider dodges one hit in each zone.
 const dodged = (hits: number, floor: number, left: { zone: number }) => {
@@ -218,6 +222,21 @@ const dodged = (hits: number, floor: number, left: { zone: number }) => {
   if (HERO !== 'broomRider' || !hits || left.zone === zone) return hits;
   left.zone = zone;
   return hits - 1;
+};
+// Hits land one by one, and food is eaten between them. Below 1 heart, the maze would have ended the run.
+const weather = (hearts: number, most: number, hits: number, bag: { food: number }) => {
+  const eat = () => {
+    while (bag.food && hearts > 0 && hearts < most && (hearts === 1 || hearts <= most - REFILL)) {
+      bag.food--;
+      hearts = Math.min(most, hearts + REFILL);
+    }
+  };
+  eat();
+  for (; hits > 0; hits--) {
+    hearts--;
+    eat();
+  }
+  return hearts;
 };
 const TRADES = process.env.TRADE !== '0';
 const NEW = process.env.NEW !== '0';
@@ -328,6 +347,7 @@ function deepRun(p: Player) {
   let xp = WIN_XP;
   let { playerLevel: level } = levelFromXp(xp);
   let { hearts, wind } = p;
+  const bag = { food: FOOD };
   let gold = p.purse ? startGold({ purse: 2 }, DEEP_FIRST) : 0;
   let [deaths, fused] = [0, 0];
   const dodge = { zone: 0 };
@@ -357,7 +377,7 @@ function deepRun(p: Player) {
   for (let floor = DEEP_FIRST; floor <= DEEP_LAST; floor++) {
     const zone = Math.floor((floor - DEEP_FIRST) / ZONE_FLOORS);
     const trader = floor <= TRADER_TO;
-    hearts -= dodged(poisson(LOST * MAZE_CLIMB[zone]), floor, dodge);
+    hearts = weather(hearts, p.hearts, dodged(poisson(LOST * MAZE_CLIMB[zone]), floor, dodge), bag);
     if (hearts <= 0) {
       deaths++;
       hearts = 1;
@@ -370,7 +390,7 @@ function deepRun(p: Player) {
     if (NEW && Math.random() < FIND / 3) {
       // A champion's prize.
       const roll = Math.random();
-      if (roll < 0.25) hearts = Math.min(p.hearts, hearts + 1);
+      if (roll < 0.25) hearts = Math.min(p.hearts, hearts + REFILL);
       else if (roll < 0.4) gold += 5 + Math.floor((floor - 1) / ZONE_FLOORS);
       else if (roll < 0.5) levelUp(1);
     }
@@ -395,11 +415,11 @@ function deepRun(p: Player) {
     }
     // As in normal runs: a heart if you're down to one, the level-up card, a rune, a potion for the boss, then hearts.
     const heart = 3 + Math.floor((floor - 1) / ZONE_FLOORS);
-    if (trader && hearts === 1 && pay(heart)) hearts++;
+    if (trader && hearts === 1 && pay(heart)) hearts = Math.min(p.hearts, hearts + REFILL);
     if (trader && p.trade && TRADES && Math.random() < 0.9 && pay(10)) levelUp(1);
     if (NEW && smith.floor === floor && pay(smithPrice(floor, 0))) buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
     const potion = NEW && trader && !!bossOn(floor) && pay(8);
-    if (trader && hearts < p.hearts && pay(heart)) hearts++;
+    if (trader && hearts < p.hearts && pay(heart)) hearts = Math.min(p.hearts, hearts + REFILL);
     twins = twinsFor(floor, twins, [smith.floor, vault.floor], true);
     if (FUSES && GIFTS && twins.floor === floor && !twins.gifted && !fusable(c.spells).length && Math.random() < 0.9) twins.gifted = gift(c, () => Math.random());
     if (FUSES && twins.floor === floor && fusable(c.spells).length && Math.random() < 0.9) {
@@ -528,10 +548,12 @@ if (NORMAL) {
   let arenas: { floor: number; won: boolean }[] = [];
   let welded: number[] = []; // the floor of each fusion by the Tinker
   let welds = 0; // tries at her game
+  let falls = 0; // floors where the maze would have ended the run. It goes on, so every boss is met
   const run = (p: Player) => {
     const c = { spells: START_SPELLS.map((k) => ({ ...k })) as Known[], charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null as Spell | null, slotPicks: 0 };
     const boons: Boons = {};
     let { hearts, wind } = p;
+    const bag = { food: FOOD };
     let [xp, gold, cards, level, fused, bought] = [0, 0, p.study, 1, 0, 0];
     const dodge = { zone: 0 };
     let rerolls = HERO === 'wizard' ? 1 : 0;
@@ -579,7 +601,7 @@ if (NORMAL) {
     };
     const loot = (zone: number) => {
       const roll = Math.random();
-      if (roll < 0.25) hearts = Math.min(p.hearts, hearts + 1);
+      if (roll < 0.25) hearts = Math.min(p.hearts, hearts + REFILL);
       else if (roll < 0.4) gold += 5 + zone;
       else if (roll < 0.5) levelUp(1);
     };
@@ -593,7 +615,9 @@ if (NORMAL) {
         xp += killXp[kind];
         gold += kind === 'rat' ? ratGold() : 1;
       }
-      hearts = Math.max(1, hearts - dodged(poisson(HURT * Math.min(1, 0.3 + 0.1 * floor)), floor, dodge));
+      hearts = weather(hearts, p.hearts, dodged(poisson(HURT * Math.min(1, 0.3 + 0.1 * floor)), floor, dodge), bag);
+      if (hearts < 1) falls++;
+      hearts = Math.max(1, hearts);
       if (floor >= 2 && Math.random() < 0.5 / 3) {
         loot(zone);
         if (NEW && floor >= 10 && Math.random() < 0.3) gold += 20;
@@ -619,14 +643,14 @@ if (NORMAL) {
       }
       // The trader: a heart if you're down to one, the level-up card, a rune, then hearts.
       const heart = 3 + zone;
-      if (hearts === 1 && pay(heart)) hearts++;
+      if (hearts === 1 && pay(heart)) hearts = Math.min(p.hearts, hearts + REFILL);
       if (p.trade && TRADES && Math.random() < 0.9 && pay(10)) cards++;
       if (NEW && smith.floor === floor && pay(smithPrice(floor, bought))) {
         bought++;
         buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
       }
       const potion = NEW && floor >= 10 && !!bossOn(floor) && pay(8);
-      if (hearts < p.hearts && pay(heart)) hearts++;
+      if (hearts < p.hearts && pay(heart)) hearts = Math.min(p.hearts, hearts + REFILL);
       tinker = tinkerFor(floor, tinker, []);
       if (FUSES && WELDS && tinker.floor === floor && weldable(c.spells).length && Math.random() < 0.9) {
         welds++;
@@ -679,6 +703,7 @@ if (NORMAL) {
     arenas = [];
     welded = [];
     welds = 0;
+    falls = 0;
     const all = Array.from({ length: n }, () => run(name === 'anyone' ? anyone() : p));
     console.log(`\n${name}: ${p.shards} shards, ${RULES.name}, wastes ${Math.round(SLIP * 100)}% of turns, ${n} runs`);
     for (let i = 0; i < all[0].length; i++) {
@@ -687,6 +712,7 @@ if (NORMAL) {
       const floor = (i + 1) * ZONE_FLOORS;
       console.log(`  F${String(floor).padEnd(2)} ${foeOf({ level: floor, foes: FOES })!.padEnd(15)} beaten ${String(Math.round(100 * mean((r) => Number(r.won)))).padStart(3)}%  all so far ${String(Math.round((100 * all.filter((r) => r.slice(0, i + 1).every((x) => x.won)).length) / n)).padStart(3)}%  ${mean((r) => r.turns).toFixed(0).padStart(2)} turns  ranks ${mean((r) => r.ranks).toFixed(1).padStart(4)}  boons ${mean((r) => r.boons).toFixed(1)}  fused ${mean((r) => r.fused).toFixed(1)}  runes ${mean((r) => r.runes).toFixed(1)}  level ${mean((r) => r.level).toFixed(0)}  hearts ${mean((r) => r.hearts).toFixed(1)}  gold left ${mean((r) => r.gold).toFixed(0)}`);
     }
+    console.log(`  the maze would have ended it ${(falls / n).toFixed(2)} times a run`);
     const met = [10, 13, 16, 19, 22].map((from) => [from, arenas.filter((a) => a.floor >= from && a.floor < from + ZONE_FLOORS)] as const).filter(([, a]) => a.length);
     if (met.length) console.log(`  colosseum won: ${met.map(([from, a]) => `F${from}+ ${Math.round((100 * a.filter((x) => x.won).length) / a.length)}% of ${a.length}`).join(', ')}`);
     if (welds) console.log(`  the Tinker fused something in ${Math.round((100 * welded.length) / n)}% of runs, on floor ${(welded.reduce((a, b) => a + b, 0) / welded.length).toFixed(1)} on average, in ${(welds / n).toFixed(2)} tries a run`);

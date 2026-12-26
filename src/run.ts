@@ -22,13 +22,18 @@ import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
 import { Casts, cleanRunes, loseRune, runeCount, Runes, smithFor, SmithSpot } from './runes';
 import { askedMode, askedOutcast, practising, store } from './store';
 import { isSpirit, Spirit } from './spirit';
+import { Food, FOODS, startBag } from './refill';
 import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
 import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, breatherHearts, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
-export type Item = 'orb' | 'heart' | 'shield';
+/** What the trader sells. */
+export type Goods = 'orb' | 'heart' | 'shield';
+/** What the bag can hold. Each is also the key of its sprite. */
+export type Item = Goods | Food;
+const ITEMS: Item[] = ['orb', 'heart', 'shield', ...FOODS];
 
 /** From this floor on the trader also sells specials: a battle potion, a watcher's scroll and a trap kit. */
 export const SPECIALS_FROM = 10;
@@ -275,7 +280,7 @@ export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()
     charges,
     hearts: maxHearts(perks, mode),
     gold: startGold(perks, from?.floor ?? 1),
-    bag: [],
+    bag: startBag(hero),
     shield: false,
     spells,
     xp: 0,
@@ -588,7 +593,7 @@ export function loadRun(deep = false): Run | null {
       charges: { ...NO_CHARGES, ...r.charges },
       hearts: Math.min(most, Math.max(1, r.hearts ?? most)),
       gold: r.gold ?? 0,
-      bag: Array.isArray(r.bag) ? r.bag.slice(0, bagSize(perks)) : [],
+      bag: Array.isArray(r.bag) ? r.bag.filter((i) => ITEMS.includes(i)).slice(0, bagSize(perks)) : [],
       shield: r.shield ?? false,
       spells: held,
       xp: r.xp ?? 0,

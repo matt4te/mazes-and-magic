@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { LAST_FLOOR } from './battle';
 import { trimCharges } from './boons';
+import { ASKED_JOIN, deedInfo } from './deeds';
 import { splitStairs } from './fork';
 import { fuse, FUSIONS, TINKER_LAST, TINKER_RANK } from './fusion';
 import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './run';
@@ -111,6 +112,11 @@ export function practiceRun(at = floor): Run {
   run.gold = Math.max(run.gold, askedSmith ? GOLD_SMITH : level >= SPECIALS_FROM ? GOLD_DEEP : GOLD);
   if (askedFork !== null) splitStairs(run);
   run.perks.bell = 1; // to try it before paying for it
+  if (ASKED_JOIN && deedInfo(ASKED_JOIN).deed === 'heals') {
+    // One deed short, so give them a heart to heal and something to do it with.
+    run.hearts = Math.max(1, run.hearts - 1);
+    run.bag = ['heart'];
+  }
   return run;
 }
 
