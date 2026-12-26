@@ -1,20 +1,22 @@
 // The Seam on screen. The rules are in src/seam.ts.
 import Phaser from 'phaser';
 import { shake } from './juice';
-import { HOLES, Seam, SeamEvent, Spot, Touch } from './seam';
+import { HOLES, LEAD, Seam, SeamEvent, Spot, Touch } from './seam';
 import { play } from './sound';
 import { SPRITE_SIZE } from './sprites';
 import { blend, READ_FONT } from './ui';
 
-const ABOVE = 95; // the flame burns this far above your finger, so you can see it
+const GRIP = 120; // the handle's knob hangs this far below the flame, so your thumb doesn't cover it
+const RING = 42; // the ring to keep the flame in
+const SHOW_MS = 2600; // one round of the hand that shows how, before you start
 const PLATE = { x: 360, y: 645, w: 640, h: 790 };
 const FIZZ_MS = 110;
 const SAYS: Record<Touch, [string, string]> = {
   good: ['Steady...', '#ffd9a0'],
-  slow: ['Keep moving!', '#ffb066'],
-  ahead: ['Too fast!', '#ffb066'],
-  astray: ['Off the crack!', '#ff8a9a'],
-  off: ['Don\'t let it cool!', '#9bd0ff'],
+  slow: ['Catch up with the ring!', '#ffb066'],
+  ahead: ['Too fast! Wait for the ring', '#ffb066'],
+  astray: ['Get back in the ring!', '#ff8a9a'],
+  off: ['Put your thumb back!', '#9bd0ff'],
 };
 
 type Half = { icon: string; color: number };
@@ -25,8 +27,8 @@ export function playSeam(scene: Phaser.Scene, halves: [Half, Half], done: (won: 
   const both = blend(halves[0].color, halves[1].color, 0.5);
   const text = (y: number, msg: string, size: number, color: string) => scene.add.text(360, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color, align: 'center', fontStyle: 'bold' }).setOrigin(0.5);
   text(80, 'The Seam', 40, '#ffc27a');
-  text(136, 'Drag the torch along the crack', 28, '#e9d8ff');
-  const call = text(200, 'Put your finger under the flame', 34, '#ffd166');
+  text(136, 'Keep the flame inside the moving ring', 28, '#e9d8ff');
+  const call = text(200, 'Drag the torch by its handle', 34, '#ffd166');
 
   // The plate: one spell on each side of the crack.
   const plate = scene.add.graphics();
@@ -53,15 +55,27 @@ export function playSeam(scene: Phaser.Scene, halves: [Half, Half], done: (won: 
 
   const weld = scene.add.graphics();
   const heat = scene.add.circle(0, 0, 34, 0xff5a2b, 0);
-  const start = scene.add.circle(seam.tip.x, seam.tip.y, 34).setStrokeStyle(6, 0xffd166);
-  scene.tweens.add({ targets: start, scale: 1.4, alpha: 0.3, duration: 600, yoyo: true, repeat: -1 });
-  const torch = scene.add.container(seam.tip.x, seam.tip.y, [scene.add.rectangle(0, 50, 14, 74, 0x8d96a6).setStrokeStyle(4, 0x3d3f4d), scene.add.circle(0, 0, 19, 0xff8a3c, 0.9), scene.add.circle(0, 0, 10, 0xfff6c2)]);
+  // It runs up the crack just ahead of the weld, as fast as metal melts, and waits when the flame isn't in it.
+  const ahead = (along: number) => seam.spot(Math.min(seam.length, along + LEAD / 2));
+  const ring = scene.add.circle(0, 0, RING).setStrokeStyle(6, 0xffd166);
+  const knob = scene.add.circle(0, GRIP, 36, 0xc9803a).setStrokeStyle(6, 0xffe0a8);
+  const torch = scene.add.container(seam.tip.x, seam.tip.y, [scene.add.rectangle(0, GRIP / 2, 14, GRIP - 20, 0x8d96a6).setStrokeStyle(4, 0x3d3f4d), knob, scene.add.circle(0, 0, 19, 0xff8a3c, 0.9), scene.add.circle(0, 0, 10, 0xfff6c2)]);
+  text(1110, 'Holes left before it\'s ruined', 26, '#cbbbe8');
   // One light to each hole it can take.
-  const lights = Array.from({ length: HOLES }, (_, i) => scene.add.circle(360 + (i - (HOLES - 1) / 2) * 56, 1200, 16, 0xffb066).setStrokeStyle(4, 0x6a5c8c));
+  const lights = Array.from({ length: HOLES }, (_, i) => scene.add.circle(360 + (i - (HOLES - 1) / 2) * 56, 1165, 16, 0xffb066).setStrokeStyle(4, 0x6a5c8c));
 
   // The finger that holds the torch. A second one changes nothing.
   let finger: Phaser.Input.Pointer | null = null;
-  const press = (p: Phaser.Input.Pointer) => (finger ??= p);
+  // Where the flame is from your finger. The torch never jumps: it moves as your finger does, wherever you put it down.
+  let hold = { x: 0, y: 0 };
+  let touched = false;
+  const press = (p: Phaser.Input.Pointer) => {
+    if (finger) return;
+    finger = p;
+    if (!touched) torch.setPosition(seam.tip.x, seam.tip.y); // the hand that shows how may have it elsewhere
+    touched = true;
+    hold = { x: torch.x - p.x, y: torch.y - p.y };
+  };
   const lift = (p: Phaser.Input.Pointer) => {
     if (p === finger) finger = null;
   };
@@ -80,12 +94,16 @@ export function playSeam(scene: Phaser.Scene, halves: [Half, Half], done: (won: 
     call.setText(msg).setColor(color);
   };
 
-  const finish = (won: boolean) => {
+  const stop = () => {
     scene.input.off('pointerdown', press);
     scene.input.off('pointerup', lift);
     scene.input.off('pointerupoutside', lift);
     scene.events.off('update', update);
+  };
+  const finish = (won: boolean) => {
+    stop();
     torch.setVisible(false);
+    ring.setVisible(false);
     heat.setAlpha(0);
     say(won ? 'Sealed!' : 'It\'s ruined!', won ? '#ffd166' : '#ff8a9a');
     if (won) {
@@ -98,11 +116,8 @@ export function playSeam(scene: Phaser.Scene, halves: [Half, Half], done: (won: 
   };
   const show = (events: SeamEvent[]) => {
     for (const e of events) {
-      if (e === 'lit') {
-        play('torch');
-        scene.tweens.killTweensOf(start);
-        start.destroy();
-      } else if (e === 'burnt' || e === 'cracked') {
+      if (e === 'lit') play('torch');
+      else if (e === 'burnt' || e === 'cracked') {
         const at = seam.holes[seam.holes.length - 1];
         play('hole');
         shake(scene, 160, 0.01);
@@ -118,13 +133,24 @@ export function playSeam(scene: Phaser.Scene, halves: [Half, Half], done: (won: 
   let fizz = 0;
   let drawn = 0; // points of the weld on screen
   const update = (time: number, delta: number) => {
-    const flame = finger?.isDown ? { x: finger.x, y: finger.y - ABOVE } : null;
+    const flame = finger?.isDown ? { x: finger.x + hold.x, y: finger.y + hold.y } : null;
     if (flame) torch.setPosition(flame.x, flame.y);
-    torch.setAlpha(flame ? 1 : 0.55);
-    torch.list.slice(1).forEach((o, i) => (o as Phaser.GameObjects.Arc).setScale((flame ? 1 : 0.5) + Math.sin(time / 45 + i) * 0.14));
+    else if (!touched) {
+      // Until you touch it, the torch shows how: up the first stretch in its ring, and again.
+      const at = ahead(Math.max(0, ((time % SHOW_MS) / SHOW_MS) * 1.3 - 0.2) * 260 - LEAD / 2);
+      torch.setPosition(at.x, at.y);
+      ring.setPosition(at.x, at.y);
+    }
+    torch.setAlpha(flame ? 1 : 0.65);
+    knob.setScale(flame ? 1 : 1 + Math.sin(time / 160) * 0.12);
+    torch.list.slice(2).forEach((o, i) => (o as Phaser.GameObjects.Arc).setScale((flame ? 1 : 0.5) + Math.sin(time / 45 + i) * 0.14));
     const before = seam.done;
     const events = seam.step(Math.min(delta, 60), flame);
     const { tip } = seam;
+    if (touched) {
+      const at = ahead(seam.done);
+      ring.setPosition(at.x, at.y).setStrokeStyle(6, seam.touch === 'good' ? 0x8dff9a : seam.begun ? 0xff8a9a : 0xffd166);
+    }
     const points = seam.crack.slice(0, Math.max(1, Math.round((seam.crack.length * seam.done) / seam.length)));
     if (points.length > drawn) {
       line(weld, points.slice(Math.max(0, drawn - 1)), 24, both);
@@ -147,5 +173,6 @@ export function playSeam(scene: Phaser.Scene, halves: [Half, Half], done: (won: 
   scene.input.on('pointerup', lift);
   scene.input.on('pointerupoutside', lift);
   scene.events.on('update', update);
+  scene.events.once('shutdown', stop);
   return seam;
 }

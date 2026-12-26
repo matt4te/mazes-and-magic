@@ -72,7 +72,7 @@ export class TinkerScene extends FuserScene {
       [`Maze: ${fusedMaze(f, rank)}`, '#e9d8ff'],
       [`Battle: ${f.battle}`, '#ffb3a6'],
       [`One spell at rank ${rank}${rank < MAX_RANK ? `, the lower of the two. It holds ${most} charge${most === 1 ? '' : 's'} until it's rank ${MAX_RANK}` : ''}. A slot opens for a new one at rank 1.`, '#ffd166'],
-      ['The Seam: drag her torch along the crack, not too fast and not too slow. Three holes and it\'s ruined.', COPPER_TEXT],
+      ['The Seam: a ring climbs the crack. Drag her torch to keep the flame inside it. Three holes and it\'s ruined.', COPPER_TEXT],
     ]);
     this.text(360, 915, 'One try a floor. If it fails, both spells lose all their charges', 26, '#ff8a9a').setFontStyle('bold');
     this.button(1015, 'Begin', () => this.attempt(f), GOLD);
