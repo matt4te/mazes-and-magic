@@ -791,6 +791,9 @@ From Matt's run logs, once he had played with the perks. Lil' Witch, Bunny Girl,
 - [x] Sections, then topics, then the text, instead of one long line of pages
 - [x] Opens from the pause menus too, in the maze and in boss fights
 
+## Starting over
+- [x] "Start over" in Settings erases everything but the sound, music and shake settings. It shows the backup code first and takes a second tap
+
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build

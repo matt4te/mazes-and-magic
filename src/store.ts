@@ -34,6 +34,15 @@ export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the T
 
 export const askedTinker = practising ? params.get('tinker') : null; // &tinker: the Tinker is on every floor from 5 to 9, and you hold two pairs she can fuse; &tinker=shatter: that pair is one of them; &tinker=none: you hold no pair (src/fusion.ts)
 
+const KEEP = ['mm.sound', 'mm.music', 'mm.shake']; // how the phone is set up, not how you've played
+
+/** Erases everything the game has saved but those, so it's as a new player finds it. Reload the page straight after: some of it is also held in memory. */
+export function eraseAll() {
+  if (practising) return;
+  // By prefix, so a key added later is erased too. Other pages of the same site keep theirs.
+  for (const key of Object.keys(localStorage)) if (key.startsWith('mm.') && !KEEP.includes(key)) localStorage.removeItem(key);
+}
+
 const memory = new Map<string, string | null>(); // null: deleted
 
 export const store = {
