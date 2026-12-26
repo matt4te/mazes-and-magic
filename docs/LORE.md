@@ -19,3 +19,11 @@ Replaces "The Evil Wizard was the lock. Now something below is waking." Same ani
 2. *The black sun slides over the dawn.* "Twenty-four floors, and he filled every one with monsters. You thought they were there to keep you out."
 3. *The door cracks open.* "They were there to keep something nocturnal locked away. The dawn was its lullaby. While that light burned in the deep, it slept."
 4. *Stars show under the dungeon.* "Now you have carried the light away, and there are stars where the ground should be. Far beneath them, something begins to stir."
+
+## Nib, as he joins
+Four boxes, after he has dropped his sack (`src/deeds/nib.ts`). He sold things at the morning market, so when the dawn went, so did his stall. The treasure goblins you still meet are his cousins.
+
+1. "You again? Stop. Stop! I can't run another step."
+2. "Name's Nib. I had a market stall. Open every morning, until somebody stole the morning."
+3. "So I hid down here with my gold. But everyone who comes down sees a goblin with a sack, and gives chase. I haven't sat down since."
+4. "My cousins can have the sack. You get the morning back, and I'll do the haggling."
