@@ -31,6 +31,7 @@ type FriendInfo = {
   leads?: { lag: string }; // she takes you to the exit, instead of following you to the stairs, and says this when you fall behind
   shell?: { sprite: string; hides: string; sound: 'tuck' }; // the first touch only sends him into hiding, and shows this
   perk: string; // what they do, in one line: see src/heroes.ts
+  line?: string | string[]; // what they'd say in introduce(), as in src/deeds/hero.ts
   note: string; // how they play: shown the first time you pick them, and in the help once they're rescued
   sounds: { near: 'smash' | 'meow' | 'plod' | 'hum'; scared: 'farSmash' | 'hiss' | 'huff' | 'shriek'; bye: 'cheer' | 'purr' | 'yawn' | 'giggle' };
 };

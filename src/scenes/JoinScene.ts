@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import type { DeedHero } from '../deeds';
+import type { Found } from '../heroes';
 import { introduce, Place } from '../introduce';
 
 // A hero introduces themselves in the middle of a floor. It runs on top of MazeScene, which stays drawn but stands still underneath (callHero()),
-// so it has tweens and a clock of its own. It only shows things, and waits for a tap.
+// so it has tweens and a clock of its own. It only shows things, and waits for taps.
 
-export type Joining = { who: DeedHero; from: Place; onDone: () => void };
+export type Joining = { who: Found; from: Place; onDone: () => void };
 
 export class JoinScene extends Phaser.Scene {
   private joining!: Joining;
