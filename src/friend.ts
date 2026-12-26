@@ -125,17 +125,26 @@ export const friendOn = (floor: number, deep: boolean): Friend => (deep ? 'wick'
 
 export const RESCUED_KEY = 'mm.rescued'; // who you've led out, for good
 export const rescued = () => FRIENDS.filter((f) => (store.get(RESCUED_KEY) ?? '').split(',').includes(f));
-export const rescue = (who: Friend) => store.set(RESCUED_KEY, FRIENDS.filter((f) => f === who || rescued().includes(f)).join(','));
+export function rescue(who: Friend) {
+  if (rescued().includes(who)) return;
+  store.set(RESCUED_KEY, FRIENDS.filter((f) => f === who || rescued().includes(f)).join(','));
+  noteOrder(who);
+}
+
+const ORDER_KEY = 'mm.order'; // everyone who has joined, whether by a rescue or after a boss: the newest last. The title screen's pages go by it
+export const keptOrder = () => (store.get(ORDER_KEY) ?? '').split(',').filter(Boolean);
+export const keepOrder = (all: string[]) => store.set(ORDER_KEY, all.join(','));
+/** Someone has just joined. */
+export const noteOrder = (who: string) => keepOrder([...keptOrder().filter((h) => h !== who), who]);
 
 export const WELCOMED_KEY = 'mm.welcomed'; // who has already walked in on the title screen. Not in the backup code: a new device may as well show it again
 export const welcomed = () => (store.get(WELCOMED_KEY) ?? '').split(',');
-/** The rescued heroes the title screen hasn't shown yet. */
-export const newcomers = () => rescued().filter((f) => !welcomed().includes(f));
 export const welcome = (who: string) => store.set(WELCOMED_KEY, [...welcomed().filter(Boolean), who].join(','));
 /** Back to being lost. */
 export function forgetFriend(who: Friend) {
   store.set(RESCUED_KEY, rescued().filter((f) => f !== who).join(','));
   store.set(WELCOMED_KEY, welcomed().filter((f) => f && f !== who).join(','));
+  keepOrder(keptOrder().filter((h) => h !== who));
 }
 
 /** The hero for this run, and their floor: kept from the save, or rolled among those still ahead. `level` is the first it may be. */

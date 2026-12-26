@@ -1,9 +1,9 @@
 // Who you can play, and who you've picked. No Phaser here, so a run can remember its hero. Their drawings are in src/sprites.ts.
-import { Friend, FRIENDS, friendInfo, newcomers as newFriends, NOTED_KEY, rescued, RESCUED_KEY, WELCOMED_KEY, welcomed } from './friend';
+import { Friend, FRIENDS, friendInfo, keepOrder, keptOrder, NOTED_KEY, noteOrder, rescued, RESCUED_KEY, WELCOMED_KEY, welcomed } from './friend';
 import { loadRun } from './run'; // which imports this too: only use it inside functions
 import { askedHero, practising, store } from './store';
 
-export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // in the title screen's order
+export const HEROES = ['wizard', 'broomRider', 'emberRogue', 'moonGirl'] as const; // the title screen has its own order: heroPages()
 export type Hero = (typeof HEROES)[number] | Friend;
 export const HERO_KEY = 'mm.hero';
 
@@ -26,10 +26,13 @@ const list = (key: string, who: string) => !listed(key).includes(who) && store.s
 
 const JOINED_KEY = 'mm.joined';
 const joined = (h: BossHero) => listed(JOINED_KEY).includes(h);
-export const joinedHeroes = () => BOSS_HEROES.filter(joined);
 /** Whether someone is still to join once this floor's boss has fallen. */
 export const waitsBehind = (floor: number) => BOSS_HEROES.some((h) => JOINING[h].floor === floor && !joined(h));
-export const join = (h: BossHero) => list(JOINED_KEY, h);
+export function join(h: BossHero) {
+  if (joined(h)) return;
+  list(JOINED_KEY, h);
+  noteOrder(h);
+}
 
 const INTRODUCED_KEY = 'mm.introduced'; // whose introduction you've seen. Not in the backup code
 export const introduced = (h: BossHero) => listed(INTRODUCED_KEY).includes(h);
@@ -45,11 +48,28 @@ export function joinsAfter(floor: number, met: Found[]): BossHero | undefined {
   return practising || !introduced(h) ? h : undefined;
 }
 
-/** Everyone you can play, in the title screen's order: those above who have joined, then the lost heroes you've rescued. */
+/** Everyone you can play: those above who have joined, then the lost heroes you've rescued. */
 export const heroes = (): Hero[] => [...firstHeroes(), ...rescued()];
 export const firstHeroes = () => HEROES.filter((h) => !isFound(h) || joined(h as BossHero));
-/** Those the title screen hasn't shown yet. */
-export const newcomers = (): Found[] => [...BOSS_HEROES.filter((h) => joined(h) && !welcomed().includes(h)), ...newFriends()];
+
+/** Everyone who has joined, the newest last. */
+export function foundOrder(): Found[] {
+  const here = heroes().filter(isFound);
+  // From before the order was kept, all there is to go by is who walked in on the title screen first, and then who joined first.
+  const order = [...keptOrder(), ...welcomed(), ...listed(JOINED_KEY), ...rescued()];
+  return [...new Set(order)].filter((h): h is Found => here.some((f) => f === h));
+}
+/** Call before the game starts, so whoever joins next counts as newer than everyone already here. */
+export const settleOrder = () => keepOrder(foundOrder());
+
+export const PAGE = 4; // portraits on a page of the title screen
+/** The title screen's pages, without those in `leaveOut`. The first has the two you start with and the newest to join; everyone else follows, the newest first. */
+export function heroPages(leaveOut: Hero[] = []): Hero[][] {
+  const all = [...heroes().filter((h) => !isFound(h)), ...foundOrder().reverse()].filter((h) => !leaveOut.includes(h));
+  return Array.from({ length: Math.ceil(all.length / PAGE) }, (_, i) => all.slice(i * PAGE, (i + 1) * PAGE));
+}
+/** Those the title screen hasn't shown yet, the newest last. */
+export const newcomers = (): Found[] => foundOrder().filter((h) => !welcomed().includes(h));
 /** What you hear as they walk in. */
 export const nearSound = (h: Found) => (isFriend(h) ? friendInfo(h).sounds.near : JOINING[h].near);
 
@@ -97,5 +117,6 @@ export function resetHeroes() {
   const playing = [loadRun(), loadRun(true)].flatMap((run) => (run ? [run.hero] : [])); // before anyone is gone, or the run would change hands
   store.set(FINISHING_KEY, playing.filter(isFriend).join(','));
   for (const key of [JOINED_KEY, INTRODUCED_KEY, RESCUED_KEY, WELCOMED_KEY, NOTED_KEY, 'mm.shown']) store.remove(key);
+  keepOrder([]);
   store.set(RESET_KEY, RESET);
 }
