@@ -1,5 +1,5 @@
-// Foggy joins: smoke fills the dark, two lenses light up in it, one arrow goes past them and the next one never comes out.
-// Also his fog and the light of his goggles, which his show on the title screen uses too.
+// Foggy joins: smoke fills the dark, two eyes light up in it, one arrow goes past them and the next one never comes out.
+// Also his fog and the light of his eyes, which his show on the title screen uses too.
 import type { Act } from '../act';
 import type { Moment, Place } from '../introduce';
 import { play } from '../sound';
@@ -28,7 +28,7 @@ export function fogBank(act: Act, x: number, y: number, wide: number, high: numb
   };
 }
 
-/** His two lenses, glowing in it. Move `at`, the middle of him; `open` shuts them at 0. */
+/** His two eyes, glowing through the blindfold. Move `at`, the middle of him; `open` shuts them at 0. */
 export function lenses(act: Act, x: number, y: number, scale: number, above: number) {
   const at = { x, y, scale, open: 0, turn: 0 };
   const eyes = LENSES.map(() => ({

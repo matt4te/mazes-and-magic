@@ -189,7 +189,7 @@ export const SOUNDS = {
     noise(o, { f: 900, to: 3000, type: 'bandpass', q: 1, len: 0.12, vol: 0.32, attack: 0.03 });
     tone(o, { f: 740 * vary(), to: 1110, at: 0.05, type: 'triangle', len: 0.12, vol: 0.11 });
   },
-  // Foggy's scarf goes taut: a rubbery twang that wobbles back down.
+  // Foggy's blindfold goes taut: a rubbery twang that wobbles back down.
   twang: (o) => {
     tone(o, { f: 150, to: 520, type: 'sawtooth', len: 0.1, vol: 0.22 });
     for (const [i, f] of [480, 390, 300].entries()) tone(o, { f, to: f * 0.7, at: 0.09 + i * 0.07, type: 'triangle', len: 0.09, vol: 0.2 });

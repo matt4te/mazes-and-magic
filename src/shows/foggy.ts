@@ -1,4 +1,4 @@
-// Strolls through a volley of arrows, never notices the one that nails down his scarf, and gets even in a cloud of smoke.
+// Strolls through a volley of arrows, never notices the one that nails down his blindfold, and gets even in a cloud of smoke.
 import { foggy } from '../deeds/foggy';
 import { shake } from '../juice';
 import { fogBank, lenses } from '../moments/foggy';
@@ -14,70 +14,72 @@ const ARROW = 0.8; // how big an arrow is beside him
 
 export default defineShow({
   poses: {
-    StepL: { 14: '...ttT....ttT...', 15: '..kkk......kkk..' },
-    StepR: { 14: '.....ttTttT.....', 15: '.....kkkkkk.....' },
-    LeanBack: lean([-3, -3, -3, -3, -3, -3, -3, -2, -1, -1, -1, 0, 0, 0, 0, 0]),
-    Hop: { 13: '....jbbbbbbj....', 14: '...ttTT..ttTT...', 15: BLANK },
-    Fold: { 11: '...jjjJMmJjjj...', 12: '...jsjjjjjjsj...' },
-    // A thumb over his shoulder: did you see that?
-    Smug: { 4: '...Hhhhhhhhhh...', 5: '...GGgggggggg...', 6: '...HHglLgglLg...', 8: '.mm..SssSSSs....', 11: '...jjjJMmJjjj...', 12: '...jsjjjjjjsj...' },
+    StepL: { 14: '...ccc...ccc....', 15: '..kkk.....kkk...' },
+    StepR: { 14: '.....ccccc......', 15: '.....kkkkk......' },
+    LeanBack: lean([-3, -3, -3, -3, -3, -3, -3, -3, -2, -1, -1, 0, 0, 0, 0, 0]),
+    Hop: { 14: '...kkk...kkk....', 15: BLANK },
+    // Hands in his pockets.
+    Cool: { 13: '...cccccCccc....' },
+    // Two fingers up: too easy.
+    Smug: { 5: '..xxxxxxxxxxx.s.', 6: '.xxxXXxxxXXxx.s.', 7: '.x.HsssssssS.ss.', 8: '....SsssSSs..ss.', 9: '...vcccccvcc.cv.', 10: '...cccccCcccccv.', 11: '..cvvcccCcccc...', 13: '...cccccCccc....' },
     Yank: [
-      '....h..h........',
-      '...hhhhhh.......',
-      '..hhhhhhhhh.....',
-      '.HhhHhhhhHh.....',
-      '.Hhhgghhggh...s.',
-      '.GGgWlggWlg..jj.',
-      '.HHglLgglLg.jj..',
-      '..HsggssggsJj...',
-      '...SskkkSs.jj...',
-      'mmmmmmmmmmjj....',
-      's.MMMmmmjjj.....',
-      '.jjjjMmJjjj...k.',
-      '...jjbbbbbbttTkk',
-      '....jbbbbbttTTkk',
-      '.........ttTkk..',
-      '..........kkk...',
+      '.....h..hh......',
+      '.hh.hhh.hh..h...',
+      '..hhhHhhhHhhh...',
+      'hhHhhHhhhHhhhh..',
+      'HhhHhhhHhhHhH.s.',
+      'xxxxxxxxxxxx.cv.',
+      'xxxXXxxxXXxx.cc.',
+      '...HssssssSscc..',
+      '....SskkSs.cc...',
+      '...vcccccvcc....',
+      '.svvccccCccc....',
+      '..ccvvccCcccc.k.',
+      '....ccCccccccckk',
+      '.....ccccccccckk',
+      '..........cccck.',
+      '...........kkk..',
     ],
+    // It has slipped, and there they are.
     Sit: [
       '................',
       '................',
       '................',
-      '......h..h......',
-      '.....hhhhhh.....',
-      '....hhhhhhhhh...',
-      '...HhhHhhhhHh...',
-      '...Hhsksssksh...',
-      '...HHssssssss...',
-      '...GGsggssggs...',
-      '....HgWlggWlg...',
-      '.mm..glLgglLg...',
-      'mmMmmmggmmggm...',
-      'M.sjjJJMmJjjsk..',
-      '...jbbbbbttTTkk.',
-      '...jjjj.ttttTkk.',
+      '......h..hh.....',
+      '..hh.hhh.hh..h..',
+      '...hhhHhhhHhhh..',
+      'hhhHhhHhhhHhhhh.',
+      '.HhhHhhhHhhHhH..',
+      '...HHsssssssS...',
+      '...HsWlssWlss...',
+      '...HslLsslLss...',
+      '..xxXXxxxXXxx...',
+      '.x.vcccccvcc....',
+      '..sccccCcccccsk.',
+      '...cccCccccccckk',
+      '...cccc.ccccckk.',
     ],
     Fix: [
       '................',
       '................',
       '................',
-      '......h..h......',
-      '.....hhhhhh.....',
-      '....hhhhhhhhh...',
-      '...HhhHhhhhHh...',
-      '...Hhhgghhggh...',
-      '...GGgWlggWlgs..',
-      '...HHglLgglLgj..',
-      '....HsggssggJj..',
-      '.mm..SssssSsj...',
-      'mmMmmmmmmmmmj...',
-      'M.sjjJJMmJjj.k..',
-      '...jbbbbbttTTkk.',
-      '...jjjj.ttttTkk.',
+      '......h..hh.....',
+      '..hh.hhh.hh..h..',
+      '...hhhHhhhHhhh..',
+      'hhhHhhHhhhHhhhh.',
+      '.HhhHhhhHhhHhH..',
+      '..xxxxxxxxxxxs..',
+      '.xxxXXxxxXXxxs..',
+      '.x.HsssssssScc..',
+      '....SsssSSs.cc..',
+      '...vcccccvccc...',
+      '..sccccCccccc.k.',
+      '...cccCccccccckk',
+      '...cccc.ccccckk.',
     ],
-    Throw: { 8: '.mm..SsssSSs..s.', 9: 'mmMmmmmmmmmmmjj.', 10: 'M.MmMMMmmmMMjj..', 11: '...jjjJMmJj.....', 12: '..sjJjjMmjJ.....' },
+    Throw: { 8: '....SsssSSs..s..', 9: '...vcccccvcvvs..', 10: '...cccccCcccc...', 13: '..scccccCccc....' },
     // One hand up, with all of them in it.
-    Hold: { 6: '...HHglLgglLg.s.', 7: '....Hsggssggsss.', 8: '.mm..SssSSSs.jj.', 9: 'mmMmmmmmmmmmjj..', 10: 'M.MmMMMmmmMMj...', 11: '...jjjJMmJj.....', 12: '...jsjjMmjJ.....' },
+    Hold: { 6: '.xxxXXxxxXXxx.s.', 7: '.x.HsssssssS.ss.', 8: '....SsssSSs..cv.', 9: '...vcccccvcccv..', 10: '...cccccCcccc...', 11: '..cvvcccCcccc...', 13: '..scccccCccc....' },
   },
   play({ act, hero, x, y, scale, foot, plain, pose }) {
     const { scene } = act;
@@ -110,21 +112,22 @@ export default defineShow({
     act.at(1050, () => play('sidestep'));
     act.tween({ targets: hero, y: y - 62, delay: 1050, duration: 130, yoyo: true, ease: 'Quad.easeOut' });
     act.at(1310, () => play('bump'));
-    pose(1310, 'Fold');
+    pose(1310, 'Cool');
 
-    // The third isn't even close. So he thinks: it has his scarf.
+    // The third isn't even close. So he thinks: it has the tail of his blindfold.
     const pin = { x: x - 11 * scale, y: foot - 1.2 * scale };
     let tied = false;
+    let knot = -2.3; // how far down his middle it's tied, in his own pixels: it slips
     const cloth = act.add(scene.add.graphics(), 1);
     act.each(() => {
       cloth.clear();
       if (!tied) return;
-      const neck = { x: hero.x - 4.5 * scale, y: hero.y + 2 * scale };
+      const neck = { x: hero.x - 5.5 * scale, y: hero.y + knot * scale };
       const far = Math.hypot(neck.x - pin.x, neck.y - pin.y);
-      const sag = Math.max(0, 11.5 * scale - far) * 0.6;
+      const sag = Math.max(0, 14 * scale - far) * 0.6;
       const count = Math.ceil(far / (scale * 0.7));
-      const px = scale * 1.7;
-      for (const [grow, color] of [[scale * 1.9, 0x0d0a14], [0, plain ? 0xc3cde0 : 0xa9c4ff]]) {
+      const px = scale * 1.1;
+      for (const [grow, color] of [[scale * 1.9, 0x0d0a14], [0, plain ? 0x4a4470 : 0xa9c4ff]]) {
         cloth.fillStyle(color);
         for (let i = 0; i <= count; i++) {
           const t = i / count;
@@ -154,17 +157,24 @@ export default defineShow({
     act.tween({ targets: hero, y, angle: 0, delay: 3210, duration: 170, ease: 'Quad.easeIn' });
     pose(3380, 'Sit');
     act.at(3380, () => {
+      knot = 3.5;
       play('bump');
       shake(scene, 90, 0.004);
       act.burst(x + 1.5 * scale, foot - 8, STONE, 9, 90);
     });
     pose(3900, 'Fix');
-    act.at(3900, () => play('snap'));
+    act.at(3900, () => {
+      knot = 0.7;
+      play('snap');
+    });
 
     // Now it's personal.
     pose(4180, 'Throw');
     act.tween({ targets: hero, x, delay: 4180, duration: 120 });
-    act.at(4180, () => play('huff'));
+    act.at(4180, () => {
+      knot = -2.3;
+      play('huff');
+    });
     let clear = () => {};
     act.at(4330, () => {
       play('smoke');

@@ -1,4 +1,4 @@
-// Foggy, a rogue at home among traps: goggles that see through smoke, and a scarf like mist. His show is in src/shows/foggy.ts, how he joins in src/moments/foggy.ts,
+// Foggy, a rogue at home among traps: a blindfold he sees through better than most do without, and a long black coat. His show is in src/shows/foggy.ts, how he joins in src/moments/foggy.ts,
 // and what he can do in MazeScene, under `trapproof`.
 import type { DeedInfo } from './hero';
 
@@ -21,30 +21,29 @@ export const foggy: DeedInfo = {
   sprite: {
     finish: 'outline',
     palette: {
-      h: '#eef3fb', H: '#a9b4c9', // hair
+      h: '#f6f7ff', H: '#aab1d8', // hair
       s: '#f2c29b', S: '#cf9573',
-      g: '#d9a03f', G: '#94622a', // his goggles
-      l: '#6fe8ff', L: '#2c9cc4', W: '#ffffff',
-      m: '#c3cde0', M: '#8f9bb3', // the scarf
-      j: '#4d5674', J: '#333a55', // the jacket
-      b: '#8a5632', k: '#241f1a', t: '#6d6076', T: '#51465a',
+      x: '#26233f', X: '#57507f', // the blindfold, and its tail behind him
+      c: '#332c4d', C: '#1f1a30', v: '#7a62bd', // the coat, and its sheen
+      l: '#6fe8ff', L: '#2c9cc4', W: '#ffffff', // his eyes, when you get to see them
+      k: '#15121f',
     },
     rows: [
-      '......h..h......',
-      '.....hhhhhh.....',
-      '....hhhhhhhhh...',
-      '...HhhHhhhhHh...',
-      '...Hhhgghhggh...',
-      '...GGgWlggWlg...',
-      '...HHglLgglLg...',
-      '....Hsggssggs...',
-      '.mm..SsssSSs....',
-      'mmMmmmmmmmmmm...',
-      'M.MmMMMmmmMM....',
-      '...jjjJMmJjj....',
-      '..sjJjjMmjJjs...',
-      '....jbbbbbbj....',
-      '....ttT..ttT....',
+      '......h..hh.....',
+      '..hh.hhh.hh..h..',
+      '...hhhHhhhHhhh..',
+      'hhhHhhHhhhHhhhh.',
+      '.HhhHhhhHhhHhH..',
+      '..xxxxxxxxxxx...',
+      '.xxxXXxxxXXxx...',
+      '.x.HsssssssS....',
+      '....SsssSSs.....',
+      '...vcccccvcc....',
+      '...cccccCccc....',
+      '..cvvcccCcvvc...',
+      '..cccvvcCccvc...',
+      '..scccccCcccs...',
+      '....ccc.ccc.....',
       '...kkk...kkk....',
     ],
   },
