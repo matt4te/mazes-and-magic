@@ -11,7 +11,7 @@ export type DeedInfo = {
   name: string;
   color: number;
   text: string;
-  line: string; // what they say as they join, with a line break. Approved by Matt word for word, like the next two
+  line: string | string[]; // what they say as they join: one box, or several with a tap to each. At most 5 rows of about 35 letters, and 3 in the last one. Approved by Matt word for word, like the next two
   perk: string; // what they do, in one line
   note?: string; // how they play, if the line doesn't say it all: shown the first time you pick them, and in the help
   near: Sound; // heard as they walk onto the title screen

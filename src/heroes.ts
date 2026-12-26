@@ -11,9 +11,9 @@ export const HERO_KEY = 'mm.hero';
 const isFriend = (hero: Hero): hero is Friend => FRIENDS.some((f) => f === hero);
 
 // Two of them only join once the boss of this floor has fallen. Until then nothing may hint at them.
-// `line` is what they say when they do (src/introduce.ts), approved by Matt word for word. `near`: heard as they walk onto the title screen.
+// `line` is what they say when they do (src/introduce.ts), one box or several, approved by Matt word for word. `near`: heard as they walk onto the title screen.
 export type BossHero = 'emberRogue' | 'moonGirl';
-export const JOINING: Record<BossHero, { floor: number; line: string; near: 'torch' | 'shimmer' }> = {
+export const JOINING: Record<BossHero, { floor: number; line: string | string[]; near: 'torch' | 'shimmer' }> = {
   emberRogue: { floor: 15, line: '"You put his fire out.\nLucky for you, I kept a spark."', near: 'torch' },
   moonGirl: { floor: 9, line: '"You fought him in the dark?\nNext time, bring the moon."', near: 'shimmer' },
 };
