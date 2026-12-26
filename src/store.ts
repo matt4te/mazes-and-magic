@@ -29,6 +29,7 @@ export const askedBoons = practising && params.has('boons'); // &boons: every sp
 export const askedCards = practising && params.has('cards'); // &cards: nothing has been met yet, so every first-meeting card shows once more (src/bestiary.ts)
 export const askedFriend = practising ? (['petra', 'moose', 'gibbz'].find((f) => params.has(f)) ?? null) : null; // &petra: she waits on every floor from 7; &moose: he does on every floor from 13; &gibbz: from 19 (src/friend.ts)
 export const askedHero = practising ? params.get('hero') : null; // &hero=petra: who you play, rescued or not (src/heroes.ts)
+export const askedJoin = practising ? params.get('join') : null; // &join=foggy: that hero is one deed short of joining, joined already or not (src/deeds.ts)
 export const askedMode = practising ? params.get('level') : null; // &level=chilling or locking: the difficulty (src/difficulty.ts)
 export const askedSeed = practising && /^\d{1,10}$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) : 0; // &seed=1234567890: that exact floor, with the difficulty and everyone it had (src/seed.ts). Only for the floor in the link
 export const askedFuse = practising ? params.get('fuse') : null; // &fuse: the Twins are on every floor from 11, and you hold a pair they can fuse; &fuse=shatter: you hold that fused spell already; &fuse=gift or new: nothing to fuse, so they give a rank or a new spell

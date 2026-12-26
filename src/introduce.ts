@@ -1,9 +1,10 @@
-// How the heroes who join after a boss are introduced, in his hall, right after he falls (src/heroes.ts says who and when).
-// It only shows things: they've joined, and the next floor is saved, before it starts.
+// How the heroes who join by themselves are introduced: after a boss, in his hall, right after he falls, and for a deed, in the middle of a floor
+// (src/heroes.ts says who and when). It only shows things: they've joined, and that's saved, before it starts.
 import Phaser from 'phaser';
 import { Act } from './act';
+import { deedInfo, isDeedHero } from './deeds';
 import { makeLightTexture } from './dungeon';
-import { BossHero, heroInfo, JOINING } from './heroes';
+import { heroInfo, JOINING, Joiner } from './heroes';
 import { shake } from './juice';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
@@ -17,16 +18,52 @@ const WRECK_Y = 590;
 const WRECK_SCALE = 12;
 const MOON = { x: X, y: 190, r: 80 };
 const READ_MS = 400; // a double tap can't skip the words
+const TAP = 30; // a finger that moves farther than this is swiping
+const MAZE_SHADE = 0.88; // the maze stays faintly visible
 
 const FIRE = [0xff6b35, 0xffb347, 0xffe27a];
 const MOONLIGHT = [0xffe9a0, 0xffffff, 0xc6c2e4];
 
-type Scene = {
-  play: (act: Act, hero: Phaser.GameObjects.Image) => number; // how long it takes
+/** Where on the screen it starts, and how big sprites are there: the goblin you caught, the chest you opened, or you. */
+export type Place = { x: number; y: number; scale: number };
+
+/** A longer one for a deed's hero goes in a file of its own in src/moments/. The hero is where he'll stand, and unseen, until you say so. */
+export type Moment = {
+  play: (act: Act, hero: Phaser.GameObjects.Image, from: Place) => number; // how long it takes
   pose: (act: Act) => void; // what's around them at the end, also when it was skipped
+  dusk?: number; // how long the maze stays in full view first, in ms. In a boss's hall it goes dark at once
+};
+/** Where the hero stands as they speak. */
+export const STAND: Place = { x: X, y: STAND_Y, scale: SCALE };
+
+// The plain one: out of a puff of dust in the maze, and one leap towards you.
+const stepIn: Moment = {
+  dusk: 500,
+  play(act, hero, from) {
+    act.burst(from.x, from.y, [0xc3cde0, 0x8f9bb3, 0xffffff], 14, 70);
+    play('smoke');
+    hero.setPosition(from.x, from.y).setScale(0);
+    act.tween({ targets: hero, scale: from.scale, alpha: 1, duration: 260, ease: 'Back.easeOut' });
+    act.at(850, () => {
+      play('lunge');
+      const leap = { t: 0 };
+      act.tween({
+        targets: leap,
+        t: 1,
+        duration: 480,
+        ease: 'Sine.easeInOut',
+        onUpdate: () => hero.setPosition(from.x + (X - from.x) * leap.t, from.y + (STAND_Y - from.y) * leap.t - Math.sin(leap.t * Math.PI) * 130).setScale(from.scale + (SCALE - from.scale) * leap.t),
+      });
+    });
+    act.at(1330, () => play('bump'));
+    return 1600;
+  },
+  pose() {},
 };
 
-const SCENES: Record<BossHero, Scene> = {
+const SCENES: Record<Joiner, Moment> = {
+  foggy: stepIn,
+
   // The Golem's chest still glows. A hand comes out of it, then all of him, and he lights his torch.
   emberRogue: {
     play(act, hero) {
@@ -163,14 +200,15 @@ function drawBeam(act: Act) {
   return act.add(g, 0);
 }
 
-/** Plays it over the scene. A tap skips to their words, and the next one ends it. */
-export function introduce(scene: Phaser.Scene, who: BossHero, depth: number, onDone: () => void) {
+/** Plays it over the scene. A tap skips to their words, and the next one ends it. A swipe does neither, since you may still be steering. `from`: for one who comes in the maze. */
+export function introduce(scene: Phaser.Scene, who: Joiner, depth: number, onDone: () => void, from: Place = STAND) {
   makeLightTexture(scene);
   const { name, text } = heroInfo(who);
   const stage = new Act(scene, depth); // stays to the end
   const act = new Act(scene, depth + 1);
   const dark = stage.add(scene.add.rectangle(360, 640, 720, 1280, 0x07050d).setInteractive().setAlpha(0)); // swallows taps
-  scene.tweens.add({ targets: dark, alpha: 1, duration: 450 });
+  const shade = isDeedHero(who) ? MAZE_SHADE : 1;
+  scene.tweens.add({ targets: dark, alpha: shade, delay: SCENES[who].dusk ?? 0, duration: 450 });
   const hero = stage.add(scene.add.image(X, STAND_Y, who).setScale(SCALE).setAlpha(0), 4);
 
   let speaking = 0; // when they began to
@@ -178,33 +216,41 @@ export function introduce(scene: Phaser.Scene, who: BossHero, depth: number, onD
     speaking = performance.now();
     act.clear();
     scene.tweens.killTweensOf(dark);
-    dark.setAlpha(1);
+    dark.setAlpha(shade);
     hero.setCrop().setPosition(X, STAND_Y).setScale(SCALE).setAngle(0).setFlipX(false).setAlpha(1);
     stage.add(scene.add.ellipse(X, GROUND + 2, 230, 34, 0x000000, 0.5), 3);
     SCENES[who].pose(act);
     const { box, words, hint } = storyBox(scene, depth + 6);
     for (const o of [box, words, hint]) stage.add(o, 6);
-    words.setText(JOINING[who].line).setY(975);
+    words.setText(isDeedHero(who) ? deedInfo(who).line : JOINING[who].line).setY(975);
     stage.add(scene.add.text(X, 1110, `${name} joins your heroes`, { fontFamily: READ_FONT, fontSize: '32px', color: text, fontStyle: 'bold' }).setOrigin(0.5), 7);
     hint.setText('Tap to go on');
     stage.tween({ targets: hero, scaleY: SCALE * 0.97, y: STAND_Y + SCALE * 0.24, duration: 850, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   };
-  act.at(SCENES[who].play(act, hero), speak);
+  act.at(SCENES[who].play(act, hero, from), speak);
 
   const opened = performance.now();
+  let pressed = false; // a finger that was down before it opened wasn't tapping
+  const press = () => (pressed = true);
+  const lift = (p: Phaser.Input.Pointer) => {
+    if (pressed && p.getDistance() < TAP) next();
+    pressed = false;
+  };
   const next = () => {
     if (!speaking) {
       if (performance.now() - opened > READ_MS) speak();
       return;
     }
     if (performance.now() - speaking < READ_MS) return;
-    scene.input.off('pointerup', next);
+    scene.input.off('pointerdown', press);
+    scene.input.off('pointerup', lift);
     scene.input.keyboard?.off('keydown', next);
     play('tap');
     act.clear();
     stage.clear();
     onDone();
   };
-  scene.input.on('pointerup', next);
+  scene.input.on('pointerdown', press);
+  scene.input.on('pointerup', lift);
   scene.input.keyboard?.on('keydown', next);
 }

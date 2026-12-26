@@ -6,9 +6,10 @@ import { SPIRITS } from './spirit';
 import { CHEST_FROM, CURSES } from './chest';
 import { HOARD_MS, SACK_GOLD } from './hoard';
 import { LAST_FLOOR, POTION_HIT, POTION_TURNS } from './battle';
+import { deedInfo } from './deeds';
 import { FRIENDS, friendInfo, rescued } from './friend';
 import { FUSIONS, fusedMaze, TINKER_RANK } from './fusion';
-import { firstHeroes, heroInfo } from './heroes';
+import { deedHeroes, firstHeroes, heroInfo } from './heroes';
 import { DEEP_RUNES, RUNES } from './runes';
 import { MAX_RANK, pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
@@ -44,9 +45,10 @@ export type HelpSection = { name: string; icon: string; about?: string; topics: 
 const FIRST: KnowKey[] = ['spell:blast', 'spell:reveal', 'spell:blink', 'spell:freeze', 'spell:ward', 'spell:banish']; // these have no heading
 const WARES: KnowKey[] = ['ware:brew', 'ware:watch', 'ware:kit'];
 
-/** What each of the first heroes does, then how the ones you've rescued play. Before that, nothing in the help may hint at them. */
+/** What each of the first heroes does, then those who came for a deed, then how the ones you've rescued play. Before that, nothing in the help may hint at them. */
 const heroLines = (): HelpLine[] => [
   ...firstHeroes().map((h) => ({ icon: { sprite: h }, label: heroInfo(h).name, color: heroInfo(h).text, text: heroInfo(h).perk })),
+  ...deedHeroes().map((h): HelpLine => ({ id: `hero:${h}`, icon: { sprite: h }, label: deedInfo(h).name, color: deedInfo(h).text, text: deedInfo(h).note ?? deedInfo(h).perk })),
   ...FRIENDS.filter((f) => rescued().includes(f)).map((f, i): HelpLine => ({ id: `hero:${f}`, header: i ? undefined : 'Heroes you rescued', icon: { sprite: f }, label: friendInfo(f).name, color: friendInfo(f).text, text: friendInfo(f).note })),
 ];
 

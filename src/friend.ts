@@ -163,10 +163,4 @@ export function friendFor(level: number, was: Partial<FriendSpot> | undefined, d
   return { who, floor: from > to ? 0 : from + Math.floor(Math.random() * (to - from + 1)) };
 }
 
-export const NOTED_KEY = 'mm.noted'; // whose note you've read. Not in the backup code either
-/** How this hero plays, if you haven't been told yet. */
-export function unreadNote(who: string) {
-  const f = FRIENDS.find((f) => f === who);
-  return f && !(store.get(NOTED_KEY) ?? '').split(',').includes(f) ? { who: f, note: INFO[f].note } : null;
-}
-export const readNote = (who: Friend) => store.set(NOTED_KEY, [...(store.get(NOTED_KEY) ?? '').split(',').filter(Boolean), who].join(','));
+export const NOTED_KEY = 'mm.noted'; // whose note you've read (unreadNote() in src/heroes.ts). Not in the backup code either

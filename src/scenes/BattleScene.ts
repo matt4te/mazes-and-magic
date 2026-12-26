@@ -13,6 +13,7 @@ import { needsSpirit, spiritFrame, spiritInfo, TRIP } from '../spirit';
 import { openSpirits } from '../spiritMenu';
 import type { Descent } from './DescentScene';
 import { curseAfter } from '../chest';
+import { countDeed } from '../deeds';
 import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
 import { runeInfo, runeOn } from '../runes';
 import { quitToTitle } from '../practice';
@@ -766,6 +767,7 @@ export class BattleScene extends Phaser.Scene {
     this.run.cleared++;
     this.run.beaten++;
     if (rest.level >= lastFloor(rest.deep)) {
+      if (rest.curse?.left === 1) countDeed(rest.deeds, {}, 'curses'); // on any other floor, the next one says it's lifted
       if (rest.deep) recordDeepWin();
       else recordWin(this.run);
       endRun(this.run, { how: 'won' });

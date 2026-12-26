@@ -54,12 +54,12 @@ export class HomeScene extends Phaser.Scene {
     // You, waiting on the path. The rest arrive with the first line.
     this.person(heroLook(), 330, 706, 0);
     const others = [...heroes().filter((h) => h !== savedHero()), 'trader', 'outcast'];
-    const spots = [[250, 730], [414, 742], [176, 696], [640, 712], [566, 734], [492, 700], [104, 736]];
+    const spots = [[250, 730], [414, 742], [176, 696], [640, 712], [566, 734], [492, 700], [104, 736], [52, 706], [674, 752], [346, 764], [200, 766], [506, 768], [600, 690]]; // enough for every hero, the trader and the Outcast
     tellStory(this, {
       depth: DEPTH_TEXT,
       lines: LINES,
       onLine: (i) => {
-        if (i === 0) others.forEach((key, n) => this.time.delayedCall(300 + n * 420, () => this.comeOut(key, spots[n][0], spots[n][1])));
+        if (i === 0) others.forEach((key, n) => this.time.delayedCall(300 + n * 420, () => spots[n] && this.comeOut(key, spots[n][0], spots[n][1])));
         if (i === 1) for (const ms of [200, 1300, 2400]) this.time.delayedCall(ms, () => play('villageBell'));
         if (i === 2) this.raiseStone();
       },
