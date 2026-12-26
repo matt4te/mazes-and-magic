@@ -23,6 +23,7 @@ import { Mode, modeInfo } from '../src/difficulty';
 import { Action, ALTERNATES, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, foeOf, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
 import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, makeHoard } from '../src/hoard';
+import { halved } from '../src/deeds/nib';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
 import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
@@ -208,7 +209,7 @@ for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x
 // HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
 // What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend, Gibbz's shell on each floor. LOST=1.1 shows what fewer hits are worth.
 const HERO = process.env.HERO ?? '';
-if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick'].includes(HERO)) throw Error(`No hero called ${HERO}`);
+if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick', 'nib'].includes(HERO)) throw Error(`No hero called ${HERO}`);
 const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells
 const SHELL = HERO === 'gibbz'; // his shell takes the first hit
 const ratGold = () => (HERO === 'moose' ? 2 : HERO === 'petra' || Math.random() >= 0.5 ? 1 : 0); // half of them meet you head-on, and rob anyone else
@@ -353,8 +354,16 @@ function deepRun(p: Player) {
     levelUp(now - level);
     level = now;
   };
-  const pay = (price: number) => (gold >= price ? ((gold -= price), true) : false);
+  let half = false; // Nib's, on each floor's first purchase
+  const pay = (price: number) => {
+    const asked = half ? halved(price) : price;
+    if (gold < asked) return false;
+    gold -= asked;
+    half = false;
+    return true;
+  };
   for (let floor = DEEP_FIRST; floor <= DEEP_LAST; floor++) {
+    half = HERO === 'nib';
     const zone = Math.floor((floor - DEEP_FIRST) / ZONE_FLOORS);
     const trader = floor <= TRADER_TO;
     hearts -= dodged(poisson(LOST * MAZE_CLIMB[zone]), floor, dodge);
@@ -583,9 +592,17 @@ if (NORMAL) {
       else if (roll < 0.4) gold += 5 + zone;
       else if (roll < 0.5) levelUp(1);
     };
-    const pay = (price: number) => (gold >= price ? ((gold -= price), true) : false);
+    let half = false; // Nib's, on each floor's first purchase
+    const pay = (price: number) => {
+      const asked = half ? halved(price) : price;
+      if (gold < asked) return false;
+      gold -= asked;
+      half = false;
+      return true;
+    };
     const rows: { won: boolean; ranks: number; boons: number; fused: number; runes: number; level: number; hearts: number; turns: number; gold: number; pairs: string[] }[] = [];
     for (let floor = 1; floor <= LAST_FLOOR; floor++) {
+      half = HERO === 'nib';
       const zone = Math.floor((floor - 1) / ZONE_FLOORS);
       levelUp(cards);
       cards = 0;
@@ -619,12 +636,16 @@ if (NORMAL) {
       }
       // The trader: a heart if you're down to one, the level-up card, a rune, then hearts.
       const heart = 3 + zone;
-      if (hearts === 1 && pay(heart)) hearts++;
-      if (p.trade && TRADES && Math.random() < 0.9 && pay(10)) cards++;
-      if (NEW && smith.floor === floor && pay(smithPrice(floor, bought))) {
+      const rune = () => {
+        if (!NEW || smith.floor !== floor || !pay(smithPrice(floor, bought))) return false;
         bought++;
         buyRune(c, smithOffers(smith, c.spells, c.runes), c.spells);
-      }
+        return true;
+      };
+      const carved = HERO === 'nib' && rune(); // he saves his half price for it
+      if (hearts === 1 && pay(heart)) hearts++;
+      if (p.trade && TRADES && Math.random() < 0.9 && pay(10)) cards++;
+      if (!carved) rune();
       const potion = NEW && floor >= 10 && !!bossOn(floor) && pay(8);
       if (hearts < p.hearts && pay(heart)) hearts++;
       tinker = tinkerFor(floor, tinker, []);
