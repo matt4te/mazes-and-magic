@@ -14,6 +14,7 @@ export const askedGoblin = askedHoard || (practising && params.has('goblin')); /
 export const askedSmith = practising && params.has('runesmith'); // &runesmith: the Runesmith is on every floor from 10
 export const askedRunes = practising ? params.get('runes') : null; // &runes: a rune on each spell you hold; &runes=deep: deep ones; &runes=echo: that one on all of them (src/runes.ts)
 export const askedOutcast = practising ? params.get('outcast') : null; // &outcast: the Outcast is on every floor from 2, and makes his offer as it starts; &outcast=ratRace picks his game (src/games.ts)
+export const askedSpirit = practising ? params.get('spirit') : null; // &spirit=owl: the pet that comes with Possess (wolf, fox or owl); without it you pick one (src/spirit.ts)
 export const askedVault = practising && params.has('vault'); // &vault: a locked vault is on every floor from 10
 export const askedArena = practising && params.has('arena'); // &arena: the same, but every one is the colosseum
 export const askedChest = practising ? params.get('chest') : null; // &chest: a cursed chest on every floor from 3; &chest=eyes picks its curse (eyes, steps, purse or wound)

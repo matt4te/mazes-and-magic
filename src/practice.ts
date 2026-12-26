@@ -8,8 +8,9 @@ import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './
 import { dealRelics, RELIC_FLOORS, RELICS, relicsBy, takeRelic } from './relics';
 import { carve, isDeep, RUNES, runeTargets } from './runes';
 import { guestsIn } from './seed';
+import { isSpirit } from './spirit';
 import { Known, MAX_RANK, NO_CHARGES, pairsWith, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedStrange, askedTinker, askedVault, practising } from './store';
+import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedFriend, askedHero, askedMode, askedOutcast, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedSpirit, askedStrange, askedTinker, askedVault, practising } from './store';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
 const CHARGES = 2; // of each spell
@@ -24,7 +25,7 @@ let floor = askedFloor; // the one you're on
 
 // The spells the link asks for, then the usual ones until there are four. Null if it asks for none.
 function askedLoadout(): Known[] | null {
-  const asked = SPELLS.map((s) => s.key).filter((key) => askedSpells.toLowerCase().split(',').includes(key));
+  const asked = SPELLS.map((s) => s.key).filter((key) => askedSpells.toLowerCase().replace('possess', 'tame').split(',').includes(key));
   if (!asked.length) return null;
   const fill = START_SPELLS.map((k) => k.key).filter((key) => !asked.includes(key));
   return [...asked, ...fill.slice(0, Math.max(0, START_SPELLS.length - asked.length))].slice(0, MOST).map((key) => ({ key, rank: asked.includes(key) ? TRIO_RANK : 1 }));
@@ -84,6 +85,7 @@ export function practiceRun(at = floor): Run {
     run.charges = { ...NO_CHARGES };
   }
   // The relics the link asks for, or those you'd have by now, at random. On a floor where you pick one, that pick is yours.
+  if (isSpirit(askedSpirit)) run.spirit = askedSpirit;
   const relics = RELICS.map((r) => r.key).filter((key) => askedRelics.toLowerCase().split(',').includes(key));
   if (relics.length) for (const key of relics) takeRelic(run, key);
   else for (let left = relicsBy(run) - (RELIC_FLOORS.includes(level) ? 1 : 0); left > 0; left--) takeRelic(run, dealRelics(run.relics)[0]);
@@ -111,7 +113,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
+  history.replaceState(null, '', `?floor=${level}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedSpirit ? `&spirit=${encodeURIComponent(askedSpirit)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

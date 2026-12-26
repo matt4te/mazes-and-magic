@@ -81,13 +81,13 @@ export function testTools(game: Phaser.Game) {
     dismiss,
     /** Starts a floor, closes its first cards, and holds every monster still unless told not to. */
     async floor(level: number, data: object = {}, still = true) {
-      const m = await start('MazeScene', { level, ...data });
+      const m = await start('MazeScene', { level, spirit: 'wolf', ...data });
       await dismiss();
       if (still) for (const e of m.enemies) e.wait = 1e9;
       return m;
     },
     /** Starts the boss fight that ends this floor (3, 6, 9...), with a new run's build unless told otherwise. */
-    boss: (level: number, data: Partial<Run> = {}) => start('BattleScene', { ...newRun(), level, atBoss: true, ...data }),
+    boss: (level: number, data: Partial<Run> = {}) => start('BattleScene', { ...newRun(), spirit: 'wolf', level, atBoss: true, ...data }),
     /** Puts the hero on a cell. */
     async put(x: number, y: number) {
       const m = maze();

@@ -19,6 +19,7 @@ import { matching } from './power';
 import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
 import { Casts, cleanRunes, loseRune, runeCount, Runes, smithFor, SmithSpot } from './runes';
 import { askedMode, askedOutcast, practising, store } from './store';
+import { isSpirit, Spirit } from './spirit';
 import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
@@ -60,6 +61,7 @@ export type Carry = {
   well: Spell | null; // the spell that has the Deep well boon
   potion: boolean; // the trader's battle potion, bought and waiting for the next boss
   runes: Runes; // the Runesmith's, carved on your spells (src/runes.ts)
+  spirit: Spirit | null; // the pet that comes with Possess, once you've picked it (src/spirit.ts)
   casts: Casts; // towards the next free one, for spells with Echo
   smith: SmithSpot; // the floor he's on next, and what he deals there
   runesBought: number; // from him, this run: each costs more
@@ -291,6 +293,7 @@ export function newRun(from?: Shortcut, mode = chosenMode()): Run {
     well: null,
     potion: false,
     runes: {},
+    spirit: null,
     casts: {},
     smith,
     runesBought: 0,
@@ -422,7 +425,7 @@ export function seatGuests(run: Run, n: number) {
 
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
-export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz' });
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, spirit: run.spirit, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz' });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
   const build = { spells, runes: runeCount(run.runes), level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
@@ -503,6 +506,7 @@ function swapSpell(c: Carry, spell: Spell, replace: Spell, rank: number) {
   c.spells = c.spells.map((k) => (k.key === replace ? { key: spell, rank } : k));
   if (c.well === replace) c.well = spell;
   loseRune(c, replace);
+  if (replace === 'tame') c.spirit = null; // learn it again, and you pick again
   c.charges[spell] = Math.min(c.charges[replace], holdsUpTo(c, spell));
   c.charges[replace] = 0;
 }
@@ -593,6 +597,7 @@ export function loadRun(deep = false): Run | null {
       well: spells.some((k) => k.key === r.well) ? r.well! : null,
       potion: r.potion ?? false,
       runes: cleanRunes(r.runes, held),
+      spirit: isSpirit(r.spirit) ? r.spirit : null,
       casts: { ...r.casts },
       smith,
       runesBought: r.runesBought ?? Object.keys(r.runes ?? {}).length, // before they were counted: near enough

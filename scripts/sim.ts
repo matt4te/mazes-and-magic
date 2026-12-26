@@ -18,6 +18,7 @@
 // POTION=1 compares an upgraded build without and with the trader's battle potion.
 // RUNES=haste:blast,shelter:ward compares an upgraded build without and with those runes (haste+:blast is a deep one); only sets that hold the spells are run.
 // Each row is a set of spells, with no upgrades and then with about 200 shards of them. "Random" is a new random set every fight.
+import { isSpirit, Spirit } from '../src/spirit';
 import { Mode, modeInfo } from '../src/difficulty';
 import { Action, ALTERNATES, answerDeal, Battle, battleHp, FUSED, bossMaxHp, bossOn, foeOf, DEEP_FIRST, DEEP_LAST, LAST_FLOOR, ZONE_FLOORS, moveShown, ready, startBattle, takeTurn } from '../src/battle';
 import { ARENA_HEARTS, ARENA_PRIZES, ARENA_SPELLS, arenaFight, arenaSpells } from '../src/arena';
@@ -45,6 +46,7 @@ const TRIPLES = process.argv[2] === 'trios';
 const MAZES = process.argv[2] === 'mazes';
 const FIGHTS = MAZES || RUNS || ARENA || HOARD || NORMAL || FUSING || TRIPLES ? 0 : Number(process.argv[2] ?? 100);
 const ONLY = Number(process.argv[3] ?? 0);
+const SPIRIT: Spirit | null = process.env.SPIRIT === 'none' ? null : isSpirit(process.env.SPIRIT) ? process.env.SPIRIT : 'wolf'; // the pet that comes with Possess (`tame`). SPIRIT=none: as strong as the spell was without one
 const SET = process.env.SET; // only this row
 const LOOKS = 16; // tries per action
 const AHEAD = 14; // turns each try looks ahead
@@ -157,7 +159,7 @@ function answer(b: Battle, held: Known[], level: number) {
   answerDeal(b, DEAL ? DEAL === 'yes' : after(true) > after(false));
 }
 
-const fight = (floor: number, set: Spell[], perks = {}) => play(startBattle(floor, 3, 1 + levelUps(floor), { ...perks, foes: FOES }), loadout(set, floor), 1 + levelUps(floor));
+const fight = (floor: number, set: Spell[], perks = {}) => play(startBattle(floor, 3, 1 + levelUps(floor), { ...perks, spirit: SPIRIT, foes: FOES }), loadout(set, floor), 1 + levelUps(floor));
 
 function play(b: Battle, held: Known[], level: number) {
   for (let turn = 1; turn < 300; turn++) {
@@ -377,7 +379,7 @@ function deepRun(p: Player) {
     if (NEW && VAULTS && vault.floor === floor && Math.random() < FIND) {
       let prizes = 1;
       if (vault.fake) {
-        const beat = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL }), arenaSpells(c.spells), level).won;
+        const beat = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, spirit: SPIRIT, mode: MODE, brawn: PETRA, shell: SHELL }), arenaSpells(c.spells), level).won;
         deepArenas.push({ zone, won: beat });
         prizes = beat ? ARENA_PRIZES : 0;
         if (!beat) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -412,7 +414,7 @@ function deepRun(p: Player) {
     }
     gain(won);
     if (bossOn(floor)) {
-      const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL });
+      const b = startBattle(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, spirit: SPIRIT, mode: MODE, brawn: PETRA, shell: SHELL });
       const f = play(b, c.spells, level);
       falls.push(f.won);
       if (f.won) wind = b.wind;
@@ -602,7 +604,7 @@ if (NORMAL) {
       if (NEW && vault.floor === floor && Math.random() < FIND) {
         let prizes = 1;
         if (vault.fake) {
-          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL }), arenaSpells(c.spells), level).won;
+          const won = play(arenaFight(floor, hearts, level, { hp: p.hp + boonHp(boons), sharp: boonSharp(boons), quick: p.quick, weapon: p.weapon, runes: c.runes, spirit: SPIRIT, mode: MODE, brawn: PETRA, shell: SHELL }), arenaSpells(c.spells), level).won;
           arenas.push({ floor, won });
           prizes = won ? ARENA_PRIZES : 0;
           if (!won) hearts = Math.max(1, hearts - ARENA_HEARTS);
@@ -656,7 +658,7 @@ if (NORMAL) {
         cards = 0;
         const build = { spells: c.spells, runes: runeCount(c.runes), level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
         const match = MATCHED ? matching(floor, MODE, ZONE_FLOORS, build) : 1;
-        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, mode: MODE, brawn: PETRA, shell: SHELL, match, foes: FOES });
+        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, spirit: SPIRIT, mode: MODE, brawn: PETRA, shell: SHELL, match, foes: FOES });
         const f = play(b, c.spells, level);
         fights.push({ power: power(build), match, turns: f.turn, floor, won: Number(f.won), ranks: c.spells.reduce((sum, k) => sum + k.rank * (k.with ? 2 : 1), 0), held: c.spells.length, pairs: pairsIn(c.spells).length, trios: triosIn(c.spells).length, fused, runes: Object.keys(c.runes).length, sharp: boonSharp(boons), hp: p.hp + boonHp(boons), level, full: p.hearts, short: p.hearts - hearts, weapon: p.weapon, quick: Number(p.quick), wind: Number(p.wind), spent: Number(p.wind && !wind), potion: Number(potion) });
         rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });
@@ -721,7 +723,7 @@ if (FUSING) {
             fuse(c, f.pair);
             c.spells.push(held[6]);
           }
-          const b = startBattle(floor, 3, 1 + levelUps(floor), UPGRADED);
+          const b = startBattle(floor, 3, 1 + levelUps(floor), { ...UPGRADED, spirit: SPIRIT });
           won[fused] += Number(play(b, c.spells, 1 + levelUps(floor)).won);
         }
       }
@@ -759,7 +761,7 @@ if (TRIPLES) {
         }
         for (const on of [0, 1]) {
           t.spells = on ? spells : (['none', 'none', 'none'] as unknown as typeof spells);
-          won[on] += Number(play(startBattle(floor, 3, 1 + levelUps(floor), { ...UPGRADED, weapon: 3 }), held, 1 + levelUps(floor)).won);
+          won[on] += Number(play(startBattle(floor, 3, 1 + levelUps(floor), { ...UPGRADED, weapon: 3, spirit: SPIRIT }), held, 1 + levelUps(floor)).won);
         }
       }
       return won.map((w) => (100 * w) / n);

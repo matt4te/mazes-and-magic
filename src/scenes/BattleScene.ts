@@ -9,6 +9,8 @@ import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
+import { needsSpirit, spiritFrame, spiritInfo, TRIP } from '../spirit';
+import { openSpirits } from '../spiritMenu';
 import type { Descent } from './DescentScene';
 import { curseAfter } from '../chest';
 import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
@@ -36,9 +38,10 @@ const BOSS_X = 515;
 const BOSS_Y = 335;
 const HERO_X = 185;
 const HERO_Y = 575;
-const PET = 'goblin'; // what you tamed on the way
-const PET_X = 62; // behind you
+const PET_X = 62; // your spirit pet, behind you
 const PET_Y = 645;
+const PACK_AT = [[0, 0], [66, 62], [-14, -92]]; // with Blood Bond fused it's three of them
+const PET_RESTS = 0.45; // how faint it is until you send it in
 const BUTTONS_TOP = 828;
 const BUTTONS_H = 440;
 const BIG_STRIKE = 24; // damage to the boss that shakes the screen
@@ -86,7 +89,8 @@ export class BattleScene extends Phaser.Scene {
   private clock: { when: Phaser.GameObjects.Text; hit: Phaser.GameObjects.Text; what: Phaser.GameObjects.Text }[] = []; // the Timekeeper's
   private wardRing!: Phaser.GameObjects.Arc;
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
-  private pet!: Phaser.GameObjects.Image; // at your heels, until a blow gets through to you
+  private pack: Phaser.GameObjects.Image[] = []; // your spirit pet at your heels, or the three it splits into. Empty without the spell
+  private petMove: 'stand' | 'run' | 'leap' = 'stand';
   private pauseMenu!: Phaser.GameObjects.Container;
   private dealing?: Phaser.GameObjects.Container; // Satan's offer, over the buttons until you answer it
   private meeting?: MeetCard; // a first-meeting card is open
@@ -163,6 +167,8 @@ export class BattleScene extends Phaser.Scene {
     this.meeting = undefined;
     this.clock = [];
     this.candles = [];
+    this.pack = [];
+    this.petMove = 'stand';
     this.sunk = false;
     this.buttons = [];
   }
@@ -188,6 +194,15 @@ export class BattleScene extends Phaser.Scene {
   protected chooseCards() {
     const { run } = this;
     if (run.picks + run.slotPicks === 0) {
+      if (needsSpirit(run)) {
+        openSpirits(this, DEPTH_MENU, (key) => {
+          run.spirit = key;
+          if (run.battle) run.battle.spirit = key;
+          saveRun(run);
+          this.begin();
+        });
+        return;
+      }
       this.begin();
       return;
     }
@@ -238,7 +253,9 @@ export class BattleScene extends Phaser.Scene {
     if (submerged(b)) this.setSunk(true);
     this.hero = this.add.image(HERO_X, HERO_Y, heroLook()).setScale(224 / SPRITE_SIZE);
     this.decoy = this.add.image(HERO_X + 118, HERO_Y + 36, heroLook()).setScale(150 / SPRITE_SIZE).setTint(0xf0d79a).setAlpha(0.9).setVisible(b.decoy > 0);
-    this.pet = this.add.image(PET_X, PET_Y, PET).setScale(118 / SPRITE_SIZE).setVisible((b.pet ?? 0) > 0);
+    const held = b.spirit && knownOf(this.run.spells, 'tame');
+    this.pack = held ? PACK_AT.slice(0, held.key === 'tame' && held.with ? 3 : 1).map(([x, y]) => this.add.image(PET_X + x, PET_Y + y, b.spirit!).setScale(118 / SPRITE_SIZE)) : [];
+    this.showPack();
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
     this.bossBar = this.makeBar(24, 128, 320, this.foe, 0xe8384f, bossMaxHp(b), b.bossHp);
@@ -577,10 +594,10 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, !!BOSSES[shape(b)].candles && `Candles ${b.candles}/${CANDLES}`, submerged(b) && 'Under the lava', b.worn > 0 && `Worn out ${b.worn} · Takes x${WORN_HURT}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
-    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `Pet ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish', !!b.poised && 'Banish +50%']));
+    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `${b.spirit ? spiritInfo(b.spirit).name : 'Pet'} ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish', !!b.poised && 'Banish +50%']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
-    this.pet.setVisible((b.pet ?? 0) > 0);
+    this.showPack();
     if (this.hero.texture.key !== this.heroPose()) {
       this.hero.setTexture(this.heroPose());
       if (this.heroPose() === 'petraLit') this.burst(this.hero.x + 62, this.hero.y - 76, 0xff2f7a, 14);
@@ -680,6 +697,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
+    this.stirPack(time);
     this.meeting?.tick(time);
     if (this.b && !this.meeting && !this.ended && !this.pauseMenu.visible) this.run.log.ms += Math.min(delta, 100);
   }
@@ -1142,10 +1160,27 @@ export class BattleScene extends Phaser.Scene {
         await this.bossReturns();
         break;
       case 'petGone':
-        this.message.setText('Your pet runs off!');
-        this.burst(this.pet.x, this.pet.y, spellInfo('tame').color, 10);
-        await this.tween({ targets: this.pet, x: -90, duration: 320, ease: 'Quad.easeIn' });
-        this.pet.setVisible(false).setPosition(PET_X, PET_Y);
+        this.message.setText(`Your ${this.petName()} runs off! Cast ${lookOf(knownOf(this.run.spells, 'tame') ?? { key: 'tame', rank: 1 }).name} to call it back`);
+        if (!this.pack.length) break;
+        this.burst(PET_X, PET_Y, this.petColor(), 10);
+        this.petMove = 'run';
+        for (const img of this.pack) img.setFlipX(true);
+        await this.tween({ targets: this.pack, x: -90, duration: 340, ease: 'Quad.easeIn' });
+        this.petMove = 'stand';
+        this.pack.forEach((img, i) => img.setFlipX(false).setPosition(PET_X + PACK_AT[i][0], PET_Y + PACK_AT[i][1]).setAlpha(0));
+        this.tweens.add({ targets: this.pack, alpha: PET_RESTS, delay: 500, duration: 400 });
+        break;
+      case 'petStays':
+        this.message.setText(`Your ${this.petName()} holds on! One more blow scares it off`);
+        this.burst(PET_X, PET_Y, this.petColor(), 8);
+        await this.wait(450);
+        break;
+      case 'tripped':
+        this.message.setText(`Your ${this.petName()} trips it! Its next blow is ${Math.round(TRIP * 100)}% weaker`);
+        play('bump');
+        this.float(BOSS_X, BOSS_Y + 40, 'Tripped!', '#ffbe85', 50);
+        this.tweens.add({ targets: this.boss, angle: 9, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
+        await this.wait(420);
         break;
       case 'next':
         this.message.setText(`The ${boss} is down!`);
@@ -1280,12 +1315,64 @@ export class BattleScene extends Phaser.Scene {
     ball.destroy();
   }
 
-  // Your pet leaps at the boss and trots back while the hit shows.
+  private petName() {
+    return this.b?.spirit ? spiritInfo(this.b.spirit).name : 'pet';
+  }
+
+  private petColor() {
+    return this.b?.spirit ? spiritInfo(this.b.spirit).color : spellInfo('tame').color;
+  }
+
+  // Bright while it's in the fight, and faint while it waits to be sent in.
+  private showPack() {
+    for (const img of this.pack) if (!this.tweens.isTweening(img)) img.setAlpha((this.b?.pet ?? 0) > 0 ? 1 : PET_RESTS);
+  }
+
+  private stirPack(time: number) {
+    const { spirit } = this.b ?? {};
+    if (!spirit) return;
+    this.pack.forEach((img, i) => {
+      img.setTexture(spiritFrame(spirit, time + i * 430, this.petMove));
+      // It breathes through its origin, so the tweens on x and y stay free.
+      img.setOrigin(0.5, 0.5 + (spirit === 'owl' ? Math.sin(time / 280 + i) * 0.06 : 0));
+    });
+  }
+
+  // Your pet goes for the boss, each in its own way, and runs back while the hit shows.
   private async showBite() {
-    this.pet.setVisible(true).setPosition(PET_X, PET_Y);
+    const { pack } = this;
+    if (!pack.length) return;
+    const home = () => pack.forEach((img, i) => img.setPosition(PET_X + PACK_AT[i][0], PET_Y + PACK_AT[i][1]).setFlipX(false));
+    this.tweens.killTweensOf(pack);
+    home();
+    for (const img of pack) img.setAlpha(1).setDepth(DEPTH_FX);
+    const go = (x: number, y: number, duration: number, ease: string) => this.tween({ targets: pack, x: (_t: unknown, _k: string, _v: number, i: number) => x + PACK_AT[i][0] * 0.8, y: (_t: unknown, _k: string, _v: number, i: number) => y + PACK_AT[i][1] * 0.6, duration, ease });
+    this.petMove = 'run';
+    if (this.b?.spirit === 'fox') {
+      // Low and quick, from side to side.
+      await go(230, 690, 110, 'Linear');
+      await go(330, 520, 90, 'Linear');
+    } else if (this.b?.spirit === 'owl') await go(250, 215, 210, 'Sine.easeOut'); // up, and then down on it
+    else await go(300, 560, 130, 'Quad.easeIn');
+    this.petMove = 'leap';
     play('pounce');
-    await this.tween({ targets: this.pet, x: BOSS_X - 90, y: BOSS_Y + 40, duration: 190, ease: 'Quad.easeIn' });
-    this.tweens.add({ targets: this.pet, x: PET_X, y: PET_Y, duration: 260, ease: 'Sine.easeOut' });
+    await go(BOSS_X - 90, BOSS_Y + 40, 130, 'Quad.easeIn');
+    this.burst(BOSS_X - 40, BOSS_Y + 20, this.petColor(), 10);
+    this.petMove = 'run';
+    for (const img of pack) img.setFlipX(true);
+    pack.forEach((img, i) =>
+      this.tweens.add({
+        targets: img,
+        x: PET_X + PACK_AT[i][0],
+        y: PET_Y + PACK_AT[i][1],
+        duration: 330,
+        ease: 'Sine.easeOut',
+        onComplete: () => {
+          img.setFlipX(false).setDepth(0);
+          if (i === pack.length - 1) this.petMove = 'stand';
+        },
+      }),
+    );
   }
 
   // Its own blow goes round you and back at it.

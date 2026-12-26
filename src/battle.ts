@@ -1,5 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
+import { Spirit, spiritInfo, TRIP, TRIP_BITES } from './spirit';
 import { bossTimes, Mode } from './difficulty';
 import { Casts, countCast, echoNext, RuneKey, runeOn, Runes } from './runes';
 import { fusionOf } from './fusion';
@@ -525,7 +526,7 @@ export const BATTLE_SPELLS: Record<Spell, BattleSpell> = {
   decoy: { power: [15, 19, 23, 29, 36], cooldown: 5, text: (n) => `Takes the next ${n} damage` },
   recall: { power: [45, 54, 63, 72, 80], cooldown: 4, text: (n) => `Heals back ${n}% of the last hit` },
   gust: { power: [8, 10, 13, 16, 20], cooldown: 5, text: (n) => `${n} damage, delays its move` },
-  tame: { power: [8, 10, 13, 16, 20], cooldown: 4, text: (n) => `Bites for ${n} until you're hurt` },
+  tame: { power: [8, 10, 13, 16, 20], cooldown: 4, text: (n) => `Bites for ${n} each turn` },
   swap: { power: [30, 35, 40, 45, 50], cooldown: 4, text: (n) => `Turns ${n}% of its next blow on it` },
   quake: { power: [12, 15, 19, 24, 30], cooldown: 3, text: (n) => `Hits ${n}, +${QUAKE_MORE * 100}% per spent spell` },
   flare: { power: [14, 18, 23, 29, 36], cooldown: 2, text: (n) => `Hits ${n}, +${FLARE_MORE * 100}% at full health` },
@@ -681,7 +682,10 @@ export function pairText(b: Battle, key: Spell, held: Known[]) {
   if (key === 'flare' && dawned(b, held)) return `Daybreak: ${hit(Math.round(n * flaring(b, held)) * (1 + b.boost / 100))} damage`;
   if (key === 'flare' && b.hex.turns > 0 && paired(held, 'witchlight')) return `${hit(n * flaring(b, held))} damage, hex lasts longer`;
   if (key === 'flare') return `${hit(n * flaring(b, held))} damage, +${Math.round((flaring(b, held) - 1) * 100)}% for its health`;
-  if (key === 'tame' && paired(held, 'bloodBond')) return `Bites for ${hit(n)}, heals ${Math.round(hit(n) * BOND_HEAL)} a turn`;
+  if (key === 'tame') {
+    const bite = hit(biteOf(n, b.spirit));
+    return paired(held, 'bloodBond') ? `Bites for ${bite}, heals ${Math.round(bite * BOND_HEAL)} a turn` : `Bites for ${bite} each turn`;
+  }
   if (key === 'swap' && b.boost > 0 && trioed(held, 'puppeteer')) return `Puppeteer: turns ${n}%, +${b.boost}% harder`;
   if (key === 'swap' && b.thorns.turns > 0 && paired(held, 'ensnare')) return `Turns ${n}% of a blow, x${ENSNARE_HIT}`;
   if (key === 'swap' && b.pet && paired(held, 'familiar')) return `Turns ${n}% of a blow, pet stays`;
@@ -728,15 +732,15 @@ export function fusedText(b: Battle, k: Known, held: Known[]) {
     case 'witchlight': return `Hex for ${HEX_TURNS + 1} turns, ${hit('flare', flaring(b, held))} damage`;
     case 'shadowstep': return `${b.braced > 0 ? 'Halve' : 'Dodge'}, hit ${hit('blink')}, then Banish ${hit('banish', b.braced > 0 ? 1 : 1 + SHADOW_HIT)}`;
     case 'permafrost': return `${b.braced > 0 ? 'Halves' : 'Stops'} its move, ${hit('freeze') + hit('quake', quaking(b, held))} damage`;
-    case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame')}`;
+    case 'bloodBond': return `Drains ${hit('drain')}, then bites for ${hit('tame', biteOf(power('tame'), b.spirit) / power('tame'))}`;
     case 'ensnare': return `Thorns ${hit('thorns')}, turns ${power('swap')}% of a blow`;
-    case 'familiar': return `Bites for ${hit('tame')}, turns ${power('swap')}% of a blow`;
+    case 'familiar': return `Bites for ${hit('tame', biteOf(power('tame'), b.spirit) / power('tame'))}, turns ${power('swap')}% of a blow`;
     default: return '';
   }
 }
 
-export function battleText(key: Spell, rank: number, braced = false, bonus = 0) {
-  const power = BATTLE_SPELLS[key].power[rank - 1];
+export function battleText(key: Spell, rank: number, braced = false, bonus = 0, spirit?: Spirit | null) {
+  const power = key === 'tame' ? biteOf(BATTLE_SPELLS[key].power[rank - 1], spirit) : BATTLE_SPELLS[key].power[rank - 1];
   const n = HITTERS.includes(key) ? sharpen(power, bonus) : power;
   if (braced && key === 'blink') return `Halve next attack, hit for ${n}`;
   if (braced && (key === 'freeze' || key === 'gust')) return `${n} damage, halves its attack`;
@@ -774,7 +778,11 @@ export type Battle = {
   cooldowns: Partial<Record<Spell, number>>; // turns left; missing or 0 means ready
   ward: number; // damage absorbed this turn
   decoy: number; // damage your decoy can still take for you
-  pet?: number; // what a monster you tamed bites for each turn, until a blow gets through to you. Fights saved before there were any don't have it
+  pet?: number; // what your spirit pet bites for each turn, until a blow gets through to you. Fights saved before there were any don't have it
+  spirit?: Spirit | null; // whose bite it is (src/spirit.ts)
+  nerve?: number; // blows it still takes to scare it off
+  bites?: number; // so far, towards the Fox's next trip
+  tripped?: boolean; // the Fox did: the boss's next blow is weaker
   turning?: number; // Swap: the % of the boss's next blow that hits it instead of you. Fights saved before there was any don't have it
   struck: number; // the last hit that got through to you, until Recall heals it back
   dodge: number; // the hit you give back when you dodge; 0: not dodging
@@ -845,6 +853,8 @@ export type BattleEvent =
   | { type: 'dodged' }
   | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
   | { type: 'petGone' } // a blow got through to you, and your pet ran off
+  | { type: 'petStays' } // it did, but it takes more than that
+  | { type: 'tripped' } // the Fox: the boss's next blow is weaker
   | { type: 'locked'; spell: Spell }
   | { type: 'bitten'; n: number } // venom got in: you now lose n a turn
   | { type: 'venom'; n: number } // and it does its work
@@ -884,12 +894,12 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean; foes?: Foes } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; spirit?: Spirit | null; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean; foes?: Foes } = {}): Battle {
   const boss = foeOf({ level: floor, foes: perks.foes }) ?? 'goblinKing';
   const faces = facesOf(perks.foes);
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
-  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, casts: {}, swings: 0, form: null, forms: shuffledForms(faces), faces, candles: 0, recent: [], iced: {}, worn: 0, clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
+  const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, spirit: perks.spirit ?? null, casts: {}, swings: 0, form: null, forms: shuffledForms(faces), faces, candles: 0, recent: [], iced: {}, worn: 0, clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.bossHp = bossMaxHp(b);
   return b;
 }
@@ -926,7 +936,7 @@ export function clockFace(b: Battle): { n: number; name: string; tolls: boolean 
   const slot = (keys: string[], turn: number) => {
     const set = keys.filter(Boolean).map((key) => moves[key]);
     const tolls = set.some((m) => m.tolls);
-    const weaker = b.hex.turns > turn ? 1 - b.hex.power / 100 : 1; // a hex counts when the attack lands
+    const weaker = (b.hex.turns > turn ? 1 - b.hex.power / 100 : 1) * (turn === 0 ? trips(b) : 1); // a hex counts when the attack lands
     return { n: Math.round(set.reduce((sum, m) => sum + m.damage, 0) * times * weaker), name: tolls ? 'Midnight' : (set[0]?.name ?? ''), tolls };
   };
   const [now, soon] = b.clock;
@@ -934,6 +944,10 @@ export function clockFace(b: Battle): { n: number; name: string; tolls: boolean 
   if (b.move === 'wind') return [slot([now], 0), slot([soon, b.move, next(b.move)], 1), slot([FRESH_CLOCK[0]], 2)];
   return [slot([now], 0), slot([soon], 1), slot([b.move], 2)];
 }
+
+const trips = (b: Battle) => (b.tripped ? 1 - TRIP : 1);
+// What your pet's bite does, out of the spell's own damage.
+const biteOf = (n: number, spirit?: Spirit | null) => Math.round(n * (spirit ? spiritInfo(spirit).bite : 1));
 
 // The damage the boss's next move would do, before any ward.
 export function incoming(b: Battle) {
@@ -943,7 +957,7 @@ export function incoming(b: Battle) {
   if (b.form) n = n === Math.max(...Object.values(moves).map((m) => m.damage)) ? FORM_BLOW : n * FORM_GROWTH[b.form.key];
   if (b.awake === 0 && b.naps > 0) n *= 1 + DARKER * b.naps;
   if (b.wroth) n *= 1 + GRUDGE * b.deals;
-  n *= blowTimes(b);
+  n *= blowTimes(b) * trips(b);
   return Math.round(n * (b.hex.turns > 0 ? 1 - b.hex.power / 100 : 1));
 }
 
@@ -1162,6 +1176,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   // Your pet's bite. With the Blood Bond pair it heals you too.
   const bite = (n: number, useBoost = false) => {
     const dealt = hitBoss(n, 'tame', useBoost);
+    b.bites = (b.bites ?? 0) + 1;
+    if (b.spirit === 'fox' && b.bites % TRIP_BITES === 0 && b.bossHp > 0) {
+      b.tripped = true;
+      events.push({ type: 'tripped' });
+    }
     if (dealt > 0 && b.hp < b.maxHp && paired(held, 'bloodBond')) healBy(Math.round(dealt * BOND_HEAL));
   };
 
@@ -1254,8 +1273,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     else if (action === 'thorns') b.thorns = { turns: THORN_TURNS, power: n };
     else if (action === 'tame') {
       if (paired(held, 'bloodBond')) events.push({ type: 'pair', key: 'bloodBond' });
-      bite(n, true);
-      b.pet = n;
+      b.pet = biteOf(n, b.spirit);
+      b.nerve = b.spirit ? spiritInfo(b.spirit).nerve : 1;
+      bite(b.pet, true);
     }
     else if (action === 'swap') b.turning = n;
     else if (action === 'quake') {
@@ -1337,6 +1357,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       if (move.offers) b.deal = makeDeal(b, held);
       if (move.opens) b.cracked = Math.max(b.cracked, OPEN_TURNS + 1);
       const attack = blow > 0;
+      if (attack && !copy) b.tripped = false;
       const grazed = attack && b.dodge > 0 && b.braced > 0;
       if (chilled || grazed) events.push({ type: 'braced', attack });
       if (attack && b.dodge > 0 && !grazed) {
@@ -1371,8 +1392,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         events.push({ type: 'hitYou', n: through, absorbed, decoyed, shelled });
         if (through > 0 && b.pet && turned > 0 && paired(held, 'familiar')) events.push({ type: 'pair', key: 'familiar' });
         else if (through > 0 && b.pet) {
-          b.pet = 0;
-          events.push({ type: 'petGone' });
+          b.nerve = (b.nerve ?? 1) - 1;
+          if (b.nerve <= 0) b.pet = 0;
+          events.push({ type: b.pet ? 'petStays' : 'petGone' });
         }
         saved();
         if (b.hp > 0 && turned > 0) {

@@ -10,6 +10,7 @@ import { heroInfo } from './heroes';
 import { GOLD_TEXT, Line, NOTE, openRows, Row } from './rows';
 import { Run, shardsEarned } from './run';
 import { runeInfo, runeOn } from './runes';
+import { spiritInfo } from './spirit';
 import { Known, knownOf, MAX_RANK, pairsIn, pairsWith, rankText, Spell, spellInfo, SPELLS, spellNow, Trio, TRIO_RANK, trioLacks, triosIn, triosWaiting, triosWith, xpNeeded } from './spells';
 import { DULL, GOLD, iconKey } from './ui';
 import { ownedPerks, Perks, rerollsOf, upgradeNow, UPGRADES } from './upgrades';
@@ -24,6 +25,10 @@ function spellRows(run: Run): Row[] {
     const rune = run.runes[key] && runeInfo(run.runes[key]);
     const echo = runeOn(run.runes, key, 'echo');
     return rune ? [{ msg: `${rune.name} rune: ${rune.maze}${echo ? ` (${echo.echo - (run.casts[key] ?? 0)} to go)` : ''}. Battle: ${rune.battle}`, color: rune.text }] : [];
+  };
+  const petLine = (key: Spell): Line[] => {
+    const pet = key === 'tame' && run.spirit && spiritInfo(run.spirit);
+    return pet ? [{ msg: `${pet.name}: ${pet.maze}. Battle: ${pet.battle}`, color: pet.text }] : [];
   };
   return run.spells.map((k) => {
     const { key, rank } = k;
@@ -40,6 +45,8 @@ function spellRows(run: Run): Row[] {
         lines: [
           ...runeLine(key),
           ...runeLine(fusion.with),
+          ...petLine(key),
+          ...petLine(fusion.with),
           { msg: `Maze: ${fusedMaze(fusion, rank)}`, color: MAZE },
           { msg: `Battle: ${fusion.battle}`, color: BATTLE },
           { msg: `Counts as ${spellInfo(key).name} and ${spellInfo(fusion.with).name} for your pairs and trios`, color: GOLD_TEXT },
@@ -55,9 +62,10 @@ function spellRows(run: Run): Row[] {
       right: `Rank ${rank} · ${run.charges[key]}/${holdsUpTo(run, key)} charges`,
       lines: [
         ...runeLine(key),
+        ...petLine(key),
         { msg: `Maze: ${spellNow(key, rank)}`, color: MAZE },
-        { msg: `Battle: ${battleText(key, rank, false, bonus)}`, color: BATTLE },
-        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1, run.hero)}. Battle: ${battleText(key, rank + 1, false, bonus)}` : 'Highest rank', color: GOLD_TEXT },
+        { msg: `Battle: ${battleText(key, rank, false, bonus, run.spirit)}`, color: BATTLE },
+        { msg: rank < MAX_RANK ? `Rank ${rank + 1}: ${rankText(key, rank + 1, run.hero)}. Battle: ${battleText(key, rank + 1, false, bonus, run.spirit)}` : 'Highest rank', color: GOLD_TEXT },
       ],
     };
   });

@@ -12,6 +12,8 @@ import { cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTe
 import { openBuild } from '../build';
 import { openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
+import { needsSpirit, OWL_SIGHT, Spirit, spiritFrame, spiritInfo } from '../spirit';
+import { openSpirits } from '../spiritMenu';
 import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
 import { killer } from '../history';
@@ -52,7 +54,7 @@ import { Cause, countCastIn, countHit, FloorTally, Kind, newTally, startFloor } 
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
-import { blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
+import { possessedKey, blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 import { Found, heroInfo, roomFor } from '../heroes';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
@@ -139,10 +141,11 @@ const STORM_JUMPS = 5; // with Firestorm fused
 const ROLL_REACH = 14; // steps the fire rolls, with Backdraft fused
 const ROLL_CELL_MS = 60;
 const GUST_DAZE_MS = 1500; // what a Gust leaves alive reels this long
-const PET_REACH = 2; // steps within which what you tamed leaps at a monster, from itself or, if it's at your heels, from you
 const PET_HEEL = 3; // steps from you that still count as at your heels
 const PET_LEAP_MS = 150;
 const PET_IDLE_MS = 120; // between looks for a way to you
+const SPIRIT_ALPHA = 0.85;
+const SPIRIT_LOST = 12; // this many steps behind, your spirit pet appears beside you instead of walking
 const PACK = 3; // with Blood Bond fused
 const WILD: Kind[] = ['gargoyle', 'double', 'mage', 'treasure', 'ratKing']; // can't be tamed, and neither can champions
 const SNARE_TIMES = 2; // how much longer the brambles hold it, with Ensnare
@@ -260,7 +263,9 @@ const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
 // A lost hero: waiting in a dead end, or on the way out behind you.
 type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; shell: number; hid: boolean; away: number; there: boolean }; // `shell` and `hid` only for one with a shell: ms left in it, and whether he's used it. `wait`, `away` and `there` only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
-// A monster you tamed. It's out of `enemies` from then on, so nothing takes it for one.
+// Your spirit pet at your heels, while it isn't in a monster. Only a picture: nothing meets it.
+type Beast = { img: Phaser.GameObjects.Image; x: number; y: number; busy: boolean; wait: number };
+// A monster your spirit pet is in. It's out of `enemies` from then on, so nothing takes it for one.
 type Peril = 'burn' | 'spikes' | 'vent'; // what can kill a monster a spell moves
 type Pet = {
   img: Phaser.GameObjects.Image;
@@ -749,7 +754,11 @@ export class MazeScene extends Phaser.Scene {
   private sightText!: Phaser.GameObjects.Text;
   private closePage?: () => void; // set while "Your build" or "How to play" is open over the pause menu
   private emberGlides = 0; // glides still to leave fire
-  private pets: Pet[] = []; // what you've tamed, nearest your heels first
+  private pets: Pet[] = []; // the monsters your spirit pet is in, nearest your heels first
+  private spirit: Spirit | null = null; // which pet you picked
+  private beast: Beast | null = null; // null without the spell
+  private diving = false; // it's on its way into a monster
+  private owlLit = new Set<string>(); // what the Owl shows you from inside a monster: like torchlight, you see it but it isn't in sight
   private fires = new Map<string, { img: Phaser.GameObjects.Image; left: number }>(); // left: swipes it still burns
   private thorns = new Map<string, Phaser.GameObjects.Image>();
   private webs = new Map<string, Phaser.GameObjects.Image>(); // hidden until you've had each one in sight
@@ -880,6 +889,7 @@ export class MazeScene extends Phaser.Scene {
     this.runesBought = data.runesBought ?? 0;
     this.closeSmith = undefined;
     this.carved = { ...data.runes };
+    this.spirit = data.spirit ?? null;
     this.casts = { ...data.casts };
     this.castHere = new Map();
     this.shelterUntil = 0;
@@ -931,6 +941,9 @@ export class MazeScene extends Phaser.Scene {
     this.trueSight = this.strings = 0;
     this.decoy = null;
     this.pets = [];
+    this.beast = null;
+    this.diving = false;
+    this.owlLit = new Set();
     this.mark = null;
     this.recalling = false;
     this.blowing = null;
@@ -1026,6 +1039,7 @@ export class MazeScene extends Phaser.Scene {
       well: this.well,
       potion: this.potion,
       runes: { ...this.carved },
+      spirit: this.spirit,
       casts: { ...this.casts },
       smith: { ...this.smithSpot },
       runesBought: this.runesBought,
@@ -1216,7 +1230,7 @@ export class MazeScene extends Phaser.Scene {
       this.arrivals.push({ msg: 'The curse is lifted!', color: '#7ff0bf' });
     }
     if (this.picks + this.slotPicks > 0) this.openCards();
-    else this.announce();
+    else this.pickSpirit(() => this.announce());
     if (askedOutcast !== null && this.outcast) this.time.delayedCall(700, () => this.openBet()); // that clock stops while cards or messages are open
 
     this.input.on('pointerdown', () => (this.early = !this.meeting?.lit));
@@ -1359,6 +1373,7 @@ export class MazeScene extends Phaser.Scene {
     this.tickBrimstone(delta);
     if (this.done) return;
     this.tickPets(time, delta);
+    this.tickBeast(time, delta);
     if (this.done) return;
     this.tickFriend(time, delta);
     if (this.paused) return;
@@ -1672,7 +1687,7 @@ export class MazeScene extends Phaser.Scene {
     const vision = this.vision();
     const dist = this.look(cx, cy);
     if (this.is('lantern')) this.traderSeen = this.smithSeen = this.twinsSeen = this.vaultSeen = this.chestSeen = this.outcastSeen = true;
-    const clear = (key: string) => dist.has(key) || this.flared.has(key); // Flare shows you people and the exit too, which no torch lights
+    const clear = (key: string) => dist.has(key) || this.flared.has(key) || this.owlLit.has(key); // Flare shows you people and the exit too, which no torch lights
     const near = this.is('dark') ? this.walkDistances(cx, cy, Math.max(DARK_MEMORY, vision)) : null; // all you remember in the dark
     const c = this.cell;
     const g = this.puffs.clear();
@@ -1681,9 +1696,10 @@ export class MazeScene extends Phaser.Scene {
         const d = dist.get(`${x},${y}`);
         if (d !== undefined) this.explored[y][x] = true;
         else if (near && !near.has(`${x},${y}`)) this.explored[y][x] = false;
+        if (this.owlLit.has(`${x},${y}`)) this.explored[y][x] = true;
         const smoky = this.smoke.has(`${x},${y}`);
         // Smoke hides even the cells you've mapped; where you can see into it, it's a haze (thinner by torchlight).
-        const lit = this.torchlit.get(`${x},${y}`); // a violet torch shows you a cell without it being in your sight
+        const lit = this.torchlit.get(`${x},${y}`) ?? (this.owlLit.has(`${x},${y}`) ? 0 : undefined); // a violet torch shows you a cell without it being in your sight
         const mine = smoky ? (d === undefined ? 1 : this.torchLeft > 0 ? 0.25 : 0.4) : d === undefined ? (this.explored[y][x] ? FOG_EXPLORED : 1) : d === vision ? FOG_EDGE : 0;
         const alpha = smoky || lit === undefined ? mine : Math.min(mine, lit === TORCH_REACH ? FOG_EDGE : 0);
         this.fog.set(x, y, alpha, smoky);
@@ -1698,10 +1714,10 @@ export class MazeScene extends Phaser.Scene {
     }
     this.sight = dist;
     for (const e of this.enemies) this.showEnemy(e);
-    for (const [key, t] of this.torches) t.setVisible(dist.has(key) || this.torchlit.has(key));
-    for (const [key, w] of this.webs) if (dist.has(key) || this.torchlit.has(key)) w.setVisible(true);
+    for (const [key, t] of this.torches) t.setVisible(dist.has(key) || this.shownAt(key));
+    for (const [key, w] of this.webs) if (dist.has(key) || this.shownAt(key)) w.setVisible(true);
     for (const [key, o] of this.orbs) {
-      const near = dist.has(key) || this.torchlit.has(key);
+      const near = dist.has(key) || this.shownAt(key);
       o.setVisible(near || this.orbsMarked).setDepth(this.orbsMarked && !near ? DEPTH_FX : 0);
       if (this.orbsMarked) o.setAlpha(near ? 1 : 0.6);
     }
@@ -2226,7 +2242,12 @@ export class MazeScene extends Phaser.Scene {
 
   // A violet torch shows it to you, or a lantern night. That's all it does: for spells, cards, sounds and runs it isn't in sight.
   private inTorchlight(e: Enemy) {
-    return !e.hidden && (this.torchlit.has(`${e.x},${e.y}`) || (e.stepping && this.torchlit.has(`${e.fx},${e.fy}`)));
+    return !e.hidden && (this.shownAt(`${e.x},${e.y}`) || (e.stepping && this.shownAt(`${e.fx},${e.fy}`)));
+  }
+
+  // By a torch, or by the Owl.
+  private shownAt(key: string) {
+    return this.torchlit.has(key) || this.owlLit.has(key);
   }
 
   // Looters (and wandering skeletons) get a little quicker each level.
@@ -4360,7 +4381,7 @@ export class MazeScene extends Phaser.Scene {
     const c = this.carry();
     const had = combosIn(this.spells);
     applyCard(c, card, replace);
-    ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards, boons: this.boons, well: this.well, hearts: this.hearts, gold: this.gold, runes: this.carved, casts: this.casts } = c);
+    ({ spells: this.spells, charges: this.charges, picks: this.picks, slotPicks: this.slotPicks, cards: this.cards, boons: this.boons, well: this.well, hearts: this.hearts, gold: this.gold, runes: this.carved, casts: this.casts, spirit: this.spirit } = c);
     if (card?.kind === 'boon') {
       // One that's already burning gets the longer wick too.
       if (card.boon === 'wick' && this.torchLeft > 0) {
@@ -4383,7 +4404,26 @@ export class MazeScene extends Phaser.Scene {
     }
     this.choosing = false;
     this.setFrozen(false);
-    this.announce();
+    this.pickSpirit(() => this.announce());
+  }
+
+  // Asks which pet comes with Possess, if you've just learned it. Saved at once; the rest of the floor so far isn't.
+  private pickSpirit(then?: () => void) {
+    if (!needsSpirit({ spells: this.spells, spirit: this.spirit })) {
+      then?.();
+      return;
+    }
+    this.choosing = true;
+    this.setFrozen(true);
+    openSpirits(this, DEPTH_MENU, (key) => {
+      this.spirit = this.saved.spirit = key;
+      this.save();
+      this.choosing = false;
+      this.setFrozen(false);
+      this.fitBeast();
+      this.floatText(this.player.x, this.player.y - this.cell * 0.4, `${spiritInfo(key).name}!`, spiritInfo(key).text);
+      then?.();
+    });
   }
 
   // After a fusion. It goes into the save by itself, since the rest of the floor so far mustn't. Level-ups wait for the next floor, as usual.
@@ -4401,6 +4441,7 @@ export class MazeScene extends Phaser.Scene {
     this.setFrozen(false);
     const gained = combosIn(this.spells).find((p) => !had.includes(p));
     if (gained) this.flashHint(`New ${gained.spells.length > 2 ? 'trio' : 'pair'}: ${gained.name}! Pause to see what it does`, gained.text);
+    this.pickSpirit();
   }
 
   private rank(s: Spell) {
@@ -4997,6 +5038,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.trader.visible) under(this.trader.x, this.trader.y, 0.7, 0.45 * this.trader.alpha);
     if (this.smith?.visible) under(this.smith.x, this.smith.y, 0.7, 0.45 * this.smith.alpha);
     if (this.friend?.img.visible) under(this.friend.img.x, this.friend.img.y, 0.6, 0.45 * this.friend.img.alpha);
+    if (this.beast?.img.visible) under(this.beast.img.x, this.beast.img.y, 0.5, 0.25 * this.beast.img.alpha);
     if (this.twins?.visible) under(this.twins.x, this.twins.y, 0.7, 0.45 * this.twins.alpha);
     if (this.vault?.visible) under(this.vault.x, this.vault.y - this.cell * 0.08, 0.8, 0.45 * this.vault.alpha);
     if (this.chest?.visible) under(this.chest.x, this.chest.y - this.cell * 0.08, 0.75, 0.45 * this.chest.alpha);
@@ -5353,6 +5395,7 @@ export class MazeScene extends Phaser.Scene {
   private buildSpellButtons() {
     for (const ui of this.spellUi.values()) ui.box.destroy();
     this.spellUi.clear();
+    this.fitBeast();
     const slot = 720 / Math.max(4, this.spells.length);
     const w = slot - 10;
     const h = 116;
@@ -6364,10 +6407,11 @@ export class MazeScene extends Phaser.Scene {
             return;
           }
           [p.x, p.y] = [x, y];
+          this.lightOwl();
           for (const e of here(x, y)) {
             const at = { x: e.img.x, y: e.img.y };
             play('pounce');
-            this.fell(e, 'gust');
+            this.petFells(e, 'gust');
             if (e.dead && p.bond) {
               p.bond = false;
               this.bondHeal(at);
@@ -7158,32 +7202,37 @@ export class MazeScene extends Phaser.Scene {
     const room = (bound ? PACK : 1) - this.pets.length;
     const look = this.lookOf('tame');
     if (room <= 0) {
-      this.flashHint(bound ? 'Your pack is still with you' : 'Your pet is still with you', look.text);
+      this.flashHint(`Your ${this.pet().name} is still in ${bound ? 'all of them' : 'a monster'}`, look.text);
       return;
     }
     const line = this.inReach(d);
     const targets = line.filter((e) => this.tameable(e)).slice(0, room);
     if (!targets.length) {
-      this.flashHint(line.length ? 'That one can\'t be tamed' : this.strings > 0 ? 'Nothing stands in that line' : 'No enemy in sight that way', look.text);
+      this.flashHint(line.length ? 'That one can\'t be taken over' : this.strings > 0 ? 'Nothing stands in that line' : 'No enemy in sight that way', look.text);
       return;
     }
     this.spend('tame');
     this.moving = true;
+    this.diving = true;
     let left = targets.length;
     targets.forEach((e, i) => {
-      e.banished = true; // held in place until the heart gets there
+      e.banished = true; // held in place until your pet gets there
       for (const t of this.tweens.getTweensOf(e.img)) t.pause();
-      const heart = this.add.text(this.player.x, this.player.y, '♥', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.6)}px`, color: look.text, stroke: '#14101f', strokeThickness: 5 }).setOrigin(0.5).setDepth(DEPTH_FX);
+      // It leaps from wherever it is, or out of you if that's far off.
+      const from = this.beast?.img.visible && this.beast.img.alpha > 0.5 ? this.beast.img : this.player;
+      const dive = this.add.image(from.x, from.y, spiritFrame(this.pet().key, 0, 'leap')).setScale(this.spriteScale()).setAlpha(SPIRIT_ALPHA).setDepth(DEPTH_FX).setFlipX(e.img.x < from.x);
       this.tweens.add({
-        targets: heart,
+        targets: dive,
         x: e.img.x,
         y: e.img.y,
-        duration: 120 + (Math.hypot(e.img.x - heart.x, e.img.y - heart.y) / this.cell) * 35,
+        scale: this.spriteScale() * 0.7,
+        ease: 'Quad.easeIn',
+        duration: 140 + (Math.hypot(e.img.x - this.player.x, e.img.y - this.player.y) / this.cell) * 35,
         delay: i * 60,
         onComplete: () => {
-          heart.destroy();
+          dive.destroy();
           if (!e.dead && !this.done) this.tame(e, bound ? 1 : this.power('tame'), paired(this.spells, 'bloodBond'));
-          if (--left === 0) this.moving = false;
+          if (--left === 0) this.moving = this.diving = false;
         },
       });
     });
@@ -7193,7 +7242,7 @@ export class MazeScene extends Phaser.Scene {
     return !WILD.includes(e.kind) && !e.champ && !e.half && e.rising <= 0;
   }
 
-  // From monster to pet: it leaves `enemies`, with nothing of what it was up to.
+  // Your spirit pet is in it now: it leaves `enemies`, with nothing of what it was up to.
   private tame(e: Enemy, kills: number, bond: boolean) {
     const { img } = e;
     e.dead = true; // for whatever still holds on to it
@@ -7204,15 +7253,16 @@ export class MazeScene extends Phaser.Scene {
     this.giveBack(e);
     this.tweens.killTweensOf(img);
     const s = img.scaleX;
-    img.setTexture(e.kind).setScale(s).setAngle(0).setAlpha(1).clearTint();
+    img.setTexture(possessedKey(this, e.kind, this.pet().key, this.pet().color)).setScale(s).setAngle(0).setAlpha(1).clearTint();
     this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const look = this.lookOf('tame');
+    const look = this.pet();
     const ring = this.add.ellipse(img.x, img.y, this.cell * 0.8, this.cell * 0.32, look.color, 0.35).setStrokeStyle(3, look.color);
     const marks = this.add.text(img.x, img.y, '', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.28)}px`, color: look.text, stroke: '#14101f', strokeThickness: 4 }).setOrigin(1, 0.5);
     const p: Pet = { img, ring, marks, x: e.x, y: e.y, busy: true, wait: 0, kills, bond };
     this.pets.push(p);
     this.burst(img.x, img.y, [look.color, 0xffe9dc], 12);
     this.dressPet(p);
+    this.lightOwl();
     const c = this.cellCenter(e.x, e.y);
     this.tweens.add({ targets: img, x: c.x, y: c.y, duration: 120, onComplete: () => (p.busy = false) });
   }
@@ -7248,6 +7298,7 @@ export class MazeScene extends Phaser.Scene {
       if (x !== p.x) p.img.setFlipX(x < p.x);
       [p.x, p.y] = [x, y];
       p.busy = true;
+      this.lightOwl();
       const c = this.cellCenter(x, y);
       this.tweens.add({ targets: p.img, x: c.x, y: c.y, duration: path.length > PET_HEEL ? FRIEND_HURRY_MS : FRIEND_STEP_MS, onComplete: () => (p.busy = false) });
     });
@@ -7256,12 +7307,13 @@ export class MazeScene extends Phaser.Scene {
   // The nearest monster it would leap at. Not at stone, one that's reeling already but wouldn't die of it, or one that can't be hit now.
   private preyOf(p: Pet) {
     const near = this.walkDistances(p.x, p.y, PET_HEEL);
-    const heels = near.has(`${this.px},${this.py}`) ? this.walkDistances(this.px, this.py, PET_REACH) : null;
+    const { reach, key: who } = this.pet();
+    const heels = near.has(`${this.px},${this.py}`) ? this.walkDistances(this.px, this.py, reach) : null;
     const far = (e: Enemy) => {
       const d = near.get(`${e.x},${e.y}`) ?? Infinity;
-      return d <= PET_REACH ? d : heels?.has(`${e.x},${e.y}`) ? PET_REACH + 1 : Infinity;
+      return d <= reach ? d : heels?.has(`${e.x},${e.y}`) ? reach + 1 : Infinity;
     };
-    const can = (e: Enemy) => !e.dead && !e.banished && !e.prey && !e.hidden && e.rising <= 0 && e.kind !== 'gargoyle' && e.kind !== 'treasure' && this.time.now >= e.spared && !(e.kind === 'ogre' && e.stunned > 0 && e.frozen <= 0);
+    const can = (e: Enemy) => !e.dead && !e.banished && !e.prey && !e.hidden && e.rising <= 0 && e.kind !== 'gargoyle' && e.kind !== 'treasure' && this.time.now >= e.spared && !(e.kind === 'ogre' && who !== 'wolf' && e.stunned > 0 && e.frozen <= 0);
     return this.enemies.filter((e) => can(e) && far(e) < Infinity).sort((a, b) => far(a) - far(b))[0];
   }
 
@@ -7272,6 +7324,10 @@ export class MazeScene extends Phaser.Scene {
     for (const t of this.tweens.getTweensOf(e.img)) t.pause();
     if (e.img.x !== p.img.x) p.img.setFlipX(e.img.x < p.img.x);
     play('pounce');
+    // Your pet shows for a moment, leaping ahead of the monster it's in.
+    const ghost = this.add.image(p.img.x, p.img.y, spiritFrame(this.pet().key, 0, 'leap')).setScale(this.spriteScale() * 1.15).setAlpha(SPIRIT_ALPHA).setDepth(DEPTH_FX).setFlipX(p.img.flipX);
+    this.tweens.add({ targets: ghost, x: e.img.x, y: e.img.y, duration: PET_LEAP_MS * 0.8, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: ghost, alpha: 0, scale: this.spriteScale() * 1.6, delay: PET_LEAP_MS * 0.8, duration: 200, onComplete: () => ghost.destroy() });
     this.tweens.add({
       targets: p.img,
       x: e.img.x,
@@ -7284,9 +7340,10 @@ export class MazeScene extends Phaser.Scene {
         e.prey = false;
         if (this.done) return;
         [p.x, p.y] = [e.x, e.y];
+        this.lightOwl();
         if (e.dead) return; // something else got it first
         const at = { x: e.img.x, y: e.img.y };
-        this.fell(e, 'tame');
+        this.petFells(e, 'tame');
         if (!e.dead && e.frozen <= 0) for (const t of this.tweens.getTweensOf(e.img)) t.resume();
         p.kills--;
         if (e.dead && p.bond) {
@@ -7353,8 +7410,81 @@ export class MazeScene extends Phaser.Scene {
     p.ring.destroy();
     p.marks.destroy();
     this.tweens.killTweensOf(p.img);
-    this.floatText(p.img.x, p.img.y, '♥', this.lookOf('tame').text);
-    this.tweens.add({ targets: p.img, alpha: 0, y: p.img.y - this.cell * 0.25, duration: 500, delay: 250, ease: 'Sine.easeIn', onComplete: () => p.img.destroy() });
+    this.burst(p.img.x, p.img.y, [this.pet().color, 0xffffff], 12);
+    this.tweens.add({ targets: p.img, alpha: 0, angle: p.img.flipX ? -90 : 90, duration: 380, delay: 60, ease: 'Quad.easeIn', onComplete: () => p.img.destroy() });
+    if (!this.pets.length) this.release(p);
+    this.lightOwl();
+  }
+
+  // ---- Your spirit pet (src/spirit.ts) ----
+
+  /** The one you picked. Only a floor opened by hand in testing can have the spell and no pet. */
+  private pet() {
+    return spiritInfo(this.spirit ?? 'wolf');
+  }
+
+  // Puts it at your heels while you hold the spell, and takes it away when you don't.
+  private fitBeast() {
+    const wanted = !!this.spirit && !!knownOf(this.spells, 'tame');
+    if (wanted === !!this.beast) return;
+    if (this.beast) {
+      this.burst(this.beast.img.x, this.beast.img.y, [0xffffff], 8);
+      this.beast.img.destroy();
+      this.beast = null;
+      return;
+    }
+    const img = this.add.image(this.player.x, this.player.y, this.spirit!).setScale(this.spriteScale() * 0.9).setAlpha(0);
+    this.beast = { img, x: this.px, y: this.py, busy: false, wait: 0 };
+  }
+
+  // It jumps out of a monster that's done, and runs back to you.
+  private release(from: Pet) {
+    const b = this.beast;
+    if (!b) return;
+    this.tweens.killTweensOf(b.img);
+    [b.x, b.y] = [from.x, from.y];
+    b.img.setPosition(from.img.x, from.img.y);
+    b.busy = false;
+    b.wait = 160;
+  }
+
+  private tickBeast(time: number, delta: number) {
+    const b = this.beast;
+    if (!b) return;
+    const out = !this.diving && !this.pets.length;
+    b.img.setVisible(out);
+    if (!out) return;
+    const near = this.sight.has(`${b.x},${b.y}`);
+    b.img.setTexture(spiritFrame(this.pet().key, time, b.busy ? 'run' : 'stand')).setAlpha(near ? SPIRIT_ALPHA : 0.5).setDepth(near ? DEPTH_ENEMY - 0.06 : DEPTH_FX);
+    this.stand(b.img, b.busy ? 0.6 : this.pet().key === 'owl' ? 1.5 + Math.sin(time / 260) : 0);
+    b.wait -= delta;
+    if (b.busy || b.wait > 0) return;
+    const path = this.walkToYou(b.x, b.y);
+    if (path.length <= (this.friend?.following ? 2 : 1)) {
+      b.wait = PET_IDLE_MS;
+      return;
+    }
+    if (path.length > SPIRIT_LOST) path.splice(0, path.length - 2); // it turns up beside you
+    const [x, y] = path[0];
+    const c = this.cellCenter(x, y);
+    if (Math.abs(b.img.x - c.x) > 1) b.img.setFlipX(c.x < b.img.x);
+    if (Math.abs(x - b.x) + Math.abs(y - b.y) > 1) b.img.setPosition(c.x, c.y);
+    [b.x, b.y] = [x, y];
+    b.busy = true;
+    this.tweens.add({ targets: b.img, x: c.x, y: c.y, duration: path.length > PET_HEEL ? FRIEND_HURRY_MS : FRIEND_STEP_MS, onComplete: () => (b.busy = false) });
+  }
+
+  // What a monster your pet is in does to another: with the Wolf in it, even an ogre dies.
+  private petFells(e: Enemy, by: Spell) {
+    if (this.pet().key === 'wolf') this.killEnemy(e, null, by);
+    else this.fell(e, by);
+  }
+
+  // With the Owl, you see all around the monster it's in.
+  private lightOwl() {
+    if (this.pet().key !== 'owl' || (!this.pets.length && !this.owlLit.size)) return;
+    this.owlLit = new Set(this.pets.filter((p) => p.kills > 0).flatMap((p) => [...this.walkDistances(p.x, p.y, OWL_SIGHT).keys()]));
+    this.updateFog(this.px, this.py);
   }
 
   // Everything in sight but looters (which already wander) forgets you and wanders like one, so gliding into it is safe.
@@ -8407,13 +8537,13 @@ export class MazeScene extends Phaser.Scene {
       onGift: (gift) => {
         const c = this.carry();
         for (const run of [c, this.saved]) takeGift(run, gift);
-        ({ spells: this.spells, charges: this.charges, runes: this.carved, casts: this.casts, well: this.well, twins: this.twinsSpot } = c);
+        ({ spells: this.spells, charges: this.charges, runes: this.carved, casts: this.casts, well: this.well, twins: this.twinsSpot, spirit: this.spirit } = c);
         this.save();
         if (gift.replace) this.forgetCasts([gift.replace]);
         this.buildSpellButtons();
       },
       startHearts: () => this.saved.hearts,
-      onDone: (pair) => pair && this.fusedHere(pair),
+      onDone: (pair) => (pair ? this.fusedHere(pair) : this.pickSpirit()),
     };
     this.scene.launch('TwinsScene', visit);
     this.scene.pause();
