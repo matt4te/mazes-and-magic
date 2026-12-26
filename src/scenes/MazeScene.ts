@@ -47,7 +47,7 @@ import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { Food, isFood, refillHearts } from '../refill';
-import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, marksAll, maxHearts, Perks } from '../upgrades';
+import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, marksAll, maxHearts, Perks, UPGRADES } from '../upgrades';
 import { Card, Charges, ComboKey, comboInfo, combosIn, Known, knownOf, MAX_RANK, NO_CHARGES, paired, pairInfo, PairKey, Spell, spellInfo, START_SPELLS, trioed, trioInfo, TrioKey, XP_FLOOR, xpNeeded } from '../spells';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { forkFor, ForkSpot, splitStairs } from '../fork';
@@ -691,6 +691,7 @@ export class MazeScene extends Phaser.Scene {
   private shopTabs?: Phaser.GameObjects.Container; // none until he has specials
   private shopLeave!: Phaser.GameObjects.Text; // the label on the Leave button
   private shopRows = new Map<Ware, { row: Phaser.GameObjects.Container; desc: Phaser.GameObjects.Text; price: Phaser.GameObjects.Text; usual: Phaser.GameObjects.Text; buy: Phaser.GameObjects.Container; use?: Phaser.GameObjects.Container }>();
+  private lockedCard?: Phaser.GameObjects.Container; // the level-up card's row, dimmed, until you have Rare goods
   private shopSpells: Phaser.GameObjects.Container | null = null; // choosing the spell for an orb used in the shop
   private ox = 0;
   private oy = 0;
@@ -860,6 +861,7 @@ export class MazeScene extends Phaser.Scene {
     this.bootsIcon = undefined;
     this.shopOpen = false;
     this.shopRows = new Map();
+    this.lockedCard = undefined;
     this.shopSpells = null;
     this.charges = { ...NO_CHARGES, ...data.charges };
     this.spells = (data.spells ?? START_SPELLS).map((k) => ({ ...k }));
@@ -7981,8 +7983,8 @@ export class MazeScene extends Phaser.Scene {
     this.shopMsg = this.add.text(360, tabbed ? 351 : 380, '', { fontFamily: READ_FONT, fontSize: '28px', color: '#e9d8ff' }).setOrigin(0.5);
     const wares = this.wares();
     const goods = wares.filter((it) => !isSpecial(it.key));
-    const gap = tabbed || goods.length > 3 ? 136 : 164;
-    const top = tabbed ? 508 : goods.length > 3 ? 482 : 500;
+    const gap = 136; // room for four: the level-up card's row is there even without Rare goods
+    const top = tabbed ? 508 : 482;
     const rows = wares.map((it) => {
       const special = isSpecial(it.key);
       const i = special ? wares.indexOf(it) - goods.length : goods.indexOf(it);
@@ -8002,11 +8004,26 @@ export class MazeScene extends Phaser.Scene {
       this.shopRows.set(it.key, { row, desc, price, usual, buy, use });
       return row;
     });
+    if (!this.perks.trade) rows.push((this.lockedCard = this.lockedCardRow(top + goods.length * gap, gap - 20)));
     if (tabbed) this.shopTabs = this.add.container(0, 0, [this.makeButton(211, 410, 286, 64, 'Goods', 27, () => this.showTab('goods')), this.makeButton(509, 410, 286, 64, 'Specials', 27, () => this.showTab('specials'))]);
     const leave = this.makeButton(360, tabbed ? 1040 : 1020, 420, 100, 'Leave', 38, () => (this.shopSpells ? this.leaveShopSpells('"Changed your mind?"', '#e9d8ff') : this.closeShop()));
     this.shopLeave = leave.getAt(1) as Phaser.GameObjects.Text;
     this.shopMenu = this.add.container(0, 0, [shade, panel, face, title, coin, this.shopGold, this.shopMsg, ...(this.shopTabs ? [this.shopTabs] : []), ...rows, leave]).setDepth(DEPTH_MENU).setVisible(false);
     this.showRows();
+  }
+
+  // Where the level-up card would be, so you know there is one. It isn't one of the wares: tapping it only says how to get it.
+  private lockedCardRow(y: number, h: number) {
+    const { name, costs } = UPGRADES.find((u) => u.key === 'trade')!;
+    const bg = frame(this, 0, 0, 588, h, DULL, PANEL).press();
+    bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.isTap(p)) this.refreshShop(`Buy ${name} with shards between runs`, SCROLL.text);
+    });
+    const icon = this.add.image(-244, 0, SCROLL.key).setScale(4.5);
+    const title = this.add.text(-196, -34, SCROLL.name, { fontFamily: READ_FONT, fontSize: '30px', color: SCROLL.text, fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const needs = this.add.text(-196, 0, `Needs the ${name} upgrade`, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
+    const how = this.add.text(-196, 35, `${costs[0]} shards, from your next run`, { fontFamily: READ_FONT, fontSize: '24px', color: '#cbb8e8' }).setOrigin(0, 0.5);
+    return this.add.container(360, y, [bg, icon, title, needs, how]).setAlpha(0.6);
   }
 
   private showTab(tab: 'goods' | 'specials') {
@@ -8019,6 +8036,7 @@ export class MazeScene extends Phaser.Scene {
   // The wares of the open tab.
   private showRows() {
     for (const [key, { row }] of this.shopRows) row.setVisible(isSpecial(key) === (this.shopTab === 'specials'));
+    this.lockedCard?.setVisible(this.shopTab === 'goods');
     this.shopTabs?.setVisible(true);
     this.shopTabs?.list.forEach((c, i) => {
       const [bg, text] = (c as Phaser.GameObjects.Container).list as [Frame, Phaser.GameObjects.Text];
@@ -8041,7 +8059,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done) return;
     this.shopOpen = true;
     this.setFrozen(true);
-    noteSeen(...this.wares().flatMap(({ key }) => (key === 'scroll' || isSpecial(key) ? [`ware:${key}` as const] : [])));
+    noteSeen('ware:scroll', ...this.wares().flatMap(({ key }) => (isSpecial(key) ? [`ware:${key}` as const] : [])));
     this.refreshShop(greeting, '#e9d8ff');
     this.shopMenu.setVisible(true);
   }
@@ -8463,6 +8481,7 @@ export class MazeScene extends Phaser.Scene {
     }
     if (!this.afford(this.wares().find((i) => i.key === 'orb')!.price)) return;
     for (const { row } of this.shopRows.values()) row.setVisible(false);
+    this.lockedCard?.setVisible(false);
     this.shopTabs?.setVisible(false);
     this.shopLeave.setText('Back');
     this.refreshShop('Which spell gets the charge?', '#d9a6ff');
