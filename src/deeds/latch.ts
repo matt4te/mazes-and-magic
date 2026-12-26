@@ -8,7 +8,12 @@ export const latch: DeedInfo = {
   name: 'Latch',
   color: 0x8a5cc2,
   text: '#c4a8ff',
-  line: '"Most who open me lose a hand.\nYou, I like. Go on, reach in."',
+  line: [
+    '"Most who open me lose a hand.\nRelax. You, I like."',
+    '"Latch. The wizard needed a box\nto lock the dawn in,\nand he tried me first.\nIt was warm. I bit him."',
+    '"So he stuffed me with curses\nand left me here as bait.\nMost who take one never\nwalk it off. You keep doing it."',
+    '"Take me along. I owe him a bite.\nBut you opened a chest,\nso go on, reach in."',
+  ],
   perk: 'Takes both prizes from a cursed chest. The curse still comes along.',
   near: 'rattle',
   // The wood, bands and lock of chestShut (src/sprites.ts), so that he's the same chest once he's up.
