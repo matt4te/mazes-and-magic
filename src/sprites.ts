@@ -8,7 +8,7 @@ import { Hero, HEROES } from './heroes';
 // `finish` is what makeSpriteTextures() adds: 'full' (the default) is a dark outline plus light from above,
 // 'outline' is the outline alone, and 'none' is for art that draws its own edge, or sits in the floor or a wall.
 // `blink` maps eye characters to the colour of a shut lid, and makes a second texture named by blinkKey().
-type SpriteDef = { rows: string[]; palette: Record<string, string>; finish?: 'full' | 'outline' | 'none'; blink?: Record<string, string> };
+export type SpriteDef = { rows: string[]; palette: Record<string, string>; finish?: 'full' | 'outline' | 'none'; blink?: Record<string, string> };
 
 const SKIN = '#f2c29b';
 const EYE = '#2a1d14';
@@ -4083,177 +4083,26 @@ function paintSprite(ctx: CanvasRenderingContext2D, def: SpriteDef, palette: Rec
   }
 }
 
-/** How Moose looks as he plays on the title screen (src/heroShow.ts), in his own colours. Each is a texture named after his look: mooseCrouch, or mooseStarCrouch in starlight. */
-const MOOSE_POSES = {
-  Crouch: [
-    '.DDD............',
-    'DDTdd...........',
-    'DdTddd..........',
-    'dTdddd..........',
-    'DdTddd..HH......',
-    'DddTdd...Hhh....',
-    '.DdTdt....Hhh...',
-    '..dTtt..d.Hhh.d.',
-    '..tTdtdttdYyydt.',
-    '.tTtdtdtHHHhhhh.',
-    '.tTdtrRrTdLlldt.',
-    '.dTtrRrrTddLddt.',
-    '.ddtrrRrTdLdldt.',
-    '.tddtrrrkeTttek.',
-    '.tdd..ttLccnccl.',
-    '.ddd..dd.cc..cc.',
-  ],
-  Creep: [
-    '................',
-    '...DDDD.........',
-    '..DDTddd........',
-    '..DdTddd........',
-    '.DdTddd.HH......',
-    '.DddTdd..Hhh....',
-    '.DdTdt....Hhh...',
-    '..dTtt..d.Hhh.d.',
-    '.tTtdtdttdYyydt.',
-    '.tTtdtdtHHHhhhh.',
-    '.tdTtrRrTdLlldt.',
-    '.tdTrRrrTddLddt.',
-    '.tddrrRrTdLdldt.',
-    '..tddrrrkeTttek.',
-    '..tdd.ttLccnccl.',
-    '.ddd...dd..cccc.',
-  ],
-  Leap: [
-    '........HH......',
-    '.........Hhh....',
-    '..........Hhh...',
-    'DDD.....d.Hhh.d.',
-    'DTdDd...tdYyydt.',
-    'dTdddd..HHHhhhh.',
-    'DdTdddttTdLlldt.',
-    '.DddTtdtTddLddt.',
-    '...tTdrRTdLdldt.',
-    '..tTtrRrkeTttek.',
-    '.tTdrRrrLccnccl.',
-    'tTd.rrrGGccccccT',
-    'dd..rr..TtccTtcc',
-    'd.......dTt.dcc.',
-    '.........ccc....',
-    '................',
-  ],
-  Roll: [
-    '................',
-    '.....dtTtd..HH..',
-    '...dTtdtTdtdHhh.',
-    '..dTtdTtdTtYyHh.',
-    '..tdTtdtTdHHhhh.',
-    '.dTtdrrTdLldtHh.',
-    '.tTdrRrkeTtek...',
-    '.dtTrRrLcncclT..',
-    '.tdTrRrGccccTtc.',
-    '.dTdrrrGcccdTcc.',
-    '.tTtdrGcccTtcc..',
-    '..dTtdTcccTtc...',
-    '..DdTtdTtccd....',
-    '...DDdTtTtcc....',
-    '.....DDDdd......',
-    '................',
-  ],
-  Flop: [
-    '................',
-    '................',
-    '................',
-    '................',
-    '................',
-    '..cc..cc..cc.cc.',
-    '..tt..tt..tt.tt.',
-    '..dT..dT..dT.Td.',
-    '.tTcccccGcccccd.',
-    '.dTccccGGLcnccl.',
-    'DtTtdcrRrTkTtTk.',
-    'dTdtTdrRrTdLdld.',
-    'DdTdtTrrrtdYyydt',
-    '.DdTdtdtdHHHhhhh',
-    '..DDDdd.....HhhH',
-    '..............HH',
-  ],
-  Wash: [
-    '.DD.....HH......',
-    'DDdd.....Hhh....',
-    'DdTddd....Hhh...',
-    'dTdddd..d.Hhh.d.',
-    'DdTddd..tdYyydt.',
-    'DddTdd..HHHhhhh.',
-    '.DdTddd.TdLlldt.',
-    '.DddTdt.TddLddt.',
-    '..TdrRrrTdLdldt.',
-    '..rrRrrrkkTtkk..',
-    '.rrRrrrrLccncccc',
-    '.rRrrrrGccccnccc',
-    'rrRrrGGcccccdTt.',
-    '.dTtTTtd.dccTt..',
-    '.tTdtTTtdtt.....',
-    '.dddddcccdd.....',
-  ],
-  Rub: [
-    '.DD.....HH......',
-    'DDdd.....Hhh....',
-    'DdTddd....Hhh...',
-    'dTdddd..d.Hhh.d.',
-    'DdTddd..tdYyydt.',
-    'DddTdd..HHHhhhh.',
-    '.DdTddd.TdLldcc.',
-    '.DddTdt.TddLdccc',
-    '..TdrRrrTdLdlccT',
-    '..rrRrrrkkTttdTt',
-    '.rrRrrrrLccnccTt',
-    '.rRrrrrGccccccTt',
-    'rrRrrGGccccccdt.',
-    '.dTtTTtd.dcccd..',
-    '.tTdtTTtdtt.....',
-    '.dddddcccdd.....',
-  ],
-  Peek: [
-    '.DD.....HH......',
-    'DDdd.....Hhh....',
-    'DdTddd....Hhh...',
-    'dTdddd..d.Hhh.d.',
-    'DdTddd..tdYyydt.',
-    'DddTdd..HHHhhhh.',
-    '.DdTddd.TdLlldt.',
-    '.DddTdt.TddLddt.',
-    '..TdrRrrTdLdldt.',
-    '..rrRrrrkkTttek.',
-    '.rrRrrrrLccncccc',
-    '.rRrrrrGccccnccc',
-    'rrRrrGGcccccdTt.',
-    '.dTtTTtd.dccTt..',
-    '.tTdtTTtdtt.....',
-    '.dddddcccdd.....',
-  ],
-};
-export type MoosePose = keyof typeof MOOSE_POSES;
+/** Draws something as a texture, once. `star`: in starlight. */
+export function makeDrawing(scene: Phaser.Scene, key: string, def: SpriteDef, star = false) {
+  if (scene.textures.exists(key)) return;
+  const size = def.rows.length + SPRITE_PAD * 2; // square
+  const tex = scene.textures.createCanvas(key, size, size);
+  if (!tex) return;
+  paintSprite(tex.getContext(), def, star ? recolour(def.palette, starry) : def.palette, star ? STAR_EDGE : undefined);
+  tex.refresh();
+  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+}
+const recolour = (palette: Record<string, string>, by: (color: string) => string) => Object.fromEntries(Object.entries(palette).map(([k, c]) => [k, by(c)]));
 
 export function makeSpriteTextures(scene: Phaser.Scene) {
-  const make = (key: string, def: SpriteDef, palette: Record<string, string>, ink?: string) => {
-    if (scene.textures.exists(key)) return;
-    const size = def.rows.length + SPRITE_PAD * 2; // square
-    const tex = scene.textures.createCanvas(key, size, size);
-    if (!tex) return;
-    paintSprite(tex.getContext(), def, palette, ink);
-    tex.refresh();
-    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-  };
+  const make = (key: string, def: SpriteDef, palette = def.palette) => makeDrawing(scene, key, { ...def, palette });
   for (const h of [...HEROES, ...FRIENDS]) {
-    const recolour = (by: (color: string) => string) => Object.fromEntries(Object.entries(SPRITES[h].palette).map(([k, c]) => [k, by(c)]));
-    make(glassKey(h), SPRITES[h], recolour(glassy));
-    make(starKey(h), SPRITES[h], recolour(starry), STAR_EDGE);
-    if (h !== 'moose') continue;
-    for (const [pose, rows] of Object.entries(MOOSE_POSES)) {
-      make(h + pose, { ...SPRITES[h], rows }, SPRITES[h].palette);
-      make(starKey(h) + pose, { ...SPRITES[h], rows }, recolour(starry), STAR_EDGE);
-    }
+    make(glassKey(h), SPRITES[h], recolour(SPRITES[h].palette, glassy));
+    makeDrawing(scene, starKey(h), SPRITES[h], true);
   }
   for (const [key, def] of Object.entries(SPRITES)) {
-    make(key, def, def.palette);
+    make(key, def);
     if (!def.blink) continue;
     const shut = Object.fromEntries(Object.entries(def.blink).map(([eye, lid]) => [eye, def.palette[lid]]));
     make(blinkKey(key), def, { ...def.palette, ...shut });

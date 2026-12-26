@@ -8,6 +8,7 @@ export class Act {
   private things: Phaser.GameObjects.GameObject[] = [];
   private tweens: Phaser.Tweens.Tween[] = [];
   private timers: Phaser.Time.TimerEvent[] = [];
+  private frames: (() => void)[] = [];
 
   constructor(readonly scene: Phaser.Scene, private depth: number) {}
 
@@ -25,6 +26,12 @@ export class Act {
     const t = this.scene.tweens.add(config);
     this.tweens.push(t);
     return t;
+  }
+
+  /** On every frame, after everything has moved. */
+  each(go: () => void) {
+    this.frames.push(go);
+    this.scene.events.on(Phaser.Scenes.Events.POST_UPDATE, go);
   }
 
   /** A pool of light. The scene must have called makeLightTexture(). */
@@ -46,8 +53,10 @@ export class Act {
   halt() {
     for (const t of this.timers) t.remove();
     for (const t of this.tweens) t.remove();
+    for (const go of this.frames) this.scene.events.off(Phaser.Scenes.Events.POST_UPDATE, go);
     this.timers = [];
     this.tweens = [];
+    this.frames = [];
   }
 
   clear() {
