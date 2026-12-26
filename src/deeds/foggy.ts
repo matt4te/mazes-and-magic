@@ -9,7 +9,12 @@ export const foggy: DeedInfo = {
   name: 'Foggy',
   color: 0x8f9bb3,
   text: '#c3cde0',
-  line: '"That\'s one way to find a trap.\nLet me show you mine."',
+  line: [
+    '"That\'s one way to find a trap.\nI should know. I built it."',
+    '"Foggy. I used to break into places.\nThen a wizard paid me to make one\nnobody could break into.\nGood gold. I never asked what for."',
+    '"I went home and slept till morning.\nMorning never came."',
+    '"So I\'m taking my traps back.\nThey won\'t hurt me. You, they like.\nLet me go first."',
+  ],
   perk: 'Traps don\'t affect him.',
   note: 'Wall arrows and flame vents never hurt him. He walks right over raised spikes, and sees through smoke. Webs still catch him, and monsters still hurt him: so do their daggers and fireballs.',
   near: 'smoke',
