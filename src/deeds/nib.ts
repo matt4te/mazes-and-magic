@@ -11,7 +11,12 @@ export const nib: DeedInfo = {
   name: 'Nib',
   color: 0x2fa89a,
   text: '#7fe3d2',
-  line: '"You again? I\'m done running.\nMy cousins can have the sack."',
+  line: [
+    '"You again? Stop. Stop!\nI can\'t run another step."',
+    '"Name\'s Nib. I had a market stall.\nOpen every morning, until somebody\nstole the morning."',
+    '"So I hid down here with my gold.\nBut everyone who comes down sees\na goblin with a sack, and gives\nchase. I haven\'t sat down since."',
+    '"My cousins can have the sack.\nYou get the morning back,\nand I\'ll do the haggling."',
+  ],
   perk: 'His first purchase on each floor is half price.',
   note: 'The first thing you pay gold for on each floor costs half, rounded up, whoever sells it. Every shop shows whether you\'ve used it yet, so save it for something dear.',
   near: 'coin',
