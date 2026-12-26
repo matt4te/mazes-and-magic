@@ -10,7 +10,7 @@ export type Curse = 'eyes' | 'steps' | 'purse' | 'wound';
 /** The one you're under. `left`: floors still to clear. At 0 it's over, and the next floor says so. `kills`: towards an Open wound's next charge. */
 export type Cursed = { key: Curse; left: number; kills?: number };
 export type ChestPrize = { kind: 'relic'; relic: Relic } | { kind: 'ranks'; spell: Spell };
-/** You take one of the prizes, and the curse with it. */
+/** You take one of the prizes (Latch takes both), and the curse with it. */
 export type ChestDeal = { prizes: ChestPrize[]; curse: Curse };
 /** The floor in this stretch with a chest (0: none). `shown`: what it offered when you opened it, saved so that nothing changes it. */
 export type ChestSpot = { floor: number; taken: boolean; shown?: ChestDeal };
@@ -79,9 +79,20 @@ export const curseAfter = (curse?: Cursed | null): Cursed | null => (curse && cu
 type You = { spells: Known[]; relics: Relic[]; floor: number; strange: string | null };
 
 /** Whether you could still use it. */
-export function fits(prize: ChestPrize, you: You) {
+export function fits(prize: ChestPrize, you: Pick<You, 'spells' | 'relics'>) {
   if (prize.kind === 'relic') return !you.relics.includes(prize.relic);
   return you.spells.some((k) => k.key === prize.spell && k.rank + RANKS <= MAX_RANK);
+}
+
+/** Everything in it that you can use, for whoever takes it all: two prizes that would lift one spell past the highest rank count as one. */
+export function haul(deal: ChestDeal, you: Pick<You, 'spells' | 'relics'>) {
+  const now = { spells: you.spells.map((k) => ({ ...k })), relics: [...you.relics] };
+  return deal.prizes.filter((prize) => {
+    if (!fits(prize, now)) return false;
+    if (prize.kind === 'relic') now.relics.push(prize.relic);
+    else now.spells.find((k) => k.key === prize.spell)!.rank += RANKS;
+    return true;
+  });
 }
 
 // Never one that costs you nothing next to what you hold, or next to a prize.

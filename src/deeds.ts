@@ -3,12 +3,14 @@
 // Nothing in the game may show these counts, or hint that anything is being counted.
 import { foggy } from './deeds/foggy';
 import type { DeedInfo } from './deeds/hero';
+import { latch } from './deeds/latch';
 import { askedJoin, practising, store } from './store';
 
 // ---- The heroes. The order is only for the help and the like: the title screen goes by who joined last ----
 
 const INFO = {
   foggy,
+  latch,
 } satisfies Record<string, DeedInfo>;
 
 export type DeedHero = keyof typeof INFO; // also the key of their sprite
@@ -16,7 +18,7 @@ export const DEED_HEROES = Object.keys(INFO) as DeedHero[];
 export const deedInfo = (who: DeedHero): DeedInfo => INFO[who];
 export const isDeedHero = (who: string): who is DeedHero => DEED_HEROES.some((h) => h === who);
 
-/** &join=foggy on a practice link: one deed short of joining, whoever has joined already. */
+/** &join=foggy on a practice link: one deed short of joining, whoever has joined already. One with a moment of their own has done them all, and only waits for that. */
 export const ASKED_JOIN = DEED_HEROES.find((h) => h === askedJoin?.toLowerCase());
 
 // ---- What's counted ----
@@ -35,7 +37,7 @@ const clean = (raw: unknown): Deeds => {
 };
 
 // Practice has its own, only for the hero the link asks for, so trying things out never counts and never brings anyone.
-const practice: Deeds = ASKED_JOIN ? { [deedInfo(ASKED_JOIN).deed]: deedInfo(ASKED_JOIN).need - 1 } : {};
+const practice: Deeds = ASKED_JOIN ? { [deedInfo(ASKED_JOIN).deed]: deedInfo(ASKED_JOIN).need - (deedInfo(ASKED_JOIN).comes === 'called' ? 0 : 1) } : {};
 
 /** Everything counted so far. */
 export function deeds(): Deeds {

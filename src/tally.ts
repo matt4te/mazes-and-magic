@@ -11,7 +11,7 @@ export type Cause = Kind | 'arrow' | 'vent' | 'falseDoor' | 'brimstone' | 'outca
 export type Hit = { by: Cause; floor: number; n: number };
 export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string; seed?: number }; // hearts: as you arrived. seed: src/seed.ts
 export type Fight = { boss: BossKey; floor: number; turns: number; hp: number; of: number; won: boolean }; // hp: yours, after the last turn
-export type Chest = { floor: number; prize: string; curse: string };
+export type Chest = { floor: number; prize: string; curse: string }; // prize: "ram", "blast +2", or "ram and blast +2" for Latch, who takes both
 /** Relics or runes you could pick from, and the one you took, if any. */
 export type Offered = { floor: number; kind: 'relic' | 'rune'; of: string[]; took?: string };
 export type End = { how: 'won' } | { how: 'left' } | { how: 'died'; by: Cause | BossKey };

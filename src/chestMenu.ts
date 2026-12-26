@@ -1,4 +1,4 @@
-// The open chest: its prizes and its curse. You take one prize and the curse, or nothing. It only asks: the scene does the rest.
+// The open chest: its prizes and its curse. You take one prize and the curse, or nothing. Latch takes every prize. It only asks: the scene does the rest.
 import Phaser from 'phaser';
 import { ChestDeal, ChestPrize, CURSE_FLOORS, curseInfo, RANKS } from './chest';
 import { gainText, lookOf } from './fusion';
@@ -20,11 +20,15 @@ export function prizeRow(prize: ChestPrize, spells: Known[], hero: Hero): Row {
   return { icon, name: `${name}, rank ${known.rank} to ${known.rank + RANKS}`, color, text, about: gains.join('. ') };
 }
 
-type Options = { deal: ChestDeal; spells: Known[]; hero: Hero; depth: number; onTake: (prize: ChestPrize) => void; onLeave: () => void };
+const EARLY_MS = 350; // the tap that brought you here can't also take it all
+
+/** `all`: these come together, for Latch. `face`: who's holding the lid open, if it isn't an ordinary chest. */
+type Options = { deal: ChestDeal; all?: ChestPrize[]; face?: string; spells: Known[]; hero: Hero; depth: number; onTake: (prizes: ChestPrize[]) => void; onLeave: () => void };
 
 /** It closes itself before calling either. */
-export function openChest(scene: Phaser.Scene, { deal, spells, hero, depth, onTake, onLeave }: Options) {
-  noteSeen(`curse:${deal.curse}`, ...deal.prizes.flatMap((p) => (p.kind === 'relic' ? [`relic:${p.relic}` as const] : [])));
+export function openChest(scene: Phaser.Scene, { deal, all, face = 'chestOpen', spells, hero, depth, onTake, onLeave }: Options) {
+  const shown = all ?? deal.prizes;
+  noteSeen(`curse:${deal.curse}`, ...shown.flatMap((p) => (p.kind === 'relic' ? [`relic:${p.relic}` as const] : [])));
   const text = (x: number, y: number, msg: string, size: number, color: string) => scene.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
   const isTap = (p: Phaser.Input.Pointer) => p.getDistance() < 30 && menu.active; // not the end of a swipe
   const button = (x: number, msg: string, onTap: () => void) => {
@@ -42,10 +46,13 @@ export function openChest(scene: Phaser.Scene, { deal, spells, hero, depth, onTa
   // A tap on a prize only picks it, since the curse comes with it.
   let picked: ChestPrize | undefined;
   const cards: { prize: ChestPrize; bg: Frame; color: number }[] = [];
-  const prizes = deal.prizes.flatMap((prize, i) => {
+  const prizes = shown.flatMap((prize, i) => {
     const r = prizeRow(prize, spells, hero);
     const y = 428 + i * 192;
-    const bg = frame(scene, 360, y, 600, 178, r.color, STONE).press();
+    const bg = frame(scene, 360, y, 600, 178, r.color, STONE);
+    // Yours either way: all lit, with nothing to pick.
+    if (all) bg.look({ trim: GOLD, heavy: true });
+    else bg.press();
     cards.push({ prize, bg, color: r.color });
     bg.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (!isTap(p)) return;
@@ -61,17 +68,21 @@ export function openChest(scene: Phaser.Scene, { deal, spells, hero, depth, onTa
 
   const curse = curseInfo(deal.curse);
   const leave = button(211, 'Leave it', () => close(onLeave));
-  const take = button(509, 'Pick one', () => picked && close(() => onTake(picked!)));
-  take.bg.look({ trim: DULL });
-  take.label.setColor('#8f7cb3');
+  const opened = performance.now();
+  const take = button(509, all?.length ? (all.length > 1 ? 'Take all' : 'Take it') : 'Pick one', () => {
+    const taken = all ?? (picked ? [picked] : []);
+    if (taken.length && !(all && performance.now() - opened < EARLY_MS)) close(() => onTake(taken));
+  });
+  take.bg.look({ trim: all?.length ? GOLD : DULL });
+  take.label.setColor(all?.length ? '#ffd166' : '#8f7cb3');
   const menu: Phaser.GameObjects.Container = scene.add
     .container(0, 0, [
       scene.add.rectangle(360, 640, 720, 1280, 0x000000, 0.75).setInteractive(), // swallows taps
       frame(scene, 360, 655, 660, 1010, VIOLET, PANEL).setInteractive(),
-      scene.add.image(140, 232, 'chestOpen').setScale(8),
+      scene.add.image(140, 232, face).setScale(8),
       scene.add.text(230, 200, 'Cursed chest', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '50px', color: '#c4a8ff', fontStyle: 'bold' }).setOrigin(0, 0.5),
-      text(230, 266, 'Pick a prize. The curse comes with it', 26, '#e9d8ff'),
-      text(76, 318, 'One of these', 26, '#cbbbe8'),
+      text(230, 266, all ? 'It\'s all yours. So is the curse' : 'Pick a prize. The curse comes with it', 26, '#e9d8ff'),
+      text(76, 318, all ? (all.length > 1 ? 'Both of these' : 'This') : 'One of these', 26, '#cbbbe8'),
       ...prizes,
       text(76, 740, `And the curse, until you clear ${CURSE_FLOORS} floors`, 26, '#cbbbe8'),
       frame(scene, 360, 882, 600, 246, curse.color, STONE),
