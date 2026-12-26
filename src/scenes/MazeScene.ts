@@ -100,7 +100,10 @@ const TORCH_BONUS = 2; // extra vision while a torch burns
 const TORCH_BONUS_BEST = 4; // with the last Torches upgrade
 const TORCH_SWIPES = 15; // swipes a torch lasts
 const ROGUE_TORCH = 10; // more swipes for the Ember Rogue's
-const FRIENDLY_MS = 8000; // how long the first monster to spot Wick wanders off
+const KILL_TORCH = 3; // and what each kill adds to one that's lit
+const FRIENDLY_BEAT_MS = 2500; // how often a heart rises from Wick's friend
+const RAT_CATCH = 1; // extra gold a rat pays Moose
+const TUCKED_MS = 900; // how long Gibbz shows only his shell after it takes a hit
 const FRIENDLY_TEXT = '#ffb0ea';
 const RAT_FEAR = 8; // cells down a corridor from which a rat sees Moose, and freezes
 const TORCH_CELLS = 55; // on big floors, one torch to this many cells
@@ -304,6 +307,7 @@ type Enemy = {
   slam: { x: number; y: number }[]; // ogre: the cells it's about to hit
   marks: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[]; // ogre: the red cells, or the stars while stunned; rogue: the red cell while its arm is up
   hexed: number; // ms of Hex left: wanders like a looter
+  friend?: boolean; // took Wick for one of its own: hexed all floor, and never hurts him
   ice: Phaser.GameObjects.Rectangle | null;
   drawn?: boolean; // Moth to the Flame has been named over it
   sipped?: boolean; // Siphon, fused, had its heart already
@@ -617,7 +621,8 @@ export class MazeScene extends Phaser.Scene {
   private petra = false; // it's her, and she has rules of her own
   private moose = false; // it's him, and rats are terrified
   private dodged = 0; // the zone the Broom Rider last dodged a hit in
-  private dodgeIcon?: Phaser.GameObjects.Image;
+  private dodgeIcon?: Phaser.GameObjects.Image; // or Gibbz's shell
+  private shellReady = false; // Gibbz's shell will still take a hit on this floor
   private freeFirst = false; // Bunny Girl hasn't cast anything on this floor yet
   private befriends = false; // no monster has spotted Wick on this floor yet
   private friendSpot!: FriendSpot; // the floor a lost hero is on
@@ -862,6 +867,7 @@ export class MazeScene extends Phaser.Scene {
     this.dodgeIcon = undefined;
     this.freeFirst = this.hero === 'moonGirl';
     this.befriends = this.hero === 'wick';
+    this.shellReady = this.hero === 'gibbz';
     this.friendSpot = friendFor(this.level, data.friend, this.deep);
     this.heroesMet = [...(data.heroesMet ?? [])];
     if (!roomFor(this.friendSpot.who, this.heroesMet)) this.friendSpot.floor = 0; // you've met enough heroes on this run
@@ -1135,6 +1141,7 @@ export class MazeScene extends Phaser.Scene {
     this.add.text(130, 138, `Floor ${this.level}`, { fontFamily: READ_FONT, fontSize: '30px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(0.5).setDepth(DEPTH_HUD);
     if (this.wind) this.windIcon = this.add.image(0, 145, 'feather').setScale(2).setDepth(DEPTH_HUD);
     if (this.canDodge()) this.dodgeIcon = this.add.image(0, 0, 'icon-blink').setScale(2).setDepth(DEPTH_HUD);
+    if (this.shellReady) this.dodgeIcon = this.add.image(0, 0, 'gibbzShell').setScale(2.4).setDepth(DEPTH_HUD);
     if (this.footing) this.bootsIcon = this.add.image(0, 145, 'boots').setScale(2).setDepth(DEPTH_HUD);
     this.layHearts();
     this.updateHearts();
@@ -2432,14 +2439,15 @@ export class MazeScene extends Phaser.Scene {
     return !!reach && !!this.seesPlayer(e, this.notices(e, reach));
   }
 
-  // The first to spot Wick on each floor takes him for one of its own, and wanders off as if hexed.
+  // The first to spot Wick on each floor takes him for one of its own, and wanders about as if hexed until he leaves.
   private befriend(e: Enemy) {
     this.befriends = false;
     if (e.hidden) {
       e.hidden = false;
       this.showEnemy(e);
     }
-    this.hexAll([e], FRIENDLY_MS, '♥', FRIENDLY_TEXT);
+    e.friend = true;
+    this.hexAll([e], Infinity, '♥', FRIENDLY_TEXT);
     play('giggle');
   }
 
@@ -3436,6 +3444,7 @@ export class MazeScene extends Phaser.Scene {
       this.catchTreasure(e);
       return;
     }
+    if (e.friend && !playerMoving) return; // Wick's friend only passes by
     if (this.rams(e)) {
       this.killEnemy(e, this.slideDir);
       play('smash');
@@ -3590,7 +3599,7 @@ export class MazeScene extends Phaser.Scene {
     img.setVisible(true).setDepth(DEPTH_FX);
     this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.8, y: img.y - this.cell * 0.6, duration: 600, onComplete: () => img.destroy() });
     this.forget();
-    if (safe || this.block()) return;
+    if (safe || this.block() || this.tuckIn(e.kind)) return;
     play('haunt');
     this.freezePlayer();
     const held = this.spells.filter((k) => this.charges[k.key] > 0);
@@ -3736,9 +3745,15 @@ export class MazeScene extends Phaser.Scene {
       e.ice = null;
       this.burst(img.x, img.y, [0x8ab4ff, 0xe3f0ff], 8);
     }
+    // Every kill feeds the Ember Rogue's torch, while it burns.
+    if (this.hero === 'emberRogue' && this.torchLeft > 0) {
+      this.torchLeft += KILL_TORCH;
+      this.updateTorchHud();
+      this.floatText(img.x, img.y - this.cell * 0.4, `Torch +${KILL_TORCH}`, heroInfo('emberRogue').text);
+    }
     if (e.gold > 0) {
       const xp = (KILL_XP[e.kind] * this.killPay() + e.moreXp) * (this.under('eyes') ? DIM_XP : 1);
-      const pay = e.thief ? 0 : e.gold * (this.under('steps') ? LOUD_GOLD : 1) * (by ? Math.max(...this.halves(by).map((s) => runeOn(this.carved, s, 'greed')?.greed ?? 1)) : 1);
+      const pay = e.thief ? 0 : (e.gold + (this.moose && e.kind === 'rat' ? RAT_CATCH : 0)) * (this.under('steps') ? LOUD_GOLD : 1) * (by ? Math.max(...this.halves(by).map((s) => runeOn(this.carved, s, 'greed')?.greed ?? 1)) : 1);
       this.gold += pay;
       this.log.gold += pay;
       if (pay) play('gold');
@@ -4563,7 +4578,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.moose && how === 'rat') return;
     this.thawPlayer();
     this.forget();
-    if (this.block(by) || this.dodge() || this.payOff()) return;
+    if (this.block(by) || this.dodge() || this.tuckIn(how) || this.payOff()) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -4674,10 +4689,28 @@ export class MazeScene extends Phaser.Scene {
     this.burst(this.player.x, this.player.y, [0xb3b7ff, 0xe0b04a, 0xffffff], 14);
     this.floatText(this.player.x, this.player.y, 'Dodged!', '#b3b7ff');
     this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
+    this.spendDodgeIcon();
+    return true;
+  }
+
+  // Once a floor, Gibbz's shell takes a monster's hit, if he's standing still. Traps and arrows from the walls get through.
+  private tuckIn(how: Cause) {
+    if (!this.shellReady || this.moving || !(how in KILL_XP)) return false;
+    this.shellReady = false;
+    this.invulnUntil = this.time.now + Math.max(this.safeMs(), TUCKED_MS);
+    play('tuck');
+    this.player.setTexture('gibbzShell');
+    this.time.delayedCall(TUCKED_MS, () => this.player.setTexture(heroLook()));
+    this.burst(this.player.x, this.player.y, [0x6fa050, 0xb6e08c, 0xffffff], 14);
+    this.floatText(this.player.x, this.player.y, 'Into his shell!', heroInfo('gibbz').text);
+    this.spendDodgeIcon();
+    return true;
+  }
+
+  private spendDodgeIcon() {
     const icon = this.dodgeIcon;
     this.dodgeIcon = undefined;
     if (icon) this.tweens.add({ targets: icon, y: icon.y - 40, scale: 4, alpha: 0, duration: 600, onComplete: () => icon.destroy() });
-    return true;
   }
 
   private gameOver(by: Cause) {
@@ -7503,7 +7536,7 @@ export class MazeScene extends Phaser.Scene {
     for (const e of targets) {
       if (e.windup > 0) this.calm(e);
       if (e.kind === 'mage') e.img.setTexture('mage');
-      e.hexed = ms;
+      e.hexed = Math.max(e.hexed, ms); // a new hex never cuts a longer one short
       e.glide = null;
       e.hunt = null;
       e.dir = null;
@@ -7738,6 +7771,9 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private tickHex(e: Enemy, delta: number) {
+    // Now and then a heart, so you can tell which one is Wick's friend.
+    const beat = (ms: number) => Math.floor(ms / FRIENDLY_BEAT_MS);
+    if (e.friend && e.img.visible && beat(this.time.now) !== beat(this.time.now - delta)) this.floatText(e.img.x, e.img.y, '♥', FRIENDLY_TEXT);
     e.hexed -= delta;
     if (e.hexed > 0) {
       if (e.hexed < HEX_WARN_MS) e.img.setTint(Math.floor(e.hexed / 130) % 2 ? HEX_TINT : 0xffffff);

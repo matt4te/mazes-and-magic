@@ -777,6 +777,14 @@ From 2026-12-25, agreed with Matt, in the order to build them.
 - [x] Petra was far too strong, in the maze and with an upgraded weapon. Her spells do 20% less damage (it was 5%) and hold two fewer charges (1, 2 from rank 2, 3 from rank 4), and only her own swing is tripled: a fully upgraded hit does 43 instead of 63
   - Simulated: whole runs won go from 62 to 27% with 180 shards, and from 84 to 57% with 445. A hero with no perk wins about 55 and 79%. Gliding into monsters unhurt isn't counted, and neither are the fewer charges. Watch her in Matt's run logs
 
+## Hero perks, second look
+From Matt's run logs, once he had played with the perks. Lil' Witch, Bunny Girl, the Wizard and Petra stay as they are.
+- [x] Ember Rogue: each kill adds 3 swipes to his lit torch. The Torches upgrade already lights every floor, so half his perk did nothing
+- [x] Wick: the friend he makes on each floor stays one until he leaves, and can't hurt him. It used to last 8 seconds
+- [x] Gibbz: once a floor, his shell also takes a monster's hit, if he's standing still
+- [x] Moose: rats pay him 1 extra gold
+- [ ] Watch Petra in the run logs. If she's still too easy, trim her gliding, not her spells
+
 ## How to play as a menu
 - [x] Sections, then topics, then the text, instead of one long line of pages
 - [x] Opens from the pause menus too, in the maze and in boss fights

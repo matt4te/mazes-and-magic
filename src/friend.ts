@@ -73,8 +73,8 @@ const INFO: Record<Friend, FriendInfo> = {
     leave: 'Moose won\'t go any deeper. Maybe next run',
     bye: '"I knew the way all along.\nYou did well, though. For a human."',
     gone: 'Moose trots off, tail high',
-    perk: 'Rats freeze in fear when they see him.',
-    note: 'Rats freeze in fear when they see him. They can\'t hurt him or take his gold, and he can catch them. He still complains.',
+    perk: 'Rats freeze in fear when they see him, and pay 1 extra gold.',
+    note: 'Rats freeze in fear when they see him. They can\'t hurt him or take his gold, and each one he catches pays 1 extra. He still complains.',
     sounds: { near: 'meow', scared: 'hiss', bye: 'purr' },
   },
   gibbz: {
@@ -94,8 +94,8 @@ const INFO: Record<Friend, FriendInfo> = {
     bye: '"Out already? What a rush.\nI may need a nap."',
     gone: 'Gibbz sets off up the hall. He\'ll be a while',
     shell: { sprite: 'gibbzShell', hides: 'Gibbz hides in his shell! One more touch and he\'s gone', sound: 'tuck' },
-    perk: 'His shell takes the first hit in every boss fight.',
-    note: 'In every boss fight, his shell takes the first hit. He says he planned it that way.',
+    perk: 'His shell takes the first hit in every boss fight, and one from a monster on each floor if he\'s standing still.',
+    note: 'In every boss fight, his shell takes the first hit. Once on each floor, it also takes a hit from a monster, if he\'s standing still. He says he planned it that way.',
     sounds: { near: 'plod', scared: 'huff', bye: 'yawn' },
   },
   wick: {
@@ -114,8 +114,8 @@ const INFO: Record<Friend, FriendInfo> = {
     leave: 'Wick won\'t go any deeper. Maybe next run',
     bye: '"Is that the way out? It\'s so bright!\nI\'m going to be so nice to everyone."',
     gone: 'Wick waves until he\'s out of sight',
-    perk: 'The first monster to spot him on each floor thinks he\'s a friend.',
-    note: 'On each floor, the first monster to spot him thinks he\'s a friend, and wanders off. He waves back.',
+    perk: 'The first monster to spot him on each floor becomes his friend.',
+    note: 'On each floor, the first monster to spot him becomes his friend. It wanders about until he leaves, and never hurts him. He waves back.',
     sounds: { near: 'hum', scared: 'shriek', bye: 'giggle' },
   },
 };

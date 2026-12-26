@@ -206,12 +206,12 @@ for (const p of Object.values(PLAYERS)) p.hearts += RULES.hearts;
 // HAS=weapon:2,wind:1 gives a player other upgrades than their own, to see what each is worth.
 for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) for (const p of Object.values(PLAYERS)) (p as Record<string, unknown>)[key] = typeof p[key as keyof Player] === 'boolean' ? v === '1' : Number(v);
 // HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
-// What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend. LOST=1.1 shows what fewer hits are worth.
+// What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend, Gibbz's shell on each floor. LOST=1.1 shows what fewer hits are worth.
 const HERO = process.env.HERO ?? '';
 if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick'].includes(HERO)) throw Error(`No hero called ${HERO}`);
 const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells
 const SHELL = HERO === 'gibbz'; // his shell takes the first hit
-const ratGold = () => (HERO === 'petra' || HERO === 'moose' || Math.random() >= 0.5 ? 1 : 0); // half of them meet you head-on, and rob anyone else
+const ratGold = () => (HERO === 'moose' ? 2 : HERO === 'petra' || Math.random() >= 0.5 ? 1 : 0); // half of them meet you head-on, and rob anyone else
 // The Broom Rider dodges one hit in each zone.
 const dodged = (hits: number, floor: number, left: { zone: number }) => {
   const zone = Math.ceil(floor / ZONE_FLOORS);
