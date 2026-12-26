@@ -8,7 +8,7 @@
 // `npm run sim -- hoard [rooms]` checks rooms of the goblin's hoard and says how much gold players of different speeds leave with.
 // `npm run sim -- mazes [mazes] [floors]` checks the new mazes (src/shapes.ts), so many for each floor, and compares them with the old ones. `mazes 300 1-9` does only those floors: run a few ranges side by side.
 // `npm run sim -- normal [runs]` plays whole normal runs, to see how strong builds really get and what each boss does to them (see the end of this file).
-// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card FUSE=0 the Twins and GIFT=0 only their gifts. MODE=chilling or locking plays another difficulty level.
+// WHO=halfway runs one player, SLIP=0.6 makes them careless, NEW=0 leaves out everything added for the late floors, TRADE=0 the trader's level-up card FUSE=0 whoever fuses spells, GIFT=0 only the Twins' gifts and TINKER=0 only the Tinker (TINKER=0.5: her game is won half the time). MODE=chilling or locking plays another difficulty level.
 // HERO=gibbz plays `normal` or `run` as that hero.
 // MATCH=0 stops bosses from adjusting to the build, HAS=weapon:2,wind:0 changes what the players own, WHO=anyone draws random upgrades for each run, and OUT=file.json saves every fight with its build.
 // `npm run sim -- fused [fights] [floor]` compares the fused spells: each pair unfused, then fused with one more spell in the freed slot, among
@@ -31,7 +31,7 @@ import { startGold } from '../src/upgrades';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, twinsDone, twinsFor } from '../src/fusion';
+import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, tinkerFor, tinkerNext, twinsDone, twinsFor, weld, weldable, weldRank } from '../src/fusion';
 import { matching, power } from '../src/power';
 import { smithPrice } from '../src/runes';
 import { addedRank, arrivalRank, Known, levelFromXp, MAX_RANK, NO_CHARGES, pairsIn, pairsWith, rollCards, rollSlotCards, slotsBy, Spell, SPELLS, START_SPELLS, TRIOS, triosIn, triosWith, XP_BOSS, XP_FLOOR } from '../src/spells';
@@ -240,6 +240,7 @@ const WIN_XP = Number(process.env.XP ?? 1080); // what the win that opens the mo
 const VAULTS = process.env.VAULTS !== '0';
 const TRADER_TO = 30; // he isn't on the last floors
 const GIFTS = process.env.GIFT !== '0'; // GIFT=0: the Twins give nothing when there's nothing to fuse
+const WELDS = Number(process.env.TINKER ?? 0.75); // how often the Tinker's game is won, in `normal`. TINKER=0 leaves her out
 const AIM = process.env.AIM !== '0'; // brings a pair to rank 5 first, for the Twins. AIM=0 spreads ranks evenly
 
 const HITS: Spell[] = ['blast', 'banish', 'lightning', 'ember', 'drain', 'quake', 'flare'];
@@ -523,6 +524,8 @@ if (NORMAL) {
   const fights: object[] = []; // every boss fight and the build that fought it, for OUT
 
   let arenas: { floor: number; won: boolean }[] = [];
+  let welded: number[] = []; // the floor of each fusion by the Tinker
+  let welds = 0; // tries at her game
   const run = (p: Player) => {
     const c = { spells: START_SPELLS.map((k) => ({ ...k })) as Known[], charges: { ...NO_CHARGES }, runes: {} as Runes, casts: {} as Casts, well: null as Spell | null, slotPicks: 0 };
     const boons: Boons = {};
@@ -533,6 +536,7 @@ if (NORMAL) {
     let smith: ReturnType<typeof smithFor> | undefined;
     let vault: ReturnType<typeof vaultFor> | undefined;
     let twins: ReturnType<typeof twinsFor> | undefined;
+    let tinker: ReturnType<typeof tinkerFor> | undefined;
     const has = (keys: Spell[]) => c.spells.filter((k) => keys.includes(k.key) || (k.with && keys.includes(k.with))).length;
     // What a new spell is worth to this build. A decent player looks for something to hit with, something to survive with, and pairs.
     const worth = (key: Spell) => (HITS.includes(key) && has(HITS) < 2 ? 3 : 0) + (SAVES.includes(key) && has(SAVES) < 2 ? 3 : 0) + (triosWith(c.spells, key).length ? 4 : pairsWith(c.spells, key).length ? 3 : 0) + Math.random() * 2;
@@ -621,6 +625,17 @@ if (NORMAL) {
       }
       const potion = NEW && floor >= 10 && !!bossOn(floor) && pay(8);
       if (hearts < p.hearts && pay(heart)) hearts++;
+      tinker = tinkerFor(floor, tinker, []);
+      if (FUSES && WELDS && tinker.floor === floor && weldable(c.spells).length && Math.random() < 0.9) {
+        welds++;
+        if (Math.random() < WELDS) {
+          const best = weldable(c.spells).sort((a, b) => weldRank(c.spells, b) - weldRank(c.spells, a))[0];
+          weld(c, best.pair);
+          welded.push(floor);
+          tinker = { floor: 0 };
+          add();
+        } else tinker = tinkerNext(floor);
+      }
       twins = twinsFor(floor, twins, [smith.floor, vault.floor]);
       if (FUSES && GIFTS && twins.floor === floor && !twins.gifted && !fusable(c.spells).length && Math.random() < 0.9) twins.gifted = gift(c, worth);
       if (FUSES && twins.floor === floor && fusable(c.spells).length && Math.random() < 0.9) {
@@ -660,6 +675,8 @@ if (NORMAL) {
   for (const [name, p] of [...Object.entries(PLAYERS), ['anyone', PLAYERS.fresh] as const]) {
     if (process.env.WHO ? !process.env.WHO.split(',').includes(name) : name === 'anyone') continue;
     arenas = [];
+    welded = [];
+    welds = 0;
     const all = Array.from({ length: n }, () => run(name === 'anyone' ? anyone() : p));
     console.log(`\n${name}: ${p.shards} shards, ${RULES.name}, wastes ${Math.round(SLIP * 100)}% of turns, ${n} runs`);
     for (let i = 0; i < all[0].length; i++) {
@@ -670,6 +687,7 @@ if (NORMAL) {
     }
     const met = [10, 13, 16, 19, 22].map((from) => [from, arenas.filter((a) => a.floor >= from && a.floor < from + ZONE_FLOORS)] as const).filter(([, a]) => a.length);
     if (met.length) console.log(`  colosseum won: ${met.map(([from, a]) => `F${from}+ ${Math.round((100 * a.filter((x) => x.won).length) / a.length)}% of ${a.length}`).join(', ')}`);
+    if (welds) console.log(`  the Tinker fused something in ${Math.round((100 * welded.length) / n)}% of runs, on floor ${(welded.reduce((a, b) => a + b, 0) / welded.length).toFixed(1)} on average, in ${(welds / n).toFixed(2)} tries a run`);
     const last = all.map((r) => r.at(-1)!);
     const kinds = [...new Set(last.flatMap((r) => r.pairs))].map((k) => [k, last.filter((r) => r.pairs.includes(k))] as const).sort((x, y) => y[1].length - x[1].length);
     if (kinds.length) console.log(`  last boss by fused spell: ${kinds.map(([k, r]) => `${k} ${Math.round((100 * r.filter((x) => x.won).length) / r.length)}% of ${r.length}`).join(', ')}`);
