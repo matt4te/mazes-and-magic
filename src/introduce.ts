@@ -4,12 +4,13 @@ import Phaser from 'phaser';
 import { Act } from './act';
 import { deedInfo, isDeedHero } from './deeds';
 import { makeLightTexture } from './dungeon';
-import { heroInfo, JOINING, Joiner } from './heroes';
+import { Friend, friendInfo } from './friend';
+import { BOSS_HEROES, BossHero, Found, heroInfo, JOINING, Joiner } from './heroes';
 import { shake } from './juice';
 import sasha from './moments/sasha';
 import { play } from './sound';
 import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
-import { READ_FONT, storyBox } from './ui';
+import { READ_FONT, skipButton, storyBox } from './ui';
 
 const X = 360;
 const GROUND = 770;
@@ -62,7 +63,8 @@ const stepIn: Moment = {
   pose() {},
 };
 
-const SCENES: Record<Joiner, Moment> = {
+// Whoever has no row steps out of a puff of dust.
+const SCENES: Record<Joiner, Moment> & Partial<Record<Friend, Moment>> = {
   foggy: stepIn,
   sasha,
 
@@ -202,34 +204,54 @@ function drawBeam(act: Act) {
   return act.add(g, 0);
 }
 
-/** Plays it over the scene. A tap skips to their words, and the next one ends it. A swipe does neither, since you may still be steering. `from`: for one who comes in the maze. */
-export function introduce(scene: Phaser.Scene, who: Joiner, depth: number, onDone: () => void, from: Place = STAND) {
+const isBossHero = (who: Found): who is BossHero => BOSS_HEROES.some((h) => h === who);
+/** What they say, a box at a time. */
+function linesOf(who: Found): string[] {
+  const line = isDeedHero(who) ? deedInfo(who).line : isBossHero(who) ? JOINING[who].line : friendInfo(who).line;
+  return [line ?? ''].flat();
+}
+
+/** Plays it over the scene. A tap skips to their words, then each tap goes on to the next box, and the last one ends it. With more than one box there's a Skip button
+ *  as soon as they speak. A swipe does nothing, since you may still be steering. `from`: for one who comes in the maze. */
+export function introduce(scene: Phaser.Scene, who: Found, depth: number, onDone: () => void, from: Place = STAND) {
   makeLightTexture(scene);
   const { name, text } = heroInfo(who);
+  const moment = SCENES[who] ?? stepIn;
+  const lines = linesOf(who);
   const stage = new Act(scene, depth); // stays to the end
   const act = new Act(scene, depth + 1);
   const dark = stage.add(scene.add.rectangle(360, 640, 720, 1280, 0x07050d).setInteractive().setAlpha(0)); // swallows taps
-  const shade = isDeedHero(who) ? MAZE_SHADE : 1;
-  scene.tweens.add({ targets: dark, alpha: shade, delay: SCENES[who].dusk ?? 0, duration: 450 });
+  const shade = isBossHero(who) ? 1 : MAZE_SHADE;
+  scene.tweens.add({ targets: dark, alpha: shade, delay: moment.dusk ?? 0, duration: 450 });
   const hero = stage.add(scene.add.image(X, STAND_Y, who).setScale(SCALE).setAlpha(0), 4);
 
-  let speaking = 0; // when they began to
+  let speaking = 0; // when this box came up
+  let said = -1; // which one it is
+  let say = () => {};
   const speak = () => {
-    speaking = performance.now();
     act.clear();
     scene.tweens.killTweensOf(dark);
     dark.setAlpha(shade);
     hero.setCrop().setPosition(X, STAND_Y).setScale(SCALE).setAngle(0).setFlipX(false).setAlpha(1);
     stage.add(scene.add.ellipse(X, GROUND + 2, 230, 34, 0x000000, 0.5), 3);
-    SCENES[who].pose(act);
+    moment.pose(act);
     const { box, words, hint } = storyBox(scene, depth + 6);
     for (const o of [box, words, hint]) stage.add(o, 6);
-    words.setText(isDeedHero(who) ? deedInfo(who).line : JOINING[who].line).setY(975);
-    stage.add(scene.add.text(X, 1110, `${name} joins your heroes`, { fontFamily: READ_FONT, fontSize: '32px', color: text, fontStyle: 'bold' }).setOrigin(0.5), 7);
+    const joins = stage.add(scene.add.text(X, 1110, `${name} joins your heroes`, { fontFamily: READ_FONT, fontSize: '32px', color: text, fontStyle: 'bold' }).setOrigin(0.5), 7);
     hint.setText('Tap to go on');
+    const skip = lines.length > 1 ? skipButton(scene, depth + 8, (p) => pressed && p.getDistance() < TAP && end()) : [];
+    for (const o of skip) stage.add(o, 8);
+    say = () => {
+      speaking = performance.now();
+      const last = ++said >= lines.length - 1;
+      words.setText(lines[said]).setY(last ? 975 : 1010);
+      joins.setVisible(last);
+      if (last) for (const o of skip) o.setVisible(false); // a tap anywhere does the same
+    };
+    say();
     stage.tween({ targets: hero, scaleY: SCALE * 0.97, y: STAND_Y + SCALE * 0.24, duration: 850, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   };
-  act.at(SCENES[who].play(act, hero, from), speak);
+  act.at(moment.play(act, hero, from), speak);
 
   const opened = performance.now();
   let pressed = false; // a finger that was down before it opened wasn't tapping
@@ -244,6 +266,13 @@ export function introduce(scene: Phaser.Scene, who: Joiner, depth: number, onDon
       return;
     }
     if (performance.now() - speaking < READ_MS) return;
+    if (said < lines.length - 1) {
+      play('tap');
+      return say();
+    }
+    end();
+  };
+  const end = () => {
     scene.input.off('pointerdown', press);
     scene.input.off('pointerup', lift);
     scene.input.keyboard?.off('keydown', next);
