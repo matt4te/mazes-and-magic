@@ -12,6 +12,8 @@ export type Hit = { by: Cause; floor: number; n: number };
 export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string; seed?: number }; // hearts: as you arrived. seed: src/seed.ts
 export type Fight = { boss: BossKey; floor: number; turns: number; hp: number; of: number; won: boolean }; // hp: yours, after the last turn
 export type Chest = { floor: number; prize: string; curse: string };
+/** Relics or runes you could pick from, and the one you took, if any. */
+export type Offered = { floor: number; kind: 'relic' | 'rune'; of: string[]; took?: string };
 export type End = { how: 'won' } | { how: 'left' } | { how: 'died'; by: Cause | BossKey };
 
 export type Tally = {
@@ -26,13 +28,14 @@ export type Tally = {
   chests: Chest[]; // cursed ones you took from
   deals: { floor: number; what: string }[]; // the goblin market's specials
   forks: ForkTally[]; // where the stairs split: the doors, and the one you took
+  offers: Offered[]; // the relic picks, and the runes at the Runesmith's or in a vault
   replays: number; // times a floor was started over, by leaving in the middle of it
   wind: number; // the floor Second wind saved you on; 0: it didn't
   partial?: number; // the floor counting began on, for a run from before there was a log
   end?: End; // set as the run ends
 };
 
-export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], deals: [], forks: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
+export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], deals: [], forks: [], offers: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
 
 /** The tally in a save, or a partial one from this floor on if it has none. */
 export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tally {
@@ -62,6 +65,14 @@ export function countHit(t: Tally, by: Cause, floor: number, n: number) {
     const i = t.hits.lastIndexOf(hit);
     if (i >= 0) t.hits.splice(i, 1);
   };
+}
+
+/** Set `took` on what it returns. Opening the same menu again on a floor doesn't count twice. */
+export function countOffer(t: Tally, kind: Offered['kind'], floor: number, of: string[]): Offered {
+  let offer = t.offers.find((o) => o.kind === kind && o.floor === floor);
+  if (!offer) t.offers.push((offer = { floor, kind, of }));
+  if (!offer.took) offer.of = of;
+  return offer;
 }
 
 export function countCastIn(t: Tally, spell: Spell, boss: boolean) {

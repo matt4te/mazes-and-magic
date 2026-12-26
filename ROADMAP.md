@@ -720,6 +720,8 @@ Variety
 
 Last
 - [ ] Balance pass over everything above, from the run logs
+  - [x] From the first 10 logs (2026-12-26): a slit's glow and sound come through the fog, since arrows cost 28% of all hearts and could shoot unseen. The Silence door gives a heart back (never picked in 10 offers). The log keeps which relics and runes were on offer
+  - [ ] If arrows still lead after that: 2 slits instead of 3 on floors 20 to 24
 
 ## Fixes from Matt's playthrough
 - [x] The Runesmith's prices go by runes bought: 15, 25, then 40

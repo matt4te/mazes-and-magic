@@ -68,12 +68,18 @@ export class ForkScene extends Phaser.Scene {
   private pick(door: Door, x: number) {
     if (this.picked) return;
     this.picked = true;
-    takeDoor(this.run, door);
+    const healed = takeDoor(this.run, door);
     saveRun(this.run); // at once, so closing the app now can't bring the choice back
     play('exit');
+    if (healed) {
+      play('heal');
+      const up = this.add.text(360, this.hero.y - 70, `+${healed} heart`, { fontFamily: READ_FONT, fontSize: '34px', fontStyle: 'bold', color: '#ff8a9a' }).setOrigin(0.5).setStroke('#14101f', 10).setDepth(3);
+      this.tweens.add({ targets: up, y: up.y - 60, duration: 900, ease: 'Sine.easeOut' });
+    }
     this.hero.setFlipX(x < 360);
     this.tweens.add({ targets: this.hero, x, y: FOOT + 12 - HERO_PX / 2, duration: 320, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: this.hero, y: FOOT + 100 - HERO_PX / 2, scale: this.hero.scale * 0.6, alpha: 0, delay: 320, duration: 260, ease: 'Sine.easeIn' });
-    this.time.delayedCall(380, () => irisOut(this, x, FOOT + 40, 260, 10, () => this.scene.start(floorScene(this.run), this.run)));
+    const wait = healed ? 900 : 380; // longer with a heart, so you can read it
+    this.time.delayedCall(wait, () => irisOut(this, x, FOOT + 40, 260, 10, () => this.scene.start(floorScene(this.run), this.run)));
   }
 }

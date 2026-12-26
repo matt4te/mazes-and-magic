@@ -7,7 +7,7 @@ import type { Carry } from './run';
 import type { Runes } from './runes';
 import type { Known, Spell } from './spells';
 import { practising, store } from './store';
-import type { Cause, End, Tally } from './tally';
+import type { Cause, End, Offered, Tally } from './tally';
 import type { Perks } from './upgrades';
 
 const LOG_KEY = 'mm.log';
@@ -167,6 +167,8 @@ export function highlight(e: Entry): string {
   return kills ? `Took ${kills} monster${kills === 1 ? '' : 's'} down with you` : 'It was over before it began';
 }
 
+/** What was on offer, and what you took: "12 haste of haste/echo/greed". */
+const offered = (log: Tally, kind: Offered['kind']) => log.offers?.filter((o) => o.kind === kind).map((o) => `${o.floor} ${o.took ?? 'none'} of ${o.of.join('/')}`).join(', ') || 'none';
 const pairs = (counts: Record<string, unknown>) => Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ') || 'none';
 
 /** The whole log as text, one line to a run, to paste to Claude. */
@@ -187,6 +189,8 @@ export function logText(runs: Entry[]) {
       `runes: ${pairs(e.runes)}`,
       `boons: ${pairs(e.boons)}`,
       `relics: ${e.relics?.join(', ') || 'none'}`,
+      `relics offered: ${offered(log, 'relic')}`,
+      `runes offered: ${offered(log, 'rune')}`,
       `cursed chests: ${log.chests?.map((c) => `${c.floor} ${c.prize} for ${c.curse}`).join(', ') || 'none'}`,
       `market specials: ${log.deals?.map((d) => `${d.floor} ${d.what}`).join(', ') || 'none'}`,
       `forks: ${log.forks?.map((f) => `${f.floor} ${f.took} over ${f.doors.find((d) => d !== f.took)}`).join(', ') || 'none'}`,
@@ -199,5 +203,5 @@ export function logText(runs: Entry[]) {
       `floors: ${log.floors.map((f) => `${f.floor}:${s(f.ms)}/${f.swipes}/${f.hearts}${f.twist ? `/${f.twist}` : ''}${f.seed ? `#${f.seed}` : ''}`).join(' ')}`,
     ].join(' | ');
   };
-  return [`Mazes and Magic run log: ${runs.length} runs, oldest first. "floors" is floor:seconds/swipes/hearts on arrival, then # and its seed, which opens that floor in practice (?floor=14&seed=...) as long as the game makes floors the same way. Hearts lost are "floor cause".`, ...runs.map(line)].join('\n');
+  return [`Mazes and Magic run log: ${runs.length} runs, oldest first. "floors" is floor:seconds/swipes/hearts on arrival, then # and its seed, which opens that floor in practice (?floor=14&seed=...) as long as the game makes floors the same way. Hearts lost are "floor cause". Relics and runes offered are "floor taken of the ones on offer"; runs from before 2026-12-26 don't have them.`, ...runs.map(line)].join('\n');
 }

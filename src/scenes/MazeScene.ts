@@ -50,7 +50,7 @@ import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { openStall, Special as Offer } from '../stall';
 import { Bargain, openSack, Rare, RARES, RELIC_PRICE, MYSTERY_GOLD, MYSTERY_PRICE, SackPrize, stockOf, STOLEN_CURSE, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { hoardOpens } from '../hoard';
-import { Cause, countCastIn, countHit, FloorTally, Kind, newTally, startFloor } from '../tally';
+import { Cause, countCastIn, countHit, countOffer, FloorTally, Kind, newTally, startFloor } from '../tally';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -376,7 +376,7 @@ const ARROW_MS = 330; // per cell
 const VENT_REST_MS = 2400; // a vent's beat: cold, then glowing, then fire
 const VENT_GLOW_MS = 1000;
 const VENT_FIRE_MS = 800; // shorter than INVULN_MS, so one eruption never costs two hearts
-const VENT_THROUGH_FOG = 0.5; // alpha of a hot vent you can't see directly, so a long glide never burns you without warning
+const TRAP_THROUGH_FOG = 0.5; // alpha of a hot vent or slit you can't see directly, so a long glide never hurts you without warning
 const MIRROR_NEAR = 5; // one mirror of a pair is among this many dead ends nearest the start, so you're likely to find it
 const MIRROR_APART = 12; // walking steps between the two, when the maze allows it
 const MIRROR_MS = 170; // to step in, and again to step out
@@ -4022,9 +4022,9 @@ export class MazeScene extends Phaser.Scene {
       // The glow beats faster just before the fire.
       const left = VENT_REST_MS + VENT_GLOW_MS - v.t;
       const lit = hot && (fire || Math.floor(left / (left < 400 ? 70 : 160)) % 2 === 0);
-      v.img.setTexture(lit ? 'ventHot' : 'vent').setDepth(depth).setAlpha(hot && !clear ? VENT_THROUGH_FOG : 1);
+      v.img.setTexture(lit ? 'ventHot' : 'vent').setDepth(depth).setAlpha(hot && !clear ? TRAP_THROUGH_FOG : 1);
       const s = this.spriteScale();
-      v.flame.setVisible(fire).setDepth(depth).setAlpha(clear ? 1 : VENT_THROUGH_FOG).setScale(s * (1 + Math.sin(v.t / 28) * 0.06), s * (1.05 + Math.sin(v.t / 37) * 0.1));
+      v.flame.setVisible(fire).setDepth(depth).setAlpha(clear ? 1 : TRAP_THROUGH_FOG).setScale(s * (1 + Math.sin(v.t / 28) * 0.06), s * (1.05 + Math.sin(v.t / 37) * 0.1));
       if (fire && was < VENT_REST_MS + VENT_GLOW_MS && clear) {
         play('vent');
         this.burst(v.img.x, v.img.y, [0xff7b29, 0xffcf4a, 0xd9381e], 7);
@@ -4237,28 +4237,33 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // Stepping into its line makes a slit glow red, then shoot. Like the rogue, it holds back while a ghost has you frozen.
+  // It shoots from farther than you see, so the glow shows through the fog, and you always hear it.
   private tickSlits(delta: number) {
     for (const s of this.slits) {
       s.wait = Math.max(0, s.wait - delta);
       if (this.chill > 0) {
         s.aim = 0;
-        s.img.setTexture('slit');
+        this.glowSlit(s);
         continue;
       }
       if (s.aim > 0) {
-        s.aim -= delta;
+        s.aim = Math.max(0, s.aim - delta);
+        this.glowSlit(s);
         if (s.aim > 0) continue;
-        s.aim = 0;
         s.wait = ARROW_GAP_MS - ARROW_AIM_MS;
-        s.img.setTexture('slit');
         this.launch('arrow', s.x, s.y, s.dir, ARROW_MS, 0.35, undefined, s);
         continue;
       }
       if (s.wait > 0 || !this.lineFrom(s.x, s.y, s.dir).slice(0, ARROW_SIGHT).some((c) => c.x === this.px && c.y === this.py)) continue;
       s.aim = ARROW_AIM_MS;
-      s.img.setTexture('slitHot');
-      if (this.sight.has(`${s.x},${s.y}`)) play('aim');
+      this.glowSlit(s);
+      play('aim');
     }
+  }
+
+  private glowSlit(s: Slit) {
+    const unseen = s.aim > 0 && !this.sight.has(`${s.x},${s.y}`);
+    s.img.setTexture(s.aim > 0 ? 'slitHot' : 'slit').setDepth(unseen ? DEPTH_FX : DEPTH_GROUND).setAlpha(unseen ? TRAP_THROUGH_FOG : 1);
   }
 
   private dropSlit(s: Slit) {
@@ -8471,8 +8476,10 @@ export class MazeScene extends Phaser.Scene {
     }
     const price = this.cost(smithPrice(this.level, this.runesBought));
     this.setFrozen(true);
+    const offers = smithOffers(this.smithSpot, this.spells, this.carved);
+    const offer = countOffer(this.log, 'rune', this.level, offers);
     this.closeSmith = openSmith(this, {
-      offers: smithOffers(this.smithSpot, this.spells, this.carved),
+      offers,
       price,
       gold: this.gold,
       held: this.spells,
@@ -8482,6 +8489,7 @@ export class MazeScene extends Phaser.Scene {
         this.gold -= price;
         this.updateGold();
         this.smithDone = true;
+        offer.took = rune;
         this.runesBought++;
         const c = this.carry();
         carve(c, rune, on);
@@ -9495,8 +9503,10 @@ export class MazeScene extends Phaser.Scene {
   // The Runesmith's menu, for nothing. Leaving it without a rune goes back to the other prizes.
   private freeRune() {
     let got = false;
+    const offers = RUNES.map((r) => r.key).filter((r) => runeTargets(r, this.spells, this.carved).length > 0);
+    const offer = countOffer(this.log, 'rune', this.level, offers);
     this.closeSmith = openSmith(this, {
-      offers: RUNES.map((r) => r.key).filter((r) => runeTargets(r, this.spells, this.carved).length > 0),
+      offers,
       price: 0,
       gold: this.gold,
       held: this.spells,
@@ -9504,6 +9514,7 @@ export class MazeScene extends Phaser.Scene {
       depth: DEPTH_MENU,
       onBuy: (rune, on) => {
         got = true;
+        offer.took = rune;
         for (const c of [this.saved, this.carry()]) {
           carve(c, rune, on);
           if (c !== this.saved) ({ runes: this.carved, casts: this.casts } = c);

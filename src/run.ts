@@ -387,7 +387,10 @@ export const draftRanks = () => Math.min(MOST_RANKS, draftLevels());
 export function finishDraft(d: Draft, spells: Known[]): Run {
   const run = newDeepRun(spells);
   run.rerolls += d.rerolls - rerollsOf(run.perks); // the draft and the run share them, but the Wizard's own waits for the run
-  if (d.relic) takeRelic(run, d.relic);
+  if (d.relic) {
+    run.log.offers.push({ floor: DEEP_FIRST, kind: 'relic', of: d.relics, took: d.relic });
+    takeRelic(run, d.relic);
+  }
   saveRun(run);
   store.remove(DRAFT_KEY);
   return run;

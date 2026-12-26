@@ -40,6 +40,7 @@ export class RelicScene extends Phaser.Scene {
       sub: 'It stays with you for the whole run',
       depth: 1,
       onPick: (key) => {
+        run.log.offers.push({ floor: run.level, kind: 'relic', of: run.relicDeal, took: key });
         takeRelic(run, key);
         saveRun(run);
         this.next();

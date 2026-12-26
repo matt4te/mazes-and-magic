@@ -8,6 +8,7 @@ import { smithFor } from './runes';
 import { askedFork } from './store';
 import { tinkerFor } from './fusion';
 import { canBeStrange, rollStrange, twist } from './strange';
+import { maxHearts } from './upgrades';
 import { vaultFor } from './vault';
 
 export type Door = 'growl' | 'gold' | 'chains' | 'light' | 'silence';
@@ -18,7 +19,7 @@ export type ForkSpot = { floor: number; doors?: Door[] };
 export type ForkTally = { floor: number; doors: Door[]; took: Door };
 
 type DoorInfo = { key: Door; hint: string; text: string };
-/** A hint always means the same: a champion, the treasure goblin, a cursed chest, a strange floor, and few monsters for little pay. */
+/** A hint always means the same: a champion, the treasure goblin, a cursed chest, a strange floor, and few monsters for little pay, with a heart back as you go in. */
 export const DOORS: DoorInfo[] = [
   { key: 'growl', hint: 'Something growls', text: '#ff9a7a' },
   { key: 'gold', hint: 'It smells of gold', text: '#ffd166' },
@@ -89,10 +90,12 @@ export function splitStairs(run: Run) {
   run.strange = { floor: level, ...twist(has('light') ? rollStrange(level, last) : null), last };
 }
 
-/** Through one of the doors: what was behind the other is gone for good. Save the run after. */
+export const SILENCE_HEARTS = 1;
+
+/** Through one of the doors: what was behind the other is gone for good. Save the run after. Returns the hearts it gave back. */
 export function takeDoor(run: Run, took: Door) {
   const { floor, doors } = run.fork;
-  if (!doors?.includes(took)) return;
+  if (!doors?.includes(took)) return 0;
   const left = (door: Door) => door !== took && doors.includes(door);
   if (left('growl')) run.champion = { ...run.champion, trick: null };
   if (left('chains')) run.chest = { ...run.chest, taken: true };
@@ -101,4 +104,7 @@ export function takeDoor(run: Run, took: Door) {
   if (took === 'silence') run.strange = { floor, kind: 'silence', last: run.strange.last };
   run.fork = { floor };
   run.log.forks.push({ floor, doors, took });
+  const healed = took === 'silence' ? Math.max(0, Math.min(SILENCE_HEARTS, maxHearts(run.perks, run.mode, run.relics) - run.hearts)) : 0;
+  run.hearts += healed;
+  return healed;
 }
