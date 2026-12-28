@@ -849,10 +849,11 @@ Asked for by Matt on 2026-12-26. You start with Blast, Ward, Freeze and Reveal, 
 From 2026-12-28, after he beat the Evil Wizard, with 14 run logs (11 real runs, 3.9 hours). Agreed with Matt on 2026-12-28, in the order to build them, one session for each heading. Lists marked "scope with Matt" still need his picks, and he approves every new line, name and look.
 
 Smaller mazes
-- [ ] The mazes get too big too fast, and floor 17 is far too big. In the logs, time on a floor follows its number of cells: 26s on floor 1, 82s on floor 9, 149s on floor 17
+- [x] The mazes get too big too fast, and floor 17 is far too big. In the logs, time on a floor follows its number of cells: 26s on floor 1, 82s on floor 9, 149s on floor 17
   - One size for each zone, 7, 8, 9, 10, 10, 11, 11 and 11 columns. Floor 17 goes from 330 cells to 176, about 80s, and the mazes of a full run from about 41 minutes to 25. Deep runs keep their size for now
   - Checked with `npm run sim -- mazes 100`: terrain fits everywhere. On floors 11, 12 and 22 to 24, 1 to 4 halls in 100 are short of dead ends, which the game would have to redraw
   - Monsters, traps and terrain have to shrink along, but a floor keeps its gold and XP. Run the balance simulations again
+  - Shipped on 2026-12-28: 3 to 12 monsters a floor instead of 3 to 21, and those that are left carry the pay of the missing ones. Simulated runs came out the same as before. The simulator only guesses how many hearts a floor costs, so check the next run logs for whether runs got easier
 
 Level-ups
 - [ ] Still offer spell changes once every spell is at rank 5. They're there, behind "Swap a spell instead" on the boon screen, and Matt never noticed. Two boons and one new spell side by side, with the button for more swaps

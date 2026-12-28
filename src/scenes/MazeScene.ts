@@ -7,8 +7,8 @@ import { Friend, friendFor, friendInfo, FriendSpot, rescue } from '../friend';
 import { openDown } from '../downMenu';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, OPPOSITE, shiftWalls } from '../maze';
-import { anyShape, edgeStart, loopsOn, mazeSize, shapedMaze, shapeOf } from '../shapes';
-import { Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, torchesOn } from '../terrain';
+import { anyShape, edgeStart, enoughEnds, loopsOn, mazeSize, shapedMaze, shapeOf } from '../shapes';
+import { Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, TORCHES } from '../terrain';
 import { cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { helpDot, openHelp } from '../helpPage';
@@ -55,6 +55,7 @@ import { championFor, ChampionSpot, Trick, trickInfo } from '../champion';
 import { openStall, Special as Offer } from '../stall';
 import { Bargain, openSack, Rare, RARES, RELIC_PRICE, MYSTERY_GOLD, MYSTERY_PRICE, SackPrize, stockOf, STOLEN_CURSE, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { hoardOpens } from '../hoard';
+import { Crowd, KILL_XP, killGold, livesOn, paidOn, shareOut } from '../spawns';
 import { Cause, countCastIn, countHit, countOffer, FloorTally, Kind, newTally, startFloor } from '../tally';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
@@ -230,7 +231,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Rats (from level 5) sprint around at random: glide into one head-on and it takes a gold as it dies, from behind or the side it's an easy kill.
 // One that runs into you while you stand still bites.
 // Ghosts (from level 8) drift through walls and close in when near: a touch freezes you and steals one spell charge.
-// The treasure goblin (on one floor in three from level 2, not in SPAWNS) isn't a monster: he never hurts you, and nothing kills him.
+// The treasure goblin (on one floor in three from level 2, not in src/spawns.ts) isn't a monster: he never hurts you, and nothing kills him.
 // He runs once you see him, and vanishes when he's been out of your sight for long enough. Catch him for a prize (src/treasure.ts).
 // Ogres (from level 7) plod towards you and slam the cells ahead: 2 hearts, but a miss leaves one stunned and helpless.
 // Gliding into one bounces you off, and hurts if you run into its face. It only dies that way while stunned, frozen or hexed.
@@ -238,7 +239,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Necromancers (from level 17) run from you. While one lives, monsters that die near it rise again and pay nothing.
 // Your double (from level 20) glides whenever you do, as in a mirror: the same way up and down, the other way left and right.
 // Meeting it head-on costs a heart. Caught from behind, or pinned against a wall, it shatters.
-// A wizard ('mage', from level 22, one a floor, not in SPAWNS) appears near you out of thin air, throws a fireball and vanishes again.
+// A wizard ('mage', from level 22, one a floor, not in src/spawns.ts) appears near you out of thin air, throws a fireball and vanishes again.
 // Lamp moths (from level 25) flutter to your light, faster while a torch burns. One that reaches you takes the light and no heart:
 // you see one step until you catch it, take a torch, or leave the floor. It glows with it, right through the fog.
 // Gargoyles (from level 28) are stone while you face them: your last swipe points their way, with nothing in between. Look away and one
@@ -248,29 +249,7 @@ const TRADER_MIN_DIST = 5; // walking steps from the start, when the maze allows
 // Champions (on one floor in every zone) are ordinary monsters, bigger and glowing, with one trick: fast, split in two, or
 // shielded against the first hit. The last blow pays a prize like the treasure goblin's (src/champion.ts).
 // The rat king (only in his nest, a strange floor) wanders until something hits him, then runs for a while. Three hits kill him. If he walks into you it costs a heart.
-// Who lives on each floor: the last row whose `from` you've reached. New kinds arrive one at a time.
-// From floor 3 on that's one monster to about 15 cells, so change this along with the maze sizes in init().
-const SPAWNS: { from: number; who: Partial<Record<Kind, number>> }[] = [
-  { from: 1, who: { looter: 3 } },
-  { from: 2, who: { goblin: 1, looter: 3 } },
-  { from: 3, who: { goblin: 2, looter: 3, skeleton: 1 } },
-  { from: 4, who: { goblin: 2, looter: 2, skeleton: 1, spider: 1 } },
-  { from: 5, who: { goblin: 2, looter: 2, skeleton: 2, spider: 1, rat: 1 } },
-  { from: 6, who: { goblin: 2, looter: 1, skeleton: 1, spider: 2, rat: 2 } },
-  { from: 7, who: { goblin: 3, looter: 1, skeleton: 2, spider: 1, rat: 2, ogre: 1 } },
-  { from: 8, who: { goblin: 3, looter: 1, skeleton: 2, spider: 1, rat: 2, ogre: 1, ghost: 1 } },
-  { from: 9, who: { goblin: 3, looter: 1, skeleton: 2, spider: 1, rat: 3, ogre: 1, ghost: 1 } },
-  { from: 10, who: { goblin: 3, looter: 1, skeleton: 2, spider: 1, rat: 3, ogre: 1, ghost: 1, rogue: 1 } },
-  { from: 11, who: { goblin: 3, looter: 1, skeleton: 2, spider: 1, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
-  { from: 13, who: { goblin: 4, looter: 1, skeleton: 3, spider: 1, rat: 3, ogre: 2, ghost: 1, rogue: 1 } },
-  { from: 16, who: { goblin: 3, looter: 1, skeleton: 3, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2 } },
-  { from: 17, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 4, ogre: 2, ghost: 2, rogue: 2, necromancer: 1 } },
-  { from: 20, who: { goblin: 3, looter: 1, skeleton: 2, spider: 2, rat: 3, ogre: 3, ghost: 2, rogue: 3, necromancer: 1, double: 1 } },
-  // Deep runs only. They start gently, and the crowd grows with each zone: 17, 20, 23.
-  { from: 25, who: { goblin: 2, looter: 1, skeleton: 2, spider: 1, rat: 2, ogre: 2, ghost: 2, rogue: 2, necromancer: 1, moth: 2 } },
-  { from: 28, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 2, ghost: 2, rogue: 2, necromancer: 1, double: 1, moth: 1, gargoyle: 2 } },
-  { from: 31, who: { goblin: 2, looter: 1, skeleton: 2, spider: 2, rat: 2, ogre: 3, ghost: 3, rogue: 3, necromancer: 1, double: 1, gargoyle: 1, hellhound: 2 } },
-];
+// How many of each live on a floor, and what they pay, is in src/spawns.ts.
 // A lost hero: waiting in a dead end, or on the way out behind you.
 type Follower = { who: Friend; img: Phaser.GameObjects.Image; x: number; y: number; path: [number, number][]; following: boolean; stepping: boolean; seen: boolean; asked: boolean; wait: number; shell: number; hid: boolean; away: number; there: boolean }; // `shell` and `hid` only for one with a shell: ms left in it, and whether he's used it. `wait`, `away` and `there` only for one who leads: ms to her next step, ms out of your sight, and whether she's at the exit
 
@@ -321,7 +300,7 @@ type Enemy = {
   ice: Phaser.GameObjects.Rectangle | null;
   drawn?: boolean; // Moth to the Flame has been named over it
   sipped?: boolean; // Siphon, fused, had its heart already
-  moreXp: number; // on top of the usual, for a monster that isn't here on this difficulty level
+  moreXp: number; // on top of the usual, for monsters that aren't here: on this difficulty level, or since the mazes got smaller
   loot: number; // a looter out of a mystery sack: your gold, which he runs off with
   gold: number; // dropped when killed; a skeleton that has risen again is worth nothing
   thief: boolean; // a rat met head-on: it pays no gold
@@ -348,7 +327,7 @@ type Enemy = {
   phase: number; // so they don't all blink and bob together
   img: Phaser.GameObjects.Image;
 };
-// Traps. Same idea as SPAWNS: the last row whose `from` you've reached.
+// Traps: the last row whose `from` you've reached. About as many to a cell on every floor, so change this along with the maze sizes.
 // Spikes (from level 6) shoot up behind you once you've passed over them: a wall for you, but monsters slip through.
 // Arrow slits (from level 9) sit in a wall at the end of a corridor and shoot slow arrows at you, which also hit monsters.
 // Smoke bombs (from level 13) are unseen until you step on one. The smoke stays all floor, and only a torch sees through it.
@@ -361,12 +340,13 @@ type Trap = 'spikes' | 'arrows' | 'smoke' | 'vents' | 'mirrors' | 'doors' | 'run
 const TRAPS: { from: number; what: Partial<Record<Trap, number>> }[] = [
   { from: 1, what: {} },
   { from: 6, what: { spikes: 1 } },
-  { from: 9, what: { spikes: 2, arrows: 1 } },
-  { from: 13, what: { spikes: 2, arrows: 1, smoke: 1 } },
-  { from: 14, what: { spikes: 1, arrows: 1, smoke: 1, vents: 3 } },
-  { from: 16, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1 } },
-  { from: 19, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1 } },
-  { from: 20, what: { spikes: 2, arrows: 3, smoke: 2, vents: 1, mirrors: 1 } },
+  { from: 9, what: { spikes: 1, arrows: 1 } },
+  { from: 10, what: { spikes: 2, arrows: 1 } },
+  { from: 13, what: { spikes: 1, arrows: 1, smoke: 1 } },
+  { from: 14, what: { spikes: 1, arrows: 1, smoke: 1, vents: 2 } },
+  { from: 16, what: { spikes: 1, arrows: 1, smoke: 1, vents: 1 } },
+  { from: 19, what: { spikes: 1, arrows: 1, smoke: 1, vents: 1, mirrors: 1 } },
+  { from: 20, what: { spikes: 1, arrows: 2, smoke: 1, vents: 1, mirrors: 1 } },
   // Deep runs only, on the same climb.
   { from: 25, what: { spikes: 1, arrows: 2, smoke: 1, vents: 1, mirrors: 1, doors: 2 } },
   { from: 28, what: { spikes: 2, arrows: 2, smoke: 1, vents: 1, mirrors: 1, doors: 1, runes: 2 } },
@@ -411,7 +391,6 @@ const SPIDER_START_MS = 450; // from the web breaking to its first step
 const WEBS_AT_START = 2; // per spider
 const WEBS_MAX = 5; // on the floor at once, per living spider
 const SPIN_CHANCE = 0.35; // that it leaves a web in a cell that can hold one
-const KILL_XP: Record<Kind, number> = { looter: 2, goblin: 3, skeleton: 3, spider: 3, rat: 2, ghost: 3, ogre: 5, rogue: 4, necromancer: 5, double: 5, mage: 6, moth: 3, gargoyle: 5, hellhound: 6, treasure: 0, ratKing: 15 };
 const TREASURE_SAFE = 8; // he starts at least this many walking steps from the start
 const TREASURE_WALK_MS = 700; // per cell, until you see him
 const SACK_RUN_MS = 420; // a looter with your gold: a bot that takes 0.6 s over each swipe always caught him, in 4 to 12 s
@@ -1148,14 +1127,14 @@ export class MazeScene extends Phaser.Scene {
     this.theme = themeOf(this.level);
     this.cameras.main.setBackgroundColor(this.theme.dark);
     playMusic('maze', this.level);
-    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that has no room for its terrain.
+    // Nearly every maze has spare dead ends for the trader and the Outcast; redraw the rare one that doesn't, or that is short of them for everything else, or has no room for its terrain.
     // Everyone gets a spot who was here at first, gone or not, so a reload ends on the same maze and nothing moves.
     let tries = 0;
     do {
       tries++;
       this.generate(tries);
       this.placeExit(tries);
-    } while (!this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.placeChest(tries) || !this.layTerrain(tries));
+    } while ((tries < LAY_TRIES && !enoughEnds(this.open, this.level)) || !this.placeTrader(tries) || !this.placeOutcast(tries) || !this.placeRunesmith(tries) || !this.placeTwins(tries) || !this.placeVault(tries) || !this.placeStalls(tries) || !this.placeFriend(tries) || !this.placeChest(tries) || !this.layTerrain(tries));
     this.ox = Math.floor((720 - this.cols * this.cell) / 2);
     this.oy = Math.floor(TOP + (1280 - TOP - BOTTOM - this.rows * this.cell) / 2);
     this.explored = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
@@ -1451,7 +1430,7 @@ export class MazeScene extends Phaser.Scene {
     return (this.is('dark') ? DARK_VISION : VISION + (this.perks.sight ?? 0) + this.rules.sight - (this.under('eyes') ? DIM : 0)) + (this.torchLeft > 0 ? torch : 0);
   }
 
-  // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, then more as the maze grows (6 at full size). Never within 5 steps of the start, on the goal or on an enemy.
+  // 1 torch on levels 1-2, 2 on 3-5, 3 from level 6, and 6 in the big mazes of deep runs. Never within 5 steps of the start, on the goal or on an enemy.
   private spawnTorches() {
     if (this.is('lantern')) return; // there's no fog to light up
     const count = Math.max(Math.min(1 + Math.floor(this.level / 3), 3), Math.round((this.cols * this.rows) / TORCH_CELLS)) * (this.is('dark') ? DARK_TORCHES : 1);
@@ -1614,7 +1593,7 @@ export class MazeScene extends Phaser.Scene {
   private addWallTorches() {
     if (this.is('lantern')) this.spreadTorchlight();
     if (!terrainOn(this.level, this.seed.n).includes('violetTorch')) return;
-    for (const [x, y] of placeTorches(this.open, torchesOn(this.level), [this.startX, this.startY], this.spokenFor(), this.dice('violet torches'))) {
+    for (const [x, y] of placeTorches(this.open, TORCHES, [this.startX, this.startY], this.spokenFor(), this.dice('violet torches'))) {
       const c = this.cellCenter(x, y);
       const at = c.y - this.cell * WALL_TORCH_UP;
       const light = this.halo(c.x, at, 0x9a4dff, WALL_TORCH_LIGHT);
@@ -2025,9 +2004,8 @@ export class MazeScene extends Phaser.Scene {
     this.goldText.setText(`${this.gold}`);
   }
 
-  // How many of each kind this floor has: what SPAWNS says, unless it's a strange floor with monsters of its own.
-  private whoLives(): Partial<Record<Kind, number>> {
-    const who = this.usualCrowd();
+  // How many of each kind this floor has: what `who` says, unless it's a strange floor with monsters of its own.
+  private whoLives(who: Crowd): Crowd {
     const usual = Object.values(who).reduce((sum, n) => sum + n, 0);
     if (this.is('rats')) return { rat: Math.round(usual * NEST_RATS), ratKing: 1 };
     if (this.is('market')) return { goblin: MARKET_GOBLINS, looter: usual + MARKET_MORE - MARKET_GOBLINS };
@@ -2035,10 +2013,6 @@ export class MazeScene extends Phaser.Scene {
     if (this.is('lantern')) return this.moreOf(who, Math.round(usual * LANTERN_CROWD));
     if (this.is('silence')) return this.moreOf(who, Math.round(usual * SILENT_CROWD));
     return who;
-  }
-
-  private usualCrowd() {
-    return SPAWNS.filter((s) => s.from <= this.level).pop()!.who;
   }
 
   // The same mix of monsters, but this many. What doesn't divide evenly goes to the first kinds in the list, which are the easier ones.
@@ -2053,7 +2027,7 @@ export class MazeScene extends Phaser.Scene {
 
   /** The gold one drops. */
   private goldOf(kind: Kind) {
-    return (['ogre', 'necromancer', 'double', 'mage', 'gargoyle', 'hellhound'].includes(kind) ? 2 : 1) * this.killPay() * (this.is('payday') ? PAYDAY_GOLD : 1);
+    return killGold(kind) * this.killPay() * (this.is('payday') ? PAYDAY_GOLD : 1);
   }
 
   // What the monsters missing on an easier level would have paid goes to the ones that are here, to one of the same kind if it can.
@@ -2069,18 +2043,30 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
-  // Silence pays a share of the floor's usual gold and XP. Gold comes in whole coins, so some monsters pay nothing until that's about right.
-  private thinPay() {
-    const usual = Object.entries(this.usualCrowd()) as [Kind, number][];
+  // A floor pays for the monsters it had when mazes were bigger (paidOn()), on strange floors too. The ones that are here carry the rest.
+  private makeUpPay() {
+    const quiet = this.is('silence');
     const goal = { gold: 0, xp: 0 };
-    for (const [kind, n] of usual) {
-      goal.gold += n * this.goldOf(kind) * SILENT_PAY;
-      goal.xp += n * KILL_XP[kind] * this.killPay() * SILENT_PAY;
+    for (const [kind, n] of Object.entries(quiet ? paidOn(this.level) : this.whoLives(paidOn(this.level))) as [Kind, number][]) {
+      if (kind === 'ratKing') continue; // his is his own, and he may be dead already
+      goal.gold += n * this.goldOf(kind) * (quiet ? SILENT_PAY : 1);
+      goal.xp += n * KILL_XP[kind] * this.killPay() * (quiet ? SILENT_PAY : 1);
     }
+    if (quiet) this.thinPay(goal);
+    const now = this.payOf(this.enemies);
+    shareOut(this.enemies, Math.round(goal.gold - now.gold), Math.round(goal.xp - now.xp));
+  }
+
+  // The gold and XP these monsters pay in all, but for the rat king.
+  private payOf(all: Enemy[]) {
+    const paid = all.filter((e) => e.gold > 0 && e.kind !== 'ratKing');
+    return { gold: paid.reduce((sum, e) => sum + e.gold, 0), xp: paid.reduce((sum, e) => sum + KILL_XP[e.kind] * this.killPay() + e.moreXp, 0) };
+  }
+
+  // Silence pays a share of the floor's usual gold and XP. Gold comes in whole coins, so some monsters pay nothing until that's about right.
+  private thinPay(goal: { gold: number; xp: number }) {
     const off = (without?: Enemy) => {
-      const paid = this.enemies.filter((e) => e.gold > 0 && e !== without);
-      const gold = paid.reduce((sum, e) => sum + e.gold, 0);
-      const xp = paid.reduce((sum, e) => sum + KILL_XP[e.kind] * this.killPay() + e.moreXp, 0);
+      const { gold, xp } = this.payOf(this.enemies.filter((e) => e !== without));
       return (gold / goal.gold - 1) ** 2 + (xp / goal.xp - 1) ** 2;
     };
     for (;;) {
@@ -2100,7 +2086,7 @@ export class MazeScene extends Phaser.Scene {
       cells.push([x, y]);
     }
     shuffle(cells, this.dice('monsters'));
-    const { who, gone, more } = crowd(this.whoLives(), this.mode, this.dice('crowd'));
+    const { who, gone, more } = crowd(this.whoLives(livesOn(this.level)), this.mode, this.dice('crowd'));
     const waits = this.dice('waits');
     const { trick } = this.guests;
     const kinds = (Object.keys(who) as Kind[]).flatMap((k) => Array<Kind>(who[k]!).fill(k));
@@ -2128,7 +2114,7 @@ export class MazeScene extends Phaser.Scene {
       const extra = this.enemies.find((e) => e.kind === kind && e !== this.star && e.gold > 0);
       if (extra) extra.gold = 0;
     }
-    if (this.is('silence')) this.thinPay();
+    this.makeUpPay();
   }
 
   // `champ`: the trick, for a champion; `half`: it's what one split into.
@@ -5461,8 +5447,8 @@ export class MazeScene extends Phaser.Scene {
 
   // ---- Spell charges ----
 
-  // Orbs grant a random spell you aren't full on, most often an empty one. 3 per level, 4 from level 4, 5 from level 8, then more
-  // as the maze grows: 6 on level 13, 7 on 15 and 8 at full size, from 17.
+  // Orbs grant a random spell you aren't full on, most often an empty one. 3 per level, 4 from level 4, 5 from level 8,
+  // and 8 in the big mazes of deep runs.
   // Never within 3 steps of the start, on the goal, an enemy or a torch.
   private spawnOrbs() {
     const count = Math.max(Math.min(3 + Math.floor(this.level / 4), 5), Math.round((this.cols * this.rows) / ORB_CELLS));

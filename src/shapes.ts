@@ -20,11 +20,20 @@ const LOOP_LEAST = [16, 10, 6]; // steps a loop saves you from walking, at least
 const LOOP_MOST = 0.18; // and at most, as a share of the cells, or one loop would skip most of the maze
 const START_FAR = 0.9; // a start's farthest cell is at least this share of the best start's
 
-/** How big a floor is, new or old: one more column every two floors (full size on 17), in a portrait shape, and capped so the cells stay swipeable. */
+const COLS = [7, 8, 9, 10, 10, 11, 11, 11]; // for each zone. 'mirrored' needs an odd number, so both zones that can have it do
+const DEEP_SIZE = { cols: 15, rows: 22 };
+
+/** How big a floor is: one size for each zone, in a portrait shape, so the cells stay swipeable. */
 export function mazeSize(level: number) {
-  const cols = Math.min(7 + Math.floor((level - 1) / 2), 15);
-  return { cols, rows: Math.min(Math.round(cols * 1.45), 22) };
+  if (level >= DEEP_FIRST) return { ...DEEP_SIZE };
+  const cols = COLS[Math.floor((level - 1) / ZONE_FLOORS)];
+  return { cols, rows: Math.round(cols * 1.45) };
 }
+
+/** Everyone and everything that could want a dead end of its own on this floor, all at once, which never really happens. */
+export const endsWanted = (floor: number) => 1 + Number(floor < 31) + Number(floor <= DEEP_FIRST - 1) + 2 * Number(floor >= 10) + 4 * Number(floor >= 11 && floor <= DEEP_FIRST - 1) + Number(floor >= 13) + 2 * Number(floor >= 19) + (floor >= 25 && floor < 28 ? 2 : floor >= 28 && floor < 31 ? 1 : 0);
+/** Whether a maze has that many. Deep runs never ask: their mazes are big, and their old seeds must hold. */
+export const enoughEnds = (open: Open, level: number) => level >= DEEP_FIRST || open.flat().filter((ways) => ways.size === 1).length >= endsWanted(level);
 
 /** `n`: the floor's seed, which decides it in the Sanctum. */
 export function shapeOf(level: number, n: number): Shape {
@@ -49,7 +58,7 @@ function join(open: Open, x: number, y: number, d: Dir) {
   open[y + DELTA[d][1]][x + DELTA[d][0]].add(OPPOSITE[d]);
 }
 
-/** A maze of this shape, with one way between any two cells but for its loops. 'mirrored' needs an odd number of columns, as every floor from 17 on has. */
+/** A maze of this shape, with one way between any two cells but for its loops. 'mirrored' needs an odd number of columns, as the last two zones have. */
 export function shapedMaze(shape: Shape, cols: number, rows: number, loops: number, random: Random): Open {
   const most = Math.round(cols * rows * LOOP_MOST);
   if (shape === 'mirrored') return mirroredMaze(cols, rows, loops, most, random);

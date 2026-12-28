@@ -24,11 +24,11 @@ export function terrainOn(level: number, n: number): Terrain[] {
 }
 
 /** How many violet torches, patches of ice or sand, fading walls, or pairs of gates. Fewer in the Sanctum, where two kinds share a floor. */
-export const torchesOn = (level: number) => (level >= 9 ? 4 : 3);
-export const patchesOn = (level: number) => (level >= SANCTUM ? 2 : level >= 11 ? 3 : 2);
-export const sandsOn = (level: number) => (level >= SANCTUM ? 2 : level >= 14 ? 4 : 3);
+export const TORCHES = 3;
+export const PATCHES = 2;
+export const sandsOn = (level: number) => (level >= SANCTUM ? 2 : 3);
 export const gatePairsOn = (level: number) => (level >= SANCTUM ? 1 : 2);
-export const fadingOn = (level: number) => (level >= SANCTUM ? 4 : level >= 18 ? 6 : level >= 17 ? 5 : 4);
+export const fadingOn = (level: number) => (level >= SANCTUM ? 4 : level >= 18 ? 5 : 4);
 
 // ---- Violet torches ----
 
@@ -351,7 +351,7 @@ export function layTerrain(open: Open, level: number, n: number, mirrored: boole
       if (round) for (const d of open[y][x]) taken.push([x + DELTA[d][0], y + DELTA[d][1]]);
     }
   };
-  const ice = kinds.includes('ice') ? placeIce(open, patchesOn(level), start, taken, dice('ice')) : [];
+  const ice = kinds.includes('ice') ? placeIce(open, PATCHES, start, taken, dice('ice')) : [];
   // And off the cells beside it too, walls and all: an opening that comes and goes would change where you slide.
   for (const patch of ice) take(patch, true);
   const sand = kinds.includes('sand') ? placeSand(open, sandsOn(level), start, people[0], taken, dice('sand')) : [];
@@ -360,5 +360,5 @@ export function layTerrain(open: Open, level: number, n: number, mirrored: boole
   for (const { x, y, d } of gates) take([y * cols + x, (y + DELTA[d][1]) * cols + x + DELTA[d][0]], false);
   const walls = kinds.includes('fadeWall') ? placeFading(open, fadingOn(level), start, taken, dice('fading walls')) : [];
   const lacks = (kind: Terrain, got: number, want: number) => kinds.includes(kind) && got < want;
-  return { ice, sand, gates, walls, short: lacks('ice', ice.length, patchesOn(level)) || lacks('sand', sand.length, sandsOn(level)) || lacks('gate', gates.length, gatePairsOn(level) * 2) || lacks('fadeWall', walls.length, fadingOn(level)) };
+  return { ice, sand, gates, walls, short: lacks('ice', ice.length, PATCHES) || lacks('sand', sand.length, sandsOn(level)) || lacks('gate', gates.length, gatePairsOn(level) * 2) || lacks('fadeWall', walls.length, fadingOn(level)) };
 }

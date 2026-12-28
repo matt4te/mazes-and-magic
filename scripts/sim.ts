@@ -27,15 +27,17 @@ import { DIRS, HOARD_COLS, HOARD_MS, HOARD_ROWS, HOARD_STEP_MS, hoardGlide, make
 import { halved } from '../src/deeds/nib';
 import { DELTA, Dir, generateMaze, OPPOSITE } from '../src/maze';
 import { stream } from '../src/seed';
-import { edgeStart, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
-import { allConnected, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, patchesOn, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, torchesOn } from '../src/terrain';
+import { edgeStart, endsWanted, enoughEnds, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
+import { KILL_XP, livesOn, paidOn, shareOut } from '../src/spawns';
+import type { Kind } from '../src/tally';
+import { allConnected, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, PATCHES, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, TORCHES } from '../src/terrain';
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { breatherHearts, startGold } from '../src/upgrades';
 import type { Hero } from '../src/heroes';
 import { refillHearts, startBag } from '../src/refill';
 import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
 import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, tinkerFor, tinkerNext, twinsDone, twinsFor, weld, weldable, weldRank } from '../src/fusion';
 import { matching, power } from '../src/power';
 import { smithPrice } from '../src/runes';
@@ -259,12 +261,15 @@ const NEW = process.env.NEW !== '0';
 const FUSES = NEW && process.env.FUSE !== '0';
 const KILLS = Number(process.env.KILLS ?? 0.65); // share of a floor's monsters you kill
 const FIND = 0.7; // share of vaults, champions and the like that you get to
-// Straight from the game, so these can't fall behind it.
-const maze = readFileSync('src/scenes/MazeScene.ts', 'utf8');
-const table = (text: string) => Object.fromEntries([...text.matchAll(/(\w+): (\d+)/g)].map((m) => [m[1], Number(m[2])]));
-const spawns = [...maze.split('const SPAWNS')[1].split('];')[0].matchAll(/\{ from: (\d+), who: \{([^}]*)\}/g)].map((m) => ({ from: Number(m[1]), who: table(m[2]) }));
-const killXp = table(maze.match(/const KILL_XP[^=]*= \{([^}]*)\}/)![1]);
-if (!spawns.length || !killXp.goblin) throw new Error('Can no longer read the monsters from MazeScene.ts');
+// The monsters you kill on a floor, with the pay of those that went as the mazes shrank shared out over the ones that are left.
+const kills = (floor: number) => {
+  const all = (Object.entries(livesOn(floor)) as [Kind, number][]).flatMap(([kind, n]) => Array.from({ length: n }, () => ({ kind, gold: 1, moreXp: 0 })));
+  const paid = Object.entries(paidOn(floor)) as [Kind, number][];
+  const sum = (who: [Kind, number][], of: (kind: Kind) => number) => who.reduce((total, [kind, n]) => total + n * of(kind), 0);
+  const here = Object.entries(livesOn(floor)) as [Kind, number][];
+  shareOut(all, sum(paid, () => 1) - sum(here, () => 1), sum(paid, (k) => KILL_XP[k]) - sum(here, (k) => KILL_XP[k]));
+  return all.filter(() => Math.random() < KILLS).map((e) => ({ xp: KILL_XP[e.kind] + e.moreXp, gold: e.kind === 'rat' ? ratGold() : e.gold }));
+};
 
 // ---- Whole deep runs ----
 
@@ -407,9 +412,9 @@ function deepRun(p: Player) {
       hearts = 1;
     }
     let won = XP_FLOOR;
-    for (const [kind, count] of Object.entries(spawns.filter((r) => floor >= r.from).at(-1)!.who)) for (let i = 0; i < count; i++) if (Math.random() < KILLS) {
-      won += killXp[kind];
-      gold += kind === 'rat' ? ratGold() : 1;
+    for (const kill of kills(floor)) {
+      won += kill.xp;
+      gold += kill.gold;
     }
     if (NEW && Math.random() < FIND / 3) {
       // A champion's prize.
@@ -649,9 +654,9 @@ if (NORMAL) {
       const zone = Math.floor((floor - 1) / ZONE_FLOORS);
       levelUp(cards);
       cards = 0;
-      for (const [kind, count] of Object.entries(spawns.filter((r) => floor >= r.from).at(-1)!.who)) for (let i = 0; i < count; i++) if (Math.random() < KILLS) {
-        xp += killXp[kind];
-        gold += kind === 'rat' ? ratGold() : 1;
+      for (const kill of kills(floor)) {
+        xp += kill.xp;
+        gold += kill.gold;
       }
       hearts = weather(hearts, p.hearts, dodged(poisson(HURT * Math.min(1, 0.3 + 0.1 * floor)), floor, dodge), bag);
       if (hearts < 1) falls++;
@@ -905,8 +910,6 @@ if (MAZES) {
     }
     return { swipes: best, crossed };
   };
-  // Everyone and everything that could want a dead end of its own on this floor, all at once, which never really happens.
-  const wanted = (floor: number) => 1 + Number(floor < 31) + Number(floor <= LAST_FLOOR) + 2 * Number(floor >= 10) + 4 * Number(floor >= 11 && floor <= LAST_FLOOR) + Number(floor >= 13) + 2 * Number(floor >= 19) + (floor >= 25 && floor < 28 ? 2 : floor >= 28 && floor < 31 ? 1 : 0);
   type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; longer: number; took: number; tries: number; ice: number; sand: number; waded: number; saved: number };
   // `tries`: like the game, it draws another maze if this one has no room for its ice.
   const look = (floor: number, i: number, fresh: boolean, tries = 1): Look => {
@@ -916,6 +919,7 @@ if (MAZES) {
     const loops = fresh ? loopsOn(floor, dice('loops')) : 0;
     const make = () => (fresh ? shapedMaze(shape, cols, rows, loops, dice(`maze ${tries}`)) : generateMaze(cols, rows, dice(`maze ${tries}`)));
     const open = make();
+    if (fresh && tries < LAY_TRIES && !enoughEnds(open, floor)) return look(floor, i, fresh, tries + 1);
     const start: [number, number] = fresh ? edgeStart(open, dice(`start ${tries}`)) : [0, 0];
     const { steps } = stepsFrom(open, ...start);
     const cells = steps.map((d, at) => ({ at, d, end: open[Math.floor(at / cols)][at % cols].size === 1 })).sort((a, b) => b.d - a.d);
@@ -932,7 +936,7 @@ if (MAZES) {
     const print = (o: Open) => o.map((r) => r.map((c) => [...c].join('')).join()).join();
     if (print(make()) !== print(open) || (fresh && `${edgeStart(open, dice(`start ${tries}`))}` !== `${start}`)) problems.push('not the same twice');
     const free = cells.filter((c) => c.end && c.d > 0).length;
-    if (free < wanted(floor)) problems.push('too few dead ends for everyone at once');
+    if (free < endsWanted(floor)) problems.push('too few dead ends for everyone at once');
     // Terrain, with people in some of the dead ends.
     newMaze.on = fresh;
     const kinds = terrainOn(floor, i);
@@ -959,12 +963,12 @@ if (MAZES) {
     if (spell(laid) !== spell(again)) problems.push('not the same terrain twice');
     let shut = new Set<string>();
     if (kinds.includes('violetTorch')) {
-      const place = () => placeTorches(open, torchesOn(floor), start, busy.map(at), dice('violet torches'));
+      const place = () => placeTorches(open, TORCHES, start, busy.map(at), dice('violet torches'));
       const torches = place();
       const lit = litBy(open, torches);
       lands.push(`${torches.length} torches`);
       if (`${place()}` !== `${torches}`) problems.push('not the same torches twice');
-      if (torches.length < torchesOn(floor)) problems.push('too few torches');
+      if (torches.length < TORCHES) problems.push('too few torches');
       if (busy.some((c) => lit.has(c))) problems.push('a torch lights the exit or someone');
       if (torches.some(([x, y]) => open[y][x].has('N'))) problems.push('a torch without a wall');
       if ([...lit.keys()].some((c) => steps[c] <= 3)) problems.push('a torch lights where you start');
@@ -973,7 +977,7 @@ if (MAZES) {
       const patches = laid.ice;
       ice = new Set(patches.flatMap((p) => [...p]));
       lands.push(`${patches.length} patches`);
-      if (patches.length < patchesOn(floor)) problems.push('too few patches of ice');
+      if (patches.length < PATCHES) problems.push('too few patches of ice');
       if (busy.some((c) => ice.has(c)) || ice.has(start[1] * cols + start[0])) problems.push('ice under the start, the exit or someone');
       if (openingsIn(open, ice).some((o) => o.runUp < RUN_UP)) problems.push('an opening on ice without time to swipe');
       if (swipesTo(open, start, -1, ice).crossed.size < cols * rows) problems.push('cells that ice keeps you from');
@@ -1057,7 +1061,7 @@ if (MAZES) {
     for (const shape of new Set(now.map((m) => m.shape))) {
       const some = now.filter((m) => m.shape === shape);
       const show = (of: (m: (typeof old)[number]) => number) => `${mean(old.map(of)).toFixed(0).padStart(4)} (${String(least(old.map(of))).padStart(2)}) > ${mean(some.map(of)).toFixed(0).padStart(3)} (${String(least(some.map(of))).padStart(2)})`;
-      console.log(`F${String(floor).padEnd(2)} ${shape.padEnd(8)} swipes to the exit ${show((m) => m.swipes)}   steps ${show((m) => m.steps)}   dead ends ${show((m) => m.ends)}, wanted at most ${wanted(floor)}   ${new Set(some.map((m) => `${m.start}`)).size} starts`);
+      console.log(`F${String(floor).padEnd(2)} ${shape.padEnd(8)} swipes to the exit ${show((m) => m.swipes)}   steps ${show((m) => m.steps)}   dead ends ${show((m) => m.ends)}, wanted at most ${endsWanted(floor)}   ${new Set(some.map((m) => `${m.start}`)).size} starts`);
       if (!some.some((m) => m.land)) continue;
       const lands = [...new Set(some.map((m) => m.land))].sort().map((l) => `${l} on ${some.filter((m) => m.land === l).length}`).join(', ');
       const icy = some.some((m) => m.ice) ? `. Ice on ${(mean(some.map((m) => m.ice)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% of all these floors need a turn on ice to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay it, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
