@@ -1,13 +1,13 @@
-// The level-up screen: pick one of three cards; a new spell then asks which one it replaces, unless it fills a new slot. Once your spells are maxed it offers boons, with new spells behind a button.
+// The level-up screen: pick one of three cards; a new spell then asks which one it replaces, unless it fills a new slot. Once your spells are maxed it offers two boons and a new spell, with more of those behind a button.
 import Phaser from 'phaser';
 import { battleText } from './battle';
-import { BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
+import { BESIDE_SWAP, BoonKey, boonInfo, Boons, boonTargets, holdsUpTo } from './boons';
 import { gainText, lookOf } from './fusion';
 import type { Hero } from './heroes';
 import { runeInfo, Runes } from './runes';
 import { play } from './sound';
 import type { Spirit } from './spirit';
-import { addedRank, arrivalRank, Card, Charges, combosIn, Known, pairsWith, Spell, SpellCard, spellInfo, triosIn, triosWith } from './spells';
+import { addedRank, arrivalRank, Card, Charges, combosIn, Known, MAX_RANK, pairsWith, Spell, SpellCard, spellInfo, spellNow, triosIn, triosWith } from './spells';
 import { frame, iconKey, PIXEL_FONT, READ_FONT, STONE, VIOLET } from './ui';
 import { noteSeen } from './seen';
 
@@ -30,9 +30,12 @@ type Options = {
 // It closes itself before calling onPick or onReroll.
 export function openLevelUp(scene: Phaser.Scene, opts: Options) {
   let view: Phaser.GameObjects.Container | undefined;
-  const boons = opts.cards.flatMap((c) => (c.kind === 'boon' ? [c] : []));
   const arrives = (rank: number) => (opts.gift ? rank : arrivalRank(rank));
   const spellCards = opts.cards.flatMap((c) => (c.kind === 'boon' ? [] : [c]));
+  // A save from before there was a spell beside them can hold three.
+  const boons = opts.cards.flatMap((c) => (c.kind === 'boon' ? [c] : [])).slice(0, spellCards.length ? BESIDE_SWAP : undefined);
+  // Beside boons every spell you hold is at the highest rank, so it's known what a new one arrives at.
+  const swapRank = boons.length ? arrivalRank(MAX_RANK) : 1;
 
   noteSeen(...opts.cards.map((c) => (c.kind === 'boon' ? ('thing:boon' as const) : (`spell:${c.spell}` as const))));
 
@@ -88,8 +91,13 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         ];
   const lowButton = (msg: string, onTap: () => void) => [box(1190, 84, VIOLET, onTap), text(360, 1190, msg, 34, '#e9d8ff', true).setOrigin(0.5)];
 
+  // How well a new spell goes with yours: it completes a trio, or else a pair.
+  const fits = (card: SpellCard) => (triosWith(opts.held, card.spell).length ? 2 : pairsWith(opts.held, card.spell).length ? 1 : 0);
+
   const showBoons = () => {
-    const parts: Phaser.GameObjects.GameObject[] = heading('Level up!', `Your spells are all at the highest rank.\n${opts.picks > 1 ? `Pick a boon (${opts.picks} level-ups to choose)` : 'Pick a boon for this run'}`);
+    const [best] = [...spellCards].sort((a, b) => fits(b) - fits(a));
+    const what = best ? 'a boon or a new spell' : 'a boon for this run';
+    const parts: Phaser.GameObjects.GameObject[] = heading('Level up!', `Your spells are all at the highest rank.\n${opts.picks > 1 ? `Pick ${what} (${opts.picks} level-ups to choose)` : `Pick ${what}`}`);
     boons.forEach((card, i) => {
       const b = boonInfo(card.boon);
       const y = 445 + i * 226;
@@ -101,7 +109,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         text(172, y + 38, b.about, 27, '#e9d8ff').setWordWrapWidth(490),
       );
     });
-    parts.push(...rerollButton(), ...(spellCards.length ? lowButton('Swap a spell instead', showCards) : []));
+    parts.push(...rerollButton(), ...(best ? spellCard(best, 455 + boons.length * 226, showBoons) : []), ...(spellCards.length > 1 ? lowButton('More swaps', showCards) : []));
     show(parts);
   };
 
@@ -128,35 +136,37 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
     show(parts);
   };
 
+  // `back`: the page it's on, to return to from "Which spell does it replace?"
+  const spellCard = (card: SpellCard, y: number, back: () => void): Phaser.GameObjects.GameObject[] => {
+    const held = opts.held.find((k) => k.key === card.spell);
+    const sp = lookOf(held ?? { key: card.spell, rank: 1 });
+    const rank = held?.rank ?? 0;
+    const up = card.kind === 'upgrade';
+    const tag = up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : card.kind === 'add' ? `NEW SPELL · RANK ${addedRank(opts.held)}` : boons.length ? `NEW SPELL · REPLACES ONE, AT RANK ${swapRank}` : 'NEW SPELL · REPLACES ONE OF YOURS';
+    const note = comboNote(card);
+    const shownRank = up ? rank + 1 : card.kind === 'add' ? addedRank(opts.held) : swapRank;
+    return [
+      box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card, back) : pick(card))),
+      scene.add.image(112, y, sp.icon).setScale(5),
+      text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
+      text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
+      ...(note ? [text(660, y - 48, note, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5)] : []),
+      text(172, y + 14, `Maze: ${up ? gainText(held!, rank + 1, opts.hero) : card.kind === 'new' ? spellNow(card.spell, swapRank) : spellInfo(card.spell).about}`, 24, '#e9d8ff').setWordWrapWidth(490),
+      text(172, y + 80, `Battle: ${held?.with ? 'Both halves get stronger' : battleText(card.spell, shownRank, false, 0, opts.magic?.spirit)}`, 24, '#ffb3a8'),
+    ];
+  };
+
   const showCards = () => {
     const parts: Phaser.GameObjects.GameObject[] = boons.length ? heading('New spell', 'Swap one of yours for it, instead of a boon') : opts.title ? heading(opts.title, opts.sub ?? '') : opts.cards[0]?.kind === 'add' ? heading('New spell slot!', 'Pick a spell to add') : heading('Level up!', opts.picks > 1 ? `Pick one (${opts.picks} level-ups to choose)` : 'Pick one');
-    spellCards.forEach((card, i) => {
-      const held = opts.held.find((k) => k.key === card.spell);
-      const sp = lookOf(held ?? { key: card.spell, rank: 1 });
-      const y = 425 + i * 246;
-      const rank = held?.rank ?? 0;
-      const up = card.kind === 'upgrade';
-      const tag = up ? `UPGRADE · RANK ${rank} TO ${rank + 1}` : card.kind === 'add' ? `NEW SPELL · RANK ${addedRank(opts.held)}` : 'NEW SPELL · REPLACES ONE OF YOURS';
-      const note = comboNote(card);
-      const shownRank = up ? rank + 1 : card.kind === 'add' ? addedRank(opts.held) : 1;
-      parts.push(
-        box(y, 228, sp.color, () => (card.kind === 'new' ? showReplace(card) : pick(card))),
-        scene.add.image(112, y, sp.icon).setScale(5),
-        text(172, y - 84, tag, 21, '#ffd166').setFontStyle('bold'),
-        text(172, y - 48, sp.name, 38, sp.text).setFontStyle('bold'),
-        ...(note ? [text(660, y - 48, note, 24, '#ffd166').setFontStyle('bold').setOrigin(1, 0.5)] : []),
-        text(172, y + 14, `Maze: ${up ? gainText(held!, rank + 1, opts.hero) : spellInfo(card.spell).about}`, 24, '#e9d8ff').setWordWrapWidth(490),
-        text(172, y + 80, `Battle: ${held?.with ? 'Both halves get stronger' : battleText(card.spell, shownRank, false, 0, opts.magic?.spirit)}`, 24, '#ffb3a8'),
-      );
-    });
+    spellCards.forEach((card, i) => parts.push(...spellCard(card, 425 + i * 246, showCards)));
     parts.push(...rerollButton());
     // With nothing left to upgrade, every card is a swap you may not want.
-    if (boons.length) parts.push(...lowButton('Back to boons', showBoons));
+    if (boons.length) parts.push(...lowButton('Back', showBoons));
     else if (spellCards.every((c) => c.kind === 'new')) parts.push(...lowButton('Keep my spells', () => pick(null)));
     show(parts);
   };
 
-  const showReplace = (card: SpellCard) => {
+  const showReplace = (card: SpellCard, back: () => void) => {
     const sp = spellInfo(card.spell);
     const parts: Phaser.GameObjects.GameObject[] = heading(`Learn ${sp.name}`, 'Which spell does it replace?');
     // A fused spell is yours for good.
@@ -178,7 +188,7 @@ export function openLevelUp(scene: Phaser.Scene, opts: Options) {
         ...(ends.length ? [text(640, y + 24, `Ends ${ends[0].name}`, 24, '#ff8a80').setOrigin(1, 0.5)] : makes.length ? [text(640, y + 24, `Makes ${makes[0].name}`, 24, '#ffd166').setOrigin(1, 0.5)] : []),
       );
     });
-    parts.push(box(1150, 90, VIOLET, showCards), text(360, 1150, 'Back', 34, '#e9d8ff', true).setOrigin(0.5));
+    parts.push(box(1150, 90, VIOLET, back), text(360, 1150, 'Back', 34, '#e9d8ff', true).setOrigin(0.5));
     show(parts);
   };
 

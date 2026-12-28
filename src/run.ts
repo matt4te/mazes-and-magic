@@ -1,7 +1,7 @@
 // The current run: what carries from floor to floor, and its save in localStorage.
 // A run is saved from the start of each floor and deleted the moment you die.
 import { Battle, bossMaxHp, BOSSES, bossOn, DEEP_FIRST, foeOf, Foes, LAST_FLOOR, lastFloor, startBattle, ZONE_FLOORS } from './battle';
-import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, cleanBoons, holdsUpTo, isBoon, rollBoons, trimCharges } from './boons';
+import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, boonTargets, canSwap, cleanBoons, holdsUpTo, isBoon, rollBoons, trimCharges } from './boons';
 import { countRun } from './bestiary';
 import { BONUS, bonusAfter, bonusHero } from './bonus';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
@@ -499,8 +499,14 @@ export function addXp(c: Carry, n: number) {
 // Whether a boss is still ahead that pays you as it falls: all but the last do.
 const bossesAhead = (c: Carry) => Math.floor((c.start - 1) / ZONE_FLOORS) + c.beaten < lastFloor(c.deep) / ZONE_FLOORS - 1;
 
-// Boons, once no spell can rank up. The new spells you could swap for are dealt with them, so looking at those can't reroll either.
-const boonCards = (c: Carry): Card[] => (!allMaxed(c.spells) ? [] : rollBoons(c, c.hearts < maxHearts(c.perks, c.mode, c.relics), bossesAhead(c)).map((boon) => ({ kind: 'boon', boon })));
+// Boons, once no spell can rank up, with the new spells you could swap for. All are dealt at once, so looking at the other swaps can't reroll.
+function levelCards(c: Carry, pair: boolean, pool: readonly Spell[]): Card[] {
+  const cards = rollCards(c.spells, pair, pool);
+  if (!allMaxed(c.spells)) return cards;
+  const swap = canSwap(c.spells, cards.length);
+  const boons = rollBoons(c, c.hearts < maxHearts(c.perks, c.mode, c.relics), bossesAhead(c), swap).map((boon): Card => ({ kind: 'boon', boon }));
+  return swap ? [...boons, ...cards] : boons;
+}
 
 // Deals the cards for the next choice waiting, if there is one. Hearts and charges must be up to date, since boons depend on them.
 export function nextCards(c: Carry) {
@@ -508,7 +514,7 @@ export function nextCards(c: Carry) {
   const pool = rememberedSpells();
   const fill = c.slotPicks > 0 ? rollSlotCards(c.spells, pair, pool) : [];
   // With no spell left to fill a slot, it waits until there is one, and doesn't hold up your level-ups.
-  c.cards = fill.length ? fill : c.picks > 0 ? [...boonCards(c), ...rollCards(c.spells, pair, pool)] : [];
+  c.cards = fill.length ? fill : c.picks > 0 ? levelCards(c, pair, pool) : [];
 }
 
 // Swaps the cards on offer for new ones.

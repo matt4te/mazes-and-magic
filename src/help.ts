@@ -175,7 +175,7 @@ export const HELP: HelpSection[] = [
         name: 'Boons',
         icon: 'book',
         lines: () => [
-          { icon: { sprite: 'book' }, id: 'thing:boon', label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons instead: bonuses for the rest of the run. Big ones come once each, small ones can repeat. You can still swap a spell.' },
+          { icon: { sprite: 'book' }, id: 'thing:boon', label: 'Boons', color: '#d9a6ff', text: 'Once all your spells are at rank 5, level-ups offer boons, bonuses for the rest of the run, and a new spell to swap for one of yours. Big boons come once each, small ones can repeat.' },
         ],
       },
     ],

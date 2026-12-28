@@ -856,7 +856,8 @@ Smaller mazes
   - Shipped on 2026-12-28: 3 to 12 monsters a floor instead of 3 to 21, and those that are left carry the pay of the missing ones. Simulated runs came out the same as before. The simulator only guesses how many hearts a floor costs, so check the next run logs for whether runs got easier
 
 Level-ups
-- [ ] Still offer spell changes once every spell is at rank 5. They're there, behind "Swap a spell instead" on the boon screen, and Matt never noticed. Two boons and one new spell side by side, with the button for more swaps
+- [x] Still offer spell changes once every spell is at rank 5. They were there, behind "Swap a spell instead" on the boon screen, and Matt never noticed. Two boons and one new spell side by side, with a button for more swaps
+  - Shipped on 2026-12-28. The spell shown is the one that fits best (a trio, else a pair), at the rank it arrives at
 
 The Outcast
 - [ ] His games are a bit too hard on late floors. In the logs: no bet lost on floors 1 to 12, 3 lost from 13 on, with at least 2 won there. Matt finds Knife Dance and the two maze games (Lights Out and Rat Race) the hard ones, so only those change: floors 13 to 18 go halfway between today's levels for 7 to 12 and 13 to 18, and 19 to 24 get today's level for 13 to 18. Three Skulls and Fireflies stay

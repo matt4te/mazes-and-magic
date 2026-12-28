@@ -85,8 +85,14 @@ function shuffle<T>(a: T[]) {
   return a;
 }
 
-/** Up to three you can use, big ones first. `bosses`: some are still to come that Spoils would pay for. */
-export function rollBoons(c: Magic & { boons: Boons }, hurt: boolean, bosses: boolean): BoonKey[] {
+const DEALT = 3;
+export const BESIDE_SWAP = 2; // with a new spell in the third place
+
+/** Whether you could swap one of your spells for a new one. A fused spell is yours for good. */
+export const canSwap = (held: Known[], news: number) => news > 0 && held.some((k) => !k.with);
+
+/** Up to three you can use, or two beside a new spell (`swap`), big ones first. `bosses`: some are still to come that Spoils would pay for. */
+export function rollBoons(c: Magic & { boons: Boons }, hurt: boolean, bosses: boolean, swap: boolean): BoonKey[] {
   const usable = BOONS.filter(({ key, small }) => {
     if (key === 'heart') return hurt;
     if (key === 'charge') return boonTargets(key, c).length > 0;
@@ -94,5 +100,5 @@ export function rollBoons(c: Magic & { boons: Boons }, hurt: boolean, bosses: bo
     return small || !c.boons[key];
   });
   const some = (small: boolean) => shuffle(usable.filter((b) => !!b.small === small)).map((b) => b.key);
-  return [...some(false), ...some(true)].slice(0, 3);
+  return [...some(false), ...some(true)].slice(0, swap ? BESIDE_SWAP : DEALT);
 }

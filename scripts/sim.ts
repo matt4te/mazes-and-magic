@@ -35,7 +35,7 @@ import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { breatherHearts, startGold } from '../src/upgrades';
 import type { Hero } from '../src/heroes';
 import { refillHearts, startBag } from '../src/refill';
-import { boonHp, BoonKey, Boons, boonSharp, rollBoons } from '../src/boons';
+import { boonHp, BoonKey, Boons, boonSharp, canSwap, rollBoons } from '../src/boons';
 import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
 import { writeFileSync } from 'node:fs';
 import { fusable, fuse, FUSIONS, giftFits, giftRanks, giftSpells, tinkerFor, tinkerNext, twinsDone, twinsFor, weld, weldable, weldRank } from '../src/fusion';
@@ -380,7 +380,7 @@ function deepRun(p: Player) {
   // Ranks first, then a boon for each level left over.
   const levelUp = (n: number, bosses = true) => {
     for (let left = spend(c.spells, n); NEW && left > 0; left--) {
-      const cards = rollBoons({ ...c, boons }, hearts < p.hearts, bosses);
+      const cards = rollBoons({ ...c, boons }, hearts < p.hearts, bosses, canSwap(c.spells, EVERY_SPELL.length - c.spells.length));
       const key = hearts < p.hearts - 1 && cards.includes('heart') ? 'heart' : FIGHTING.find((k) => cards.includes(k)) ?? cards[0];
       boons[key] = (boons[key] ?? 0) + 1;
       if (key === 'heart') hearts++;
@@ -610,7 +610,7 @@ if (NORMAL) {
       for (; times > 0; times--) {
         if (c.spells.every((k) => k.rank >= MAX_RANK)) {
           if (!NEW) continue;
-          const deal = rollBoons({ ...c, boons }, hearts < p.hearts, bosses);
+          const deal = rollBoons({ ...c, boons }, hearts < p.hearts, bosses, canSwap(c.spells, EVERY_SPELL.length - c.spells.length));
           const key = hearts < p.hearts - 1 && deal.includes('heart') ? 'heart' : FIGHTING.find((k) => deal.includes(k)) ?? deal[0];
           boons[key] = (boons[key] ?? 0) + 1;
           if (key === 'heart') hearts++;
