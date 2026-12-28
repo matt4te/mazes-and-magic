@@ -28,7 +28,7 @@ export const ASKED_JOIN = DEED_HEROES.find((h) => h === askedJoin?.toLowerCase()
 // ---- What's counted ----
 
 /** traps: a wall arrow or a flame vent cost you something, or a smoke bomb went off. heals: hearts you got back from a refill, treasure or Drain, not for clearing a floor.
- *  goblins: treasure goblins caught. curses: curses that ended while you lived. */
+ *  goblins: treasure goblins caught, from GOBLIN_FLOOR (src/deeds/nib.ts) on. curses: curses that ended while you lived. */
 export const DEEDS = ['traps', 'heals', 'goblins', 'curses'] as const; // only add to the end: the backup code goes by the order
 export type Deed = (typeof DEEDS)[number];
 export type Deeds = Partial<Record<Deed, number>>;

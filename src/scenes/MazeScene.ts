@@ -32,7 +32,7 @@ import { openVault } from '../vaultMenu';
 import { chestFor, ChestPrize, ChestSpot, Curse, CURSE_FLOORS, curseAfter, Cursed, curseInfo, dealChest, dealStolen, DIM, DIM_XP, fits, floorsLeft, haul, isCursed, LOUD, LOUD_GOLD, PURSE, PURSE_TORCH, RANKS, WOUND_KILLS } from '../chest';
 import { openChest, prizeRow } from '../chestMenu';
 import { halfTag, HalfPrice } from '../bargain';
-import { halved } from '../deeds/nib';
+import { GOBLIN_FLOOR, halved } from '../deeds/nib';
 import { ARENA_HEARTS, arenaSpells } from '../arena';
 import type { ArenaRun } from './ArenaScene';
 import { practiceAt, practiceRun, quitToTitle } from '../practice';
@@ -614,7 +614,7 @@ export class MazeScene extends Phaser.Scene {
   private dodged = 0; // the zone the Broom Rider last dodged a hit in
   private dodgeIcon?: Phaser.GameObjects.Image; // or Gibbz's shell
   private shellReady = false; // Gibbz's shell will still take a hit on this floor
-  private freeFirst = false; // Bunny Girl hasn't cast anything on this floor yet
+  private freeFirst = false; // Sitka hasn't cast anything on this floor yet
   private befriends = false; // no monster has spotted Wick on this floor yet
   private friendSpot!: FriendSpot; // the floor a lost hero is on
   private friend: Follower | null = null; // null on floors without one, and once they've left
@@ -2580,7 +2580,7 @@ export class MazeScene extends Phaser.Scene {
     play('loot');
     hitStop(this, 60);
     this.payLoot(img, 'Caught him!');
-    this.deed('goblins', { x: img.x, y: img.y });
+    if (this.level >= GOBLIN_FLOOR) this.deed('goblins', { x: img.x, y: img.y });
     this.portalDue = hoardOpens(this.level);
   }
 
@@ -5715,7 +5715,7 @@ export class MazeScene extends Phaser.Scene {
     });
   }
 
-  // The next cast of this spell costs no charge, thanks to its rune or to Bunny Girl.
+  // The next cast of this spell costs no charge, thanks to its rune or to Sitka.
   private free(s: Spell) {
     return this.freeFirst || this.halves(s).some((h) => freeCast(this.carved, this.casts, this.castHere.get(this.main(s)) ?? 0, h));
   }
@@ -5725,7 +5725,7 @@ export class MazeScene extends Phaser.Scene {
     const main = this.main(s);
     const halves = this.halves(s); // a fused spell sounds like both, and has the runes of both
     const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.get(main) ?? 0, h));
-    // A rune that would have made it free anyway leaves Bunny Girl's own for the next.
+    // A rune that would have made it free anyway leaves Sitka's own for the next.
     const gift = !giver && this.freeFirst;
     if (gift) this.freeFirst = false;
     else if (!giver) this.charges[main]--;

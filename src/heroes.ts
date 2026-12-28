@@ -25,12 +25,12 @@ export const JOINING: Record<BossHero, { floor: number; line: string | string[];
     near: 'torch',
   },
   moonGirl: {
-    floor: 9,
+    floor: 3,
     line: [
-      '"You fought him in the dark?\nNext time, bring the moon."',
-      '"I look after her. Since the dawn was stolen, she hasn\'t had a single night off."',
-      '"The Lurker snuffed out every moonbeam I sent down here. Then you beat him, and one got through. I was on it."',
-      '"Let\'s find the sun, you and me.\nThe moon would love to sleep in."',
+      '"You got the king?\nI\'ve been tracking him for three nights.\nWell. It\'s all one night now."',
+      '"I\'m Sitka. I hunt by moonlight.\nSince the dawn was stolen, the moon hasn\'t had a single night off."',
+      '"She\'s tired. So am I.\nSo now I\'m hunting whoever took the sun."',
+      '"Take me along. I don\'t miss.\nJust don\'t ask about the stag."',
     ],
     near: 'shimmer',
   },
@@ -136,7 +136,7 @@ const INFO: Record<(typeof HEROES)[number], HeroInfo> = {
   wizard: { name: 'Wisened Wizard', text: '#d5d5e2', perk: 'Starts with a card reroll, and gains one for each boss he beats.' },
   broomRider: { name: 'Lil\' Witch', text: '#b3b7ff', perk: 'Dodges the first hit in the maze every 3 floors.' },
   emberRogue: { name: 'Ember Rogue', text: '#ff9a6b', perk: 'Starts every floor with a lit torch. His torches last 10 swipes longer, and each kill adds 3.' },
-  moonGirl: { name: 'Bunny Girl', text: '#ffe9a0', perk: 'Her first spell on each floor is free.' },
+  moonGirl: { name: 'Sitka', text: '#cfe0f8', perk: 'Her first spell on each floor is free.' },
 };
 export const heroInfo = (hero: Hero): HeroInfo => (isFriend(hero) ? friendInfo(hero) : isDeedHero(hero) ? deedInfo(hero) : INFO[hero]);
 

@@ -13,7 +13,7 @@ import { fojoMoment } from './moments/fojo';
 import { gibbz, moose, petra, wick } from './moments/friends';
 import { standsUp } from './moments/latch';
 import { play } from './sound';
-import { SPRITE_PAD, SPRITE_SIZE } from './sprites';
+import { SPRITE_PAD, SPRITE_SIZE, SPRITES } from './sprites';
 import { READ_FONT, skipButton, storyBox } from './ui';
 
 const X = 360;
@@ -23,12 +23,13 @@ const STAND_Y = GROUND - (SPRITE_SIZE / 2) * SCALE;
 const WRECK_Y = 590;
 const WRECK_SCALE = 12;
 const MOON = { x: X, y: 190, r: 80 };
+const CROWN = { x: X - 225, y: GROUND - 28 };
 const READ_MS = 400; // a double tap can't skip the words
 const TAP = 30; // a finger that moves farther than this is swiping
 const MAZE_SHADE = 0.88; // the maze stays faintly visible
 
 const FIRE = [0xff6b35, 0xffb347, 0xffe27a];
-const MOONLIGHT = [0xffe9a0, 0xffffff, 0xc6c2e4];
+const MOONLIGHT = [0xcfe0f8, 0xffffff, 0xc6c2e4];
 
 /** Where on the screen it starts, and how big sprites are there: the goblin you caught, the chest you opened, or you. */
 export type Place = { x: number; y: number; scale: number };
@@ -109,12 +110,14 @@ const SCENES: Record<Joiner | Friend, Moment> = {
     },
   },
 
-  // Everything goes dark, a crescent opens, and she hops down its light.
+  // The king's crown lies in the dark. A crescent opens, a silver arrow hits the crown dead centre, and the one who shot it comes down the light.
   moonGirl: {
     play(act, hero) {
       const { scene } = act;
       const sky = Array.from({ length: 26 }, () => act.add(scene.add.rectangle(Phaser.Math.Between(20, 700), Phaser.Math.Between(40, 620), 5, 5, Phaser.Utils.Array.GetRandom(MOONLIGHT)).setAlpha(0)));
       sky.forEach((star, i) => act.tween({ targets: star, alpha: 0.7, delay: 500 + i * 35, duration: 500, yoyo: true, repeat: -1 }));
+      const crown = drawCrown(act).setAlpha(0);
+      act.tween({ targets: crown, alpha: 1, delay: 350, duration: 450 });
       const moon = drawMoon(act).setScale(0.1).setAlpha(0);
       act.at(900, () => {
         play('shimmer');
@@ -123,58 +126,83 @@ const SCENES: Record<Joiner | Friend, Moment> = {
       const beam = drawBeam(act).setAlpha(0);
       act.tween({ targets: beam, alpha: 1, delay: 1500, duration: 500 });
 
-      // Four hops, each bigger, since she's coming closer.
-      const spots = [[X + 6, 235, 3], [X - 90, 340, 6], [X + 80, 450, 9], [X - 50, 560, 12], [X, STAND_Y, SCALE]];
-      const HOP_MS = 330;
-      for (const [i, [x, y, scale]] of spots.entries()) {
-        if (!i) {
-          act.at(1950, () => hero.setPosition(x, y).setScale(scale).setAlpha(1));
-          continue;
-        }
-        const [fromX, fromY, fromScale] = spots[i - 1];
-        act.at(2000 + (i - 1) * (HOP_MS + 40), () => {
-          play('step', i / spots.length);
-          hero.setFlipX(x < fromX);
-          const hop = { t: 0 };
-          act.tween({
-            targets: hop,
-            t: 1,
-            duration: HOP_MS,
-            onUpdate: () => hero.setPosition(fromX + (x - fromX) * hop.t, fromY + (y - fromY) * hop.t - Math.sin(hop.t * Math.PI) * 60).setScale(fromScale + (scale - fromScale) * hop.t),
-          });
-        });
-      }
-      const landed = 2000 + (spots.length - 1) * (HOP_MS + 40);
-      act.at(landed, () => {
-        play('bump');
-        hero.setFlipX(false);
-        act.tween({ targets: hero, scaleY: SCALE * 0.88, y: STAND_Y + 15, duration: 90, yoyo: true });
+      const hit = 1950;
+      const arrow = drawArrow(act).setPosition(MOON.x, MOON.y).setScale(0.4).setVisible(false);
+      act.at(hit - 170, () => {
+        arrow.setVisible(true);
+        play('arrow');
+        act.tween({ targets: arrow, x: CROWN.x, y: CROWN.y, scale: 1, duration: 170, ease: 'Quad.easeIn' });
       });
-      return landed + 450;
+      act.at(hit, () => {
+        play('clang');
+        shake(scene, 160, 0.008);
+        act.burst(CROWN.x, CROWN.y, [...MOONLIGHT, 0xffd166], 14, 150);
+        act.tween({ targets: arrow, angle: { from: -5, to: 5 }, duration: 45, yoyo: true, repeat: 4, onComplete: () => arrow.setAngle(0) });
+        act.tween({ targets: crown, y: crown.y - 16, duration: 80, yoyo: true, ease: 'Quad.easeOut' });
+      });
+
+      // Down the beam at a walk: she's in no hurry, since she never misses.
+      const STEPS = 7;
+      const STEP_MS = 230;
+      const start = hit + 420;
+      const walk = { t: 0 };
+      const [fromY, small] = [250, 2.5];
+      const draw = () => {
+        const { t } = walk;
+        const near = t * t * 0.6 + t * 0.4; // faster as she comes closer
+        const scale = small + (SCALE - small) * near;
+        hero.setPosition(X + Math.sin(t * Math.PI * 2) * 26 * (1 - t), fromY + (STAND_Y - fromY) * near - Math.abs(Math.sin(t * STEPS * Math.PI)) * scale * 0.7).setScale(scale);
+      };
+      act.at(start - 200, () => {
+        draw();
+        act.tween({ targets: hero, alpha: 1, duration: 200 });
+      });
+      act.tween({ targets: walk, t: 1, delay: start, duration: STEPS * STEP_MS, onUpdate: draw });
+      for (let i = 1; i <= STEPS; i++) act.at(start + i * STEP_MS, () => play('step', i / STEPS));
+      return start + STEPS * STEP_MS + 350;
     },
     pose(act) {
       drawMoon(act);
       drawBeam(act);
+      drawCrown(act);
+      drawArrow(act);
       // Her bow lights up: it's on her right.
-      const [x, y] = [X + 5 * SCALE, STAND_Y];
-      const glow = act.light(x, y, 210, 0xffe9a0, 0.7, 4);
-      act.tween({ targets: glow, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const [x, y] = [X + 6 * SCALE, STAND_Y];
+      const glow = act.light(x, y, 210, 0xcfe0f8, 0.6, 1);
+      act.tween({ targets: glow, alpha: 0.3, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       act.burst(x, y, MOONLIGHT, 20, 190, 5);
       play('runeGlow');
     },
   },
 };
 
+// The Goblin King's, as he wears it: the top rows of his drawing.
+function drawCrown(act: Act) {
+  const { rows, palette } = SPRITES.goblinKing;
+  const px = 8;
+  const bits = rows.slice(1, 7).flatMap((row, r) => [...row].flatMap((c, col) => (c === '.' ? [] : [act.scene.add.rectangle((col - 16) * px, (r - 3) * px, px, px, parseInt(palette[c].slice(1), 16)).setOrigin(0)])));
+  return act.add(act.scene.add.container(CROWN.x, CROWN.y + 6, bits).setAngle(-12), 2);
+}
+
+// Its point is where it's put, and it leans towards the moon it came from.
+function drawArrow(act: Act) {
+  const px = 7;
+  const bit = (x: number, y: number, w: number, h: number, color: number) => act.scene.add.rectangle(x * px, y * px, w * px, h * px, color).setOrigin(0);
+  const shaft = act.scene.add.container(0, 0, [bit(-0.5, -17, 1, 17, 0xdfe8f6), bit(-1.5, -18, 1, 4, 0x8fa3c4), bit(0.5, -18, 1, 4, 0x8fa3c4), bit(-1.5, -3, 3, 1, 0xffffff)]);
+  shaft.setRotation(Math.atan2(MOON.x - CROWN.x, CROWN.y - MOON.y));
+  return act.add(act.scene.add.container(CROWN.x, CROWN.y, [shaft]), 2.5);
+}
+
 function drawMoon(act: Act) {
   const { r } = MOON;
-  const halo = act.scene.add.circle(0, 0, r * 1.35, 0xffe9a0, 0.1);
+  const halo = act.scene.add.circle(0, 0, r * 1.35, 0xcfe0f8, 0.1);
   const g = act.scene.add.graphics();
   // Out of squares, like everything else here: inside one circle, outside another.
   const px = 8;
   for (let y = -r; y < r; y += px) {
     for (let x = -r; x < r; x += px) {
       if (Math.hypot(x + px / 2, y + px / 2) > r || Math.hypot(x + px / 2 - r * 0.5, y + px / 2 + r * 0.22) < r * 0.86) continue;
-      g.fillStyle(Math.hypot(x, y) > r * 0.86 ? 0xffffff : 0xffe9a0).fillRect(x, y, px, px);
+      g.fillStyle(Math.hypot(x, y) > r * 0.86 ? 0xffffff : 0xcfe0f8).fillRect(x, y, px, px);
     }
   }
   return act.add(act.scene.add.container(MOON.x, MOON.y, [halo, g]), 1);
@@ -183,7 +211,7 @@ function drawMoon(act: Act) {
 function drawBeam(act: Act) {
   const g = act.scene.add.graphics();
   for (const [wide, alpha] of [[190, 0.07], [140, 0.08], [90, 0.09]]) {
-    g.fillStyle(0xffe9a0, alpha).fillPoints([[X - wide * 0.3, MOON.y + 40], [X + wide * 0.3, MOON.y + 40], [X + wide, GROUND], [X - wide, GROUND]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+    g.fillStyle(0xcfe0f8, alpha).fillPoints([[X - wide * 0.3, MOON.y + 40], [X + wide * 0.3, MOON.y + 40], [X + wide, GROUND], [X - wide, GROUND]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
   }
   return act.add(g, 0);
 }

@@ -866,9 +866,10 @@ The Outcast
   - Shipped on 2026-12-28, also in Run details. Closing the app in the middle of a game shows as "quit"
 
 Heroes
-- [ ] Nib is too early and not a satisfying first unlock. Only treasure goblins caught on floor 10 or deeper count for him. Whoever has him keeps him
-- [ ] Someone better joins in the first few runs. The moon heroine, after the first win over the Goblin King (floor 3, was floor 9), so there are three heroes from then on
-- [ ] Bunny Girl becomes a moon huntress, after Artemis, with a silver bow, with the same perk and the same key in saves. New name, sprite, show, introduction and lines, all for Matt to approve
+- [x] Nib is too early and not a satisfying first unlock. Only treasure goblins caught on floor 10 or deeper count for him. Whoever has him keeps him
+- [x] Someone better joins in the first few runs. The moon heroine, after the first win over the Goblin King (floor 3, was floor 9), so there are three heroes from then on
+- [x] Bunny Girl becomes a moon huntress, after Artemis, with a silver bow, with the same perk and the same key in saves. New name, sprite, show, introduction and lines, all for Matt to approve
+  - She's called Sitka: a green hood, a silver bow, and a stag in the stars who steals the hood. No bunnies left
 
 Between runs
 - [ ] A short animated scene that explains why you leave the dungeon after a boss, such as resting and studying, and a different one for a death

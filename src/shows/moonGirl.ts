@@ -1,328 +1,297 @@
-// Shoots a star into the archway, which draws a bunny in the night sky. One of its stars comes loose, and finds her head.
+// Sitka: one perfect shot draws a stag in the night sky. While she's busy being proud of it, he leans down and takes her hood.
 import { play } from '../sound';
 import { ARCH, TITLE_PX } from '../titleArt';
 import { BEHIND, defineShow, UNDER } from './stage';
 
-const STARDUST = [0xffffff, 0x9fe8ff, 0xffe27a];
+const STARDUST = [0xffffff, 0xcfe0f8, 0xa9b8d0];
 const NIGHT = [0x0b0a2a, 0x12103a, 0x1b184e, 0x262262];
 
-// The bunny in the sky, from the middle of the arch. The first line runs round it, and the loose star is the tip of an ear.
-const OUTLINE = [[0, 66], [-42, 56], [-64, 22], [-50, -12], [-66, -62], [-52, -104], [-26, -66], [-16, -22], [16, -22], [26, -66], [52, -104], [66, -62], [50, -12], [64, 22], [42, 56]];
-const LOOSE = 10;
-const TIPS = [5, LOOSE];
-const FACE = [[-25, 12], [25, 12], [0, 34]];
+// The stag, seen from the front, from the middle of the arch. It's drawn from his nose up to the ends of his antlers, both sides at once.
+const NOSE = { x: 0, y: 40 };
+const SIDE = [[13, 46], [20, 18], [29, -12], [14, -24], [24, -48], [46, -62], [54, -94]]; // chin, cheek, brow, antler
+const BRANCHES = [[2, [62, -22]], [4, [14, -80]], [5, [74, -68]]] as [number, number[]][]; // an ear and two tines, and which star each hangs from
+const EYE = [14, -4];
 
 export default defineShow({
   // Her usual drawing without the bow.
   base: [
-    '....ww..........',
-    '...wpw..........',
-    '...wpw..wwW.....',
-    '...wpw..wwpW....',
-    'f.FwwwwwwwpW....',
-    'f.FwHHhhhhWW....',
-    'a.awHsssssW.....',
-    'BBBwHsesesW.....',
-    'bBbwhsssssW.....',
-    'bBb.whsmshW.....',
-    'bBbwcCcccwww....',
-    'bBbwccCrrwW.....',
-    '.bbwHcCrrhW.....',
-    '...wHcrbrhW.....',
-    '...WqRRRRRW.....',
-    '.....kk.kk......',
+    '....ggg.........',
+    '...gGGGg........',
+    '..gGGGGGg.......',
+    'f.gGGGNNGg......',
+    'f.gGhhhNNg......',
+    'BfgGhssssg......',
+    'BBgGsesesg......',
+    '.BgGhssssg......',
+    '..ggGsmsgg......',
+    '.ggGtNNtssss....',
+    '.gGgtTtttg......',
+    '.gGgtTtttg......',
+    '.gGgbbYbbg......',
+    'ggGgtTttTg......',
+    'gGGg.l.lg.......',
+    '....kk.kk.......',
   ],
-  extra: { z: '#c8f6ff', Z: '#5fd0ff', g: '#ffd23f', G: '#fff6b8' },
+  extra: { H: '#5c4560', z: '#c8f6ff' },
   poses: {
-    Hop: {
-      0: '..ww............',
-      1: '.wppw.www.......',
-      2: '..wppwwppw......',
-      3: '...wppwwppw.....',
-      4: 'f.FwwwwwwwwW....',
-      5: 'f.FwHHhhhhW.....',
-      14: '..kkqRRRRRkk....',
-      15: '................',
-    },
-    Listen: {
-      0: '....ww..ww......',
-      1: '...wpw..wpW.....',
-      2: '...wpw..wpW.....',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW.....',
-      6: 'a.awHsesesW.....',
-    },
-    Turn: {
-      0: '....ww....ww....',
-      1: '...wpw...wpW....',
-      2: '...wpw..wpW.....',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW.....',
-      6: 'a.awHsseseW.....',
-      7: 'BBBwHsseseW.....',
-    },
+    Stride: { 13: 'ggGgtTttTgg.....', 14: 'gGGgll..llg.....', 15: '...kk....kk.....' },
+    // Low and quiet.
+    Stalk: [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.....ggg........',
+      '....gGGGgg......',
+      'f..gGGGNNGg.....',
+      'fBgGGhhhNNg.....',
+      '.BBgGhssssg.....',
+      '..BgGsesesg.....',
+      '.ggGghssssgg....',
+      'gGGgGtsmsssss...',
+      'gGgttTttTg......',
+      'gGgbbbYbbg......',
+      '.gg.ll...ll.....',
+      '...kk.....kk....',
+    ],
+    Creep: [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.....ggg........',
+      '....gGGGgg......',
+      'f..gGGGNNGg.....',
+      'fBgGGhhhNNg.....',
+      '.BBgGhssssg.....',
+      '..BgGsesesg.....',
+      '.ggGghssssgg....',
+      'gGGgGtsmsssss...',
+      'gGgttTttTg......',
+      'gGgbbbYbbg......',
+      '.gg..llll.......',
+      '.....kkkk.......',
+    ],
+    // One eye shut.
     Aim: {
-      0: '.ww..ww.........',
-      1: '.wpw.wpw........',
-      2: '..wpw.wpW.......',
-      3: '..wpwwwpW.......',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW...ss',
-      6: 'a.awHsssssW..wss',
-      7: 'BBBwHkksesW.wwW.',
-      8: 'bBbwhsssmhWwwW..',
-      9: 'bBb.whssswwwW...',
-      10: 'bBbwcCccssW.....',
-      11: 'bBbwccwwwwW.....',
+      5: 'BfgGhssssg....ss',
+      6: 'BBgGsksesg...sss',
+      7: '.BgGhssssg..ss..',
+      8: '..ssGsmsgg.ss...',
+      9: '.gsstNNttss.....',
     },
     Loose: {
-      0: '...wwwww........',
-      1: '...wppppww......',
-      2: 'www.wwwppw......',
-      3: 'wppww..www......',
-      4: '.wwwwwwwwwW.....',
-      5: 'f.FwHHhhhhW...ss',
-      6: 'a.awHsesesW..wss',
-      7: 'BBBwHsssssW.wwW.',
-      8: 'bBbwhssmshWwwW..',
-      9: 'bBb.whsmswwwW...',
-      10: 'ssswwCcccrW.....',
-      11: 'ssbwwcCrrwW.....',
+      0: '..ggg...........',
+      1: '.gGGGgg.........',
+      2: '.gGGGGGg........',
+      3: 'fggGGGNNGg......',
+      5: 'BfgGhssssg....ss',
+      6: 'BBgGsesesg...sss',
+      7: '.BgGhssssg..ss..',
+      8: '..ggGsmsgg.ss...',
+      9: '.ggGtNNttss.....',
+      10: 'sssgtTtttg......',
     },
+    // Hands on her hips, eyes shut.
     Proud: {
-      0: '....ww..ww......',
-      1: '...wpw..wpW.....',
-      2: '...wpw..wpW.....',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW.....',
-      6: 'a.awHsssssW.....',
-      7: 'BBBwHkkskkW.....',
-      8: 'bBbwhpssspW.....',
-      9: 'bBb.whmmmhW.....',
-      10: 'bBwwwcCccwwww...',
-      11: 'bww.HccCrh..ww..',
-      12: '.wwssccCrssww...',
+      6: 'BBgGsksksg......',
+      8: '..ggGmmmgg......',
+      9: '.ggGtNNttsg.....',
+      10: '.gGgtTtttgss....',
+      11: '.gGgtTtttg.ss...',
+      12: '.gGgbbYbbsss....',
     },
-    // Her ears have noticed. She hasn't.
-    Notice: {
-      0: '......www..www..',
-      1: '.....wppw.wppW..',
-      2: '....wpww.wpWW...',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW.....',
-      6: 'a.awHsssssW.....',
-      7: 'BBBwHkkskkW.....',
-      8: 'bBbwhpssspW.....',
-      9: 'bBb.whmmmhW.....',
-      10: 'bBwwwcCccwwww...',
-      11: 'bww.HccCrh..ww..',
-      12: '.wwssccCrssww...',
-    },
+    // Something has her by the hood.
     Oh: {
-      0: '......www..www..',
-      1: '.....wppw.wppW..',
-      2: '....wpww.wpWW...',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHehehW.....',
-      6: 'a.awHsesesW.....',
-      7: 'BBBwHsssssW.....',
-      8: 'bBbwhssmmsW.....',
-      9: 'bBb.whsmmhW.....',
-      10: 'bBwwwcCccwwww...',
-      11: 'bww.HccCrh..ww..',
-      12: '.wwssccCrssww...',
+      0: '.....gg.........',
+      1: '....gGGg........',
+      4: 'f.gGhhhNNg......',
+      5: 'BfgGsesesg......',
+      6: 'BBgGsssssg......',
+      8: '..ggGmmsgg......',
+      9: '.gsstNNttss.....',
+      10: '.gGgtTtttg.s....',
     },
-    Bonk: [
+    // Without it.
+    Bare: [
       '................',
-      '................',
-      '................',
-      '................',
-      'wwww......wwww..',
-      'wpppw....wpppW..',
-      '.wwwwwwwwwwwW...',
-      'f.FwHHhhhhW.....',
-      'a.awHksssksW....',
-      'BBBwhskskhW.....',
-      'bBb.wksmskW.....',
-      'bBbwcCcccwWww...',
-      'bBwwccCrrhW.ss..',
-      '.sswHcCrrhW.....',
-      '...WqRRRRRW.....',
-      '....kk...kk.....',
+      '....hhhhh.......',
+      '...hHHhhhh......',
+      'f..hHhhhhhh.....',
+      'f..hhhhhhhh.....',
+      'Bf.hhssssh......',
+      'BB.hsesesh......',
+      '.B.hhssssh......',
+      '...hhsmsh.......',
+      '..hhtNNtss......',
+      '..h.tTttts......',
+      '....tTttts......',
+      '....bbYbb.......',
+      '....tTttT.......',
+      '.....l.l........',
+      '....kk.kk.......',
     ],
-    Flop: {
-      0: '................',
-      1: '................',
-      2: '................',
-      3: '....wwwwww......',
-      4: '..wwwwwwwwww....',
-      5: '.wpwHHhhhhWpw...',
-      6: '.wpwHsssssWpw...',
-      7: 'BwpwHsesesWpW...',
-      8: 'bwpwhsssssWpW...',
-      9: 'bwwwwhsmshWWW...',
-      10: 'bBbwcCccccW.....',
-      11: 'bBbwwcCrrww.....',
-      12: '.bbwwcCrrwW.....',
-      13: '...ssRrbrss.....',
-    },
-    Reach: [
-      '................',
-      '................',
-      '................',
-      '................',
-      '....wwwwww......',
-      '..wwwwwwwwww....',
-      '.wpwHHhhhhWpw...',
-      '.wpwHsssssWpw...',
-      'awpwHsseseWpW...',
-      'BwpwhsssssWpW...',
-      'bwwwwhssmhWWW...',
-      'bBbwcCccccwwww..',
-      'bBbwccCrrhW.wws.',
-      '.bbwHcrbrhW..ss.',
-      '...WqRRRRRW.....',
-      '....kkk.kkk.....',
+    Grab: [
+      'ss..........ss..',
+      '.s..hhhhh...s...',
+      '.ss.HHhhhh.ss...',
+      '..s.Hhhhhhhs....',
+      '..sshhhhhhss....',
+      'Bf.shsesessh....',
+      'BB.shssssssh....',
+      '.B.hsssssssh....',
+      '...hhsmmhsh.....',
+      '..hhtNNtt.......',
+      '..h.tTttt.......',
+      '....tTttt.......',
+      '....bbYbb.......',
+      '....tTttT.......',
+      '....ll.ll.......',
+      '...kk...kk......',
     ],
-    Look: {
+    // It's back, the wrong way round.
+    Covered: {
+      3: 'f.gGGGGGGg......',
+      4: 'f.gGGGGGGg......',
+      5: 'BfgGGGGGGg......',
+      6: 'BBgGGGGGGg......',
+      8: '..ggGmmsgg......',
+      9: 'sssGtNNttsss....',
+    },
+    Peek: {
+      3: 'f.gGGGGGGg......',
+      4: 'f.gGGGGGGss.....',
+      5: 'BfgGhsssgss.....',
+      6: 'BBgGsesesgs.....',
+      8: '..ggGsmsggs.....',
+      9: '.ggGtNNtss......',
+    },
+    // She has to laugh.
+    Wave: {
+      3: 'f.gGGGNNGg..ss..',
+      4: 'f.gGhhhNNg..ss..',
+      5: 'BfgGhssssg..s...',
+      6: 'BBgGsksksg.ss...',
+      7: '.BgGhssssg.s....',
+      8: '..ggGmmmggss....',
+      9: '.ggGtNNttss.....',
+    },
+    Bow: { // a hunter's thanks
       0: '................',
-      1: '.........ww.....',
-      2: '........wpW.....',
-      3: '....wwwwwpW.....',
-      4: '..wwwwwwwwW.....',
-      5: '.wpwHHhhhhW.....',
-      6: '.wpwHsssssW.....',
-      7: 'BwpwHsseseW.....',
-      8: 'bwpwhsssssW.g...',
-      9: 'bwwwwhsmshWgGg..',
-      10: 'bBbwcCcccggGGGgg',
-      11: 'bBbwccCrwwgGGGg.',
-      12: '.bbwHcCrwssgGsss',
-      13: '...wHcrbrhg...g.',
-    },
-    Hug: {
-      0: '....ww..ww......',
-      1: '...wpw..wpW.....',
-      2: '...wpw..wpW.....',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW.....',
-      6: 'a.awHsssssW.....',
-      7: 'BBBwHkkskkW.....',
-      8: 'bBbwhpsmspW.....',
-      9: 'bBb.whsgshW.....',
-      10: 'bBbwccgGgccW....',
-      11: 'bBbwggGGGggW....',
-      12: '.bbwwssGsswW....',
-      13: '...wHggGggh.....',
-      14: '...WqgRRRgRW....',
-    },
-    Snuggle: {
-      0: '...ww....ww.....',
-      1: '..wpw....wpW....',
-      2: '..wpw....wpW....',
-      3: '...wpw..wpW.....',
-      4: 'f.FwwwwwwwW.....',
-      5: 'f.FwHHhhhhW.....',
-      6: 'a.awHsssssW.....',
-      7: 'BBBwHkkskkW.....',
-      8: 'bBbwhpsmspW.....',
-      9: 'bBb.whsgshW.....',
-      10: 'bBbwccgGgccW....',
-      11: 'bBbwggGGGggW....',
-      12: '.bbwwssGsswW....',
-      13: '...wHggGggh.....',
-      14: '...WqgRRRgRW....',
+      1: '.....ggg........',
+      2: '....gGGGg.......',
+      3: 'f..gGGGGGg......',
+      4: 'f..gGGGNNGg.....',
+      5: 'Bf.gGhhhNNg.....',
+      6: 'BB.gGhssssg.....',
+      7: '.B.gGsksksg.....',
+      8: '..ggGhsmsgg.....',
+      9: '.ggGtNNttg......',
+      10: '.gGgtssttg......',
     },
   },
   held: {
     // In the same place as in her usual drawing, with the hand that holds it.
-    Bow: [
-      '..........yy....',
-      '............yYY.',
-      '............xyYY',
-      '............x.YY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............ssyY',
-      '............x.yY',
-      '............x.YY',
-      '............xyYY',
-      '............yYY.',
-      '..........yy....',
+    Silver: [
+      '............N...',
+      '............xN..',
+      '............x.N.',
+      '............x.S.',
+      '............x..N',
+      '............x..N',
+      '............x..S',
+      '............x..S',
+      '............x..S',
+      '............sssS',
+      '............x..S',
+      '............x..N',
+      '............x.N.',
+      '............x.S.',
+      '............xN..',
+      '............N...',
     ],
     Slung: [
-      '..........yy....',
-      '............yYY.',
-      '............xyYY',
-      '............x.YY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.yY',
-      '............x.YY',
-      '............xyYY',
-      '............yYY.',
-      '..........yy....',
+      '............N...',
+      '............xN..',
+      '............x.N.',
+      '............x.S.',
+      '............x..N',
+      '............x..N',
+      '............x..S',
+      '............x..S',
+      '............x..S',
+      '............x..S',
+      '............x..S',
+      '............x..N',
+      '............x.N.',
+      '............x.S.',
+      '............xN..',
+      '............N...',
     ],
     // Held out to shoot, the string turned to moonlight.
     Lit: [
       '.................',
-      '........yy.......',
-      '........zyYY.....',
-      '........z.yYY....',
-      '........z..yYY...',
-      '........z...yY...',
-      '........z...yYY..',
-      '........z....yY..',
-      '........z...ssY..',
-      '........z....yY..',
-      '........z...yYY..',
-      '........z...yY...',
-      '........z..yYY...',
-      '........z.yYY....',
-      '........zyYY.....',
-      '........yy.......',
+      '........NN.......',
+      '........zSN......',
+      '........z.SN.....',
+      '........z..SN....',
+      '........z...SN...',
+      '........z...SN...',
+      '........z....SN..',
+      '........z...ssN..',
+      '........z....SN..',
+      '........z...SN...',
+      '........z...SN...',
+      '........z..SN....',
+      '........z.SN.....',
+      '........zSN......',
+      '........NN.......',
       '.................',
     ],
     Drawn: [
       '.................',
       '.................',
-      '......yyy........',
-      '......zyYYY......',
-      '.....z...yYY.....',
-      '.....z....yYY....',
-      '....z......yYY...',
-      '....z.......yY...',
-      '...z........ssY..',
-      '....z.......yY...',
-      '....z......yYY...',
-      '.....z....yYY....',
-      '.....z...yYY.....',
-      '......zyYYY......',
-      '......yyy........',
+      '......NNN........',
+      '......z.SNN......',
+      '.....z....SN.....',
+      '.....z.....SN....',
+      '....z......SN....',
+      '....z.......SN...',
+      '...z........ssN..',
+      '....z.......SN...',
+      '....z......SN....',
+      '.....z.....SN....',
+      '.....z....SN.....',
+      '......z.SNN......',
+      '......NNN........',
       '.................',
       '.................',
+    ],
+    // Her hood and cloak, bunched up in his mouth, so you can still see her face.
+    Hood: [
+      '......ggg.......',
+      '....ggGGGgg.....',
+      '..ggGGgGGNNgg...',
+      '.gGGggGGgGNNGg..',
+      '.gGg.gGGg.gGGg..',
+      '.gg..gGg...gGg..',
+      '......g.....g...',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
     ],
   },
   things: {
     // A star for a point.
     arrow: {
       finish: 'outline',
-      palette: { z: '#c8f6ff', Z: '#4aa8f0', w: '#ffffff', g: '#ffe27a' },
+      palette: { z: '#dfe8f6', Z: '#8fa3c4', w: '#ffffff', g: '#c8f6ff' },
       rows: [
         '.................',
         '.................',
@@ -343,87 +312,32 @@ export default defineShow({
         '.................',
       ],
     },
-    // The star as she holds it, laid over the poses that have it, so that it stays gold when she's in starlight.
-    offered: {
-      finish: 'none',
-      palette: { g: '#ffd23f', G: '#fff6b8' },
-      rows: [
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '............g...',
-        '...........gGg..',
-        '.........ggGGGgg',
-        '..........gGGGg.',
-        '...........gG...',
-        '..........g...g.',
-        '................',
-        '................',
-      ],
-    },
-    hugged: {
-      finish: 'none',
-      palette: { g: '#ffd23f', G: '#fff6b8' },
-      rows: [
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '.......g........',
-        '......gGg.......',
-        '....ggGGGgg.....',
-        '.......G........',
-        '.....ggGgg......',
-        '.....g...g......',
-        '................',
-      ],
-    },
-    star: {
-      finish: 'outline',
-      palette: { g: '#ffd23f', G: '#fff6b8' },
-      rows: ['...g...', '..gGg..', 'ggGGGgg', '.gGGGg.', '.ggGgg.', '.g...g.', '.......'],
-    },
   },
-  play({ act, hero, x, y, scale, foot, plain, pose, hold, swap, thing }) {
+  play({ act, hero, x, y, scale, foot, pose, hold, swap, thing }) {
     const { scene } = act;
     const shotX = x - 185; // she shoots from beside the arch
     const [skyX, skyY] = [ARCH.x * TITLE_PX, ARCH.y * TITLE_PX - 14];
 
-    // In she hops, bow in hand.
-    const from = -50;
-    const hop = 210;
-    const bow = hold('Bow', [13, 10.5], { col: 13, row: 10.5 });
+    // In she steals, low and fast, and freezes. Then two more steps.
+    const from = -60;
+    const bow = hold('Silver', [13, 9.5], { col: 13, row: 11.5, turn: 35 });
     hero.setX(from);
-    for (let i = 0; i < 3; i++) {
-      const ms = i * (hop + 20);
-      pose(ms, 'Hop');
-      act.at(ms, () => play('step', i / 3));
-      act.tween({ targets: hero, x: from + ((shotX - from) * (i + 1)) / 3, delay: ms, duration: hop });
-      act.tween({ targets: hero, y: y - 64, delay: ms, duration: hop / 2, yoyo: true, ease: 'Quad.easeOut' });
+    const steps = 6;
+    const walk = 95;
+    const wait = 230;
+    for (let i = 0; i < steps; i++) {
+      const ms = i * walk + (i >= 4 ? wait : 0);
+      pose(ms, i % 2 ? 'Creep' : 'Stalk');
+      act.at(ms, () => play('step', i / steps));
+      act.tween({ targets: hero, x: from + ((shotX - from) * (i + 1)) / steps, delay: ms, duration: walk });
     }
-    // What was that? Both ears up.
-    const listen = 3 * (hop + 20);
-    pose(listen, 'Listen');
-    act.tween({ targets: hero, scaleY: scale * 1.1, y: y - scale * 0.8, delay: listen, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
-    pose(listen + 230, 'Turn');
-    act.at(listen + 230, () => play('tap'));
+    const draw = steps * walk + wait + 120;
 
-    // She draws, and holds her breath.
-    const draw = listen + 420;
+    // Up, drawn and aimed in one move, and she holds her breath.
     const AIM = -45;
     const dir = { x: Math.cos((AIM * Math.PI) / 180), y: Math.sin((AIM * Math.PI) / 180) };
     pose(draw, 'Aim');
-    const glow = act.light(0, 0, 130, 0x6fd8ff, 0, 1);
+    const glow = act.light(0, 0, 130, 0xbfd8ff, 0, 1);
     const arrow = thing('arrow', 0, 0, scale * 0.8, 1).setVisible(false);
     const pull = { back: 0 }; // how far the string is drawn, in her pixels
     let nocked = true;
@@ -445,10 +359,9 @@ export default defineShow({
     act.at(draw + 260, () => swap(bow, 'Drawn'));
     act.tween({ targets: pull, back: 4, delay: draw + 170, duration: 180, ease: 'Sine.easeOut' });
     act.tween({ targets: hero, angle: -5, delay: draw + 170, duration: 200, ease: 'Sine.easeOut' });
-    act.tween({ targets: hero, x: shotX - 3, delay: draw + 450, duration: 40, yoyo: true, repeat: 2 });
 
     // Loose!
-    const shot = draw + 740;
+    const shot = draw + 700;
     const burst = shot + 260;
     pose(shot, 'Loose');
     act.at(shot, () => {
@@ -492,133 +405,146 @@ export default defineShow({
     });
 
     // She lowers the bow to watch.
-    pose(burst + 330, 'Turn');
+    pose(burst + 330);
     act.at(burst + 330, () => {
-      swap(bow, 'Bow');
-      bow.image.setOrigin(14 / 18, 11.5 / 18).setDepth(hero.depth + 0.1);
-      bow.grab({ col: 13, row: 10.5, turn: 0 });
+      swap(bow, 'Silver');
+      bow.image.setOrigin(14 / 18, 10.5 / 18).setDepth(hero.depth + 0.1);
+      bow.grab({ col: 13, row: 9.5, turn: 0 });
     });
 
-    // And the stars come out, one after another.
-    const spark = (px: number, py: number, size: number, color = 0xfff6c8) => act.add(scene.add.star(skyX + px, skyY + py, 4, size * 0.4, size, color).setScale(0), BEHIND);
-    const link = (a: number[], b: number[]) =>
-      act.add(scene.add.rectangle(skyX + a[0], skyY + a[1], Math.hypot(b[0] - a[0], b[1] - a[1]), 6, 0x7fc4ff).setOrigin(0, 0.5).setRotation(Math.atan2(b[1] - a[1], b[0] - a[0])).setScale(0, 1), BEHIND - 0.1);
+    // The stars come out, from his nose to his antlers. All of him is in one container, so he can move.
+    const stag = act.add(scene.add.container(skyX, skyY), BEHIND);
+    const spark = (px: number, py: number, size: number, color = 0xf6faff) => {
+      const s = scene.add.star(px, py, 4, size * 0.4, size, color).setScale(0);
+      stag.add(s);
+      return s;
+    };
+    const link = (a: number[], b: number[]) => {
+      const l = scene.add.rectangle(a[0], a[1], Math.hypot(b[0] - a[0], b[1] - a[1]), 6, 0x7fa8e8).setOrigin(0, 0.5).setRotation(Math.atan2(b[1] - a[1], b[0] - a[0])).setScale(0, 1);
+      stag.addAt(l, 0);
+      return l;
+    };
     const start = burst + 130;
-    const each = 42;
-    const corners = OUTLINE.map(([px, py], i) => spark(px, py, TIPS.includes(i) ? 17 : 10));
-    const lines = OUTLINE.map((p, i) => link(p, OUTLINE[(i + 1) % OUTLINE.length]));
-    corners.forEach((s, i) => {
-      act.tween({ targets: s, scale: 1, delay: start + i * each, duration: 160, ease: 'Back.easeOut' });
-      act.tween({ targets: lines[i], scaleX: 1, delay: start + i * each, duration: each });
-      if (i % 2 === 0) act.at(start + i * each, () => play('firefly', i / 1.5));
-    });
-    const face = FACE.map(([px, py], i) => spark(px, py, i < 2 ? 20 : 13, i < 2 ? 0xffffff : 0xff8fb0));
-    const done = start + OUTLINE.length * each;
-    act.tween({ targets: face, scale: 1, delay: done, duration: 220, ease: 'Back.easeOut' });
+    const each = 85;
+    const appear = (ms: number, a: number[] | null, b: number[], size: number) => {
+      act.tween({ targets: spark(b[0], b[1], size), scale: 1, delay: ms, duration: 160, ease: 'Back.easeOut' });
+      if (a) act.tween({ targets: link(a, b), scaleX: 1, delay: ms, duration: each });
+    };
+    for (const side of [-1, 1]) {
+      const at = ([px, py]: number[]) => [px * side, py];
+      SIDE.forEach((p, i) => appear(start + i * each, i ? at(SIDE[i - 1]) : null, at(p), i === SIDE.length - 1 ? 16 : i < 4 ? 7 : 11));
+      for (const [i, tip] of BRANCHES) appear(start + (i + 1) * each, at(SIDE[i]), at(tip), 13);
+    }
+    act.tween({ targets: [link([-13, 46], [13, 46]), link([-14, -24], [14, -24])], scaleX: 1, delay: start, duration: each });
+    SIDE.forEach((_, i) => act.at(start + i * each, () => play('firefly', i * 1.5)));
+    const done = start + SIDE.length * each + 60;
+    const eyes = [-1, 1].map((side) => spark(EYE[0] * side, EYE[1], 12, 0xffffff));
+    act.tween({ targets: [...eyes, spark(NOSE.x, NOSE.y, 14, 0xc8f6ff)], scale: 1, delay: done, duration: 200, ease: 'Back.easeOut' });
     act.at(done, () => play('orb'));
 
-    // Under it she goes. Hers, all hers.
+    // Under him she goes. One arrow. Not bad.
     const proud = done + 60;
     const slung = () => {
       swap(bow, 'Slung');
       bow.image.setOrigin(15 / 18, 0.5).setDepth(hero.depth - 0.1);
-      bow.grab({ col: 13, row: 7.5, turn: 28 });
+      bow.grab({ col: 13, row: 8, turn: 28 });
     };
-    pose(proud - 40, 'Hop');
-    act.at(proud - 40, () => {
-      slung();
-      play('step', 0);
-    });
-    act.tween({ targets: hero, x, delay: proud - 40, duration: 260 });
-    act.tween({ targets: hero, y: y - 50, delay: proud - 40, duration: 130, yoyo: true, ease: 'Quad.easeOut' });
-    const stand = proud + 220;
+    act.at(proud, slung);
+    for (let i = 0; i < 3; i++) {
+      pose(proud + i * 95, i % 2 ? undefined : 'Stride');
+      act.at(proud + i * 95, () => play('step', i / 3));
+    }
+    act.tween({ targets: hero, x, delay: proud, duration: 285 });
+    const stand = proud + 285;
     pose(stand, 'Proud');
     act.at(stand, () => play('cheer'));
-    act.tween({ targets: hero, scaleY: scale * 1.06, y: y - scale * 0.48, delay: stand, duration: 140, yoyo: true, ease: 'Sine.easeOut' });
+    act.tween({ targets: hero, scaleY: scale * 1.05, y: y - scale * 0.4, delay: stand, duration: 140, yoyo: true, ease: 'Sine.easeOut' });
 
-    // One of them wobbles, and lets go.
-    const loose = stand + 320;
-    const tip = corners[LOOSE];
-    act.tween({ targets: tip, angle: { from: -25, to: 25 }, scale: 1.5, delay: loose - 200, duration: 50, yoyo: true, repeat: 1 });
-    const star = thing('star', tip.x, tip.y, 4, 3).setVisible(false);
-    act.at(loose, () => {
-      play('snap');
-      tip.setVisible(false);
-      star.setVisible(true);
-      act.tween({ targets: [lines[LOOSE - 1], lines[LOOSE]], alpha: 0, duration: 200 });
-    });
-    const bonk = loose + 560;
-    const head = y - 4.5 * scale;
-    act.tween({ targets: star, x: x - 5, y: head - 25, scale, delay: loose, duration: 560, ease: 'Quad.easeIn' });
-    act.tween({ targets: star, angle: 360, delay: loose, duration: 560 });
-    pose(loose + 170, 'Notice');
-    pose(loose + 400, 'Oh');
+    // He blinks. He leans down out of the sky, and has a sniff.
+    const blink = stand + 220;
+    act.tween({ targets: eyes, scaleY: 0.1, delay: blink, duration: 70, yoyo: true });
+    const lean = blink + 200;
+    const top = y - (8 - 0.5) * scale; // the top of her hood
+    const LOW = top - NOSE.y - 4;
+    act.tween({ targets: stag, y: LOW, delay: lean, duration: 380, ease: 'Sine.easeInOut' });
+    act.at(lean + 390, () => play('sniff'));
+    act.tween({ targets: stag, angle: { from: -4, to: 4 }, delay: lean + 390, duration: 90, yoyo: true, repeat: 1 });
 
-    // Bonk.
-    const rest = { x: x + 95, y: foot - 28 };
-    pose(bonk, 'Bonk');
-    act.at(bonk, () => {
-      play('bump');
-      act.burst(x, head - 20, STARDUST, 9, 110);
-    });
-    act.tween({ targets: hero, scaleY: scale * 0.86, y: y + scale * 1.12, delay: bonk, duration: 80, yoyo: true, ease: 'Quad.easeOut' });
-    act.tween({ targets: star, x: rest.x, delay: bonk, duration: 380 });
-    act.tween({ targets: star, y: head - 95, delay: bonk, duration: 150, ease: 'Quad.easeOut' });
-    act.tween({ targets: star, y: rest.y, delay: bonk + 150, duration: 230, ease: 'Quad.easeIn' });
-    act.tween({ targets: star, angle: 720, delay: bonk, duration: 380 });
-    act.at(bonk + 380, () => play('tap'));
-    const flop = bonk + 230;
-    pose(flop, 'Flop');
-    act.at(flop + 60, () => play('huff'));
-
-    // It's only little. She picks it up.
-    const reach = flop + 400;
-    pose(reach, 'Reach');
-    const look = reach + 220;
-    pose(look, 'Look');
-    act.at(look, () => {
-      star.setVisible(false);
-      play('key');
-    });
-    act.tween({ targets: hero, y: y - 10, delay: look, duration: 90, yoyo: true });
-    const hug = look + 320;
-    const offered = thing('offered', x, y).setVisible(false);
-    const hugged = thing('hugged', x, y).setVisible(false);
+    // Got it.
+    const bite = lean + 760;
+    pose(bite, 'Oh');
+    act.at(bite, () => play('munch'));
+    act.tween({ targets: hero, y: y - 14, delay: bite, duration: 160, ease: 'Quad.easeOut' });
+    act.tween({ targets: stag, y: LOW - 14, delay: bite, duration: 160, ease: 'Quad.easeOut' });
+    const pop = bite + 260;
+    pose(pop, 'Bare');
+    const hood = hold('Hood', [7.5, 1], { col: 7, row: 1 }, 0.3);
+    hood.drop();
+    hood.image.setVisible(false);
+    let bitten = true;
     act.each(() => {
-      for (const s of [offered, hugged]) s.setPosition(hero.x, hero.y).setScale(hero.scaleX, hero.scaleY).setAngle(hero.angle);
+      if (bitten) hood.image.setPosition(stag.x + Math.sin(stag.rotation) * -NOSE.y, stag.y + NOSE.y + 4).setAngle(stag.angle * -2);
     });
-    act.at(look, () => offered.setVisible(true));
-    act.at(hug, () => {
-      offered.setVisible(false);
-      hugged.setVisible(true);
+    act.at(pop, () => {
+      hood.image.setVisible(true);
+      hood.image.setDepth(hero.depth - 0.05);
+      play('snatch');
+      act.burst(x, top, STARDUST, 7, 80);
     });
-    act.at(hug, () => play('heal'));
-    for (let i = 0; i < 4; i++) {
-      pose(hug + i * 150, i % 2 ? 'Snuggle' : 'Hug');
-      act.tween({ targets: hero, angle: i % 2 ? 4 : -4, delay: hug + i * 150, duration: 135, ease: 'Sine.easeInOut' });
-    }
-    const warm = act.light(x, y + 30, 150, 0xffd23f, 0, 1);
-    act.tween({ targets: warm, alpha: 0.25, delay: hug, duration: 300, yoyo: true, hold: 100 });
+    act.tween({ targets: hero, y, delay: pop, duration: 120, ease: 'Quad.easeIn' });
+    act.tween({ targets: stag, y: skyY - 18, delay: pop, duration: 260, ease: 'Back.easeOut' });
 
-    // The sky clears, and the star goes in with her arrows.
-    const end = hug + 600;
-    const fading = [sky, ...corners, ...lines.filter((_, i) => i !== LOOSE && i !== LOOSE - 1), ...face];
-    act.tween({ targets: fading, alpha: 0, delay: hug + 100, duration: 500 });
+    // Hey! Two jumps, and she's nowhere near.
+    const jump = pop + 420;
+    for (let i = 0; i < 2; i++) {
+      const ms = jump + i * 330;
+      pose(ms, 'Grab');
+      act.at(ms, () => play('lunge'));
+      act.tween({ targets: hero, y: y - 40, delay: ms, duration: 130, yoyo: true, ease: 'Quad.easeOut' });
+      act.tween({ targets: stag, y: skyY - 44, angle: i ? 8 : -8, delay: ms, duration: 130, yoyo: true, ease: 'Sine.easeOut' });
+      pose(ms + 265, 'Bare');
+      act.at(ms + 265, () => play('bump'));
+    }
+
+    // Fine. He lets go, and it lands the wrong way round.
+    const letGo = jump + 820;
+    const land = letGo + 260;
+    act.at(letGo, () => {
+      bitten = false;
+      play('tap');
+      act.tween({ targets: hood.image, x, y: top, angle: 0, duration: 260, ease: 'Quad.easeIn' });
+    });
+    pose(land, 'Covered');
+    act.at(land, () => {
+      hood.image.setVisible(false);
+      play('tuck');
+    });
+    act.tween({ targets: hero, scaleY: scale * 0.9, y: y + scale * 0.8, delay: land, duration: 80, yoyo: true, ease: 'Quad.easeOut' });
+    act.at(land + 200, () => play('huff'));
+    const peek = land + 480;
+    pose(peek, 'Peek');
+
+    // She has to laugh. He bows, she bows, and the night lifts.
+    const laugh = peek + 330;
+    pose(laugh, 'Wave');
+    act.at(laugh, () => play('giggle'));
+    act.tween({ targets: hero, angle: { from: -3, to: 3 }, delay: laugh, duration: 90, yoyo: true, repeat: 1 });
+    const thanks = laugh + 420;
+    pose(thanks, 'Bow');
+    act.tween({ targets: hero, angle: 0, delay: thanks, duration: 60 });
+    act.tween({ targets: stag, y: skyY + 14, delay: thanks, duration: 200, yoyo: true, ease: 'Sine.easeInOut' });
+    act.at(thanks + 60, () => play('runeGlow'));
+    act.tween({ targets: dark, alpha: 0, delay: thanks + 260, duration: 380, onUpdate: paint });
+    act.tween({ targets: stag, alpha: 0, delay: thanks + 260, duration: 380 });
+
+    // And the bow is in her hand again.
+    const end = thanks + 460;
     pose(end);
     act.at(end, () => {
       bow.image.setVisible(false);
-      hugged.setVisible(false);
-      star.setVisible(true).setPosition(x, y + 20).setAngle(0);
-      play(plain ? 'gold' : 'shimmer');
+      play('twang');
+      act.burst(x + 5 * scale, foot - 6 * scale, STARDUST, 6, 60);
     });
-    act.tween({ targets: hero, angle: 0, delay: end, duration: 90 });
-    act.tween({ targets: star, x: x - 6.5 * scale, delay: end, duration: 260 });
-    act.tween({ targets: star, y: y - 90, delay: end, duration: 130, ease: 'Quad.easeOut' });
-    act.tween({ targets: star, y: y - 30, scale: 3, delay: end + 130, duration: 130, ease: 'Quad.easeIn' });
-    act.at(end + 260, () => {
-      star.setVisible(false);
-      act.burst(x - 6.5 * scale, y - 35, STARDUST, 6, 60);
-    });
-    return end + 400;
+    return end + 250;
   },
 });

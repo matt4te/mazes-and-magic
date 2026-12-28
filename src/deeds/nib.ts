@@ -4,6 +4,9 @@ import type { DeedInfo } from './hero';
 /** His price, rounded up like the goblin market's. */
 export const halved = (price: number) => Math.ceil(price / 2);
 
+/** Only treasure goblins caught on this floor or deeper count for him, or he'd be the first hero to join. */
+export const GOBLIN_FLOOR = 10;
+
 export const nib: DeedInfo = {
   deed: 'goblins',
   need: 5,
