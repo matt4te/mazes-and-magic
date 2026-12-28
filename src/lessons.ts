@@ -19,7 +19,7 @@ export const BY_BOSS: Partial<Record<BossKey, Lesson>> = {
 export const BY_HERO: Partial<Record<Found, Lesson>> = {
   moonGirl: { spells: ['flare'], line: '"The moon taught me this one.\nIt\'s only borrowed, but it\'s bright."' },
   petra: { spells: ['quake'], line: '"Hit the floor. Really hard.\nThat\'s it. That\'s the spell."' },
-  moose: { spells: ['tame'], line: '"Stare until they do what you want.\nI do it to people all the time."' },
+  moose: { spells: ['tame'], line: '"Just freaking even stare until they do what you want. I don\'t freaking even blink. Works on every stinking human."' },
   nib: { spells: ['swap'], line: '"My best trade. You stand there,\nthey stand here. No refunds."' },
   fojo: { spells: ['recall'], line: '"First rule of breaking in:\nknow your way out."' },
 };

@@ -41,9 +41,9 @@ The opening's "last four spells anyone remembers": the others come back as bosse
 - Forge Golem (Ember): "The smith finds one coal still warm, and remembers what else fire can do."
 - Wraith (Drain): "After a good night's sleep, the healer remembers a spell she had been too scared to say aloud."
 - Mirror Witch (Decoy): "Your reflection shows you one last trick: how to be in two places."
-- Bunny Girl (Flare): "The moon taught me this one. It's only borrowed, but it's bright."
+- Sitka (Flare): "The moon taught me this one. It's only borrowed, but it's bright."
 - Petra (Quake): "Hit the floor. Really hard. That's it. That's the spell."
-- Moose (Possess): "Stare until they do what you want. I do it to people all the time."
+- Moose (Possess): "Just freaking even stare until they do what you want. I don't freaking even blink. Works on every stinking human."
 - Nib (Swap): "My best trade. You stand there, they stand here. No refunds."
 - Fojo (Recall): "First rule of breaking in: know your way out."
 
@@ -62,3 +62,14 @@ Four boxes, after he has dropped his sack (`src/deeds/nib.ts`). He sold things a
 2. "Name's Nib. I had a market stall. Open every morning, until somebody stole the morning."
 3. "So I hid down here with my gold. But everyone who comes down sees a goblin with a sack, and gives chase. I haven't sat down since."
 4. "My cousins can have the sack. You get the morning back, and I'll do the haggling."
+
+## Sitka, as she joins
+A moon huntress, after Artemis. Four boxes, after the first win over the Goblin King (`src/heroes.ts`). The stag is the one in her show on the title screen: she draws him in the stars with one arrow, and he steals her hood.
+
+1. "You got the king? I've been tracking him for three nights. Well. It's all one night now."
+2. "I'm Sitka. I hunt by moonlight. Since the dawn was stolen, the moon hasn't had a single night off."
+3. "She's tired. So am I. So now I'm hunting whoever took the sun."
+4. "Take me along. I don't miss. Just don't ask about the stag."
+
+## How Moose talks
+"Freaking", "stinking" and "even", and best of all "freaking even", whether it makes sense or not: it's the voice Matt's family does for him at home. Every new line of his should have some. Only what he says himself, not what the game says about him. His lines are in `src/friend.ts` and `src/lessons.ts`.
