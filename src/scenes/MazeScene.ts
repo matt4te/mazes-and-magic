@@ -44,7 +44,7 @@ import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
 import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
-import { at, callingInfo, callingRank, CallingState, cleanCalling, DUEL_KILLS, DUEL_SAFE, GRAVE_KILLS, GROWS, PATH_ENDS, PATH_GOLD, PATH_HEART, RAGE_CHARGES, RAGE_HEARTS, SERVANT_KILLS, SERVANTS } from '../calling';
+import { at, callingInfo, callingRank, CallingState, CHANNEL_EVERY, cleanCalling, DUEL_KILLS, DUEL_SAFE, GOLD_RENT, GOLD_RENT_MOST, GOLD_STEP, GOLD_STEPS, GOLD_TORCH, GOLD_WARD, GRAVE_KILLS, GROWS, PATH_ENDS, PATH_GOLD, PATH_HEART, RAGE_CHARGES, RAGE_HEARTS, SERVANT_KILLS, SERVANTS, SHADE_MS, WARD_MEND, WARD_REACH, WARD_STUN_MS } from '../calling';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { Food, isFood, refillHearts } from '../refill';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, marksAll, maxHearts, Perks, UPGRADES } from '../upgrades';
@@ -208,6 +208,8 @@ const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
 const SWEEP_MS = 70; // between one enemy felled by the Avalanche or Reaper trio and the next
 const STRINGS_SWIPES = 10; // how long Swap and Tame reach through walls after Reveal, with the Puppeteer trio
+const CHANNEL_MS = 1500; // how long a spell at full power takes at most to do its work
+const SHADE_ALPHA = 0.45;
 const SERVANT_REACH = 2; // steps from which the Gravecaller's servants leap
 const WILDFIRE_REACH = 2; // steps the Wildfire trio's fire spreads
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
@@ -534,6 +536,10 @@ export class MazeScene extends Phaser.Scene {
   private relics: Relic[] = [];
   private calling!: CallingState; // your class
   private servants: Pet[] = []; // the Gravecaller's, who follow and fight as a possessed monster does
+  private channelled: { spell: Spell; until: number } | null = null; // the Channeler's last cast at full power, while it's at work
+  private still = 0; // ms the Shade has stood in one place
+  private stillAt = ''; // which
+  private veiled = false; // and monsters can't see them
   private serving = false; // while one of them kills
   private ends = new Set<string>(); // the dead ends the Pathfinder has explored on this floor
   private relicTurns = 0;
@@ -834,6 +840,10 @@ export class MazeScene extends Phaser.Scene {
     this.relicTurns = data.relicTurns ?? 0;
     this.calling = cleanCalling(data.calling);
     if (this.calling.key === 'path' && this.calling.zone !== this.zone()) this.calling = { ...this.calling, zone: this.zone(), n: 0 };
+    this.channelled = null;
+    this.still = 0;
+    this.stillAt = '';
+    this.veiled = false;
     this.servants = [];
     this.serving = false;
     this.ends = new Set();
@@ -873,6 +883,11 @@ export class MazeScene extends Phaser.Scene {
     this.bag = [...(data.bag ?? [])];
     this.bagUi = [];
     this.shield = data.shield ?? false;
+    // The Warden's shield, once for each floor. One that broke was saved as such, so a reload doesn't bring it back.
+    if (this.calling.key === 'ward' && this.calling.zone !== this.level) {
+      this.calling = { ...this.calling, zone: this.level, n: 0 };
+      this.shield = true;
+    }
     this.pickingOrb = false;
     this.traderSeen = !!this.perks.map; // the Trader's map upgrade marks him from the start, and its second purchase the others below
     this.traderMet = false;
@@ -1426,6 +1441,7 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     if (this.hold) this.hold.ms += ms;
+    if (this.calling.key === 'shade') this.tickShade(ms);
     this.spotted ||= this.dangerInView();
     if (this.blowing && !this.moving) {
       const s = this.blowing;
@@ -1969,7 +1985,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private torchSwipes() {
-    return (Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0)) * (this.relics.includes('moth') ? MOTH_TORCH : 1) * (this.under('purse') ? PURSE_TORCH : 1);
+    return (Math.round(TORCH_SWIPES * this.rules.torch) + boonSwipes(this.boons) + (this.hero === 'emberRogue' ? ROGUE_TORCH : 0) + this.goldSwipes(GOLD_TORCH)) * (this.relics.includes('moth') ? MOTH_TORCH : 1) * (this.under('purse') ? PURSE_TORCH : 1);
   }
 
   // Grabbing a torch (even mid-slide) relights it to full, and your own light if a moth has that.
@@ -2988,7 +3004,7 @@ export class MazeScene extends Phaser.Scene {
         got(`${sp.name} is full: +${n}`, sp.text);
       } else {
         for (const list of [this.spells, this.saved.spells]) list.find((k) => k.key === loot.spell)!.rank++;
-        got(`${sp.name} is now rank ${this.rank(loot.spell)}!`, sp.text);
+        got(`${sp.name} is now rank ${knownOf(this.spells, loot.spell)!.rank}!`, sp.text);
       }
       this.refreshSpellBar();
       this.chargeSparks(at.x, at.y, loot.spell);
@@ -3144,7 +3160,7 @@ export class MazeScene extends Phaser.Scene {
   // Counts down to the wizard's next visit, then picks a cell in line with you. It waits for you to stand still, and for a ghost's ice to melt.
   private tickMage(delta: number) {
     this.mageWait -= delta;
-    if (this.mageWait > 0 || this.moving || this.chill > 0) return;
+    if (this.mageWait > 0 || this.moving || this.veiled || this.chill > 0) return;
     this.mageWait = MAGE_RETRY_MS;
     const spots = (Object.keys(DELTA) as Dir[]).flatMap((d) =>
       this.lineFrom(this.quarry().x, this.quarry().y, d)
@@ -3620,6 +3636,7 @@ export class MazeScene extends Phaser.Scene {
   // How near you have to be before it notices you, with the relics, the curse and the sand that change that. They all add up, but it always
   // notices you right beside it. Once it's after you, it sees as far as ever. Where you are is quarry(), so your decoy's steps are muffled too.
   private notices(e: Enemy, range: number) {
+    if (this.veiled && !this.decoy) return -1;
     const after = e.hunt || (e.kind === 'goblin' && e.dir);
     const far = range + (e.kind === 'ghost' && this.relics.includes('moth') ? MOTH_REACH : 0);
     if (after) return far;
@@ -3639,6 +3656,7 @@ export class MazeScene extends Phaser.Scene {
 
   // The direction you're in, if you (or your decoy, instead) are within `range` cells straight down an open corridor.
   private seesPlayer(e: Enemy, range: number): Dir | null {
+    if (this.veiled && !this.decoy) return null;
     const you = this.quarry();
     for (const d of Object.keys(DELTA) as Dir[]) {
       let x = e.x;
@@ -4916,7 +4934,8 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private rank(s: Spell) {
-    return knownOf(this.spells, s)?.rank ?? 1;
+    const now = this.channelled && this.time.now < this.channelled.until && this.halves(this.channelled.spell).includes(s);
+    return now || this.channelReady() ? MAX_RANK : (knownOf(this.spells, s)?.rank ?? 1);
   }
 
   /** The spell whose button this one is on: itself, unless it was fused into another. */
@@ -5125,6 +5144,7 @@ export class MazeScene extends Phaser.Scene {
       this.invulnUntil = this.time.now + this.safeMs();
       this.burst(this.player.x, this.player.y, [0xffd166, 0xfff3a0], 14);
       this.floatText(this.player.x, this.player.y, 'Shield broke!', '#ffd166');
+      if (this.calling.key === 'ward') this.shockwave(by);
       return true;
     }
     return false;
@@ -6030,7 +6050,7 @@ export class MazeScene extends Phaser.Scene {
       if (giver) ui.rank.setText('Next\nfree').setColor(runeInfo(this.carved[giver]!).text);
       else if (this.freeFirst) ui.rank.setText('Next\nfree').setColor(heroInfo(this.hero).text);
       else if (echo) ui.rank.setText(`Echo\n${this.casts[echo] ?? 0}/${runeOn(this.carved, echo, 'echo')!.echo - 1}`).setColor(runeInfo('echo').text);
-      else ui.rank.setText(k.with && k.rank >= MAX_RANK ? 'Fused' : `Rank\n${this.rank(key)}`).setColor(k.with ? sp.text : '#cbbbe8');
+      else ui.rank.setText(k.with && k.rank >= MAX_RANK ? 'Fused' : `Rank\n${this.channelReady() ? MAX_RANK : k.rank}`).setColor(k.with ? sp.text : '#cbbbe8');
     }
     if (!this.hintTimer) this.showArmedHint();
   }
@@ -6072,8 +6092,16 @@ export class MazeScene extends Phaser.Scene {
     const giver = halves.find((h) => freeCast(this.carved, this.casts, this.castHere.get(main) ?? 0, h));
     // A rune that would have made it free anyway leaves Sitka's own for the next.
     const gift = !giver && this.freeFirst;
+    const peak = this.channelReady();
+    const spared = peak && this.trained('channel', 3);
     if (gift) this.freeFirst = false;
-    else if (!giver) this.charges[main]--;
+    else if (!giver && !spared) this.charges[main]--;
+    if (this.calling.key === 'channel') {
+      this.calling.n = peak ? 0 : this.calling.n + 1;
+      this.channelled = peak ? { spell: main, until: this.time.now + CHANNEL_MS } : null;
+      if (peak) this.floatText(this.player.x, this.player.y - this.cell * 0.4, 'Full power!', callingInfo('channel').text);
+      this.layoutTimers();
+    }
     this.spends++;
     if (this.calling.key === 'duel') this.setStreak(0);
     countCastIn(this.log, main, false);
@@ -7501,7 +7529,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   private raiseWard() {
-    this.wardLeft = this.power('ward');
+    this.wardLeft = this.power('ward') + this.goldSwipes(GOLD_WARD);
     this.updateWardHud();
     this.wardBubble.setScale(0.2);
     this.tweens.add({ targets: this.wardBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
@@ -7934,7 +7962,7 @@ export class MazeScene extends Phaser.Scene {
   // What the line of timers says about it.
   private callingCount(): [string, number] {
     const { key, n } = this.calling;
-    return key === 'grave' ? ['Souls', n] : key === 'duel' ? ['Streak', n] : key === 'path' ? ['Dead ends', n] : ['', 0];
+    return key === 'grave' ? ['Souls', n] : key === 'duel' ? ['Streak', n] : key === 'path' ? ['Dead ends', n] : key === 'channel' ? ['Channeled', n] : key === 'ward' ? ['Mending', n] : ['', 0];
   }
 
   private setStreak(n: number) {
@@ -7965,6 +7993,17 @@ export class MazeScene extends Phaser.Scene {
       this.setStreak(this.calling.n + 1);
       if (this.calling.n % at(DUEL_KILLS, rank) === 0) this.callingCharge(e.img);
     }
+    if (key === 'ward' && rank === 3 && !this.shield) {
+      if (++this.calling.n >= WARD_MEND) {
+        this.calling.n = 0;
+        this.shield = true;
+        play('ward');
+        this.shieldBubble.setVisible(true).setScale(0.2);
+        this.tweens.add({ targets: this.shieldBubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+        this.floatText(this.player.x, this.player.y, 'Shield mended!', callingInfo('ward').text);
+      }
+      this.layoutTimers();
+    }
     if (key !== 'grave' || this.serving) return;
     // With no room for another, the last soul waits for one.
     this.calling.n = Math.min(at(GRAVE_KILLS, rank), this.calling.n + 1);
@@ -7973,6 +8012,60 @@ export class MazeScene extends Phaser.Scene {
       this.raiseServant(e, at(SERVANT_KILLS, rank));
     }
     this.layoutTimers();
+  }
+
+  /** Whether the Channeler's next cast works at the top rank. */
+  private channelReady() {
+    return this.calling.key === 'channel' && this.calling.n >= at(CHANNEL_EVERY, this.callingRank()) - 1;
+  }
+
+  /** Goldblood: how many swipes longer a torch or a ward lasts for the gold you hold. */
+  private goldSwipes(by: typeof GOLD_TORCH) {
+    return this.calling.key === 'gold' ? at(by, this.callingRank()) * Math.min(GOLD_STEPS, Math.floor(this.gold / GOLD_STEP)) : 0;
+  }
+
+  // Goldblood, grown all the way: paid as you leave, since a reload brings back what the floor began with.
+  private payRent() {
+    const n = this.trained('gold', 3) ? Math.min(GOLD_RENT_MOST, Math.floor(this.gold / GOLD_RENT)) : 0;
+    if (!n) return;
+    this.gold += n;
+    this.log.gold += n;
+    play('gold');
+    this.updateGold();
+    this.floatText(this.player.x, this.player.y, `+${n} gold`, callingInfo('gold').text);
+  }
+
+  // Shade: stand still for long enough and nothing sees you, until you move or, grown all the way, until your next glide is over.
+  private tickShade(ms: number) {
+    const cell = `${this.px},${this.py}`;
+    const gliding = this.moving && this.veiled && this.trained('shade', 3);
+    if (gliding) this.stillAt = '';
+    else if (this.moving || cell !== this.stillAt) {
+      this.still = 0;
+      this.stillAt = this.moving ? '' : cell;
+    } else this.still += ms;
+    const veiled = gliding || (!this.moving && this.still >= at(SHADE_MS, this.callingRank()));
+    if (veiled === this.veiled) return;
+    this.veiled = veiled;
+    this.player.setAlpha(veiled ? SHADE_ALPHA : 1);
+    if (!veiled) return;
+    play('smoke');
+    this.burst(this.player.x, this.player.y, [callingInfo('shade').color, 0x2a2140], 8);
+    if (this.decoy) return;
+    // Whatever was after you loses you, or it would still come to where it saw you last.
+    for (const e of this.enemies) {
+      if (['skeleton', 'ogre', 'spider', 'goblin'].includes(e.kind) && e.windup <= 0) e.hunt = null;
+      if (e.kind === 'goblin') e.dir = null;
+    }
+  }
+
+  // Warden: the shield bursts, and what's near reels from it.
+  private shockwave(by?: Enemy) {
+    const rank = this.callingRank();
+    const near = this.walkDistances(this.px, this.py, at(WARD_REACH, rank));
+    const wave = this.add.circle(this.player.x, this.player.y, this.cell * 0.5).setStrokeStyle(6, callingInfo('ward').color).setDepth(DEPTH_FX);
+    this.tweens.add({ targets: wave, scale: at(WARD_REACH, rank) * 2, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => wave.destroy() });
+    for (const e of this.enemies) if (e !== by && !e.dead && !e.hidden && e.rising <= 0 && !['gargoyle', 'treasure'].includes(e.kind) && near.has(`${e.x},${e.y}`)) this.reel(e, at(WARD_STUN_MS, rank));
   }
 
   // It gets up where it fell, once what's left of it is gone. Stone, ghosts and the like leave a skeleton instead.
@@ -10601,6 +10694,7 @@ export class MazeScene extends Phaser.Scene {
     this.stopPicking();
     this.refreshSpellBar();
     this.gainXp(XP_FLOOR);
+    this.payRent();
     this.hintTimer?.remove();
     const boss = bossOn(this.level);
     play(boss ? 'bossDoor' : 'exit');

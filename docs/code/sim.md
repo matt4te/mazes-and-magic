@@ -6,4 +6,4 @@
 - `LEARNED=2` in front of `normal` offers only the spells you'd have after beating the first 2 bosses, and `LEARNED=3,petra` adds those of heroes. Without it, all 18. At 600 runs, no boss was clearly harder with fewer spells, and floors 12 to 18 a little easier, since ranks go to fewer spells
 - `CHEST=ranks`, `relic` or `both` opens the cursed chests in `normal` and takes that prize, or both as Latch does (`HERO=latch` means `both`). Compare him with `CHEST=ranks`: a run without it has no chests at all. Only Open wound and Marked purse cost anything there, and no curse does any good.
 - Relics aren't simulated. They only change the maze, except for Glass heart's two hearts, which are worth 20 health in a boss fight.
-- `CLASS=duelist` plays `normal` with a class, in boss fights only: what it does in the maze isn't counted. `ENDS=9` is how many dead ends a Pathfinder explores in each zone.
+- `CLASS=duelist` plays `normal` with a class, in boss fights only: what it does in the maze isn't counted. `ENDS=9` is how many dead ends a Pathfinder explores in each zone, and `PURSE=20` the gold a Goldblood holds in fights.

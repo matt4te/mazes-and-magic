@@ -226,11 +226,12 @@ for (const p of Object.values(PLAYERS)) p.hearts += RULES.hearts;
 for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) for (const p of Object.values(PLAYERS)) (p as Record<string, unknown>)[key] = typeof p[key as keyof Player] === 'boolean' ? v === '1' : Number(v);
 // HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
 // What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend, Gibbz's shell on each floor. LOST=1.1 shows what fewer hits are worth.
-// CLASS=duelist plays `normal` with that class, as far as boss fights go: what it does in the maze isn't counted. ENDS=9 is how many dead ends a Pathfinder explores in a zone.
+// CLASS=duelist plays `normal` with that class, as far as boss fights go: what it does in the maze isn't counted. ENDS=9 is how many dead ends a Pathfinder explores in a zone, PURSE=20 the gold a Goldblood holds in fights.
 const CLASS = CALLINGS.find((c) => c.name.toLowerCase() === process.env.CLASS?.toLowerCase())?.key ?? null;
 if (process.env.CLASS && !CLASS) throw Error(`No class called ${process.env.CLASS}`);
 const ENDS = Number(process.env.ENDS ?? 9);
-const classOn = (floor: number) => trainedFor({ key: CLASS, owed: false, deal: [], n: ENDS, zone: 1 }, floor, 1);
+const PURSE = Number(process.env.PURSE ?? 20);
+const classOn = (floor: number) => trainedFor({ key: CLASS, owed: false, deal: [], n: ENDS, zone: 1 }, floor, 1, PURSE);
 const HERO = process.env.HERO ?? '';
 if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick', 'sasha', 'nib', 'latch'].includes(HERO)) throw Error(`No hero called ${HERO}`);
 const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells

@@ -452,7 +452,7 @@ export function seatGuests(run: Run, n: number) {
 
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
-export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, spirit: run.spirit, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz', calling: trainedFor(run.calling, run.level, Math.ceil(run.level / ZONE_FLOORS)) });
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, spirit: run.spirit, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz', calling: trainedFor(run.calling, run.level, Math.ceil(run.level / ZONE_FLOORS), run.gold) });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
   const build = { spells, runes: runeCount(run.runes), level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };

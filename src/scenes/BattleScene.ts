@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { keen, raging, scouted, Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, rushing, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
+import { ambush, charged, keen, raging, rich, scouted, Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, rushing, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
 import { BossHero, joinsAfter, noteIntroduced } from '../heroes';
 import { introduce } from '../introduce';
 import { isNew } from '../bestiary';
@@ -616,7 +616,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, !!BOSSES[shape(b)].candles && `Candles ${b.candles}/${CANDLES}`, submerged(b) && 'Under the lava', b.worn > 0 && `Worn out ${b.worn} · Takes x${WORN_HURT}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
-    this.heroBar.status.setText(list([raging(b) >= 0.01 && `Rage +${Math.round(raging(b) * 100)}%`, keen(b) > 0 && `Keen +${Math.round(keen(b) * 100)}%`, b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `${b.spirit ? spiritInfo(b.spirit).name : 'Pet'} ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish', !!b.poised && 'Banish +50%']));
+    this.heroBar.status.setText(list([(b.plate ?? 0) > 0 && `Shield ${b.plate}`, charged(b, 'blast') > 0 && `Charged +${Math.round(charged(b, 'blast') * 100)}%`, ambush(b) > 0 && `First hit x${ambush(b) + 1}`, rich(b) > 0 && `Gold +${Math.round(rich(b) * 100)}%`, raging(b) >= 0.01 && `Rage +${Math.round(raging(b) * 100)}%`, keen(b) > 0 && `Keen +${Math.round(keen(b) * 100)}%`, b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `${b.spirit ? spiritInfo(b.spirit).name : 'Pet'} ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish', !!b.poised && 'Banish +50%']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
     this.showPack();
@@ -1168,6 +1168,11 @@ export class BattleScene extends Phaser.Scene {
           this.hero.setTexture(starlit() ? this.heroPose() : 'gibbzShell');
           this.time.delayedCall(700, () => this.hero.setTexture(this.heroPose()));
         }
+        if (e.plated > 0) {
+          play('block');
+          this.float(HERO_X, HERO_Y - 50, `Shield took ${e.plated}`, callingInfo('ward').text, 44);
+          this.burst(HERO_X, HERO_Y, callingInfo('ward').color, 14);
+        }
         if (e.n > 0) play(this.heavy(e.n) ? 'bigHurt' : 'hurt');
         if (e.absorbed > 0) this.float(HERO_X, HERO_Y - 120, `Blocked ${e.absorbed}`, '#7ff0bf', 40);
         if (e.decoyed > 0) {
@@ -1186,6 +1191,11 @@ export class BattleScene extends Phaser.Scene {
         }
         this.wardRing.setVisible(false);
         await this.bossReturns();
+        break;
+      case 'ambush':
+        play('vanish');
+        this.float(HERO_X, HERO_Y - 110, 'Out of the shadows!', callingInfo('shade').text, 42);
+        await this.wait(260);
         break;
       case 'servant':
         await this.showServant();

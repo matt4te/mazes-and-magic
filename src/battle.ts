@@ -1,6 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
-import { at, Calling, DUEL_EDGE, EDGES, PATH_CUT, RAGE_HIT, SERVANT_BITE, Trained } from './calling';
+import { at, Calling, CHANNEL_CASTS, CHANNEL_HIT, DUEL_EDGE, EDGES, GOLD_BLOW, GOLD_HIT, PATH_CUT, RAGE_HIT, SERVANT_BITE, SHADE_HIT, Trained, WARD_PLATE } from './calling';
 import { Spirit, spiritInfo, TRIP, TRIP_BITES } from './spirit';
 import { bossTimes, Mode } from './difficulty';
 import { Casts, countCast, echoNext, RuneKey, runeOn, Runes } from './runes';
@@ -605,8 +605,9 @@ export const POTION_HIT = 0.4;
 export const POTION_TURNS = 5;
 const potionBonus = (b: Battle, turns = 1) => (b.potion >= turns ? POTION_HIT : 0);
 /** How much harder a spell cast now hits. Banish lands a turn later, by when the potion may have worn off. */
-export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1) + raging(b) + keen(b), b.brawn ? BRAWN_SPELLS : 1);
-const swingBonus = (b: Battle) => forBrawn(potionBonus(b) + raging(b), b.iced.staff ? ICED_SWING : 1);
+// `cast`: the spell being cast, for what only counts once.
+export const hitBonus = (b: Battle, spell?: Spell, cast = spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1) + raging(b) + keen(b) + rich(b) + (cast ? charged(b, cast) + ambush(b, cast) : 0), b.brawn ? BRAWN_SPELLS : 1);
+const swingBonus = (b: Battle, own = true) => forBrawn(potionBonus(b) + raging(b) + rich(b) + (own ? ambush(b, 'staff') : 0), b.iced.staff ? ICED_SWING : 1);
 
 // ---- Your class (src/calling.ts) ----
 
@@ -615,6 +616,13 @@ const trained = (b: Battle, key: Calling, by: [number, number, number]) => (b.ca
 export const raging = (b: Battle) => (trained(b, 'rage', RAGE_HIT) / 100) * (1 - b.hp / b.maxHp);
 /** Duelist: how much harder your spells hit, by the weapon hits you've landed in this fight. */
 export const keen = (b: Battle) => (trained(b, 'duel', DUEL_EDGE) / 100) * (b.edge ?? 0);
+/** Goldblood: how much harder you hit, by the gold you hold. */
+export const rich = (b: Battle) => Math.min(Math.floor((b.calling?.gold ?? 0) / GOLD_BLOW), trained(b, 'gold', GOLD_HIT)) / 100;
+/** Channeler: how much harder this spell hits, once you've cast enough others. */
+export const charged = (b: Battle, spell: Spell) => (HITTERS.includes(spell) && (b.channel ?? 0) >= CHANNEL_CASTS ? trained(b, 'channel', CHANNEL_HIT) / 100 : 0);
+// Shade: what adds to your first hit. A burn, thorns, a counter and your pet's bite aren't it.
+const DIRECT: Action[] = ['staff', 'blast', 'freeze', 'reveal', 'banish', 'lightning', 'drain', 'gust', 'quake', 'flare'];
+export const ambush = (b: Battle, from: Action = 'staff') => (!b.sprung && DIRECT.includes(from) ? Math.max(0, trained(b, 'shade', SHADE_HIT) - 1) : 0);
 /** Gravecaller: what the servant does each turn, before anything that makes your weapon hit harder. */
 const servantBite = (b: Battle, playerLevel: number) => Math.round(staffDamage(playerLevel, b.weapon) * trained(b, 'grave', SERVANT_BITE));
 /** Pathfinder: the share of the boss's health you've already taken off as the fight begins. */
@@ -671,7 +679,7 @@ const recallHeal = (b: Battle, percent: number) => Math.min(b.maxHp - b.hp, Math
 /** What a button says instead while a pair or trio (or, for Recall, the last hit) changes what the spell does, or null. */
 export function pairText(b: Battle, key: Spell, held: Known[]) {
   const n = BATTLE_SPELLS[key].power[(held.find((k) => k.key === key)?.rank ?? 1) - 1];
-  const hit = (dmg: number) => sharpen(Math.round(dmg), hitBonus(b));
+  const hit = (dmg: number) => sharpen(Math.round(dmg), hitBonus(b, undefined, key));
   if (key === 'blast' && b.chilled > 0 && trioed(held, 'avalanche')) return `Avalanche: ${hit(n * AVALANCHE_HIT)} damage`;
   if (key === 'lightning' && b.chilled > 0 && trioed(held, 'avalanche')) {
     const burns = b.burn.turns > 0 && paired(held, 'firestorm');
@@ -723,7 +731,7 @@ const HEX_TURNS = 3;
 /** What a fused spell's button says. */
 export function fusedText(b: Battle, k: Known, held: Known[]) {
   const power = (s: Spell) => strength([k], s);
-  const hit = (s: Spell, times = 1) => sharpen(Math.round(power(s) * times), hitBonus(b));
+  const hit = (s: Spell, times = 1) => sharpen(Math.round(power(s) * times), hitBonus(b, undefined, s));
   switch (fusionOf(k)?.pair) {
     case 'shatter': return `${b.braced > 0 ? 'Halves' : 'Stops'} its move, ${hit('freeze') + hit('blast', SHATTER_HIT)} damage`;
     case 'firestorm': return `2 x ${hit('lightning') + hit('ember', FIRESTORM_BURN)}, then burns`;
@@ -822,6 +830,9 @@ export type Battle = {
   weapon: number; // which of WEAPONS you hold
   sharp: number; // % your spells hit harder, from a boon
   calling?: Trained; // your class (src/calling.ts). Not in the colosseum
+  channel?: number; // Channeler: spells cast since the last charged one
+  sprung?: boolean; // Shade: the first hit has landed
+  plate?: number; // Warden: what the shield can still take
   edge?: number; // Duelist: weapon hits so far that make your spells stronger
   brawn?: boolean; // you play Petra
   shell?: boolean; // you play Gibbz, and his shell will still take the next hit that gets through
@@ -867,9 +878,10 @@ export type BattleEvent =
   | { type: 'delayed' } // Gust: it does nothing this turn, and the same move comes next
   | { type: 'braced'; attack: boolean } // Blink, Freeze or Gust met a braced boss: its attack is halved, and anything else goes ahead
   | { type: 'dodged' }
-  | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
+  | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number; plated: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
   | { type: 'petGone' } // a blow got through to you, and your pet ran off
   | { type: 'petStays' } // it did, but it takes more than that
+  | { type: 'ambush' } // the Shade's first hit: it comes next
   | { type: 'servant' } // the Gravecaller's strikes: its hit comes next
   | { type: 'tripped' } // the Fox: the boss's next blow is weaker
   | { type: 'locked'; spell: Spell }
@@ -918,6 +930,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
   const none = () => ({ turns: 0, power: 0 });
   const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, spirit: perks.spirit ?? null, casts: {}, swings: 0, form: null, forms: shuffledForms(faces), faces, candles: 0, recent: [], iced: {}, worn: 0, clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
   b.calling = perks.calling;
+  b.plate = Math.round((b.maxHp * trained(b, 'ward', WARD_PLATE)) / 100);
   b.bossHp = Math.round(bossMaxHp(b) * (1 - scouted(b)));
   return b;
 }
@@ -927,6 +940,7 @@ export function startArena(foes: ArenaKey[], tough: number, might: number, heart
   const b = startBattle(0, hearts, playerLevel, perks);
   b.shell = false; // only for bosses
   b.calling = undefined; // the same
+  b.plate = 0;
   b.arena = { left: foes.slice(1), size: foes.length, tough, might };
   b.boss = foes[0];
   b.move = BOSSES[b.boss].first;
@@ -1056,6 +1070,8 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   let lastHit: Action = 'staff';
   let down = false; // knocked down or out of a form: he loses this turn's move
   let under = submerged(b);
+  let acting = false; // while your own swing or spell is at work, and not what follows from it
+  let landed = false; // and it hit
   const hitBoss = (n: number, from: Action, useBoost = false, strong = false) => {
     if (under && from !== 'ember') {
       events.push({ type: 'missed', from }); // Reveal's bonus is kept for a hit that lands
@@ -1066,7 +1082,9 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       n = Math.round(n * (1 + b.boost / 100));
       b.boost = 0;
     }
-    n = sharpen(n, from === 'staff' ? swingBonus(b) : hitBonus(b));
+    if (acting && !landed && ambush(b, from)) events.push({ type: 'ambush' });
+    n = sharpen(n, from === 'staff' ? swingBonus(b, acting) : hitBonus(b, undefined, acting ? from : undefined));
+    if (acting && DIRECT.includes(from)) landed = true;
     if (b.cursed.turns > 0) n = Math.round(n * (1 - b.cursed.power / 100));
     if (b.faded > 0) n = Math.ceil(n / 2);
     const armored = !!boss.armored && b.cracked === 0;
@@ -1318,6 +1336,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     else b.hex = { turns: HEX_TURNS, power: n };
   };
 
+  acting = true;
   if (b.charging > 0) {
     events.push({ type: 'release' });
     const n = b.charging;
@@ -1338,9 +1357,22 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
       sheltered = Math.max(...halves.map((s) => runeOn(b.runes, s, 'shelter')?.shelterCut ?? 0));
       b.cooldowns[action] = b.quick || echoes || rushes ? 0 : recovery(held.find((k) => k.key === action)!, b.swift, halves.some((s) => runeOn(b.runes, s, 'haste'))) + 1; // this turn's countdown takes one off
       if (!rushes) b.quick = false; // a rune that does it leaves Quick cast's own for the next
-      for (const s of halves) if (b.bossHp > 0) work(s);
+      const charge = Math.max(0, ...halves.map((s) => charged(b, s)));
+      for (const s of halves) {
+        if (b.bossHp <= 0) continue;
+        work(s);
+        // What only hits later takes the Channeler's charge along.
+        if (s === 'ember') b.burn.power = Math.round(b.burn.power * (1 + charge));
+        if (s === 'thorns') b.thorns.power = Math.round(b.thorns.power * (1 + charge));
+        if (s === 'blink') b.dodge = Math.round(b.dodge * (1 + charge));
+        if (s === 'banish') b.charging = Math.round(b.charging * (1 + charge));
+        if (s === 'tame' && b.pet) b.pet = Math.round(b.pet * (1 + charge));
+      }
+      if (b.calling?.key === 'channel') b.channel = charge ? 0 : Math.min(CHANNEL_CASTS, (b.channel ?? 0) + 1);
     }
   }
+  acting = false;
+  if (landed) b.sprung = true;
   // It bites after you've struck, unless he's under the lava, where it waits for him.
   if (pet > 0 && b.bossHp > 0 && b.form?.hp !== 0 && !under) bite(pet);
   const servant = servantBite(b, playerLevel);
@@ -1411,10 +1443,13 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
         // Gibbz's shell takes the whole of the first hit a ward and a decoy let through.
         const shelled = b.shell ? n - absorbed - decoyed : 0;
         if (shelled > 0) b.shell = false;
-        const through = n - absorbed - decoyed - shelled;
+        // The Warden's shield takes what's left, until it's used up.
+        const plated = Math.min(b.plate ?? 0, n - absorbed - decoyed - shelled);
+        b.plate = (b.plate ?? 0) - plated;
+        const through = n - absorbed - decoyed - shelled - plated;
         const saved = lose(through);
         if (through > 0) b.struck = through;
-        events.push({ type: 'hitYou', n: through, absorbed, decoyed, shelled });
+        events.push({ type: 'hitYou', n: through, absorbed, decoyed, shelled, plated });
         if (through > 0 && b.pet && turned > 0 && paired(held, 'familiar')) events.push({ type: 'pair', key: 'familiar' });
         else if (through > 0 && b.pet) {
           b.nerve = (b.nerve ?? 1) - 1;
