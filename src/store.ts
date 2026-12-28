@@ -27,6 +27,7 @@ export const askedPerks = practising ? (params.get('perks') ?? '') : ''; // &per
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 
 export const askedFirst = practising && params.has('first'); // &first: every boss counts as one you've never beaten, so the first you beat ends the run (src/firstWins.ts)
+export const askedHome = practising && params.has('home'); // &home: a death is followed by the way home, as in a real run (src/homeLines.ts)
 export const askedCards = practising && params.has('cards'); // &cards: nothing has been met yet, so every first-meeting card shows once more (src/bestiary.ts)
 export const askedFriend = practising ? (['petra', 'moose', 'gibbz'].find((f) => params.has(f)) ?? null) : null; // &petra: she waits on every floor from 7; &moose: he does on every floor from 13; &gibbz: from 19 (src/friend.ts)
 export const askedHero = practising ? params.get('hero') : null; // &hero=petra: who you play, rescued or not (src/heroes.ts)

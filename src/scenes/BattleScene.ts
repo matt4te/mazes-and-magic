@@ -22,7 +22,6 @@ import { modeInfo } from '../difficulty';
 import { firstWinOn } from '../firstWins';
 import { heroLesson } from '../lessons';
 import { openRemembered } from '../rememberCard';
-import { openRunEnd } from '../runEnd';
 import type { Aftermath } from './AftermathScene';
 import { fusionInfo, lookOf } from '../fusion';
 import { comboInfo, knownOf, PairKey, pairInfo, Spell, spellInfo, XP_BOSS } from '../spells';
@@ -36,6 +35,7 @@ import { heroLook, starlit } from '../unlock';
 import { bossCharges, bossGold, maxHearts } from '../upgrades';
 import { DULL, frame, Frame, GOLD, headingFont, iconKey, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
 import { noteRun } from '../seen';
+import { afterDeath } from './DraggedScene';
 
 // A turn-based boss fight, behind the exit door of a boss floor. The rules are in src/battle.ts; this draws them.
 // The fight is saved as soon as a turn is decided, before it's animated, so closing the app can't undo one.
@@ -1540,12 +1540,6 @@ export class BattleScene extends Phaser.Scene {
       this.time.delayedCall(750, () => this.scene.start(deep ? 'ClimbScene' : 'VictoryScene', this.run));
       return;
     }
-    openRunEnd(this, {
-      title: 'Your run is over',
-      color: '#ff8a80',
-      line: `${named(this.b!.boss as BossKey)} beat you on floor ${this.run.level}`,
-      run: this.run,
-      depth: DEPTH_MENU,
-    });
+    afterDeath(this, { run: this.run, line: `${named(this.b!.boss as BossKey)} beat you on floor ${this.run.level}` }, DEPTH_MENU);
   }
 }

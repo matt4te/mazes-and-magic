@@ -38,6 +38,9 @@ const HOUSES: House[] = [
 export const CHIMNEYS = HOUSES.slice(1).map((h) => ({ x: h.x + Math.floor(h.w / 4) + 1, y: h.y - h.h - h.roof - 3 }));
 export const LIT_WINDOWS = HOUSES.filter((h) => h.lit).map((h) => ({ x: h.x, y: h.y - h.h / 2 }));
 
+/** Yours: dark until you're home. In art pixels: its door, the middle of each window, and the top of the chimney. */
+export const YOUR_HOUSE = ((h) => ({ x: h.x, panes: [h.x - 7, h.x + 7], pane: h.y - h.h + 5, smoke: { x: h.x + Math.floor(h.w / 4) + 1, y: h.y - h.h - h.roof - 3 } }))(HOUSES[5]);
+
 const PINES = [{ x: 70, y: 128, h: 17 }, { x: 78, y: 131, h: 13 }, { x: 176, y: 134, h: 20 }, { x: 8, y: 174, h: 30 }, { x: 174, y: 194, h: 34 }, { x: 60, y: 198, h: 25 }];
 const WELL = { x: 122, y: 180 };
 

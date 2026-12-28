@@ -872,7 +872,8 @@ Heroes
   - She's called Sitka: a green hood, a silver bow, and a stag in the stars who steals the hood. No bunnies left
 
 Between runs
-- [ ] A short animated scene that explains why you leave the dungeon after a boss, such as resting and studying, and a different one for a death
+- [x] A short animated scene that explains why you leave the dungeon after a boss, such as resting and studying, and a different one for a death
+  - After a first boss win you walk home and read by the fire until you nod off, and that's how the spells come back. After every death another of your heroes drags you home by the boots, and you wake up in bed. One tap ends it at any moment. Not in the Waking Dark
 - [x] You can't play the same hero two runs in a row: the last one is resting. Only after a normal run that cleared a floor, shown on their portrait, and the shard bonus never goes to whoever is resting. Build it after the moon heroine moves, or the first runs have no choice of hero
   - Only from three heroes on. Whoever has the shard bonus stands in the archway instead
 

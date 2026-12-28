@@ -31,6 +31,21 @@ The run ends there, and the village is shown at night with one line (`src/firstW
 - Wraith: "The wailing has stopped. The whole village slept through the night. It's a long one."
 - Mirror Witch: "Your reflection only does what you do again. You check twice. One door left."
 
+## Between runs
+Approved by Matt on 2026-12-28 (`src/homeLines.ts`). The first line of each list the first time, then the others in turn.
+
+After a first boss win, once the village has had its line: you read by your fire, and that's how the spells below come back.
+- "You could go deeper. But you're tired, and your bag is full of things nobody has seen in years. So you go home, light the fire, and read."
+- "Soup first. Then the books. Then, finally, your own bed."
+- "You meant to read one page. That was four candles ago."
+
+After a death, another of your heroes drags you home. The name is theirs.
+- "Your lantern goes out. But nobody gets left down there. Sitka finds you, and drags you home by the boots."
+- "The dungeon keeps your gold. It doesn't get to keep you."
+- "Sitka says you're heavier than you look."
+- "You wake up in your own bed, with soup on the table and a new scar."
+- "'Same time tomorrow?' asks Sitka. If only there were one."
+
 ## Spells remembered
 The opening's "last four spells anyone remembers": the others come back as bosses fall for the first time and as heroes join (`src/lessons.ts`). Approved by Matt.
 

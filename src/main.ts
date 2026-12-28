@@ -8,6 +8,7 @@ import { CoverScene } from './scenes/CoverScene';
 import { DescentScene } from './scenes/DescentScene';
 import { ForkScene } from './scenes/ForkScene';
 import { DraftScene } from './scenes/DraftScene';
+import { DraggedScene } from './scenes/DraggedScene';
 import { HoardScene } from './scenes/HoardScene';
 import { HomeScene } from './scenes/HomeScene';
 import { InterludeScene } from './scenes/InterludeScene';
@@ -63,12 +64,12 @@ const game = new Phaser.Game({
     height: 1280,
   },
   // The first scene starts by itself; a practice link goes straight to its floor instead.
-  scene: practising ? [] : [TitleScene, OpeningScene, RelicScene, MazeScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, ArenaScene, BoardScene, VictoryScene, UnlockScene, DraftScene, InterludeScene, ClimbScene, SunriseScene, HomeScene, CoverScene],
+  scene: practising ? [] : [TitleScene, OpeningScene, RelicScene, MazeScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, DraggedScene, ArenaScene, BoardScene, VictoryScene, UnlockScene, DraftScene, InterludeScene, ClimbScene, SunriseScene, HomeScene, CoverScene],
 });
 if (practising) {
   showPracticeLabel();
   game.events.once(Phaser.Core.Events.READY, () => {
-    for (const [key, scene] of Object.entries({ MazeScene, RelicScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, ArenaScene, VictoryScene, CoverScene })) game.scene.add(key, scene);
+    for (const [key, scene] of Object.entries({ MazeScene, RelicScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, DraggedScene, ArenaScene, VictoryScene, CoverScene })) game.scene.add(key, scene);
     const run = practiceRun();
     const play = () => game.scene.start(floorScene(run), run);
     if (TELLING) game.scene.start('JoinScene', { who: TELLING, from: { x: STAND.x, y: 420, scale: 4 }, onDone: play } satisfies Joining);

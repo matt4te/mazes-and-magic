@@ -15,7 +15,6 @@ import { helpDot, openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
 import { needsSpirit, OWL_SIGHT, Spirit, spiritFrame, spiritInfo } from '../spirit';
 import { openSpirits } from '../spiritMenu';
-import { openRunEnd } from '../runEnd';
 import type { Descent } from './DescentScene';
 import { killer } from '../history';
 import { clearStop, flyTo, hitStop, irisIn, irisOut, pop, shake, shakeLabel, stopped, toggleShake, zap } from '../juice';
@@ -63,6 +62,7 @@ import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_F
 import { possessedKey, blinkKey, canBlink, glassKey, Hero, makeSpriteTextures, savedHero, SPRITE_PAD, SPRITE_SIZE } from '../sprites';
 import { cameFor, Found, heroInfo, joinNow, mayJoin, noteIntroduced, roomFor } from '../heroes';
 import { noteRun, noteSeen } from '../seen';
+import { afterDeath } from './DraggedScene';
 
 // A random maze you navigate by swiping. Reaching the exit door advances to a bigger maze.
 
@@ -4832,13 +4832,7 @@ export class MazeScene extends Phaser.Scene {
     this.stopPicking();
     this.refreshSpellBar();
     this.time.delayedCall(700, () =>
-      openRunEnd(this, {
-        title: 'Your run is over',
-        color: '#ff8a80',
-        line: `${killer(by)} got you on floor ${this.level}`,
-        run: this.saved,
-        depth: DEPTH_MENU,
-      }),
+      afterDeath(this, { run: this.saved, line: `${killer(by)} got you on floor ${this.level}` }, DEPTH_MENU),
     );
   }
 
