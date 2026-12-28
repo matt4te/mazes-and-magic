@@ -15,10 +15,10 @@ import { Found, Hero, heroThen, isFound, playable, savedHero, settleHero } from 
 import { cleanKnown, Gift, TINKER_LAST, tinkerFor, TinkerSpot, TwinsSpot, twinsFor } from './fusion';
 import { isMode, Mode, modeInfo, MODES } from './difficulty';
 import { GameKey, isGame, pickGame } from './games';
-import { rememberedSpells } from './remembered'; // which imports this too: only use it inside functions
+import { rememberedClasses, rememberedSpells } from './remembered'; // which imports this too: only use it inside functions
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { cleanRelics, dealRelics, Relic, RelicState, takeRelic } from './relics';
-import { dropDeepRuns, entryOf, loggedRuns, logRun } from './history';
+import { dropDeepRuns, entryOf, logRun } from './history';
 import { matching } from './power';
 import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
 import { Casts, cleanRunes, loseRune, runeCount, Runes, smithFor, SmithSpot } from './runes';
@@ -263,9 +263,6 @@ export function takeShortcut(lucky = bonusHero()): Run | null {
   return run;
 }
 
-// A player's very first run has no class, since there's enough to learn. Shards are for a backup code on a new phone, which has no log.
-const knowsRuns = () => practising || loggedRuns().length > 0 || bankedShards() > 0;
-
 /** A run with everything you own, from floor 1 or past a shortcut. `lucky` is whose runs pay the shard bonus. */
 export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()): Run {
   const perks = ownedPerks();
@@ -327,7 +324,7 @@ export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()
     friend,
     heroesMet: [],
     deeds: deedsOn(from?.floor ?? 1),
-    calling: newCalling(knowsRuns()),
+    calling: newCalling(rememberedClasses().length > 0),
     hero,
     dodged: 0,
     halvedOn: 0,

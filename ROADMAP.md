@@ -886,7 +886,8 @@ Strange floors
 Early floors
 - [x] More rewarding early floors, with a decision that defines the run: a class, picked as the run begins. The hero is who you are, the class is how you play, and the hero's own perk stays. Scoped with Matt on 2026-12-28
   - One of three, dealt from eight. One of them is new to you while there are any. It grows after the bosses on floors 3 and 9: first stronger, then something new
-  - Not on a player's very first run, and not in deep runs
+  - Not in deep runs
+  - Remembered one by one, like spells: you start with none. Goblin King: Duelist and Pathfinder. Spider Queen: Shade. Petra: Berserker. Skeleton Warrior: Gravecaller. Forge Golem: Warden. Wraith: Channeler. Nib: Goldblood. They come in the study scene, or as the hero joins
   - [x] The pick, and the first four, shipped on 2026-12-28: Gravecaller (kills rise and serve you), Pathfinder (dead ends pay), Berserker (kills charge spells when you're low on hearts) and Duelist (glide kills in a row charge spells)
   - [x] The other four, shipped on 2026-12-28. Check in the next run logs which are picked and which win: Channeler (every 3rd spell works as if rank 5), Goldblood (gold you hold makes torches and wards last), Shade (stand still and monsters can't see you) and Warden (a shield on every floor that stuns as it breaks)
 

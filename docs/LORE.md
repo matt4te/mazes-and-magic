@@ -62,6 +62,17 @@ The opening's "last four spells anyone remembers": the others come back as bosse
 - Nib (Swap): "My best trade. You stand there, they stand here. No refunds."
 - Fojo (Recall): "First rule of breaking in: know your way out."
 
+### Classes
+They come on a card of their own, right after the spell (`classes` in `src/lessons.ts`). Approved by Matt on 2026-12-28.
+
+- Goblin King (Duelist, Pathfinder): "The old guard picks up his sword again, and the mapmaker her lantern. Each can teach you how they used to do it."
+- Spider Queen (Shade): "The weaver watched her hunt for years. Sit still for long enough, she says, and nobody sees you."
+- Petra (Berserker): "When you're nearly down, hit harder. That's when they stop expecting it."
+- Skeleton Warrior (Gravecaller): "He knows the words that do the opposite, too. He says to ask the dead nicely."
+- Forge Golem (Warden): "The smith is making shields again. The first one off the anvil is yours."
+- Wraith (Channeler): "It's quiet enough to hear the magic again. It comes in threes, the healer says. It always did."
+- Nib (Goldblood): "Free advice, just this once. Don't spend your gold. Hold it. It likes that."
+
 ## Fojo, as he joins you
 He was a thief until the wizard hired him to do it backwards: he built the dungeon's traps, which is why they don't hurt him. He never asked what they were for. Told in the maze right after a trap gets you (`src/deeds/fojo.ts`), and nothing before that may hint at him.
 

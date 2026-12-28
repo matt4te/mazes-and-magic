@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { Calling, callingInfo, callingRank, dealCallings } from '../calling';
+import { Calling, callingInfo, callingRank, dealCallings, newCalling } from '../calling';
 import { loggedRuns } from '../history';
 import { floorScene } from '../relics';
+import { rememberedClasses } from '../remembered';
 import { Run, saveRun } from '../run';
 import { noteSeen } from '../seen';
 import { play } from '../sound';
@@ -26,10 +27,17 @@ export class ClassScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(0x0b0814).fadeIn(250, 7, 5, 13);
     const { run } = this;
     if (!run.calling.deal.length) {
-      run.calling.deal = dealCallings(loggedRuns().map((e) => e.calling));
+      run.calling.deal = dealCallings(loggedRuns().map((e) => e.calling), rememberedClasses());
       saveRun(run);
     }
     const { deal } = run.calling;
+    if (!deal.length) {
+      // You know none: the run is from when everyone could pick.
+      run.calling = newCalling(false);
+      saveRun(run);
+      this.scene.start(floorScene(run), run);
+      return;
+    }
     noteSeen(...deal.map((key) => `class:${key}` as const));
     const text = (x: number, y: number, msg: string, size: number, color: string) => this.add.text(x, y, msg, { fontFamily: READ_FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
     this.add.text(360, 120, 'Choose a class', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '76px', color: '#ffd166' }).setOrigin(0.5);
@@ -37,7 +45,7 @@ export class ClassScene extends Phaser.Scene {
     const rank = callingRank(run.level) - 1;
     deal.forEach((key, i) => {
       const c = callingInfo(key);
-      const y = 390 + i * 312;
+      const y = 702 + (i - (deal.length - 1) / 2) * 312;
       frame(this, 360, y, 660, 292, c.color, STONE).press().on('pointerup', (p: Phaser.Input.Pointer) => {
         if (p.getDistance() < 30) this.take(key);
       });

@@ -148,10 +148,10 @@ export function cleanCalling(raw: Partial<CallingState> | undefined): CallingSta
 }
 
 export const CALLINGS_DEALT = 3;
-/** Three at random. One is new to you, as long as there are any you haven't `played`. */
-export function dealCallings(played: readonly unknown[]): Calling[] {
+/** Three at random `from` those you know, or all of them if there are fewer. One is new to you, as long as there are any you haven't `played`. */
+export function dealCallings(played: readonly unknown[], from: Calling[]): Calling[] {
   const mix = <T>(all: T[]) => all.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-  const all = mix(CALLINGS.map((c) => c.key));
+  const all = mix(from);
   const fresh = all.find((key) => !played.includes(key));
   return mix([...(fresh ? [fresh] : []), ...all.filter((key) => key !== fresh)].slice(0, CALLINGS_DEALT));
 }

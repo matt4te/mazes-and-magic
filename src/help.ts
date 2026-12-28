@@ -408,7 +408,7 @@ export const HELP: HelpSection[] = [
         name: 'Classes',
         icon: 'class-duel',
         lines: () => [
-          { icon: { sprite: 'class-duel' }, when: () => seenAny('class'), label: 'Classes', color: '#ffd166', text: 'Pick one of three as a run begins. It says how you play, on top of what your hero can do, and stays for the whole run. It grows twice, as you beat the bosses on floors 3 and 9. "Your build" in the pause menu shows what it does now.' },
+          { icon: { sprite: 'class-duel' }, when: () => seenAny('class'), label: 'Classes', color: '#ffd166', text: 'Pick a class as a run begins, from up to three. More are remembered as bosses fall for the first time and as some heroes join. It says how you play, on top of what your hero can do, and stays for the whole run. It grows twice, as you beat the bosses on floors 3 and 9. "Your build" in the pause menu shows what it does now.' },
           ...CALLINGS.map((c): HelpLine => ({ id: `class:${c.key}`, icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.maze[0]}. In boss fights: ${c.boss[0].charAt(0).toLowerCase()}${c.boss[0].slice(1)}.`, indent: true })),
         ],
       },
