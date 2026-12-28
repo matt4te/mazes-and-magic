@@ -21,6 +21,11 @@ export const SOUNDS = {
     noise(o, { f: 1500 * vary(), to: 500, type: 'bandpass', q: 0.8, len: 0.13, vol: 0.18, attack: 0.03 });
     noise(o, { f: 4200 * vary(), type: 'bandpass', q: 2, at: 0.05, len: 0.06, vol: 0.08 });
   },
+  // A step through water: a plop and a spray. As quiet as sand, for the same reason.
+  paddle: (o) => {
+    tone(o, { f: 260 * vary(), to: 520, type: 'sine', len: 0.08, vol: 0.09 });
+    noise(o, { f: 900 * vary(), to: 2600, type: 'bandpass', q: 0.9, len: 0.14, vol: 0.16, attack: 0.02 });
+  },
   bump: (o) => {
     tone(o, { f: 240 * vary(), to: 90, type: 'triangle', len: 0.09, vol: 0.26 });
     noise(o, { f: 900, to: 300, len: 0.05, vol: 0.1 });

@@ -283,13 +283,14 @@ function freshCanvas(scene: Phaser.Scene, key: string, w: number, h: number) {
 const MAZE_KEY = 'dungeon';
 const ICE = { flat: 0x4f8fa8, deep: 0x4785a0, shine: 0x86c6d6, rim: 0x9fdce6 }; // greener than the walls of the Frozen Catacombs, so they stay apart
 const SAND = { flat: 0x8f6f35, deep: 0x755828, crest: 0xb08c48, shine: 0xd0ad66 }; // yellower than the walls of the Ember Forge, and darker
+const WATER = { flat: 0x2f6296, deep: 0x27527f, crest: 0x4d8cc4, shine: 0xa9d8f5 };
 
 /** The floor and walls, as one image. A cell with no way in or out is solid stone (only the goblin's hoard has those). Call `draw()` again whenever a wall opens. */
 export class DungeonArt {
   private tex: Phaser.Textures.CanvasTexture;
   private data: ImageData;
 
-  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY, private ice = new Set<string>(), private sand = new Set<string>()) {
+  constructor(scene: Phaser.Scene, ox: number, oy: number, cell: number, private open: Open, private theme: Theme, private seed: number, key = MAZE_KEY, private ice = new Set<string>(), private sand = new Set<string>(), private water = new Set<string>()) {
     const w = open[0].length * ART + PAD * 2;
     const h = open.length * ART + PAD * 2;
     this.tex = freshCanvas(scene, key, w, h);
@@ -343,6 +344,7 @@ export class DungeonArt {
           }
         }
         if (this.ice.has(`${x},${y}`)) this.freeze(x, y, left, top);
+        else if (this.water.has(`${x},${y}`)) this.flood(x, y, left, top);
         else if (this.sand.has(`${x},${y}`)) this.pour(x, y, left, top);
         else this.decorate(x, y, left, top);
       }
@@ -367,6 +369,18 @@ export class DungeonArt {
       const wave = (((ay + Math.round(Math.sin(ax / 3.5) * 1.4 + Math.sin(ax / 9 + ay / 13))) % 5) + 5) % 5;
       const grain = noise(ax, ay, seed + 12);
       return grain < 0.04 ? SAND.shine : wave === 0 ? SAND.crest : wave === 1 || grain > 0.95 ? SAND.deep : SAND.flat;
+    });
+  }
+
+  // Water over a cell: broken crests, which move on a little each time more of the floor floods and it's painted again.
+  private flood(x: number, y: number, left: number, top: number) {
+    const { seed } = this;
+    const drift = this.water.size;
+    this.cover(x, y, left, top, this.water, (ax, ay, edge) => {
+      if (edge) return WATER.crest;
+      const wave = (((ay + Math.round(Math.sin((ax + drift) / 2.6) * 1.2)) % 6) + 6) % 6;
+      const there = noise((ax + drift) >> 2, Math.floor(ay / 6), seed + 13);
+      return wave === 0 && there < 0.45 ? (there < 0.1 ? WATER.shine : WATER.crest) : wave === 3 && there > 0.6 ? WATER.deep : WATER.flat;
     });
   }
 

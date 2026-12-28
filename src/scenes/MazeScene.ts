@@ -8,7 +8,7 @@ import { openDown } from '../downMenu';
 import { openFriend } from '../friendMenu';
 import { DELTA, Dir, OPPOSITE, shiftWalls } from '../maze';
 import { anyShape, edgeStart, enoughEnds, loopsOn, mazeSize, shapedMaze, shapeOf } from '../shapes';
-import { Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, TORCHES } from '../terrain';
+import { freezeOver, Gate, Laid, LAY_TRIES, layTerrain, litBy, placeTorches, shutBy, terrainOn, TORCH_REACH, TORCHES } from '../terrain';
 import { cropLight, DungeonArt, fadeWallArt, Fog, LIGHT, lightScale, makeLightTexture, Theme, themeOf, themeStarts } from '../dungeon';
 import { openBuild } from '../build';
 import { helpDot, openHelp } from '../helpPage';
@@ -92,6 +92,22 @@ const MARKET_MORE = 2; // monsters more than the floor would have
 const LANTERN_CROWD = 1.5; // monsters on a lantern night, times what the floor would have
 const SILENT_CROWD = 2 / 3; // of the usual number of monsters, on a Silence floor
 const SILENT_PAY = 1 / 2; // and of the gold and XP they pay in all
+const WILD_CROWD = 2; // monsters where magic runs wild, times what the floor would have
+const COIN_LINE = [3, 5]; // coins in a line on a frozen floor
+const COIN_SAFE = 3; // walking steps from the start to the nearest
+const FLOOD_FIRST_MS = 4000; // before the water sets off
+const FLOOD_MS = 60000; // and from then until it's everywhere
+const FLOOD_GOLD = 1.5; // coins that float in, times what the floor's monsters usually drop
+const FLOOD_GAP = 3; // they come in at least this many walking steps from you
+const SPLASH_COLORS = [0xa9d8f5, 0x4d8cc4, 0xe6f6ff];
+const BRAWL_CROWD = 1.5; // monsters at a brawl, times what the floor would have
+const BRAWL_NEAR = 12; // they only fight within this many walking steps of you, or it would all be over before you got there
+const BRAWL_SEEK = 6; // steps from which one goes for another
+const BRAWL_MS = 3000; // a fight
+const BRAWL_BEAT_MS = 420; // between two blows
+const BRAWL_REST_MS = 3500; // before the winner picks another
+const BRAWLERS: Partial<Record<Kind, number>> = { rat: 1, looter: 2, spider: 2, goblin: 3, skeleton: 3, ogre: 5 }; // who fights, and how well
+const SACK_FROM = 3; // coins in one place that look like a sack
 const PAYDAY_GOLD = 2; // times what a looter usually drops
 const MARKET_THEFT = 3; // gold a hit costs there, on top of the heart
 const NEST_RATS = 0.6; // rats in the rat king's nest, as a share of the monsters the floor would have
@@ -273,6 +289,9 @@ type Pet = {
   hunting?: boolean; // charging down a corridor, with the Wild Hunt trio
 };
 
+/** Two monsters fighting. `at`: their cells, so it ends if a spell moves either. */
+type Duel = { a: Enemy; b: Enemy; at: string; ms: number; beat: number };
+
 type Enemy = {
   kind: Kind;
   x: number; // the cell it occupies (or is stepping into)
@@ -325,6 +344,8 @@ type Enemy = {
   spared: number; // and until when none counts
   runs: number; // and until when he runs
   phase: number; // so they don't all blink and bob together
+  duel: Duel | null; // at a brawl: the fight it's in, which makes it free to hit
+  rest: number; // and ms before it picks another
   img: Phaser.GameObjects.Image;
 };
 // Traps: the last row whose `from` you've reached. About as many to a cell on every floor, so change this along with the maze sizes.
@@ -693,6 +714,14 @@ export class MazeScene extends Phaser.Scene {
   private terrain = new Map<string, MeetKey>(); // the ground in each cell that has a card of its own: it opens once the cell is in sight
   private ice = new Set<string>(); // you slide past openings here
   private sand = new Set<string>(); // cells you wade through
+  private water = new Set<string>(); // and these, on a flooded floor
+  private tides: string[][] = []; // the cells still dry there, in the order they'll flood
+  private floodedRings = 0; // how many of those are under water
+  private tide = 0; // ms since you arrived there
+  private drifting = 0; // coins still to float in
+  private drifted = 0; // and those that have
+  private coins = new Map<string, { img: Phaser.GameObjects.Image; n: number }>(); // gold on the floor
+  private duels: Duel[] = [];
   private toFade: Laid['walls'] = []; // where they go
   private fading: Fade[] = [];
   private gates: (Gate & { img?: Phaser.GameObjects.Image })[] = [];
@@ -999,6 +1028,11 @@ export class MazeScene extends Phaser.Scene {
     this.terrain = new Map();
     this.ice = new Set();
     this.sand = new Set();
+    this.water = new Set();
+    this.tides = [];
+    this.floodedRings = this.tide = this.drifting = this.drifted = 0;
+    this.coins = new Map();
+    this.duels = [];
     this.toFade = [];
     this.fading = [];
     this.gates = [];
@@ -1180,7 +1214,7 @@ export class MazeScene extends Phaser.Scene {
     this.lampText = timer('#ffd98a');
     this.kitText = timer('#b9d977');
 
-    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice, this.sand);
+    this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice, this.sand, this.water);
     this.addFading();
     this.addGates();
     makeLightTexture(this);
@@ -1212,7 +1246,9 @@ export class MazeScene extends Phaser.Scene {
     this.spawnTorches();
     this.spawnOrbs();
     this.spawnTraps();
+    this.layCoins();
     this.clearSpots();
+    this.readyFlood();
     this.player = this.add.image(start.x, start.y, heroLook()).setScale(this.spriteScale()).setDepth(DEPTH_PLAYER);
     this.wardBubble = this.add.circle(start.x, start.y, this.cell * 0.47, 0x4fd69c, 0.22).setStrokeStyle(Math.max(3, this.cell * 0.05), 0x7ff0bf).setDepth(DEPTH_PLAYER + 0.1).setVisible(false);
     this.shieldBubble = this.add.circle(start.x, start.y, this.cell * 0.54, 0xffd166, 0.14).setStrokeStyle(Math.max(3, this.cell * 0.05), 0xffd166).setDepth(DEPTH_PLAYER + 0.1).setVisible(this.shield);
@@ -1401,6 +1437,8 @@ export class MazeScene extends Phaser.Scene {
     }
     this.tickBrimstone(delta);
     if (this.done) return;
+    if (this.is('flood')) this.tickFlood(ms);
+    if (this.is('brawl')) this.tickBrawls(delta);
     this.tickPets(time, delta);
     this.tickBeast(time, delta);
     if (this.done) return;
@@ -1464,6 +1502,12 @@ export class MazeScene extends Phaser.Scene {
 
   // Before anything is put on the floor, and once everyone has a place. False if this maze hasn't enough room.
   private layTerrain(tries: number) {
+    // A frozen or flooded floor has no other terrain, which only a practice link could bring there.
+    if (this.is('frozen')) for (const at of freezeOver(this.open, [[this.startX, this.startY], ...this.spokenFor()])) {
+      this.ice.add(this.keyOf(at));
+      this.terrain.set(this.keyOf(at), 'ice');
+    }
+    if (this.is('frozen') || this.is('flood')) return true;
     const mirrored = shapeOf(this.level, this.seed.n) === 'mirrored';
     const laid = layTerrain(this.open, this.level, this.seed.n, mirrored, [this.startX, this.startY], this.spokenFor(), (part) => this.dice(`${part} ${tries}`));
     if (laid.short && tries < LAY_TRIES) return false;
@@ -1588,6 +1632,280 @@ export class MazeScene extends Phaser.Scene {
   // The name of a cell that src/terrain.ts gives by its number.
   private keyOf(at: number) {
     return `${at % this.cols},${Math.floor(at / this.cols)}`;
+  }
+
+  // ---- Gold on the floor, and the strange floors that put it there ----
+
+  // What this floor's monsters would drop on an ordinary day.
+  private usualGold() {
+    return (Object.entries(paidOn(this.level)) as [Kind, number][]).reduce((sum, [kind, n]) => sum + n * killGold(kind), 0);
+  }
+
+  private dropCoin(x: number, y: number, n: number) {
+    const key = `${x},${y}`;
+    const lies = this.coins.get(key);
+    if (lies) {
+      lies.n += n;
+      lies.img.setTexture(lies.n >= SACK_FROM ? 'goldSack' : 'coin');
+      return;
+    }
+    const c = this.cellCenter(x, y);
+    const img = this.add.image(c.x, c.y, n >= SACK_FROM ? 'goldSack' : 'coin').setScale(this.spriteScale() * 0.7);
+    this.tweens.add({ targets: img, y: c.y - this.cell * 0.06, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 650 });
+    this.coins.set(key, { img, n });
+    this.showCoin(key);
+  }
+
+  // It shows through the fog wherever you've been, so you can come back for it, and at a brawl anywhere, as the fights do.
+  private showCoin(key: string) {
+    const [x, y] = key.split(',').map(Number);
+    const near = this.sight.has(key) || this.shownAt(key);
+    this.coins.get(key)?.img.setVisible(near || this.explored[y][x] || this.is('brawl')).setDepth(near ? 0 : DEPTH_FX).setAlpha(near ? 1 : 0.55);
+  }
+
+  // Like the gold monsters drop, it's saved once you leave the floor. `i`: how far into the glide, so a line of them rings higher and higher.
+  private takeCoin(key: string, i = 0) {
+    const lies = this.coins.get(key);
+    if (!lies || this.done) return;
+    const { img, n } = lies;
+    this.coins.delete(key);
+    this.tweens.killTweensOf(img);
+    this.gold += n;
+    this.log.gold += n;
+    this.updateGold();
+    play('coin', i);
+    if (n > 1) this.floatText(img.x, img.y, `+${n} gold`, '#ffd166');
+    img.setVisible(true).setAlpha(1).setTexture('coin').setScale(2.2).setDepth(DEPTH_FLY);
+    flyTo(this, img, this.goldIcon.x, this.goldIcon.y, 0, () => pop(this, this.goldIcon, 1.4));
+  }
+
+  // Frozen over: as much gold again as the monsters have, in lines along the ice.
+  private layCoins() {
+    if (!this.is('frozen')) return;
+    const random = this.dice('coins');
+    const near = this.walkDistances(this.startX, this.startY, COIN_SAFE - 1);
+    const free = (x: number, y: number) => {
+      const key = `${x},${y}`;
+      return this.inBounds(x, y) && this.ice.has(key) && !near.has(key) && !this.coins.has(key) && !this.orbs.has(key) && !this.torches.has(key) && !this.glasses.has(key);
+    };
+    const lines: [number, number][][] = [];
+    for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) for (const d of ['E', 'S'] as Dir[]) {
+      const line: [number, number][] = [[x, y]];
+      let [cx, cy] = [x, y];
+      while (line.length < COIN_LINE[1] && this.open[cy][cx].has(d)) {
+        [cx, cy] = [cx + DELTA[d][0], cy + DELTA[d][1]];
+        line.push([cx, cy]);
+      }
+      if (line.length >= COIN_LINE[0]) lines.push(line);
+    }
+    let left = this.usualGold();
+    for (const line of shuffle(lines, random)) {
+      if (left <= 0) return;
+      if (!line.every(([x, y]) => free(x, y))) continue;
+      for (const [x, y] of line.slice(0, left)) this.dropCoin(x, y, 1);
+      left -= line.length;
+    }
+  }
+
+  // ---- The flood ----
+
+  // The water follows the corridors from where you start, but never goes under a door or a person.
+  private readyFlood() {
+    if (!this.is('flood')) return;
+    for (const [key, d] of this.walkDistances(this.startX, this.startY, Infinity)) {
+      const [x, y] = key.split(',').map(Number);
+      if (!this.isDoor(x, y) && !this.isNpc(x, y)) (this.tides[d] ??= []).push(key);
+    }
+    this.tides = this.tides.filter((cells) => cells?.length);
+    this.drifting = Math.round(this.usualGold() * FLOOD_GOLD);
+  }
+
+  private tickFlood(ms: number) {
+    this.tide += ms;
+    const since = this.tide - FLOOD_FIRST_MS;
+    if (since < 0) return;
+    if (this.tides.length) {
+      const all = this.tides.length + this.floodedRings;
+      if (since >= (this.floodedRings * FLOOD_MS) / all) {
+        for (const key of this.tides.shift()!) this.water.add(key);
+        this.floodedRings++;
+        this.paintMaze();
+      }
+    }
+    if (this.drifted >= this.drifting || since < ((this.drifted + 1) * FLOOD_MS) / this.drifting) return;
+    const you = this.walkDistances(this.px, this.py, FLOOD_GAP - 1);
+    const free = [...this.water].filter((key) => !you.has(key) && !this.coins.has(key) && !this.orbs.has(key) && !this.torches.has(key));
+    if (!free.length) return;
+    this.drifted++;
+    const [x, y] = (Phaser.Utils.Array.GetRandom(free) as string).split(',').map(Number);
+    this.dropCoin(x, y, 1);
+    const { img } = this.coins.get(`${x},${y}`)!;
+    if (!img.visible) return;
+    const { scale } = img;
+    this.tweens.add({ targets: img.setScale(0), scale, duration: 400, ease: 'Back.easeOut' });
+    this.burst(img.x, img.y, SPLASH_COLORS, 6);
+  }
+
+  // Sand or water: you wade through it.
+  private wet(key: string) {
+    return this.sand.has(key) || this.water.has(key);
+  }
+
+  // ---- Restless dead ----
+
+  // It comes back as a ghost, worth as much as it was. What was worth nothing still is.
+  private walkAgain({ x, y, gold, moreXp, kind, img }: Enemy) {
+    this.burst(img.x, img.y, [0xdff6ff, 0x9fd4e8, 0x5f8fb0], 10);
+    this.time.delayedCall(RAISE_MS, () => {
+      const spot = this.done ? undefined : this.graveBy(x, y);
+      if (!spot) return;
+      play('raise');
+      const ghost = this.addEnemy('ghost', ...spot, 0);
+      ghost.rising = RISING_MS;
+      ghost.raised = true;
+      this.rise(ghost, [0xdff6ff, 0x9fd4e8, 0x5f8fb0]);
+      ghost.gold = gold;
+      ghost.moreXp = Math.max(0, KILL_XP[kind] + moreXp - KILL_XP.ghost);
+    });
+  }
+
+  // Where something fell, or the nearest free cell that isn't on top of you.
+  private graveBy(x: number, y: number): [number, number] | undefined {
+    const you = this.walkDistances(this.px, this.py, RAISE_GAP - 1);
+    const spot = [...this.walkDistances(x, y, Infinity).keys()].find((key) => {
+      const [cx, cy] = key.split(',').map(Number);
+      return !you.has(key) && !this.isDoor(cx, cy) && !this.solid(cx, cy) && !this.deadly(cx, cy) && !this.vents.has(key) && !this.enemyAt(cx, cy);
+    });
+    return spot?.split(',').map(Number) as [number, number] | undefined;
+  }
+
+  // ---- Wild magic ----
+
+  // A charge for every spell with room for one.
+  private chargeAll(at: { x: number; y: number }) {
+    const open = this.roomy();
+    if (!open.length || this.done) return;
+    for (const { key } of open) {
+      this.charges[key]++;
+      this.chargeSparks(at.x, at.y, key);
+    }
+    play('orb');
+    this.floatText(at.x, at.y - this.cell * 0.4, open.length > 1 ? '+1 to your spells' : `+1 ${open[0].name}`, '#d9a6ff');
+    this.refreshSpellBar();
+  }
+
+  // ---- The brawl ----
+
+  // Up to a fight. Ghosts, rogues, necromancers and your double keep out of it.
+  private fights(e: Enemy) {
+    return !!BRAWLERS[e.kind] && !e.dead && !e.banished && !e.prey && !e.friend && !e.scared && !e.loot && !e.guard && e.frozen <= 0 && e.hexed <= 0 && e.stunned <= 0 && e.rising <= 0 && e.windup <= 0;
+  }
+
+  private tickBrawls(delta: number) {
+    const place = (d: Duel) => [d.a, d.b].map((e) => `${e.x},${e.y}`).join(' ');
+    for (const d of [...this.duels]) {
+      if (!this.fights(d.a) || !this.fights(d.b) || d.a.stepping || d.b.stepping || place(d) !== d.at) {
+        this.part(d);
+        continue;
+      }
+      d.ms -= delta;
+      d.beat -= delta;
+      const [a, b] = [this.cellCenter(d.a.x, d.a.y), this.cellCenter(d.b.x, d.b.y)];
+      const lunge = 0.24 * Math.max(0, Math.cos((d.beat / BRAWL_BEAT_MS) * Math.PI * 2));
+      d.a.img.setPosition(a.x + (b.x - a.x) * lunge, a.y + (b.y - a.y) * lunge);
+      d.b.img.setPosition(b.x + (a.x - b.x) * lunge, b.y + (a.y - b.y) * lunge);
+      if (d.beat <= 0) {
+        d.beat = BRAWL_BEAT_MS;
+        this.burst((a.x + b.x) / 2, (a.y + b.y) / 2, [0xffe14d, 0xffb066, 0xffffff], 5);
+        this.cue(d.a, 'bump');
+      }
+      if (d.ms > 0) continue;
+      this.part(d);
+      const [forA, forB] = [BRAWLERS[d.a.kind]!, BRAWLERS[d.b.kind]!];
+      const [won, lost] = Math.random() * (forA + forB) < forA ? [d.a, d.b] : [d.b, d.a];
+      won.rest = BRAWL_REST_MS;
+      won.wait = Math.max(won.wait, 500);
+      this.knockOut(lost);
+    }
+    for (const e of this.enemies) if (e.rest > 0) e.rest -= delta;
+    const ready = this.enemies.filter((e) => this.fights(e) && !e.duel && e.rest <= 0);
+    let near: Map<string, number> | undefined;
+    for (const a of ready) {
+      if (a.duel || a.stepping) continue;
+      const b = ready.find((o) => !o.duel && [...this.ways(a.x, a.y)].some((d) => o.x === a.x + DELTA[d][0] && o.y === a.y + DELTA[d][1]));
+      if (!b) continue;
+      near ??= this.walkDistances(this.px, this.py, BRAWL_NEAR);
+      if (!near.has(`${a.x},${a.y}`)) continue;
+      if (b.stepping) {
+        a.wait = Math.max(a.wait, 120); // it squares up while the other gets there
+        continue;
+      }
+      const duel: Duel = { a, b, at: '', ms: BRAWL_MS, beat: BRAWL_BEAT_MS };
+      duel.at = place(duel);
+      this.duels.push(duel);
+      for (const [e, o] of [[a, b], [b, a]]) {
+        e.duel = duel;
+        if (e.kind === 'goblin') e.dir = null;
+        this.face(e, (Object.keys(DELTA) as Dir[]).find((d) => e.x + DELTA[d][0] === o.x && e.y + DELTA[d][1] === o.y)!);
+        this.showEnemy(e);
+      }
+    }
+  }
+
+  // The fight is over, or something broke it up.
+  private part(duel: Duel) {
+    this.duels = this.duels.filter((o) => o !== duel);
+    for (const e of [duel.a, duel.b]) {
+      e.duel = null;
+      if (e.dead || e.stepping) continue;
+      const c = this.cellCenter(e.x, e.y);
+      e.img.setPosition(c.x, c.y);
+      this.showEnemy(e);
+    }
+  }
+
+  // Beaten by another monster: it isn't your kill, so there's no XP, and its gold stays where it fell.
+  private knockOut(e: Enemy) {
+    e.dead = true;
+    this.enemies = this.enemies.filter((o) => o !== e);
+    this.calm(e);
+    e.aura?.destroy();
+    e.ring?.destroy();
+    this.tweens.killTweensOf(e.img);
+    this.cue(e, 'kill');
+    if (e.img.visible) this.burst(e.img.x, e.img.y, [0xffe14d, 0xb7b2c4, 0x8a8296], 10);
+    this.tweens.add({ targets: e.img, alpha: 0, scale: e.img.scale * 1.3, duration: 220, onComplete: () => e.img.destroy() });
+    if (this.bearer?.e === e) this.dropKey(e);
+    if (e.gold > 0) this.dropCoin(e.x, e.y, e.gold);
+    if (e.kind !== 'skeleton') this.raiseDead(e);
+    else if (!this.relics.includes('dust')) this.time.delayedCall(SKELETON_RESPAWN_MS, () => this.respawnSkeleton());
+  }
+
+  // One that hasn't seen you goes for the nearest other. True if it took a step, or is about to.
+  private seeksFoe(e: Enemy, delta: number) {
+    if (!this.fights(e) || e.rest > 0 || e.hunt || e.called > 0) return false;
+    if (e.kind === 'goblin' ? this.goblinSees(e) : (e.kind === 'skeleton' || e.kind === 'ogre') && this.seesPlayer(e, this.notices(e, SKELETON_SIGHT))) return false;
+    const idles = e.kind === 'goblin' && !e.dir; // its wait doesn't run down by itself
+    if (e.wait - delta > 0) {
+      if (idles) e.wait -= delta;
+      return false;
+    }
+    const around = this.walkDistances(e.x, e.y, BRAWL_NEAR);
+    const far = (o: Enemy) => around.get(`${o.x},${o.y}`) ?? Infinity;
+    const foe = around.has(`${this.px},${this.py}`) ? this.enemies.filter((o) => o !== e && !o.duel && o.rest <= 0 && this.fights(o) && far(o) <= BRAWL_SEEK).sort((a, b) => far(a) - far(b))[0] : undefined;
+    const way = foe && this.walkDistances(foe.x, foe.y, BRAWL_NEAR, true);
+    const here = way?.get(`${e.x},${e.y}`) ?? 0;
+    const d = [...this.ways(e.x, e.y)].find((o) => {
+      const [x, y] = [e.x + DELTA[o][0], e.y + DELTA[o][1]];
+      return (way?.get(`${x},${y}`) ?? Infinity) < here && !this.solid(x, y) && !this.vents.has(`${x},${y}`) && !this.enemyAt(x, y);
+    });
+    if (!d) {
+      if (idles) e.wait = 300;
+      return false;
+    }
+    this.stepEnemy(e, d);
+    if (e.kind === 'goblin') e.dir = null; // a walk, not a charge
+    return true;
   }
 
   private addWallTorches() {
@@ -1745,6 +2063,7 @@ export class MazeScene extends Phaser.Scene {
     for (const e of this.enemies) this.showEnemy(e);
     for (const [key, t] of this.torches) t.setVisible(dist.has(key) || this.shownAt(key));
     for (const [key, w] of this.webs) if (dist.has(key) || this.shownAt(key)) w.setVisible(true);
+    for (const key of this.coins.keys()) this.showCoin(key);
     for (const [key, o] of this.orbs) {
       const near = dist.has(key) || this.shownAt(key);
       o.setVisible(near || this.orbsMarked).setDepth(this.orbsMarked && !near ? DEPTH_FX : 0);
@@ -2011,6 +2330,8 @@ export class MazeScene extends Phaser.Scene {
     if (this.is('market')) return { goblin: MARKET_GOBLINS, looter: usual + MARKET_MORE - MARKET_GOBLINS };
     if (this.is('payday')) return { looter: usual };
     if (this.is('lantern')) return this.moreOf(who, Math.round(usual * LANTERN_CROWD));
+    if (this.is('wild')) return this.moreOf(who, usual * WILD_CROWD);
+    if (this.is('brawl')) return this.moreOf(who, Math.round(usual * BRAWL_CROWD));
     if (this.is('silence')) return this.moreOf(who, Math.round(usual * SILENT_CROWD));
     return who;
   }
@@ -2128,7 +2449,7 @@ export class MazeScene extends Phaser.Scene {
     const aura = champ || kind === 'ratKing' ? this.add.image(c.x, c.y, LIGHT).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(lightScale(this.cell * (half ? 1.2 : 1.9))) : null;
     const ring = champ === 'shield' ? this.add.circle(c.x, c.y, this.cell * 0.56, color, 0.16).setStrokeStyle(Math.max(3, this.cell * 0.06), 0xc4e2ff) : null;
     const gold = this.goldOf(kind);
-    const e: Enemy = { scared: false, lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, called: 0, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, loot: 0, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, img };
+    const e: Enemy = { scared: false, lives: kind === 'ratKing' ? KING_LIVES : 1, spared: 0, runs: 0, champ, half, guard: champ === 'shield', aura, ring, kind, x, y, fx: x, fy: y, dir: null, hunt: null, wait, stepping: false, dead: false, frozen: 0, glide: null, glided: 0, rising: 0, raised: false, shown: 0, lamp: false, flit: 0, home: { x, y }, stared: 0, scent: -1, called: 0, lost: 0, yelped: false, walk: null, hidden: kind === 'rogue', windup: kind === 'mage' ? MAGE_AIM_MS : 0, stunned: 0, slam: [], marks: [], hexed: 0, ice: null, loot: 0, gold, thief: false, banished: false, moreXp: 0, phase: Math.random() * 10, duel: null, rest: 0, img };
     this.enemies.push(e);
     this.showEnemy(e);
     this.dressChampion(e, 0);
@@ -2183,15 +2504,9 @@ export class MazeScene extends Phaser.Scene {
     this.time.delayedCall(RAISE_MS, () => {
       const master = this.necromancer();
       if (this.done || !master) return;
-      // Where it fell, or the nearest free cell that isn't on top of you.
-      const you = this.walkDistances(this.px, this.py, RAISE_GAP - 1);
-      const spot = [...this.walkDistances(e.x, e.y, Infinity).keys()].find((key) => {
-        const [cx, cy] = key.split(',').map(Number);
-        return !you.has(key) && !this.isDoor(cx, cy) && !this.solid(cx, cy) && !this.deadly(cx, cy) && !this.vents.has(key) && !this.enemyAt(cx, cy);
-      });
+      const spot = this.graveBy(e.x, e.y);
       if (!spot) return;
-      const [cx, cy] = spot.split(',').map(Number);
-      const again = this.addEnemy(e.kind, cx, cy, 0);
+      const again = this.addEnemy(e.kind, ...spot, 0);
       again.rising = RISING_MS;
       again.raised = true;
       this.rise(again, [0x9b4dff, 0xd9a6ff, 0x4a2a7a]);
@@ -2252,10 +2567,10 @@ export class MazeScene extends Phaser.Scene {
       e.img.setVisible(true).setDepth(DEPTH_ENEMY).setAlpha(1);
       return;
     }
-    const seen = this.trueSight > 0 || this.onString(e) || this.watching || e.shown > 0 || e.loot > 0;
+    const seen = this.trueSight > 0 || this.onString(e) || this.watching || e.shown > 0 || e.loot > 0 || !!e.duel;
     e.img.setVisible(near || seen);
     if (!near && seen) {
-      e.img.setDepth(DEPTH_FX).setAlpha(e.shown > 0 ? 0.9 : 0.6); // through the fog: True Sight or a watcher's scroll (even a rogue in hiding), or a necromancer at work
+      e.img.setDepth(DEPTH_FX).setAlpha(e.shown > 0 ? 0.9 : 0.6); // through the fog: True Sight or a watcher's scroll (even a rogue in hiding), a necromancer at work, or a fight
       return;
     }
     e.img.setDepth(e.lamp && !this.sight.has(`${e.x},${e.y}`) ? DEPTH_FX : DEPTH_ENEMY).setAlpha(1);
@@ -2304,9 +2619,9 @@ export class MazeScene extends Phaser.Scene {
     return (this.paceMs(e) * drag * (e.champ === 'fast' ? CHAMPION_PACE : 1)) / (hastens ? this.rules.haste : 1);
   }
 
-  // Whether it's in sand, or stepping into it. What floats goes over it.
+  // Whether it's in sand or water, or stepping into it. What floats goes over it.
   private wades(e: Enemy) {
-    return this.sand.has(`${e.x},${e.y}`) && e.kind !== 'ghost' && e.kind !== 'moth';
+    return this.wet(`${e.x},${e.y}`) && e.kind !== 'ghost' && e.kind !== 'moth';
   }
 
   private paceMs(e: Enemy) {
@@ -2335,6 +2650,7 @@ export class MazeScene extends Phaser.Scene {
 
   // Called every frame for each enemy that isn't mid-step.
   private think(e: Enemy, delta: number) {
+    if (e.duel) return;
     if (e.rising > 0) {
       e.rising -= delta;
       return;
@@ -2378,6 +2694,7 @@ export class MazeScene extends Phaser.Scene {
       this.tickWindup(e, delta);
       return;
     }
+    if (this.is('brawl') && this.seeksFoe(e, delta)) return;
     const called = e.called > 0 && e.hexed <= 0;
     if (called) {
       e.called -= delta;
@@ -3500,7 +3817,7 @@ export class MazeScene extends Phaser.Scene {
       if (!e.dead && !e.stepping && e.x === this.px && e.y === this.py) this.shove(e);
       return;
     }
-    if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !(playerMoving && e.hexed > 0)) {
+    if (e.kind === 'ogre' && e.frozen <= 0 && e.stunned <= 0 && !e.duel && !(playerMoving && e.hexed > 0)) {
       if (!playerMoving) this.hurt(e.kind, this.rules.ogre, e);
       if (!e.dead) this.backOff(e);
       if (playerMoving && this.petra) this.stun(e);
@@ -3515,8 +3832,8 @@ export class MazeScene extends Phaser.Scene {
       return;
     }
     const headOn = playerMoving && !!this.slideDir && e.dir === OPPOSITE[this.slideDir];
-    if (e.kind === 'rat' && headOn && !this.petra && !this.moose && e.frozen <= 0 && e.hexed <= 0) this.snatch(e);
-    const costs = e.kind !== 'moth' && e.frozen <= 0 && e.stunned <= 0 && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
+    if (e.kind === 'rat' && headOn && !this.petra && !this.moose && e.frozen <= 0 && e.hexed <= 0 && !e.duel) this.snatch(e);
+    const costs = e.kind !== 'moth' && e.frozen <= 0 && e.stunned <= 0 && !e.duel && (!playerMoving || (e.hexed <= 0 && this.bites(e)));
     this.killEnemy(e, playerMoving ? this.slideDir : null);
     hitStop(this, 45);
     if (!costs) return;
@@ -3534,7 +3851,7 @@ export class MazeScene extends Phaser.Scene {
   private repels(e: Enemy) {
     if (e.guard) return true;
     if (e.kind === 'ratKing') return e.lives > 1 || this.time.now < e.spared; // until the last hit
-    return (e.kind === 'ogre' || e.kind === 'gargoyle' || (e.kind === 'hellhound' && !e.yelped)) && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0;
+    return (e.kind === 'ogre' || e.kind === 'gargoyle' || (e.kind === 'hellhound' && !e.yelped)) && e.frozen <= 0 && e.stunned <= 0 && e.hexed <= 0 && !e.duel;
   }
 
   // You ran into an ogre that repels you, and are on your way back. Into its face, when you could see it coming, costs hearts, and it rests as it does after a slam.
@@ -3828,6 +4145,7 @@ export class MazeScene extends Phaser.Scene {
     };
     this.burst(img.x, img.y, colors[e.kind], way ? 14 : 10, way);
     shake(this, 80, 0.004);
+    if (this.is('wild')) this.chargeAll(img);
     if (e.kind === 'mage') this.flashHint('You caught the wizard!', '#ff9a5c');
     if (e.kind === 'necromancer') this.flashHint('The necromancer is dead. Its magic fades', '#d9a6ff');
     // Halves, and what split into them, are gone for good, or there would be no end to them.
@@ -3837,6 +4155,11 @@ export class MazeScene extends Phaser.Scene {
     }
     if (e.kind === 'ratKing') {
       this.fellKing(e);
+      return;
+    }
+    if (this.is('restless') && !e.banished && !e.raised) {
+      this.walkAgain(e);
+      if (e.champ) this.fellChampion(e);
       return;
     }
     // Banish is for good. Skeletons rise by themselves, so a necromancer has nothing to add.
@@ -4179,7 +4502,7 @@ export class MazeScene extends Phaser.Scene {
     const key = `${x},${y}`;
     const [a, b, more] = [...this.open[y][x]];
     if (!b || more || b !== OPPOSITE[a]) return false;
-    return !this.isGoal(x, y) && !this.ice.has(key) && !this.sand.has(key) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.brimstone.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
+    return !this.isGoal(x, y) && !this.ice.has(key) && !this.wet(key) && !this.webs.has(key) && !this.vents.has(key) && !this.spikes.has(key) && !this.runes.has(key) && !this.brimstone.has(key) && !this.torches.has(key) && !this.orbs.has(key) && !this.fires.has(key) && !this.thorns.has(key);
   }
 
   private addWeb(x: number, y: number) {
@@ -4303,7 +4626,7 @@ export class MazeScene extends Phaser.Scene {
           if (this.open[y][x].has(back) || !this.inBounds(x + DELTA[back][0], y + DELTA[back][1])) continue;
           const line = this.lineFrom(x, y, dir);
           if (line.length < ARROW_MIN_LINE || line.some((c) => fromStart.get(`${c.x},${c.y}`)! < TRAP_SAFE) || this.solid(x, y) || this.isGoal(x, y) || (back === 'N' && this.wallTorches.has(`${x},${y}`)) || this.fadeAt(x, y, back)) continue;
-          if (line.some((c) => this.ice.has(`${c.x},${c.y}`) || this.sand.has(`${c.x},${c.y}`))) continue; // sliding or wading, you couldn't step out of its way
+          if (this.is('flood') || line.some((c) => this.ice.has(`${c.x},${c.y}`) || this.sand.has(`${c.x},${c.y}`))) continue; // sliding or wading, you couldn't step out of its way
           spots.push({ x, y, dir });
         }
       }
@@ -5013,7 +5336,7 @@ export class MazeScene extends Phaser.Scene {
     this.settle();
     this.leanInto(d);
     this.dust(d, 4);
-    const sandy = (i: number) => this.sand.has(`${path[i].cx},${path[i].cy}`);
+    const sandy = (i: number) => this.wet(`${path[i].cx},${path[i].cy}`);
     const pace = (i: number) => (sandy(i) ? SAND_STEP_MS : this.ice.has(`${path[i].cx},${path[i].cy}`) ? ICE_STEP_MS : STEP_MS);
     // The whoosh is for bare floor and ice: each step in sand has a sound of its own.
     const swift = path.slice(1).reduce((sum, _, i) => sum + (sandy(i + 1) ? 0 : pace(i + 1)), 0);
@@ -5091,8 +5414,9 @@ export class MazeScene extends Phaser.Scene {
       this.glided = i;
       this.swing(path[i - 1].cx, path[i - 1].cy, d, () => play('gate'));
       if (sandy(i)) {
-        this.kickSand(this.player, 6);
-        play('wade');
+        const splash = this.water.has(`${path[i].cx},${path[i].cy}`);
+        this.kickSand(this.player, 6, splash);
+        play(splash ? 'paddle' : 'wade');
       } else if (turned) this.afterimage(this.player.x, this.player.y, 0.4, 420);
       else this.afterimage(this.player.x, this.player.y);
       this.tweens.add({
@@ -5121,6 +5445,7 @@ export class MazeScene extends Phaser.Scene {
           if (growing) this.grow(path[i - 1].cx, path[i - 1].cy);
           if (this.takeTorch(`${p.cx},${p.cy}`)) grabbed = true;
           this.takeOrb(`${p.cx},${p.cy}`);
+          this.takeCoin(`${p.cx},${p.cy}`, i);
           this.takeKey();
           if (this.pull(p.cx, p.cy)) grabbed = true;
           this.tiptoe(p.cx, p.cy);
@@ -5335,12 +5660,12 @@ export class MazeScene extends Phaser.Scene {
     }
   }
 
-  // Sand thrown up by whoever wades through it: grains that hop to both sides and fall back.
-  private kickSand(at: { x: number; y: number }, count: number) {
+  // Sand or water thrown up by whoever wades through it: grains that hop to both sides and fall back.
+  private kickSand(at: { x: number; y: number }, count: number, splash = this.is('flood')) {
     const { cell } = this;
     for (let i = 0; i < count; i++) {
       const size = cell * (0.12 + Math.random() * 0.06);
-      const grain = this.add.rectangle(at.x, at.y + cell * 0.32, size, size, SAND_COLORS[i % SAND_COLORS.length]).setDepth(DEPTH_FX);
+      const grain = this.add.rectangle(at.x, at.y + cell * 0.32, size, size, (splash ? SPLASH_COLORS : SAND_COLORS)[i % 3]).setDepth(DEPTH_FX);
       const [side, ms] = [(i % 2 ? 1 : -1) * (0.3 + Math.random() * 0.35), 260 + Math.random() * 120];
       this.tweens.add({ targets: grain, x: grain.x + side * cell, alpha: { from: 1, to: 0.3 }, duration: ms, onComplete: () => grain.destroy() });
       this.tweens.add({ targets: grain, y: grain.y - cell * (0.3 + Math.random() * 0.3), duration: ms / 2, yoyo: true, ease: 'Quad.easeOut' });
@@ -7844,6 +8169,7 @@ export class MazeScene extends Phaser.Scene {
     this.tread(x, y);
     this.takeTorch(`${x},${y}`);
     this.takeOrb(`${x},${y}`);
+    this.takeCoin(`${x},${y}`);
     this.takeKey();
     this.pull(x, y);
     this.tripBomb(x, y);
@@ -9138,7 +9464,7 @@ export class MazeScene extends Phaser.Scene {
       this.explored[cy][cx] = true;
     }
     // She wades too, or she'd leave you behind in the sand.
-    this.stepFriend(f, x, y, LEAD_STEP_MS * (this.sand.has(`${x},${y}`) ? SAND_DRAG : 1), () => (f.stepping = false));
+    this.stepFriend(f, x, y, LEAD_STEP_MS * (this.wet(`${x},${y}`) ? SAND_DRAG : 1), () => (f.stepping = false));
     this.updateFog(this.px, this.py);
   }
 
@@ -9197,7 +9523,7 @@ export class MazeScene extends Phaser.Scene {
     if (x !== f.x) f.img.setFlipX(x < f.x);
     f.x = x;
     f.y = y;
-    if (f.img.visible && this.sand.has(`${x},${y}`)) this.kickSand(f.img, 3);
+    if (f.img.visible && this.wet(`${x},${y}`)) this.kickSand(f.img, 3);
     f.stepping = true;
     this.showFriend();
     const c = this.cellCenter(x, y);
@@ -9635,6 +9961,7 @@ export class MazeScene extends Phaser.Scene {
         this.takeOrb(key);
         fly(orb);
       }
+      this.takeCoin(key);
       const light = this.torches.get(key);
       if (light && this.torchLeft <= 0 && this.takeTorch(key)) {
         torch = true;

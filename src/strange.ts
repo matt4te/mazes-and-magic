@@ -4,7 +4,7 @@ import { LAST_FLOOR } from './battle';
 import { shuffle } from './seed';
 import { askedStrange } from './store';
 
-export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday' | 'silence';
+export type Strange = 'dark' | 'rats' | 'market' | 'lantern' | 'payday' | 'silence' | 'wild' | 'frozen' | 'flood' | 'restless' | 'brawl';
 
 /** What a stall at the goblin market can sell. */
 export type Bargain = 'heart' | 'shield' | 'scroll' | 'brew' | 'watch' | 'kit';
@@ -34,8 +34,13 @@ type StrangeInfo = { key: Strange; from: number; to: number; name: string; icon:
 export const STRANGE: StrangeInfo[] = [
   { key: 'lantern', from: 4, to: 9, name: 'Lantern night', icon: 'lantern', text: '#ffe29a', hint: 'No fog tonight. Everyone is out!', about: 'There is no fog, so you see the whole floor from the start. But half again as many monsters live here.' },
   { key: 'payday', from: 4, to: 9, name: 'Payday', icon: 'goldSack', text: '#ffd166', hint: 'Only looters here, with full pockets!', about: 'Only looters live here, and each one drops double gold.' },
+  { key: 'wild', from: 4, to: 9, name: 'Wild magic', icon: 'orb', text: '#d9a6ff', hint: 'Every kill charges your spells!', about: 'Every kill gives a charge to each of your spells. But twice as many monsters live here.' },
+  { key: 'frozen', from: 4, to: 9, name: 'Frozen over', icon: 'iceFloor', text: '#a9ecf7', hint: 'Ice everywhere. Mind your feet!', about: 'Nearly the whole floor is ice, so you slide past openings unless you swipe before them. You always stop on a patch of bare floor. Lines of coins lie on the ice.' },
+  { key: 'flood', from: 4, to: 9, name: 'Flooded', icon: 'waterFloor', text: '#8fc4ff', hint: 'The water is rising!', about: 'Water spreads from where you start, and slows you down as you wade. Monsters too. Coins float in on it, one at a time. Leave early, or stay for more.' },
   { key: 'dark', from: 11, to: LAST_FLOOR, name: 'Pitch dark', icon: 'torch', text: '#aebcff', hint: 'You can barely see. Kills pay double here!', about: 'You see only 2 steps, and forget the way behind you. Kills pay double gold and XP, and there are more torches.' },
   { key: 'rats', from: 11, to: LAST_FLOOR, name: 'Rat king\'s nest', icon: 'ratKing', text: '#e3b7a0', hint: 'Rats, rats, rats... and their king', about: 'Only rats live here, and they bring their king the gold they take. He falls on the third hit, whatever hits him. After each one he runs and calls two more rats. Kill him to get your gold back and two prizes, or just leave.' },
+  { key: 'restless', from: 11, to: LAST_FLOOR, name: 'Restless dead', icon: 'ghost', text: '#bfefff', hint: 'Nothing stays dead tonight.', about: 'Whatever you kill comes back once, as a ghost. Kill the ghost with a spell and it pays as much again. Banish still sends them away for good.' },
+  { key: 'brawl', from: 11, to: LAST_FLOOR, name: 'Brawl', icon: 'goblin', text: '#ffb066', hint: 'They\'re fighting each other!', about: 'There are more monsters, and they fight each other when they meet. You can see the fights through the fog. The loser drops its gold on the floor for you to pick up. While two are fighting, you can hit either one for free.' },
   { key: 'market', from: 7, to: LAST_FLOOR, name: 'Goblin market', icon: 'hawker', text: '#a5f58c', hint: 'Bargains! But watch your purse', about: 'Three goblin stalls stand in dead ends. They all sell the same three things at half price, picked from what you can use. Each also has one special of its own, with a catch. Only goblins and looters live here, more than usual, and each hit from one also costs you 3 gold.' },
 ];
 const QUIET = 'So quiet... Few monsters here, and poor ones';

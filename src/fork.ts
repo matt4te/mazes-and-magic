@@ -23,7 +23,7 @@ type DoorInfo = { key: Door; hint: string; text: string };
 export const DOORS: DoorInfo[] = [
   { key: 'growl', hint: 'Something growls', text: '#ff9a7a' },
   { key: 'gold', hint: 'It smells of gold', text: '#ffd166' },
-  { key: 'chains', hint: 'Chains rattle', text: '#c4a8ff' },
+  { key: 'chains', hint: 'A chest whispers your name', text: '#c4a8ff' },
   { key: 'light', hint: 'A strange light', text: '#7bdff2' },
   { key: 'silence', hint: 'Silence', text: '#dfe3f5' },
 ];

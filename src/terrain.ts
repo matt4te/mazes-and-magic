@@ -140,6 +140,19 @@ export function placeIce(open: Open, count: number, [startX, startY]: Cell, dry:
   return best;
 }
 
+/** For a frozen floor: ice on every cell but these, and but the openings you'd have no time to swipe at. There you stop, as on any bare floor. */
+export function freezeOver(open: Open, dry: Cell[]): Set<number> {
+  const cols = open[0].length;
+  const bare = new Set(dry.map(([x, y]) => y * cols + x));
+  const ice = new Set(open.flatMap((row, y) => row.map((_, x) => y * cols + x)).filter((at) => !bare.has(at)));
+  // A bare cell shortens the run-up to others, so it goes on until none is too short.
+  for (;;) {
+    const short = openingsIn(open, ice).filter((o) => o.runUp < RUN_UP);
+    if (!short.length) return ice;
+    for (const { at } of short) ice.delete(at);
+  }
+}
+
 // Part of a hall, then parts of others that cross it, until it's big enough. Whether you can play on it is up to placeIce().
 function drawPatch(halls: number[][], crossing: number[][][], random: Random): Set<number> {
   const any = <T>(list: T[]) => list[Math.floor(random() * list.length)];

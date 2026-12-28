@@ -878,8 +878,10 @@ Between runs
   - Only from three heroes on. Whoever has the shard bonus stands in the archway instead
 
 Strange floors
-- [ ] More of them. Matt took "A strange light" all 15 times a fork offered it, and met Lantern night in 9 of the 10 runs that got to floor 4. Floors 4 to 6 only have two kinds. Five new ones, at least three of them for floors 4 to 9. Scope with Matt
-- [ ] "Chains rattle" was never taken in 8 offers, though he opens the cursed chests he finds. A hint that sounds like a prize
+- [x] More of them. Matt took "A strange light" all 15 times a fork offered it, and met Lantern night in 9 of the 10 runs that got to floor 4. Floors 4 to 6 only have two kinds. Five new ones, at least three of them for floors 4 to 9
+  - Shipped on 2026-12-28. Floors 4 to 9: Wild magic (kills charge all your spells, twice the monsters), Frozen over (ice nearly everywhere, lines of coins) and Flooded (rising water slows you, coins float in). From floor 11: Restless dead (kills come back once as a ghost that pays as much again) and Brawl (monsters fight each other and drop their gold)
+  - As often as before: about one a run early and two late. Check in the next run logs whether they pay too much
+- [x] "Chains rattle" was never taken in 8 offers, though he opens the cursed chests he finds. It now says "A chest whispers your name"
 
 Early floors
 - [ ] More rewarding early floors, with a decision that defines the run. A class picked on floor 1, one of three dealt from about eight, which grows with bosses. The hero is who you are, the class is how you play. It's picked in the dungeon, not on the title screen. Scope with Matt

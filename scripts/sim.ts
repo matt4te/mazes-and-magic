@@ -30,7 +30,8 @@ import { stream } from '../src/seed';
 import { edgeStart, endsWanted, enoughEnds, loopsOn, mazeSize, newMaze, shapedMaze, shapeOf, stepsFrom } from '../src/shapes';
 import { KILL_XP, livesOn, paidOn, shareOut } from '../src/spawns';
 import type { Kind } from '../src/tally';
-import { allConnected, FADE_SAVES, fadingOn, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, PATCHES, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, TORCHES } from '../src/terrain';
+import { allConnected, FADE_SAVES, fadingOn, freezeOver, gatePairsOn, LAY_TRIES, layTerrain, litBy, openingsIn, PATCHES, placeTorches, RUN_UP, SAND_FROM_START, SAND_SIZE, sandsOn, shutBy, stepsRound, terrainOn, TORCHES } from '../src/terrain';
+import { strangeInfo } from '../src/strange';
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { breatherHearts, startGold } from '../src/upgrades';
 import type { Hero } from '../src/heroes';
@@ -910,7 +911,8 @@ if (MAZES) {
     }
     return { swipes: best, crossed };
   };
-  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; longer: number; took: number; tries: number; ice: number; sand: number; waded: number; saved: number };
+  const FROZEN = strangeInfo('frozen');
+  type Look = { shape: string; problems: string[]; swipes: number; steps: number; ends: number; start: [number, number]; land: string; needsTurn: boolean; longer: number; took: number; tries: number; ice: number; sand: number; waded: number; saved: number; frozen: number; turns: number };
   // `tries`: like the game, it draws another maze if this one has no room for its ice.
   const look = (floor: number, i: number, fresh: boolean, tries = 1): Look => {
     const { cols, rows } = mazeSize(floor);
@@ -985,6 +987,18 @@ if (MAZES) {
       if (cells.some((c) => swipesTo(open, at(c.at), goal.at, ice).swipes === Infinity)) problems.push('ice traps you');
       needsTurn = swipesTo(open, start, goal.at, ice, false).swipes === Infinity;
     }
+    // The same floor frozen over, where that can happen (src/strange.ts).
+    let frozen = 0;
+    let turns = 0; // openings you slide past there
+    if (fresh && floor >= FROZEN.from && floor <= FROZEN.to) {
+      const all = freezeOver(open, [start, ...busy.map(at)]);
+      frozen = all.size / (cols * rows);
+      turns = new Set(openingsIn(open, all).map((o) => o.at)).size;
+      if (openingsIn(open, all).some((o) => o.runUp < RUN_UP)) problems.push('frozen: an opening without time to swipe');
+      if (busy.some((c) => all.has(c))) problems.push('frozen: ice under the exit or someone');
+      if (cells.some((c) => swipesTo(open, at(c.at), goal.at, all).swipes === Infinity)) problems.push('frozen: ice traps you');
+      if (swipesTo(open, start, -1, all).crossed.size < cols * rows) problems.push('frozen: cells that ice keeps you from');
+    }
     if (kinds.includes('sand')) {
       const patches = laid.sand;
       const sand = new Set(patches.flatMap((p) => [...p]));
@@ -1048,7 +1062,7 @@ if (MAZES) {
       if (ice.size && shut.size && cells.some((c) => swipesTo(open, at(c.at), goal.at, ice, true, shut).swipes === Infinity)) problems.push('the two kinds trap you together');
     }
     land = lands.join(' and ');
-    return { shape, problems, sand: sandy, waded, longer, saved, swipes: swipesTo(open, start, goal.at, ice, true, shut).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows) };
+    return { shape, problems, sand: sandy, waded, longer, saved, swipes: swipesTo(open, start, goal.at, ice, true, shut).swipes, steps: goal.d, ends: free, start, land, needsTurn, took, tries, ice: ice.size / (cols * rows), frozen, turns };
   };
   const pickFor = <T>(list: T[], random: () => number) => list[Math.floor(random() * list.length)];
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -1062,6 +1076,7 @@ if (MAZES) {
       const some = now.filter((m) => m.shape === shape);
       const show = (of: (m: (typeof old)[number]) => number) => `${mean(old.map(of)).toFixed(0).padStart(4)} (${String(least(old.map(of))).padStart(2)}) > ${mean(some.map(of)).toFixed(0).padStart(3)} (${String(least(some.map(of))).padStart(2)})`;
       console.log(`F${String(floor).padEnd(2)} ${shape.padEnd(8)} swipes to the exit ${show((m) => m.swipes)}   steps ${show((m) => m.steps)}   dead ends ${show((m) => m.ends)}, wanted at most ${endsWanted(floor)}   ${new Set(some.map((m) => `${m.start}`)).size} starts`);
+      if (some.some((m) => m.frozen)) console.log(`     Frozen over: ice on ${(mean(some.map((m) => m.frozen)) * 100).toFixed(0)}% of the cells, and ${mean(some.map((m) => m.turns)).toFixed(1)} openings you slide past (${least(some.map((m) => m.turns))} at least)`);
       if (!some.some((m) => m.land)) continue;
       const lands = [...new Set(some.map((m) => m.land))].sort().map((l) => `${l} on ${some.filter((m) => m.land === l).length}`).join(', ');
       const icy = some.some((m) => m.ice) ? `. Ice on ${(mean(some.map((m) => m.ice)) * 100).toFixed(0)}% of the cells, and ${((some.filter((m) => m.needsTurn).length / some.length) * 100).toFixed(0)}% of all these floors need a turn on ice to reach the exit. ${mean(some.map((m) => m.took)).toFixed(0)} ms to lay it, in ${mean(some.map((m) => m.tries)).toFixed(1)} mazes (${Math.max(...some.map((m) => m.tries))} at most)` : '';
