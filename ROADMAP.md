@@ -892,7 +892,7 @@ Early floors
   - [x] The other four, shipped on 2026-12-28. Check in the next run logs which are picked and which win: Channeler (every 3rd spell works as if rank 5), Goldblood (gold you hold makes torches and wards last), Shade (stand still and monsters can't see you) and Warden (a shield on every floor that stuns as it breaks)
 
 Shortcuts
-- [ ] Matt never uses them. The one to floor 7 costs 5 shards and gives up 18 more (27 with the hero bonus) to save about 4 minutes. Retire them once the mazes are smaller. Saves and backup codes keep what's there
+- [x] Retired on 2026-12-28. Matt never uses them. The one to floor 7 costs 5 shards and gives up 18 more (27 with the hero bonus) to save about 4 minutes. Saves and backup codes keep what's there
 
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.

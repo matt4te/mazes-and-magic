@@ -44,7 +44,7 @@ type Fork = { fork?: { doors?: unknown[] } }; // src/fork.ts
 type Class = { calling?: { owed: boolean } }; // src/calling.ts
 /** Picks a run has had by the time it's on this floor. A `deep` one has a single pick, with its draft. */
 export const relicsBy = ({ level, deep, perks }: Where) => (deep ? 1 : relicFloors({ perks }).filter((f) => f <= level).length);
-/** Picks still waiting. Whoever skips a floor, by a ladder or a shortcut, still gets its pick. */
+/** Picks still waiting. Whoever skips a floor, by a ladder or in practice, still gets its pick. */
 export const relicsOwed = (run: Where & RelicState) => Math.max(0, relicsBy(run) - (run.relicTurns ?? 0));
 
 /** The screen to go to for this run's floor. Always ask this rather than starting MazeScene for a new floor or a saved run. */

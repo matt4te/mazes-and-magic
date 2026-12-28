@@ -15,7 +15,7 @@ import { openSpirits } from '../spiritMenu';
 import type { Descent } from './DescentScene';
 import { curseAfter } from '../chest';
 import { countDeed } from '../deeds';
-import { addXp, applyCard, arrive, battleFor, bossSpoils, earnShortcut, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun, Shortcut } from '../run';
+import { addXp, applyCard, arrive, battleFor, bossSpoils, endRun, heartsAfter, nextCards, openSlots, recordDeepWin, recordFloor, recordWin, rerollCards, Run, saveRun } from '../run';
 import { runeInfo, runeOn } from '../runes';
 import { quitToTitle } from '../practice';
 import { practising } from '../store';
@@ -72,7 +72,6 @@ export class BattleScene extends Phaser.Scene {
   protected run!: Run;
   protected b?: Battle;
   private foe = ''; // the name of who's on screen
-  private shortcut: Shortcut | null = null; // earned by winning this fight
   private greed = 0; // gold from the Greed rune, for the final blow
   private rested = false; // the Breather upgrade gave hearts back for this boss
   private firstWin: BossKey | null = null; // beaten for the first time, so the run is over
@@ -171,7 +170,6 @@ export class BattleScene extends Phaser.Scene {
     this.ended = false;
     this.playing = false; // quitting can cut a turn's animation short
     this.b = undefined;
-    this.shortcut = null;
     this.joining = undefined;
     this.firstWin = null;
     this.rested = false;
@@ -775,7 +773,6 @@ export class BattleScene extends Phaser.Scene {
     this.joining = rest.foes?.[rest.level] ? undefined : joinsAfter(rest.level, rest.heroesMet); // introductions show the usual boss (src/introduce.ts)
     if (this.joining) rest.heroesMet = [...rest.heroesMet, this.joining];
     recordFloor(rest);
-    this.shortcut = earnShortcut(this.run);
     this.run.cleared++;
     this.run.beaten++;
     this.firstWin = firstWinOn(this.run);
@@ -1538,7 +1535,6 @@ export class BattleScene extends Phaser.Scene {
     if (next.boons.spoils) lines.push('Spoils: a shield');
     if (this.rested) lines.push('Breather: ' + (next.hearts === maxHearts(next.perks, next.mode, next.relics) ? 'all your hearts are back' : 'an extra heart back'));
     if (next.slotPicks > 0) lines.push('You earned a new spell slot!');
-    if (this.shortcut) lines.push(`You found a shortcut to floor ${this.shortcut.floor}!`);
     this.showEnd(`${bossName(this.b!.boss as BossKey)} defeated!`, '#ffd166', lines.join('\n'), [[`Down to floor ${next.level}`, () => this.scene.start('DescentScene', { run: next, by: 'boss' } satisfies Descent)]]);
   }
 
@@ -1547,7 +1543,7 @@ export class BattleScene extends Phaser.Scene {
     this.closePage?.();
     this.pauseMenu.setVisible(false);
     this.cameras.main.fadeOut(500, 7, 5, 13);
-    this.time.delayedCall(550, () => this.scene.start('AftermathScene', { run: this.run, boss, shortcut: this.shortcut } satisfies Aftermath));
+    this.time.delayedCall(550, () => this.scene.start('AftermathScene', { run: this.run, boss } satisfies Aftermath));
   }
 
   // It looks like the end of the run. The next floor is saved already, so closing the game here loses nothing.

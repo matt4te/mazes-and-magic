@@ -10,7 +10,7 @@ import { clearStop } from '../juice';
 import { playMusic } from '../music';
 import { bossLesson } from '../lessons';
 import { openRemembered } from '../rememberCard';
-import type { Run, Shortcut } from '../run';
+import type { Run } from '../run';
 import { openRunEnd } from '../runEnd';
 import { play } from '../sound';
 import { makeSpriteTextures } from '../sprites';
@@ -21,7 +21,7 @@ import { heroLook } from '../unlock';
 // After your first win over a boss: the village that night as you walk home, with a line about what changed, a night of reading by your fire, the spells that brings back, and then the screen that ends the run.
 // The run is paid and over before this starts (reward() in BattleScene), so closing the game here loses nothing.
 
-export type Aftermath = { run: Run; boss: BossKey; shortcut: Shortcut | null };
+export type Aftermath = { run: Run; boss: BossKey };
 
 const DEPTH_ART = 1;
 const DEPTH_WORDS = 4;
@@ -40,7 +40,7 @@ export class AftermathScene extends Phaser.Scene {
   }
 
   create() {
-    const { run, boss, shortcut } = this.won;
+    const { run, boss } = this.won;
     clearStop(this);
     makeSpriteTextures(this);
     makeLightTexture(this);
@@ -59,7 +59,7 @@ export class AftermathScene extends Phaser.Scene {
       openRunEnd(this, {
         title: 'Victory!',
         color: '#ffd166',
-        line: `Your first win over ${named(boss).replace(/^The/, 'the')}${shortcut ? `\nends the run, with a shortcut to floor ${shortcut.floor}!` : ' ends the run.'}`,
+        line: `Your first win over ${named(boss).replace(/^The/, 'the')} ends the run.`,
         run,
         depth: DEPTH_MENU,
       });

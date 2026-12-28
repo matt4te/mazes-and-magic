@@ -26,7 +26,7 @@ Built in step 2: the split hall (`makeHall(..., split)`), the rift (`openRift()`
 - Draft six spells, one at a time, from three cards each (`rollSlotCards()` is close). Pair finder and rerolls work here.
 - They start at rank 1. The best win's XP sets `playerLevel` (by `xpNeeded()`), and each level gained is one rank to spend, on one screen with a plus button per spell. About 16 to spend, out of 24 needed to max all six. Undo until confirmed.
 - XP of a win = everything behind its `playerLevel` and `xp`, plus the 25 the wizard himself is worth, since `reward()` returns before paying it. Levels granted by a shortcut count.
-- Perks are copied from what you own, as in `newRun()`. Shortcuts and the Outcast don't appear. The trader does, except in hell.
+- Perks are copied from what you own, as in `newRun()`. The Outcast doesn't appear. The trader does, except in hell.
 - Boons and the Runesmith ("Late floors worth playing") are in too, on Matt's word. Levels past the 24th rank wait as level-ups, so they deal boons on floor 25. The Runesmith is on one floor of each zone (25 to 27, 28 to 30, 31 to 33, for 30, 35 and 40 gold), and he is the only one who sells anything in hell. Runs start with no runes. **Matt knows he appears at least once a run, but not where, nor that the trader stays away from hell.**
 
 Built in step 3 (`DraftScene`). A win from before XP was recorded counts as 940 XP.

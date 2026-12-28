@@ -11,7 +11,7 @@ import { CRYPT, LIGHT, lightScale, makeLightTexture, Theme, themeOf } from '../d
 import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
 import { floorScene } from '../relics';
-import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, Run, shardsEarned, winsOn } from '../run';
+import { bestFloor, chosenMode, endRun, loadRun, Run, winsOn } from '../run';
 import { mustPick, restingHero, standIn, willRest } from '../resting';
 import { chooseDeep, chooseStart } from '../startRun';
 import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
@@ -85,11 +85,11 @@ export class TitleScene extends Phaser.Scene {
     // Your records on the difficulty level you've picked.
     // The difficulty level your next run gets, and how you've done on it.
     const records = () => {
-      const [mode, shortcut] = [chosenMode(), heldShortcut()];
+      const mode = chosenMode();
       const [won, best] = [winsOn(mode), bestFloor(mode)];
-      // The one with the shard bonus: that matters more than a shortcut, which you'll be asked about anyway. Only normal runs pay it.
+      // Only normal runs pay it.
       const bonus = savedHero() === this.lucky && `+${BONUS * 100}% shards${unlocked() ? ' (not in the Waking Dark)' : ''}`;
-      return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, bonus, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : '', shortcut && !bonus ? `Shortcut to floor ${shortcut.floor} ready` : ''].filter(Boolean).join('  ·  ');
+      return [`${run ? 'Next run: ' : ''}${modeInfo(mode).name}`, bonus, won ? `Wins: ${won}` : best ? `Best: floor ${best}` : ''].filter(Boolean).join('  ·  ');
     };
     const record = this.add.text(360, 1107, '', { fontFamily: READ_FONT, fontSize: '24px', color: '#ffd166' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     const showRecords = () => {
@@ -155,7 +155,7 @@ export class TitleScene extends Phaser.Scene {
       telling?.remove();
       telling = this.time.delayedCall(2500, showPrompt);
     };
-    // A new run. With a shortcut in hand it asks where to begin. Any saved run ends only once that's settled.
+    // A new run. The first time it asks for the difficulty level. Any saved run ends only once that's settled.
     let choosing = false;
     const fresh = () => {
       if (started || choosing) return;
@@ -172,7 +172,6 @@ export class TitleScene extends Phaser.Scene {
       choosing = true;
       chooseStart(this, {
         depth: DEPTH_HELP,
-        incoming: run ? shardsEarned(run) : 0,
         before: () => run && endRun(run, { how: 'left' }), // it still pays its shards
         go: (next) => start({ run: next }, 'OpeningScene'),
         onCancel: () => (choosing = false),

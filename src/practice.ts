@@ -15,7 +15,7 @@ import { Known, MAX_RANK, NO_CHARGES, pairsWith, slotsBy, SPELLS, START_SPELLS, 
 import { askedClass, askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFirst, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedHome, askedFriend, askedHero, askedJoin, askedMode, askedOutcast, askedPerks, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedSpirit, askedStrange, askedTell, askedTinker, askedVault, practising, store } from './store';
 import { cleanPerks, OWNED_KEY, ownedPerks } from './upgrades';
 
-const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
+const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, a little short of what a full run gives
 const CHARGES = 2; // of each spell
 const BOON_PICKS = 4; // for &boons
 const GOLD = 15; // enough to try the shop on any floor
@@ -83,7 +83,7 @@ export function practiceRun(at = floor): Run {
   }
   const level = Phaser.Math.Clamp(at, 1, LAST_FLOOR);
   const seed = level === askedFloor ? askedSeed : 0;
-  const run = newRun({ floor: level, cost: 0, cards: Math.round((level - 1) * CARDS_PER_FLOOR), slots: slotsBy(level - 1) - START_SPELLS.length }, seed ? guestsIn(seed).mode : undefined);
+  const run = newRun({ floor: level, cards: Math.round((level - 1) * CARDS_PER_FLOOR), slots: slotsBy(level - 1) - START_SPELLS.length }, seed ? guestsIn(seed).mode : undefined);
   if (seed) seatGuests(run, seed);
   const loadout = askedLoadout() ?? (askedTinker !== null && level <= TINKER_LAST ? tinkerLoadout(level) : askedFuse === null ? null : fuseLoadout());
   if (loadout) {

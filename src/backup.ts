@@ -8,7 +8,7 @@ import { cleanPack, isDeedHero, mergeDeeds, packDeeds } from './deeds';
 import { Friend, FRIENDS, rescue } from './friend';
 import { Found, foundOrder, isFound, join, Joiner, noteIntroduced } from './heroes';
 import { pagePanel } from './pagePanel';
-import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, SHORTCUTS, WIN_XP_KEY, WINS_KEY } from './run';
+import { BEST_KEY, DEEP_WINS_KEY, modeKey, SHORTCUT_KEY, WIN_XP_KEY, WINS_KEY } from './run';
 import { readAll } from './help';
 import { cleanSeen, mergeSeen, SeenKey, seenKeys } from './seen';
 import { codeFromBefore, eraseAll, store } from './store';
@@ -18,6 +18,7 @@ import { cleanPerks, OWNED_KEY, Perks, SHARDS_KEY, START_KEY } from './upgrades'
 // The saved run is left out: it still pays its shards on the device it's on, and a code could bring back the dead.
 type Progress = { shards: number; upgrades: Perks; startSpells: unknown; shortcut: number; best: number; wins: number; winXp: number; deepWins: number; team: Found[]; tally: number[]; known: Known; seen: SeenKey[]; levels: Partial<Record<Mode, Marks>> };
 // What each difficulty level but Gaming keeps for itself. Gaming's are the plain ones above, except that `wins` counts every level.
+// Shortcuts are gone from the game, but one you held stays in the code, as it stays in the save.
 type Marks = { shortcut: number; best: number; wins: number };
 const OTHERS: Mode[] = ['chilling', 'locking'];
 
@@ -37,7 +38,7 @@ const parse = (text: string | null): unknown => {
 
 const marks = (raw: Partial<Record<keyof Marks, unknown>>): Marks => {
   const shortcut = whole(raw.shortcut);
-  return { shortcut: SHORTCUTS.some((s) => s.floor >= shortcut) ? shortcut : 0, best: Math.min(LAST_FLOOR, whole(raw.best)), wins: whole(raw.wins) };
+  return { shortcut: shortcut < LAST_FLOOR ? shortcut : 0, best: Math.min(LAST_FLOOR, whole(raw.best)), wins: whole(raw.wins) };
 };
 
 function clean(raw: Record<string, unknown>): Progress {
@@ -173,7 +174,7 @@ export function openBackup(onClose: (restored: boolean) => void) {
       sure = true;
       use.textContent = 'Yes, forget';
       use.style.borderColor = '#ff8a80';
-      note.textContent = 'This forgets every win and all that winning opened. You keep your shards, upgrades and shortcuts. Copy your code first if you may want it back.';
+      note.textContent = 'This forgets every win and all that winning opened. You keep your shards and upgrades. Copy your code first if you may want it back.';
       return;
     }
     const typed = theirs.value.replace(/\s/g, '').toLowerCase();
@@ -199,7 +200,7 @@ export function openBackup(onClose: (restored: boolean) => void) {
 /** Opens the panel that erases everything, with the code that would bring it back. `onClose` is for when nothing was erased: otherwise the page reloads. */
 export function openStartOver(onClose: () => void) {
   const { add, row, button, copyBox, ...panel } = pagePanel('Start over');
-  add('div', 'margin-bottom:10px', 'Erases everything: shards, upgrades, heroes, shortcuts, records, run history and any run in progress. The game will be as it was the first time you opened it.');
+  add('div', 'margin-bottom:10px', 'Erases everything: shards, upgrades, heroes, records, run history and any run in progress. The game will be as it was the first time you opened it.');
   add('div', 'margin-bottom:10px', `This code brings back what you have now (${summary(current())}), but not your run history or a run in progress. Without it, nothing can be brought back.`);
   copyBox(makeCode(), 'Copy code');
   const note = add('div', 'min-height:44px;margin-top:14px;color:#ff8a80');

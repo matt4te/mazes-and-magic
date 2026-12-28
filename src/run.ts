@@ -29,7 +29,7 @@ import { strangeFor, StrangeSpot, twist } from './strange';
 import { cleanTally, End, newTally, Tally } from './tally';
 import { noTreasure, rollTreasure, TreasureSpot } from './treasure';
 import { VAULT_SHARDS, vaultFor, VaultSpot } from './vault';
-import { addShards, bagSize, bankedShards, bonusHp, bossCharges, bossGold, breatherHearts, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
+import { addShards, bagSize, bonusHp, bossCharges, bossGold, breatherHearts, cleanPerks, findsPairs, maxHearts, ownedPerks, Perks, rerollsOf, startCharges, startGold, startingKnown } from './upgrades';
 
 /** What the trader sells. */
 export type Goods = 'orb' | 'heart' | 'shield';
@@ -88,7 +88,7 @@ export type Carry = {
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
   dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet
   halvedOn: number; // the floor Nib last got his half price on. 0: not yet
-  start: number; // the floor this run began on: 1, or later by a shortcut
+  start: number; // the floor this run began on: 1, or later in practice, a `deep` run or an old one begun by a shortcut
   mode: Mode; // the difficulty level it began on, and keeps
   deep: boolean; // a run of the Phase 10 mode, with floors, a save and shards of its own (docs/ENDGAME_SPOILERS.md)
   log: Tally; // what it has counted so far, for the run log: one object that every copy of the run shares
@@ -172,7 +172,7 @@ export function recordWin(run: Run) {
   store.set(WIN_XP_KEY, String(Math.max(bestWinXp(), totalXp(run.playerLevel, run.xp) + XP_BOSS)));
 }
 
-/** Goes back to before you ever won, on every level. Your shards, upgrades and shortcuts stay, and a `deep` run in progress is paid out. */
+/** Goes back to before you ever won, on every level. Your shards and upgrades stay, and a `deep` run in progress is paid out. */
 export function forgetWinRecords() {
   const deep = loadRun(true);
   if (deep) endRun(deep, { how: 'left' });
@@ -214,57 +214,16 @@ export function endRun(c: Carry & { level?: number }, end: End) {
   bonusAfter(c);
 }
 
-// ---- Shortcuts ----
+// ---- New runs ----
 
-// Beating a boss on a run from floor 1 earns the shortcut past it. You hold the deepest until you use it.
-// `cards` and `slots` stand in for the level-ups and boss spell slots you skip, a little short of what a full run gives.
-export type Shortcut = { floor: number; cost: number; cards: number; slots: number };
-export const SHORTCUTS: Shortcut[] = [
-  { floor: 7, cost: 5, cards: 4, slots: 1 },
-  { floor: 13, cost: 10, cards: 8, slots: 2 },
-  { floor: 19, cost: 15, cards: 12, slots: 2 },
-];
+/** What a shortcut past a boss used to be kept under. They're gone, but one you held stays in the save and the backup code. */
 export const SHORTCUT_KEY = 'mm.shortcut';
 
-// Shortcuts from when bosses were five floors apart led to 6, 11 and 16: those now lead to the next one down.
-const shortcutOn = (mode: Mode) => {
-  const floor = Number(store.get(modeKey(SHORTCUT_KEY, mode)) ?? 0);
-  return floor > 0 ? (SHORTCUTS.find((s) => s.floor >= floor) ?? null) : null;
-};
+/** Where a run that skips floors begins, with level-ups and boss spell slots to stand in for the ones it skips. For practice and `deep` runs. */
+export type Later = { floor: number; cards: number; slots: number };
 
-// You hold one for each level it was earned on. It works there and on the easier ones.
-const HARDER: Record<Mode, Mode[]> = { chilling: ['chilling', 'gaming', 'locking'], gaming: ['gaming', 'locking'], locking: ['locking'] };
-/** The deepest shortcut a run on this level could use, and the level it's from (its own, if that's as deep). */
-export function heldShortcut(mode = chosenMode()): (Shortcut & { from: Mode }) | null {
-  const held = HARDER[mode].flatMap((from) => {
-    const s = shortcutOn(from);
-    return s ? [{ ...s, from }] : [];
-  });
-  return held.sort((a, b) => b.floor - a.floor)[0] ?? null;
-}
-
-/** Call when this run beats its floor's boss. Returns the shortcut if that earned you a better one than you had. */
-export function earnShortcut(run: Run) {
-  if (practising) return null;
-  const won = run.start === 1 ? SHORTCUTS.find((s) => s.floor === run.level + 1) : undefined;
-  if (!won || won.floor <= (shortcutOn(run.mode)?.floor ?? 0)) return null;
-  store.set(modeKey(SHORTCUT_KEY, run.mode), String(won.floor));
-  return won;
-}
-
-/** Pays for the shortcut and uses it up. The run is saved at once, so closing the app can't lose both. */
-export function takeShortcut(lucky = bonusHero()): Run | null {
-  const s = heldShortcut();
-  if (!s || bankedShards() < s.cost) return null;
-  const run = newRun(s, undefined, lucky);
-  saveRun(run);
-  store.remove(modeKey(SHORTCUT_KEY, s.from));
-  addShards(-s.cost);
-  return run;
-}
-
-/** A run with everything you own, from floor 1 or past a shortcut. `lucky` is whose runs pay the shard bonus. */
-export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()): Run {
+/** A run with everything you own, from floor 1 or later. `lucky` is whose runs pay the shard bonus. */
+export function newRun(from?: Later, mode = chosenMode(), lucky = bonusHero()): Run {
   const perks = ownedPerks();
   settleHero();
   const hero = savedHero();
@@ -419,7 +378,7 @@ export function finishDraft(d: Draft, spells: Known[]): Run {
 
 /** A `deep` run with these spells, at the level your best win's XP makes. Its ranks are already spent on them, and levels past the last rank wait as level-ups, which deal boons. */
 export function newDeepRun(spells: Known[]): Run {
-  const run = newRun({ floor: DEEP_FIRST, cost: 0, cards: 0, slots: 0 }); // with your upgrades, gold for the prices down there, and the difficulty level you've picked
+  const run = newRun({ floor: DEEP_FIRST, cards: 0, slots: 0 }); // with your upgrades, gold for the prices down there, and the difficulty level you've picked
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
   trimCharges({ spells, charges, well: null, hero: run.hero });

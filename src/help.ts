@@ -431,11 +431,10 @@ export const HELP: HelpSection[] = [
         ],
       },
       {
-        name: 'Ladders and shortcuts',
+        name: 'Ladders',
         icon: 'ladder',
         lines: () => [
           { icon: { sprite: 'ladder' }, id: 'perk:ladder', label: 'Ladders', color: '#ffd166', text: 'An upgrade. Tap the ladder twice to escape down to the next floor with +2 hearts. A skipped floor pays no shards or floor XP. They don\'t work on boss floors, or while a ghost has you frozen.' },
-          { icon: { sprite: 'door' }, label: 'Shortcuts', color: '#7bdff2', text: 'Beat the boss on floor 6, 12 or 18 on a run from floor 1, and one later run can start right after it. It costs shards and works once. You get most of the level-ups you skip, but no shards for the floors.' },
         ],
       },
     ],
