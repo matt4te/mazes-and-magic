@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { BOONS } from './boons';
 import { GAMES } from './games';
+import { callingInfo, callingRank, isCalling } from './calling';
 import { RELICS } from './relics';
 import { modeInfo } from './difficulty';
 import { fusionOf, lookOf } from './fusion';
@@ -108,7 +109,10 @@ function buildRows(e: Entry): Row[] {
   if (upgrades.length) upgrades[0].header = 'Upgrades';
   const relics = RELICS.filter((r) => e.relics?.includes(r.key)).map((r): Row => ({ icons: [r.icon], trim: r.color, name: r.name, color: r.text, lines: [{ msg: r.about, color: NOTE }] }));
   if (relics.length) relics[0].header = 'Relics';
-  return [...spells, ...relics, ...boons, ...upgrades];
+  const job = isCalling(e.calling) ? callingInfo(e.calling) : undefined;
+  const rank = callingRank(e.floor) - 1;
+  const classed: Row[] = job ? [{ header: 'Class', icons: [job.icon], trim: job.color, name: job.name, color: job.text, lines: [{ msg: job.maze[rank], color: NOTE }, { msg: job.boss[rank], color: NOTE }] }] : [];
+  return [...classed, ...spells, ...relics, ...boons, ...upgrades];
 }
 
 export const openDetails = (scene: Phaser.Scene, { entry, depth, onClose = () => {} }: { entry: Entry; depth: number; onClose?: () => void }) =>

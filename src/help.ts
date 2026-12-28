@@ -15,6 +15,7 @@ import { heroTaught } from './remembered';
 import { MAX_RANK, pairInfo, PAIRS, spellInfo, TRIO_RANK, TRIOS } from './spells';
 import { ARENA_SPELLS } from './arena';
 import { knows, KnowKey, metAnyBoss, metFuser, seenAny } from './seen';
+import { CALLINGS } from './calling';
 import { RELICS } from './relics';
 import { askedCards, store } from './store';
 import { FORK_FROM } from './fork';
@@ -403,6 +404,14 @@ export const HELP: HelpSection[] = [
     icon: 'shard',
     topics: [
       { name: 'Heroes', icon: 'hero', lines: heroLines },
+      {
+        name: 'Classes',
+        icon: 'class-duel',
+        lines: () => [
+          { icon: { sprite: 'class-duel' }, when: () => seenAny('class'), label: 'Classes', color: '#ffd166', text: 'Pick one of three as a run begins. It says how you play, on top of what your hero can do, and stays for the whole run. It grows twice, as you beat the bosses on floors 3 and 9. "Your build" in the pause menu shows what it does now.' },
+          ...CALLINGS.map((c): HelpLine => ({ id: `class:${c.key}`, icon: { sprite: c.icon }, label: c.name, color: c.text, text: `${c.maze[0]}. In boss fights: ${c.boss[0].charAt(0).toLowerCase()}${c.boss[0].slice(1)}.`, indent: true })),
+        ],
+      },
       {
         name: 'Relics',
         icon: 'relic-compass',

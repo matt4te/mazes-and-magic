@@ -1,6 +1,7 @@
 // The run log: your last runs, kept on this device and nowhere else (not in the backup code). endRun() adds each one, never in practice.
 import { BOSSES } from './battle';
 import type { Boons } from './boons';
+import { Calling, callingInfo, isCalling } from './calling';
 import type { Relic } from './relics';
 import { Mode, modeInfo } from './difficulty';
 import type { Carry } from './run';
@@ -32,6 +33,7 @@ export type Entry = {
   runes: Runes;
   boons: Boons;
   relics?: Relic[]; // missing in runs from before there were any
+  calling?: Calling; // the class, if the run had one
   end: End;
   log: Tally;
 };
@@ -58,6 +60,7 @@ export const entryOf = (c: Ended, end: End, shards: number, hero: string): Entry
   runes: c.runes,
   boons: c.boons,
   relics: c.relics,
+  ...(c.calling.key ? { calling: c.calling.key } : {}),
   end,
   log: c.log,
 });
@@ -194,6 +197,7 @@ export function logText(runs: Entry[]) {
       `runes: ${pairs(e.runes)}`,
       `boons: ${pairs(e.boons)}`,
       `relics: ${e.relics?.join(', ') || 'none'}`,
+      `class: ${isCalling(e.calling) ? callingInfo(e.calling).name : 'none'} (offered ${offered(log, 'class')})`,
       `relics offered: ${offered(log, 'relic')}`,
       `runes offered: ${offered(log, 'rune')}`,
       `cursed chests: ${log.chests?.map((c) => `${c.floor} ${c.prize} for ${c.curse}`).join(', ') || 'none'}`,

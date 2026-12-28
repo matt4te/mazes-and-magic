@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, rushing, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
+import { keen, raging, scouted, Action, armorUp, Battle, battleText, BattleEvent, bossMaxHp, bossName, BOSSES, BossKey, foeOf, Fighter, comboIn, comboTimes, copying, CRACK_HIT, echoing, fusedText, incoming, lastFloor, locked, mirrored, moveInfo, moveShown, named, pairText, ready, rushing, shape, takeTurn, WEAPONS, clocked, clockFace, sleeps, AWAKE_HURT, AWAKE_TURNS, WAKE_FULL, answerDeal, FALSE_END, GRUDGE, hitBonus, POTION_HIT, weaponHit, CANDLES, submerged, wouldFreeze, WORN_HURT } from '../battle';
 import { BossHero, joinsAfter, noteIntroduced } from '../heroes';
 import { introduce } from '../introduce';
 import { isNew } from '../bestiary';
@@ -9,6 +9,7 @@ import { HALL_TORCHES, HallKey, hallLight, makeBossHall } from '../hallArt';
 import { openBuild } from '../build';
 import { helpDot, openHelp } from '../helpPage';
 import { openLevelUp } from '../levelUp';
+import { callingInfo } from '../calling';
 import { needsSpirit, spiritFrame, spiritInfo, TRIP } from '../spirit';
 import { openSpirits } from '../spiritMenu';
 import type { Descent } from './DescentScene';
@@ -28,7 +29,7 @@ import { comboInfo, knownOf, PairKey, pairInfo, Spell, spellInfo, XP_BOSS } from
 import { clearStop, hitStop, shake, shakeLabel, toggleShake, zap } from '../juice';
 import { musicLabel, playMusic, stopMusic, toggleMusic } from '../music';
 import { play, soundLabel, toggleSound } from '../sound';
-import { makeSpriteTextures, SPRITE_SIZE, torchKey } from '../sprites';
+import { makeSpriteTextures, possessedKey, SPRITE_SIZE, torchKey } from '../sprites';
 import { countCastIn, fightOn, newTally } from '../tally';
 import { TITLE_PX } from '../titleArt';
 import { heroLook, starlit } from '../unlock';
@@ -47,6 +48,7 @@ const HERO_Y = 575;
 const PET_X = 62; // your spirit pet, behind you
 const PET_Y = 645;
 const PACK_AT = [[0, 0], [66, 62], [-14, -92]]; // with Blood Bond fused it's three of them
+const SERVANT_AT = [56, 500]; // the Gravecaller's servant, behind you too
 const PET_RESTS = 0.45; // how faint it is until you send it in
 const BUTTONS_TOP = 828;
 const BUTTONS_H = 440;
@@ -97,6 +99,7 @@ export class BattleScene extends Phaser.Scene {
   private clock: { when: Phaser.GameObjects.Text; hit: Phaser.GameObjects.Text; what: Phaser.GameObjects.Text }[] = []; // the Timekeeper's
   private wardRing!: Phaser.GameObjects.Arc;
   private decoy!: Phaser.GameObjects.Image; // stands in front of you while it lasts
+  private servant?: Phaser.GameObjects.Image;
   private pack: Phaser.GameObjects.Image[] = []; // your spirit pet at your heels, or the three it splits into. Empty without the spell
   private petMove: 'stand' | 'run' | 'leap' = 'stand';
   private pauseMenu!: Phaser.GameObjects.Container;
@@ -268,6 +271,7 @@ export class BattleScene extends Phaser.Scene {
     const held = b.spirit && knownOf(this.run.spells, 'tame');
     this.pack = held ? PACK_AT.slice(0, held.key === 'tame' && held.with ? 3 : 1).map(([x, y]) => this.add.image(PET_X + x, PET_Y + y, b.spirit!).setScale(118 / SPRITE_SIZE)) : [];
     this.showPack();
+    this.servant = b.calling?.key === 'grave' ? this.add.image(SERVANT_AT[0], SERVANT_AT[1], possessedKey(this, 'skeleton', 'grave', callingInfo('grave').color)).setScale(112 / SPRITE_SIZE) : undefined;
     this.wardRing = this.add.circle(HERO_X, HERO_Y, 135, 0x4fd69c, 0.16).setStrokeStyle(6, 0x7ff0bf).setVisible(false);
 
     this.bossBar = this.makeBar(24, 128, 320, this.foe, 0xe8384f, bossMaxHp(b), b.bossHp);
@@ -303,6 +307,7 @@ export class BattleScene extends Phaser.Scene {
           else if (b.charging > 0) this.act('staff'); // saved mid-Banish: let it go
           else this.yourTurn(false);
           if (fresh && b.potion > 0) this.drink();
+          if (fresh && scouted(b) > 0) this.float(BOSS_X, BOSS_Y - 90, `Scouted: -${Math.round(scouted(b) * 100)}%`, callingInfo('path').text, 46);
         });
       },
     });
@@ -611,7 +616,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.boss, alpha: this.bossAlpha(), duration: 200 });
     const list = (items: (string | false | null)[]) => items.filter(Boolean).join(' · ');
     this.bossBar.status.setText(list([!!b.arena && `${b.arena.size - b.arena.left.length} of ${b.arena.size}`, sleeps(b) && (b.awake > 0 ? `Awake ${b.awake} · Takes x${AWAKE_HURT}` : `Asleep, ${Math.floor((b.waking / WAKE_FULL) * 100)}% awake`), b.form && `Form ${b.form.plan.length + 1}`, b.braced > 0 && `Braced ${b.braced}`, b.burn.turns > 0 && `Burn ${b.burn.turns}`, b.hex.turns > 0 && `Hex ${b.hex.turns}`, armorUp(b) && `Armored (${CRACK_HIT}+ cracks it)`, b.cracked > 0 && `Cracked ${b.cracked}`, b.glass > 0 && `Glass ${b.glass}`, !!BOSSES[shape(b)].candles && `Candles ${b.candles}/${CANDLES}`, submerged(b) && 'Under the lava', b.worn > 0 && `Worn out ${b.worn} · Takes x${WORN_HURT}`, b.faded > 0 && `Faded ${b.faded}`, b.exposed > 0 && `Seen ${b.exposed}`, b.boost > 0 && `Weak +${b.boost}%`, b.deals > 0 && (b.wroth ? `Collecting: hits +${Math.round(GRUDGE * b.deals * 100)}%` : `Deals ${b.deals}`)]));
-    this.heroBar.status.setText(list([b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `${b.spirit ? spiritInfo(b.spirit).name : 'Pet'} ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish', !!b.poised && 'Banish +50%']));
+    this.heroBar.status.setText(list([raging(b) >= 0.01 && `Rage +${Math.round(raging(b) * 100)}%`, keen(b) > 0 && `Keen +${Math.round(keen(b) * 100)}%`, b.potion > 0 && `Potion ${b.potion}`, b.quick && 'Quick cast', b.wind && 'Second wind', !!b.shell && 'Shell', b.venom.turns > 0 && `Venom ${b.venom.power}, ${b.venom.turns} turn${b.venom.turns === 1 ? '' : 's'}`, b.cursed.turns > 0 && `Hits -${b.cursed.power}%, ${b.cursed.turns}`, b.decoy > 0 && `Decoy ${b.decoy}`, !!b.turning && `Swap ${b.turning}%`, !!b.pet && `${b.spirit ? spiritInfo(b.spirit).name : 'Pet'} ${b.pet}`, b.dodge > 0 && 'Dodging', b.thorns.turns > 0 && `Thorns ${b.thorns.turns}`, b.charging > 0 && 'Charging Banish', !!b.poised && 'Banish +50%']));
     for (const bar of [this.bossBar, this.heroBar]) bar.status.setScale(1).setScale(Math.min(1, bar.width / Math.max(1, bar.status.width)));
     this.decoy.setVisible(b.decoy > 0);
     this.showPack();
@@ -1182,6 +1187,9 @@ export class BattleScene extends Phaser.Scene {
         this.wardRing.setVisible(false);
         await this.bossReturns();
         break;
+      case 'servant':
+        await this.showServant();
+        break;
       case 'petGone':
         this.message.setText(`Your ${this.petName()} runs off! Cast ${lookOf(knownOf(this.run.spells, 'tame') ?? { key: 'tame', rank: 1 }).name} to call it back`);
         if (!this.pack.length) break;
@@ -1396,6 +1404,17 @@ export class BattleScene extends Phaser.Scene {
         },
       }),
     );
+  }
+
+  // It runs in, strikes, and is back in its place by the time the hit has shown.
+  private async showServant() {
+    const { servant } = this;
+    if (!servant) return;
+    this.tweens.killTweensOf(servant);
+    servant.setPosition(SERVANT_AT[0], SERVANT_AT[1]).setDepth(DEPTH_FX).setFlipX(false);
+    await this.tween({ targets: servant, x: BOSS_X - 110, y: BOSS_Y + 60, duration: 260, ease: 'Quad.easeIn' });
+    servant.setFlipX(true);
+    this.tweens.add({ targets: servant, x: SERVANT_AT[0], y: SERVANT_AT[1], duration: 360, ease: 'Sine.easeOut', onComplete: () => servant.setFlipX(false).setDepth(0) });
   }
 
   // Its own blow goes round you and back at it.

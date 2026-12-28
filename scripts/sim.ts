@@ -35,6 +35,7 @@ import { strangeInfo } from '../src/strange';
 import { holds, VAULT_GOLD, vaultFor } from '../src/vault';
 import { breatherHearts, startGold } from '../src/upgrades';
 import type { Hero } from '../src/heroes';
+import { CALLINGS, trainedFor } from '../src/calling';
 import { refillHearts, startBag } from '../src/refill';
 import { boonHp, BoonKey, Boons, boonSharp, canSwap, rollBoons } from '../src/boons';
 import { carve, Carved, Casts, deepens, runeCount, RuneKey, Runes, runeTargets, smithFor, smithOffers } from '../src/runes';
@@ -225,6 +226,11 @@ for (const p of Object.values(PLAYERS)) p.hearts += RULES.hearts;
 for (const [key, v] of (process.env.HAS ?? '').split(',').filter(Boolean).map((x) => x.split(':'))) for (const p of Object.values(PLAYERS)) (p as Record<string, unknown>)[key] = typeof p[key as keyof Player] === 'boolean' ? v === '1' : Number(v);
 // HERO=gibbz plays `normal` and `run` as that hero, with what their perk does to fights, hearts lost, gold and cards (src/heroes.ts).
 // What only happens in the maze isn't in it: Petra gliding unhurt, torches, a free spell, Wick's friend, Gibbz's shell on each floor. LOST=1.1 shows what fewer hits are worth.
+// CLASS=duelist plays `normal` with that class, as far as boss fights go: what it does in the maze isn't counted. ENDS=9 is how many dead ends a Pathfinder explores in a zone.
+const CLASS = CALLINGS.find((c) => c.name.toLowerCase() === process.env.CLASS?.toLowerCase())?.key ?? null;
+if (process.env.CLASS && !CLASS) throw Error(`No class called ${process.env.CLASS}`);
+const ENDS = Number(process.env.ENDS ?? 9);
+const classOn = (floor: number) => trainedFor({ key: CLASS, owed: false, deal: [], n: ENDS, zone: 1 }, floor, 1);
 const HERO = process.env.HERO ?? '';
 if (HERO && !['wizard', 'broomRider', 'emberRogue', 'moonGirl', 'petra', 'moose', 'gibbz', 'wick', 'sasha', 'nib', 'latch'].includes(HERO)) throw Error(`No hero called ${HERO}`);
 const PETRA = HERO === 'petra'; // stronger weapon hits, weaker spells
@@ -749,7 +755,7 @@ if (NORMAL) {
         cards = 0;
         const build = { spells: c.spells, runes: runeCount(c.runes), level, hearts: p.hearts, hp: p.hp + boonHp(boons), sharp: boonSharp(boons), weapon: p.weapon, quick: p.quick };
         const match = MATCHED ? matching(floor, MODE, ZONE_FLOORS, build) : 1;
-        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, spirit: SPIRIT, mode: MODE, brawn: PETRA, shell: SHELL, match, foes: FOES });
+        const b = startBattle(floor, hearts, level, { hp: build.hp, sharp: build.sharp, wind, quick: p.quick, weapon: p.weapon, potion, runes: c.runes, spirit: SPIRIT, mode: MODE, brawn: PETRA, shell: SHELL, calling: classOn(floor), match, foes: FOES });
         const f = play(b, c.spells, level);
         fights.push({ power: power(build), match, turns: f.turn, floor, won: Number(f.won), ranks: c.spells.reduce((sum, k) => sum + k.rank * (k.with ? 2 : 1), 0), held: c.spells.length, pairs: pairsIn(c.spells).length, trios: triosIn(c.spells).length, fused, runes: Object.keys(c.runes).length, sharp: boonSharp(boons), hp: p.hp + boonHp(boons), level, full: p.hearts, short: p.hearts - hearts, weapon: p.weapon, quick: Number(p.quick), wind: Number(p.wind), spent: Number(p.wind && !wind), potion: Number(potion) });
         rows.push({ won: f.won, turns: f.turn, ranks: c.spells.reduce((sum, k) => sum + k.rank, 0), boons: Object.values(boons).reduce((x, y) => x + y, 0), fused, runes: Object.keys(c.runes).length, level, hearts, gold, pairs: c.spells.flatMap((k) => (k.with ? [`${k.with}+${k.key}`] : [])) });

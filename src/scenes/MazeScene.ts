@@ -44,6 +44,7 @@ import type { BetData } from './OutcastScene';
 import { crowd, Mode, modeInfo } from '../difficulty';
 import { rollFoe } from '../foes';
 import { cleanSeed, Guests, guestsIn, makeSeed, pickFrom, SeedSpot, shuffle, stream } from '../seed';
+import { at, callingInfo, callingRank, CallingState, cleanCalling, DUEL_KILLS, DUEL_SAFE, GRAVE_KILLS, GROWS, PATH_ENDS, PATH_GOLD, PATH_HEART, RAGE_CHARGES, RAGE_HEARTS, SERVANT_KILLS, SERVANTS } from '../calling';
 import { COIN_GOLD, COMPASS_SWIPES, floorScene, GLASS_HEARTS, MOTH_REACH, MOTH_TORCH, PULL, QUIET, RAM_CELLS, Relic, relicInfo } from '../relics';
 import { Food, isFood, refillHearts } from '../refill';
 import { bagSize, HEART_PRICE, HEART_RISE, LADDER_HEARTS, marksAll, maxHearts, Perks, UPGRADES } from '../upgrades';
@@ -207,6 +208,7 @@ const DECOY_TINT = 0xf0d79a;
 const LIGHTNING_HOP_MS = 130; // between one enemy struck and the next
 const SWEEP_MS = 70; // between one enemy felled by the Avalanche or Reaper trio and the next
 const STRINGS_SWIPES = 10; // how long Swap and Tame reach through walls after Reveal, with the Puppeteer trio
+const SERVANT_REACH = 2; // steps from which the Gravecaller's servants leap
 const WILDFIRE_REACH = 2; // steps the Wildfire trio's fire spreads
 const THAW_WARN_MS = 900; // the ice flickers this long before it breaks
 const XP_X = 92; // the XP bar, under the floor number
@@ -286,6 +288,7 @@ type Pet = {
   kills: number; // left
   bond: boolean; // Blood Bond: its first kill hasn't paid yet
   prey?: Enemy; // what it's leaping at
+  servant?: boolean; // the Gravecaller's: nobody's pet is in it
   hunting?: boolean; // charging down a corridor, with the Wild Hunt trio
 };
 
@@ -529,6 +532,10 @@ export class MazeScene extends Phaser.Scene {
   private sight = new Map<string, number>(); // cells the player can see right now
   private hearts = 3;
   private relics: Relic[] = [];
+  private calling!: CallingState; // your class
+  private servants: Pet[] = []; // the Gravecaller's, who follow and fight as a possessed monster does
+  private serving = false; // while one of them kills
+  private ends = new Set<string>(); // the dead ends the Pathfinder has explored on this floor
   private relicTurns = 0;
   private glided = 0; // cells into this glide, counting the one you're entering
   private heelUsed = false; // the Spring heel has broken its wall on this floor
@@ -748,6 +755,7 @@ export class MazeScene extends Phaser.Scene {
   private lampThief: Enemy | null = null; // the moth that has your light
   private lampText!: Phaser.GameObjects.Text;
   private kitText!: Phaser.GameObjects.Text;
+  private callingText!: Phaser.GameObjects.Text;
   private necroGlow: Phaser.GameObjects.Image | null = null; // on the necromancer, while its magic shows it
   private lampGlow: Phaser.GameObjects.Image | null = null; // your light, in its keeping
   private mageWait = Infinity; // ms until the wizard's next visit; Infinity while it's here, dead, or not on this floor
@@ -824,6 +832,11 @@ export class MazeScene extends Phaser.Scene {
     this.rules = modeInfo(this.mode);
     this.relics = [...(data.relics ?? [])];
     this.relicTurns = data.relicTurns ?? 0;
+    this.calling = cleanCalling(data.calling);
+    if (this.calling.key === 'path' && this.calling.zone !== this.zone()) this.calling = { ...this.calling, zone: this.zone(), n: 0 };
+    this.servants = [];
+    this.serving = false;
+    this.ends = new Set();
     this.glided = 0;
     this.heelUsed = false;
     this.heelAt = '';
@@ -1105,6 +1118,7 @@ export class MazeScene extends Phaser.Scene {
       friend: { ...this.friendSpot },
       heroesMet: [...this.heroesMet],
       deeds: deedsOn(this.level, this.deedSpot),
+      calling: { ...this.calling, deal: [] },
       hero: this.hero,
       dodged: this.dodged,
       halvedOn: this.halvedOn,
@@ -1213,6 +1227,8 @@ export class MazeScene extends Phaser.Scene {
     this.stringsText = timer(comboInfo('puppeteer').text);
     this.lampText = timer('#ffd98a');
     this.kitText = timer('#b9d977');
+    this.callingText = timer(this.calling.key ? callingInfo(this.calling.key).text : '#ffffff');
+    this.layoutTimers();
 
     this.art = new DungeonArt(this, this.ox, this.oy, this.cell, this.open, this.theme, Math.floor(this.dice('stone')() * 1e6), undefined, this.ice, this.sand, this.water);
     this.addFading();
@@ -1284,6 +1300,12 @@ export class MazeScene extends Phaser.Scene {
       const { arrive, text, sounds } = friendInfo(this.friend.who);
       play(sounds.near);
       this.arrivals.push({ msg: arrive, color: text });
+    }
+    if (this.calling.key && GROWS.includes(this.level)) {
+      const { name, text, maze, boss } = callingInfo(this.calling.key);
+      const rank = callingRank(this.level) - 1;
+      play('levelUp');
+      this.arrivals.push({ msg: `You've grown as a ${name}!\n${maze[rank]}.\nBoss fights: ${boss[rank]}.`, color: text });
     }
     if (this.lifted) {
       play('lifted');
@@ -1997,13 +2019,14 @@ export class MazeScene extends Phaser.Scene {
       [this.stringsText, 'Strings', this.strings],
       [this.lampText, 'Light stolen', this.lampThief ? 1 : 0],
       [this.kitText, 'Trap kit', this.kit],
+      [this.callingText, ...this.callingCount()],
     ];
     const on = all.filter(([, , n]) => n > 0);
     for (const [t] of all) t.setText('');
     const gap = on.length > 4 ? 135 : on.length > 2 ? 165 : 250;
     on.forEach(([t, name, n], i) => {
       const unit = t === this.emberText ? 'glide' : 'swipe';
-      t.setText(t === this.lampText ? name : on.length > 2 || t === this.kitText ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
+      t.setText(t === this.lampText ? name : on.length > 2 || t === this.kitText || t === this.callingText ? `${name}: ${n}` : `${name}: ${n} ${unit}${n === 1 ? '' : 's'}`).setX(360 + (i - (on.length - 1) / 2) * gap);
     });
   }
 
@@ -3202,6 +3225,7 @@ export class MazeScene extends Phaser.Scene {
   // It glides by your rules: on until a wall, a side opening, or something in the way.
   // You've reached this cell. Hellhounds follow the list of them; anything but a step to the next cell starts it afresh, and they lose you.
   private tread(x: number, y: number) {
+    this.scout(x, y);
     this.extendPath(x, y);
     const [lx, ly] = this.trail[this.trail.length - 1];
     if (lx === x && ly === y) return;
@@ -4048,6 +4072,7 @@ export class MazeScene extends Phaser.Scene {
   // Whether sliding into it hurts you.
   private bites(e: Enemy) {
     if (this.petra) return false;
+    if (this.trained('duel', 3) && this.calling.n >= DUEL_SAFE) return false;
     if (e.kind === 'goblin') return true;
     if (e.kind === 'double') return !!e.glide && !!this.slideDir && e.glide === OPPOSITE[this.slideDir];
     return e.kind === 'rogue' && e.windup > 0;
@@ -4119,6 +4144,7 @@ export class MazeScene extends Phaser.Scene {
       this.floatText(img.x, img.y + this.cell * 0.5, `${pay ? `+${pay} gold  ` : ''}+${xp} XP`, '#ffd166');
       this.gainXp(xp);
       if (this.under('wound')) this.bleed(img);
+      this.callingKill(e, !!way && !by);
     }
     this.drainHeal(e);
     this.giveBack(e);
@@ -5009,7 +5035,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.moose && how === 'rat') return;
     this.thawPlayer();
     this.forget();
-    if (this.block(by) || this.dodge() || this.tuckIn(how) || this.payOff(how)) return;
+    if (this.block(by) || this.dodge() || this.tuckIn(how) || this.payOff(how) || this.refuse(n)) return;
     play('hurt');
     const had = this.hearts;
     this.hearts = Math.max(0, had - n);
@@ -5089,7 +5115,7 @@ export class MazeScene extends Phaser.Scene {
       if (this.fused('homeward') && this.mark && !(this.mark.x === this.px && this.mark.y === this.py)) this.recalling = true;
       return true;
     }
-    if (this.petTakes()) return true;
+    if (this.petTakes() || this.servantTakes()) return true;
     if (this.shield) {
       this.shield = false;
       play('block');
@@ -6049,6 +6075,7 @@ export class MazeScene extends Phaser.Scene {
     if (gift) this.freeFirst = false;
     else if (!giver) this.charges[main]--;
     this.spends++;
+    if (this.calling.key === 'duel') this.setStreak(0);
     countCastIn(this.log, main, false);
     this.castHere.set(main, (this.castHere.get(main) ?? 0) + 1);
     for (const h of halves) {
@@ -6280,7 +6307,7 @@ export class MazeScene extends Phaser.Scene {
   }
 
   // What a blast does to whatever it catches: ogres are only stunned, unless they're frozen.
-  private fell(e: Enemy, by: Spell) {
+  private fell(e: Enemy, by?: Spell) {
     if (e.kind === 'ogre' && e.frozen <= 0) {
       this.stun(e);
       this.floatText(e.img.x, e.img.y, 'Stunned!', '#ffe14d');
@@ -7743,7 +7770,7 @@ export class MazeScene extends Phaser.Scene {
 
   // They walk one behind the other at your heels, and leap at the first monster that comes near them or you.
   private tickPets(time: number, delta: number) {
-    this.pets.forEach((p, i) => {
+    [...this.pets, ...this.servants].forEach((p, i) => {
       if (p.kills <= 0) return; // on its way out
       this.stand(p.img, p.busy ? Math.abs(Math.sin(time / 70)) * 1.4 : 0);
       this.dressPet(p);
@@ -7773,7 +7800,7 @@ export class MazeScene extends Phaser.Scene {
   // The nearest monster it would leap at. Not at stone, one that's reeling already but wouldn't die of it, or one that can't be hit now.
   private preyOf(p: Pet) {
     const near = this.walkDistances(p.x, p.y, PET_HEEL);
-    const { reach, key: who } = this.pet();
+    const { reach, key: who } = p.servant ? { reach: SERVANT_REACH, key: null } : this.pet();
     const heels = near.has(`${this.px},${this.py}`) ? this.walkDistances(this.px, this.py, reach) : null;
     const far = (e: Enemy) => {
       const d = near.get(`${e.x},${e.y}`) ?? Infinity;
@@ -7791,7 +7818,7 @@ export class MazeScene extends Phaser.Scene {
     if (e.img.x !== p.img.x) p.img.setFlipX(e.img.x < p.img.x);
     play('pounce');
     // Your pet shows for a moment, leaping ahead of the monster it's in.
-    const ghost = this.add.image(p.img.x, p.img.y, spiritFrame(this.pet().key, 0, 'leap')).setScale(this.spriteScale() * 1.15).setAlpha(SPIRIT_ALPHA).setDepth(DEPTH_FX).setFlipX(p.img.flipX);
+    const ghost = this.add.image(p.img.x, p.img.y, p.servant ? p.img.texture.key : spiritFrame(this.pet().key, 0, 'leap')).setScale(this.spriteScale() * 1.15).setAlpha(SPIRIT_ALPHA).setDepth(DEPTH_FX).setFlipX(p.img.flipX);
     this.tweens.add({ targets: ghost, x: e.img.x, y: e.img.y, duration: PET_LEAP_MS * 0.8, ease: 'Quad.easeOut' });
     this.tweens.add({ targets: ghost, alpha: 0, scale: this.spriteScale() * 1.6, delay: PET_LEAP_MS * 0.8, duration: 200, onComplete: () => ghost.destroy() });
     this.tweens.add({
@@ -7809,7 +7836,11 @@ export class MazeScene extends Phaser.Scene {
         this.lightOwl();
         if (e.dead) return; // something else got it first
         const at = { x: e.img.x, y: e.img.y };
-        this.petFells(e, 'tame');
+        if (p.servant) {
+          this.serving = true; // what it kills doesn't rise, or there would be no end to them
+          this.fell(e);
+          this.serving = false;
+        } else this.petFells(e, 'tame');
         if (!e.dead && e.frozen <= 0) for (const t of this.tweens.getTweensOf(e.img)) t.resume();
         p.kills--;
         if (e.dead && p.bond) {
@@ -7852,7 +7883,7 @@ export class MazeScene extends Phaser.Scene {
     if (!p) return false;
     p.kills = 0; // on its way out
     this.tweens.killTweensOf(p.img);
-    for (const e of this.enemies) if (e.prey && !this.pets.some((o) => o.prey === e && o.kills > 0)) this.unprey(e);
+    this.freePrey();
     const look = this.lookOf('swap');
     play('swap');
     play('block');
@@ -7865,6 +7896,11 @@ export class MazeScene extends Phaser.Scene {
     return true;
   }
 
+  // Lets go of whatever no pet or servant is leaping at any more.
+  private freePrey() {
+    for (const e of this.enemies) if (e.prey && ![...this.pets, ...this.servants].some((o) => o.prey === e && o.kills > 0)) this.unprey(e);
+  }
+
   // The pet that was in the air won't land on it after all.
   private unprey(e: Enemy) {
     e.prey = false;
@@ -7874,13 +7910,155 @@ export class MazeScene extends Phaser.Scene {
   // Its work is done: it goes its own way.
   private partFrom(p: Pet) {
     this.pets = this.pets.filter((o) => o !== p);
+    this.servants = this.servants.filter((o) => o !== p);
     p.ring.destroy();
     p.marks.destroy();
     this.tweens.killTweensOf(p.img);
-    this.burst(p.img.x, p.img.y, [this.pet().color, 0xffffff], 12);
+    this.burst(p.img.x, p.img.y, [p.servant ? callingInfo('grave').color : this.pet().color, 0xffffff], 12);
     this.tweens.add({ targets: p.img, alpha: 0, angle: p.img.flipX ? -90 : 90, duration: 380, delay: 60, ease: 'Quad.easeIn', onComplete: () => p.img.destroy() });
-    if (!this.pets.length) this.release(p);
+    if (!this.pets.length && !p.servant) this.release(p);
     this.lightOwl();
+  }
+
+  // ---- Your class (src/calling.ts) ----
+
+  private callingRank() {
+    return callingRank(this.level);
+  }
+
+  /** Whether you play this class, grown at least this far. */
+  private trained(key: CallingState['key'], rank = 1) {
+    return this.calling.key === key && this.callingRank() >= rank;
+  }
+
+  // What the line of timers says about it.
+  private callingCount(): [string, number] {
+    const { key, n } = this.calling;
+    return key === 'grave' ? ['Souls', n] : key === 'duel' ? ['Streak', n] : key === 'path' ? ['Dead ends', n] : ['', 0];
+  }
+
+  private setStreak(n: number) {
+    if (this.calling.n === n) return;
+    this.calling.n = n;
+    this.layoutTimers();
+  }
+
+  // A charge for one of your spells, as an orb gives. False if they're all full.
+  private callingCharge(at: { x: number; y: number }, lift = 0) {
+    const open = this.roomy();
+    if (!open.length) return false;
+    const sp = this.drawSpell(open);
+    this.charges[sp.key]++;
+    play('orb');
+    this.chargeSparks(at.x, at.y, sp.key);
+    this.floatText(at.x, at.y - this.cell * (0.5 + lift), `+1 ${sp.name}`, sp.text);
+    this.refreshSpellBar();
+    return true;
+  }
+
+  // Call for each kill that pays, since the others could be had without end. `glide`: you killed it by gliding into it.
+  private callingKill(e: Enemy, glide: boolean) {
+    const rank = this.callingRank();
+    const { key } = this.calling;
+    if (key === 'rage' && this.hearts <= RAGE_HEARTS) for (let i = 0; i < at(RAGE_CHARGES, rank); i++) this.callingCharge(e.img, i * 0.4);
+    if (key === 'duel' && glide) {
+      this.setStreak(this.calling.n + 1);
+      if (this.calling.n % at(DUEL_KILLS, rank) === 0) this.callingCharge(e.img);
+    }
+    if (key !== 'grave' || this.serving) return;
+    // With no room for another, the last soul waits for one.
+    this.calling.n = Math.min(at(GRAVE_KILLS, rank), this.calling.n + 1);
+    if (this.calling.n === at(GRAVE_KILLS, rank) && this.servants.length < SERVANTS) {
+      this.calling.n = 0;
+      this.raiseServant(e, at(SERVANT_KILLS, rank));
+    }
+    this.layoutTimers();
+  }
+
+  // It gets up where it fell, once what's left of it is gone. Stone, ghosts and the like leave a skeleton instead.
+  private raiseServant(e: Enemy, kills: number) {
+    const { color, text } = callingInfo('grave');
+    const [x, y] = [e.x, e.y];
+    const kind = WILD.includes(e.kind) || e.kind === 'ghost' || e.champ || e.half ? 'skeleton' : e.kind;
+    const c = this.cellCenter(x, y);
+    const s = this.spriteScale();
+    const img = this.add.image(c.x, c.y, possessedKey(this, kind, 'grave', color)).setScale(s, 0);
+    const ring = this.add.ellipse(c.x, c.y, this.cell * 0.8, this.cell * 0.32, color, 0.35).setStrokeStyle(3, color);
+    const marks = this.add.text(c.x, c.y, '', { fontFamily: READ_FONT, fontSize: `${Math.round(this.cell * 0.28)}px`, color: text, stroke: '#14101f', strokeThickness: 4 }).setOrigin(1, 0.5);
+    const p: Pet = { img, ring, marks, x, y, busy: true, wait: 0, kills, bond: false, servant: true };
+    this.servants.push(p);
+    this.tweens.add({
+      targets: img,
+      scaleY: s,
+      delay: 260,
+      duration: 320,
+      ease: 'Back.easeOut',
+      onStart: () => {
+        play('raise');
+        this.burst(c.x, c.y, [color, 0xe8e4d4], 12);
+        this.floatText(c.x, c.y - this.cell * 0.5, 'Rise!', text);
+      },
+      onComplete: () => {
+        p.busy = false;
+        if (p.kills > 0) this.tweens.add({ targets: img, scaleY: s * 0.93, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      },
+    });
+  }
+
+  // Grown all the way, the servant nearest to you takes a hit, and falls.
+  private servantTakes() {
+    if (!this.trained('grave', 3)) return false;
+    const far = (o: Pet) => Phaser.Math.Distance.Between(o.img.x, o.img.y, this.player.x, this.player.y);
+    const [p] = this.servants.filter((o) => o.kills > 0).sort((a, b) => far(a) - far(b));
+    if (!p) return false;
+    p.kills = 0; // on its way out
+    this.tweens.killTweensOf(p.img);
+    this.freePrey();
+    play('block');
+    this.invulnUntil = this.time.now + this.safeMs();
+    p.img.setPosition(this.player.x, this.player.y).setScale(this.spriteScale()).setVisible(true).setAlpha(1).setDepth(DEPTH_FX);
+    this.floatText(this.player.x, this.player.y, 'Your servant took it!', callingInfo('grave').text);
+    this.partFrom(p);
+    return true;
+  }
+
+  // Pathfinder: the end of a dead end, the first time you get there on this floor. Not where you start, nor the exit's own.
+  private scout(x: number, y: number) {
+    const key = `${x},${y}`;
+    if (this.calling.key !== 'path' || this.done || this.open[y][x].size !== 1 || this.ends.has(key) || this.isDoor(x, y) || (x === this.startX && y === this.startY)) return;
+    this.ends.add(key);
+    this.calling.n++;
+    const c = this.cellCenter(x, y);
+    if (this.trained('path', 3) && this.ends.size === PATH_HEART && this.hearts < this.maxHearts) {
+      this.hearts++;
+      play('heal');
+      this.updateHearts();
+      this.floatText(c.x, c.y - this.cell * 0.9, '+1 heart', '#ff8a9a');
+    }
+    if (this.calling.n % at(PATH_ENDS, this.callingRank()) !== 0 || !this.callingCharge(c)) {
+      this.gold += PATH_GOLD;
+      this.log.gold += PATH_GOLD;
+      play('gold');
+      this.updateGold();
+      this.floatText(c.x, c.y - this.cell * 0.5, `+${PATH_GOLD} gold`, '#ffd166');
+    }
+    this.burst(c.x, c.y, [callingInfo('path').color, 0xffffff], 8);
+    this.layoutTimers();
+  }
+
+  // Berserker, grown all the way: once in each zone, the hit that would end the run doesn't. Saved at once, so a reload can't bring it back.
+  private refuse(n: number) {
+    if (!this.trained('rage', 3) || this.hearts > n || this.calling.zone === this.zone()) return false;
+    this.calling.zone = this.saved.calling.zone = this.zone();
+    this.save();
+    this.invulnUntil = this.time.now + this.safeMs();
+    const { color, text } = callingInfo('rage');
+    play('block');
+    shake(this, 200, 0.01);
+    this.burst(this.player.x, this.player.y, [color, 0xffd166, 0xffffff], 18);
+    this.floatText(this.player.x, this.player.y, 'Not yet!', text);
+    this.tweens.add({ targets: this.player, alpha: 0.25, duration: 100, yoyo: true, repeat: Math.round(5 * this.safeRate()) - 1, onComplete: () => this.player.setAlpha(1) });
+    return true;
   }
 
   // ---- Your spirit pet (src/spirit.ts) ----

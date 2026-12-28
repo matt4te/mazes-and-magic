@@ -23,6 +23,7 @@ export const askedStrange = practising ? params.get('strange') : null; // &stran
 export const askedFork = practising ? params.get('fork') : null; // &fork: the stairs split before every floor from 4 (not after a boss, unless the link opens that floor); &fork=growl,chains picks the doors: growl, gold, chains, light, silence (src/fork.ts)
 export const askedBoss = practising ? (params.get('boss') ?? '') : ''; // &boss=monk,queen: these take the usual boss's place on their floors, 9, 12 and 15 (monk, queen, wyrm) (src/foes.ts)
 export const askedRelics = practising ? (params.get('relics') ?? '') : ''; // &relics=ram,magnet: hold these (src/relics.ts)
+export const askedClass = practising ? (params.get('class') ?? null) : null; // &class=gravecaller: play that class (src/calling.ts); &class: pick one before the floor starts; &class=none: no class
 export const askedPerks = practising ? (params.get('perks') ?? '') : ''; // &perks=breather:2,map:2: own these upgrades too, each bought that many times (the keys in src/upgrades.ts)
 export const askedBoons = practising && params.has('boons'); // &boons: every spell at the highest rank, and boons to pick
 

@@ -41,13 +41,14 @@ export const relicFloors = ({ perks }: Pick<Where, 'perks'>) => ((perks.relic ??
 
 type Where = { level: number; deep: boolean; perks: Perks };
 type Fork = { fork?: { doors?: unknown[] } }; // src/fork.ts
+type Class = { calling?: { owed: boolean } }; // src/calling.ts
 /** Picks a run has had by the time it's on this floor. A `deep` one has a single pick, with its draft. */
 export const relicsBy = ({ level, deep, perks }: Where) => (deep ? 1 : relicFloors({ perks }).filter((f) => f <= level).length);
 /** Picks still waiting. Whoever skips a floor, by a ladder or a shortcut, still gets its pick. */
 export const relicsOwed = (run: Where & RelicState) => Math.max(0, relicsBy(run) - (run.relicTurns ?? 0));
 
 /** The screen to go to for this run's floor. Always ask this rather than starting MazeScene for a new floor or a saved run. */
-export const floorScene = (run: Where & RelicState & Fork) => (run.fork?.doors ? 'ForkScene' : relicsOwed(run) ? 'RelicScene' : 'MazeScene');
+export const floorScene = (run: Where & RelicState & Fork & Class) => (run.fork?.doors ? 'ForkScene' : run.calling?.owed ? 'ClassScene' : relicsOwed(run) ? 'RelicScene' : 'MazeScene');
 
 /** Three you don't have, or four with Relic hunter. */
 export const dealRelics = (held: Relic[], perks: Perks): Relic[] =>

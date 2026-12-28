@@ -16,7 +16,7 @@ export type Chest = { floor: number; prize: string; curse: string }; // prize: "
 /** A game against the Outcast. No `won`: the app was closed in the middle of it, which loses the bet too. */
 export type Bet = { floor: number; game: GameKey; won?: boolean };
 /** Relics or runes you could pick from, and the one you took, if any. */
-export type Offered = { floor: number; kind: 'relic' | 'rune'; of: string[]; took?: string };
+export type Offered = { floor: number; kind: 'relic' | 'rune' | 'class'; of: string[]; took?: string };
 /** `first`: your first win over a boss, which ends the run there (src/firstWins.ts). */
 export type End = { how: 'won' } | { how: 'first'; boss: BossKey } | { how: 'left' } | { how: 'died'; by: Cause | BossKey };
 

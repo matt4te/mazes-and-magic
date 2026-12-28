@@ -1,5 +1,6 @@
 // Boss fight rules: plain data and functions, no drawing (BattleScene does that).
 // You act, then the boss makes the move it showed. `takeTurn` changes the battle and returns what happened, in order.
+import { at, Calling, DUEL_EDGE, EDGES, PATH_CUT, RAGE_HIT, SERVANT_BITE, Trained } from './calling';
 import { Spirit, spiritInfo, TRIP, TRIP_BITES } from './spirit';
 import { bossTimes, Mode } from './difficulty';
 import { Casts, countCast, echoNext, RuneKey, runeOn, Runes } from './runes';
@@ -604,8 +605,21 @@ export const POTION_HIT = 0.4;
 export const POTION_TURNS = 5;
 const potionBonus = (b: Battle, turns = 1) => (b.potion >= turns ? POTION_HIT : 0);
 /** How much harder a spell cast now hits. Banish lands a turn later, by when the potion may have worn off. */
-export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1), b.brawn ? BRAWN_SPELLS : 1);
-const swingBonus = (b: Battle) => forBrawn(potionBonus(b), b.iced.staff ? ICED_SWING : 1);
+export const hitBonus = (b: Battle, spell?: Spell) => forBrawn(spellBonus(b.weapon, b.sharp) + potionBonus(b, spell === 'banish' ? 2 : 1) + raging(b) + keen(b), b.brawn ? BRAWN_SPELLS : 1);
+const swingBonus = (b: Battle) => forBrawn(potionBonus(b) + raging(b), b.iced.staff ? ICED_SWING : 1);
+
+// ---- Your class (src/calling.ts) ----
+
+const trained = (b: Battle, key: Calling, by: [number, number, number]) => (b.calling?.key === key ? at(by, b.calling.rank) : 0);
+/** Berserker: how much harder you hit now, by the health you've lost. */
+export const raging = (b: Battle) => (trained(b, 'rage', RAGE_HIT) / 100) * (1 - b.hp / b.maxHp);
+/** Duelist: how much harder your spells hit, by the weapon hits you've landed in this fight. */
+export const keen = (b: Battle) => (trained(b, 'duel', DUEL_EDGE) / 100) * (b.edge ?? 0);
+/** Gravecaller: what the servant does each turn, before anything that makes your weapon hit harder. */
+const servantBite = (b: Battle, playerLevel: number) => Math.round(staffDamage(playerLevel, b.weapon) * trained(b, 'grave', SERVANT_BITE));
+/** Pathfinder: the share of the boss's health you've already taken off as the fight begins. */
+export const scouted = (b: Battle) => Math.min(b.calling?.ends ?? 0, trained(b, 'path', PATH_CUT)) / 100;
+
 /** What your weapon does to the boss now, before any strong hit. */
 export const weaponHit = (b: Battle, playerLevel: number) => sharpen(staffDamage(playerLevel, b.weapon, b.brawn), swingBonus(b));
 const HITTERS: Spell[] = ['blast', 'freeze', 'reveal', 'blink', 'banish', 'lightning', 'ember', 'drain', 'thorns', 'gust', 'tame', 'quake', 'flare']; // whose power is damage
@@ -807,6 +821,8 @@ export type Battle = {
   swift: boolean; // and slow spells recover a turn sooner, all fight
   weapon: number; // which of WEAPONS you hold
   sharp: number; // % your spells hit harder, from a boon
+  calling?: Trained; // your class (src/calling.ts). Not in the colosseum
+  edge?: number; // Duelist: weapon hits so far that make your spells stronger
   brawn?: boolean; // you play Petra
   shell?: boolean; // you play Gibbz, and his shell will still take the next hit that gets through
   potion: number; // turns left of the trader's battle potion, counting this one
@@ -854,6 +870,7 @@ export type BattleEvent =
   | { type: 'hitYou'; n: number; absorbed: number; decoyed: number; shelled: number } // absorbed: by a ward; decoyed: by your decoy; shelled: by Gibbz's shell
   | { type: 'petGone' } // a blow got through to you, and your pet ran off
   | { type: 'petStays' } // it did, but it takes more than that
+  | { type: 'servant' } // the Gravecaller's strikes: its hit comes next
   | { type: 'tripped' } // the Fox: the boss's next blow is weaker
   | { type: 'locked'; spell: Spell }
   | { type: 'bitten'; n: number } // venom got in: you now lose n a turn
@@ -894,13 +911,14 @@ export const battleHp = (hearts: number, playerLevel: number) => 60 + 10 * heart
 const WIND_HP = 0.25; // of your full health
 
 // `perks`: what your permanent upgrades and boons bring to the fight.
-export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; spirit?: Spirit | null; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean; foes?: Foes } = {}): Battle {
+export function startBattle(floor: number, hearts: number, playerLevel: number, perks: { hp?: number; wind?: boolean; quick?: boolean; weapon?: number; sharp?: number; potion?: boolean; runes?: Runes; spirit?: Spirit | null; mode?: Mode; match?: number; brawn?: boolean; shell?: boolean; calling?: Trained; foes?: Foes } = {}): Battle {
   const boss = foeOf({ level: floor, foes: perks.foes }) ?? 'goblinKing';
   const faces = facesOf(perks.foes);
   const hp = battleHp(hearts, playerLevel) + (perks.hp ?? 0);
   const none = () => ({ turns: 0, power: 0 });
   const b: Battle = { mode: perks.mode ?? 'gaming', match: perks.match ?? 1, boss, floor, bossHp: 0, move: BOSSES[boss].first, hp, maxHp: hp, cooldowns: {}, ward: 0, decoy: 0, struck: 0, dodge: 0, charging: 0, boost: 0, chilled: 0, burn: none(), thorns: none(), hex: none(), exposed: 0, braced: 0, glass: 0, cursed: none(), cracked: 0, faded: 0, lock: { spell: null, turns: 0 }, venom: none(), risen: false, wind: perks.wind ?? false, quick: perks.quick ?? false, swift: perks.quick ?? false, weapon: perks.weapon ?? 0, sharp: perks.sharp ?? 0, brawn: perks.brawn ?? false, shell: perks.shell ?? false, potion: perks.potion ? POTION_TURNS : 0, runes: { ...perks.runes }, spirit: perks.spirit ?? null, casts: {}, swings: 0, form: null, forms: shuffledForms(faces), faces, candles: 0, recent: [], iced: {}, worn: 0, clock: BOSSES[boss].clocked ? [...FRESH_CLOCK] : [], waking: 0, awake: 0, naps: 0, full: hp, deal: null, deals: 0, sealed: [], wroth: false };
-  b.bossHp = bossMaxHp(b);
+  b.calling = perks.calling;
+  b.bossHp = Math.round(bossMaxHp(b) * (1 - scouted(b)));
   return b;
 }
 
@@ -908,6 +926,7 @@ export function startBattle(floor: number, hearts: number, playerLevel: number, 
 export function startArena(foes: ArenaKey[], tough: number, might: number, hearts: number, playerLevel: number, perks: Parameters<typeof startBattle>[3]): Battle {
   const b = startBattle(0, hearts, playerLevel, perks);
   b.shell = false; // only for bosses
+  b.calling = undefined; // the same
   b.arena = { left: foes.slice(1), size: foes.length, tough, might };
   b.boss = foes[0];
   b.move = BOSSES[b.boss].first;
@@ -1089,6 +1108,7 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
     b.swings = (b.swings + 1) % COMBO;
     const strong = b.weapon >= 2 && b.swings === 0;
     const n = hitBoss(staffDamage(playerLevel, b.weapon, b.brawn) * (strong ? comboTimes(b.weapon) : 1), 'staff', true, strong);
+    if (b.calling?.key === 'duel') b.edge = Math.min(EDGES, (b.edge ?? 0) + 1);
     if (strong && b.weapon >= 3) for (const key of Object.keys(b.cooldowns) as Spell[]) b.cooldowns[key] = Math.max(0, b.cooldowns[key]! - 1);
     if (b.weapon >= 5 && b.hp < b.maxHp) healBy(Math.ceil(n * SCYTHE_HEAL));
   };
@@ -1323,6 +1343,11 @@ export function takeTurn(b: Battle, action: Action, held: Known[], playerLevel: 
   }
   // It bites after you've struck, unless he's under the lava, where it waits for him.
   if (pet > 0 && b.bossHp > 0 && b.form?.hp !== 0 && !under) bite(pet);
+  const servant = servantBite(b, playerLevel);
+  if (servant > 0 && b.bossHp > 0 && b.form?.hp !== 0 && !under) {
+    events.push({ type: 'servant' });
+    hitBoss(servant, 'staff');
+  }
   if (over()) return events;
   if (rouse()) down = true;
 

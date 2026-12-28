@@ -884,7 +884,11 @@ Strange floors
 - [x] "Chains rattle" was never taken in 8 offers, though he opens the cursed chests he finds. It now says "A chest whispers your name"
 
 Early floors
-- [ ] More rewarding early floors, with a decision that defines the run. A class picked on floor 1, one of three dealt from about eight, which grows with bosses. The hero is who you are, the class is how you play. It's picked in the dungeon, not on the title screen. Scope with Matt
+- [ ] More rewarding early floors, with a decision that defines the run: a class, picked as the run begins. The hero is who you are, the class is how you play, and the hero's own perk stays. Scoped with Matt on 2026-12-28
+  - One of three, dealt from eight. One of them is new to you while there are any. It grows after the bosses on floors 3 and 9: first stronger, then something new
+  - Not on a player's very first run, and not in deep runs
+  - [x] The pick, and the first four, shipped on 2026-12-28: Gravecaller (kills rise and serve you), Pathfinder (dead ends pay), Berserker (kills charge spells when you're low on hearts) and Duelist (glide kills in a row charge spells)
+  - [ ] The other four, once Matt has played those: Channeler (every 3rd spell works as if rank 5), Goldblood (gold you hold makes torches and wards last), Shade (stand still and monsters can't see you) and Warden (a shield on every floor that stuns as it breaks)
 
 Shortcuts
 - [ ] Matt never uses them. The one to floor 7 costs 5 shards and gives up 18 more (27 with the hero bonus) to save about 4 minutes. Retire them once the mazes are smaller. Saves and backup codes keep what's there

@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { battleText, BRAWN_SPELLS, forBrawn, LAST_FLOOR, spellBonus } from './battle';
 import { curseInfo, floorsLeft } from './chest';
+import { callingInfo, callingRank } from './calling';
 import { RELICS } from './relics';
 import { BOONS, boonSharp, holdsUpTo } from './boons';
 import { fusedMaze, fusionOf, gainText, lookOf } from './fusion';
@@ -144,10 +145,13 @@ function runRows(run: Run, wind: boolean): Row[] {
   if (later.length) later[0].header = 'From your next run';
   const relics = RELICS.filter((r) => run.relics.includes(r.key)).map((r): Row => ({ icons: [r.icon], trim: r.color, name: r.name, color: r.text, lines: [{ msg: r.about, color: NOTE }] }));
   if (relics.length) relics[0].header = 'Relics';
+  const job = run.calling.key && callingInfo(run.calling.key);
+  const rank = callingRank(run.level) - 1;
+  const classed: Row[] = job ? [{ icons: [job.icon], trim: job.color, name: job.name, color: job.text, right: `Class, ${rank + 1} of 3`, lines: [{ msg: job.maze[rank], color: MAZE }, { msg: `Boss fights: ${job.boss[rank]}`, color: NOTE }] }] : [];
   const { curse } = run;
   const info = curse && curse.left > 0 && curseInfo(curse.key);
   const cursed: Row[] = info ? [{ header: 'Curse', icons: [info.icon], trim: info.color, name: info.name, color: info.text, right: floorsLeft(curse.left), lines: [{ msg: info.bad, color: NOTE }, { msg: info.good, color: GOLD_TEXT }] }] : [];
-  return [progress, hero, ...cursed, ...relics, ...boons, ...active, ...later];
+  return [progress, hero, ...classed, ...cursed, ...relics, ...boons, ...active, ...later];
 }
 
 type Options = {

@@ -3,6 +3,7 @@ import { AftermathScene } from './scenes/AftermathScene';
 import { ArenaScene } from './scenes/ArenaScene';
 import { BattleScene } from './scenes/BattleScene';
 import { BoardScene } from './scenes/BoardScene';
+import { ClassScene } from './scenes/ClassScene';
 import { ClimbScene } from './scenes/ClimbScene';
 import { CoverScene } from './scenes/CoverScene';
 import { DescentScene } from './scenes/DescentScene';
@@ -64,12 +65,12 @@ const game = new Phaser.Game({
     height: 1280,
   },
   // The first scene starts by itself; a practice link goes straight to its floor instead.
-  scene: practising ? [] : [TitleScene, OpeningScene, RelicScene, MazeScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, DraggedScene, ArenaScene, BoardScene, VictoryScene, UnlockScene, DraftScene, InterludeScene, ClimbScene, SunriseScene, HomeScene, CoverScene],
+  scene: practising ? [] : [TitleScene, OpeningScene, ClassScene, RelicScene, MazeScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, DraggedScene, ArenaScene, BoardScene, VictoryScene, UnlockScene, DraftScene, InterludeScene, ClimbScene, SunriseScene, HomeScene, CoverScene],
 });
 if (practising) {
   showPracticeLabel();
   game.events.once(Phaser.Core.Events.READY, () => {
-    for (const [key, scene] of Object.entries({ MazeScene, RelicScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, DraggedScene, ArenaScene, VictoryScene, CoverScene })) game.scene.add(key, scene);
+    for (const [key, scene] of Object.entries({ MazeScene, ClassScene, RelicScene, DescentScene, ForkScene, OutcastScene, TinkerScene, TwinsScene, HoardScene, JoinScene, BattleScene, AftermathScene, DraggedScene, ArenaScene, VictoryScene, CoverScene })) game.scene.add(key, scene);
     const run = practiceRun();
     const play = () => game.scene.start(floorScene(run), run);
     if (TELLING) game.scene.start('JoinScene', { who: TELLING, from: { x: STAND.x, y: 420, scale: 4 }, onDone: play } satisfies Joining);

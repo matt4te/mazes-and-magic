@@ -33,3 +33,4 @@
 - Spell icons are sprites named by `iconKey()`; a new spell needs one, for the bar, cards, battle buttons and help.
 - HUD objects need `DEPTH_HUD`: the fog's dark edge reaches past the maze and covers anything lower.
 - Buttons use `makeButton()` and fire on pointerup, so the finger that taps "Quit to title" doesn't also tap the title screen.
+- Picking a class: `ClassScene`, after the opening story and before floor 1. The figures are `class-*` in `src/sprites.ts`. When it grows, the floor's arrival notes say so (floors 4 and 10).

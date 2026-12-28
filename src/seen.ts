@@ -3,6 +3,7 @@
 // Seeing something on offer counts, since you've read what it does by then. Only what's in the lists below is ever kept, and nothing
 // of Phase 10 is in them.
 import { BOSSES, BossKey } from './battle';
+import { Calling, CALLINGS } from './calling';
 import { hasMet, MeetKey, meetingInfo, record } from './bestiary';
 import { Curse, CURSES } from './chest';
 import type { DeedHero } from './deeds';
@@ -29,6 +30,7 @@ export type SeenKey =
   | `spell:${Spell}`
   | `spirit:${Spirit}`
   | `relic:${Relic}`
+  | `class:${Calling}`
   | `rune:${RuneKey}`
   | `deep:${RuneKey}` // a deep rune
   | `curse:${Curse}`
@@ -49,6 +51,7 @@ const real = () =>
     ...ofKind('spell', SPELLS.map((s) => s.key)),
     ...ofKind('spirit', SPIRITS.map((s) => s.key)),
     ...ofKind('relic', RELICS.map((r) => r.key)),
+    ...ofKind('class', CALLINGS.map((c) => c.key)),
     ...ofKind('rune', RUNES.map((r) => r.key)),
     ...ofKind('deep', RUNES.map((r) => r.key)),
     ...ofKind('curse', CURSES.map((c) => c.key)),

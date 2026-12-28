@@ -6,12 +6,13 @@ import { ASKED_JOIN, deedInfo } from './deeds';
 import { splitStairs } from './fork';
 import { fuse, FUSIONS, TINKER_LAST, TINKER_RANK } from './fusion';
 import { applyCard, newRun, nextCards, Run, seatGuests, SPECIALS_FROM } from './run';
+import { Calling, CALLINGS, newCalling } from './calling';
 import { dealRelics, relicFloors, RELICS, relicsBy, takeRelic } from './relics';
 import { carve, isDeep, RUNES, runeTargets } from './runes';
 import { guestsIn } from './seed';
 import { isSpirit } from './spirit';
 import { Known, MAX_RANK, NO_CHARGES, pairsWith, slotsBy, SPELLS, START_SPELLS, TRIO_RANK } from './spells';
-import { askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFirst, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedHome, askedFriend, askedHero, askedJoin, askedMode, askedOutcast, askedPerks, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedSpirit, askedStrange, askedTell, askedTinker, askedVault, practising, store } from './store';
+import { askedClass, askedArena, askedBoons, askedBoss, askedCards, askedChampion, askedChest, askedFirst, askedFloor, askedFork, askedFuse, askedGoblin, askedHoard, askedHome, askedFriend, askedHero, askedJoin, askedMode, askedOutcast, askedPerks, askedRelics, askedRunes, askedSeed, askedSmith, askedSpells, askedSpirit, askedStrange, askedTell, askedTinker, askedVault, practising, store } from './store';
 import { cleanPerks, OWNED_KEY, ownedPerks } from './upgrades';
 
 const CARDS_PER_FLOOR = 2 / 3; // level-ups to start with, about what the shortcuts give
@@ -90,6 +91,10 @@ export function practiceRun(at = floor): Run {
     run.spells = loadout;
     run.charges = { ...NO_CHARGES };
   }
+  // The class the link asks for, or a random one if you'd have picked it floors ago.
+  const wanted = askedClass?.toLowerCase();
+  const job = CALLINGS.find((c) => c.name.toLowerCase() === wanted)?.key ?? (wanted === undefined && level > 1 ? (Phaser.Utils.Array.GetRandom(CALLINGS).key as Calling) : null);
+  run.calling = { ...newCalling(!job && wanted !== 'none'), key: job };
   // The relics the link asks for, or those you'd have by now, at random. On a floor where you pick one, that pick is yours.
   if (isSpirit(askedSpirit)) run.spirit = askedSpirit;
   const relics = RELICS.map((r) => r.key).filter((key) => askedRelics.toLowerCase().split(',').includes(key));
@@ -124,7 +129,7 @@ export function practiceRun(at = floor): Run {
 export function practiceAt(level: number) {
   if (!practising) return;
   floor = level;
-  history.replaceState(null, '', `?floor=${level}${askedPerks ? `&perks=${encodeURIComponent(askedPerks)}` : ''}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedTell && level === askedFloor ? `&tell=${encodeURIComponent(askedTell)}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedSpirit ? `&spirit=${encodeURIComponent(askedSpirit)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedJoin === null ? '' : `&join=${encodeURIComponent(askedJoin)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedFirst ? '&first' : ''}${askedHome ? '&home' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
+  history.replaceState(null, '', `?floor=${level}${askedClass !== null ? `&class=${encodeURIComponent(askedClass)}` : ''}${askedPerks ? `&perks=${encodeURIComponent(askedPerks)}` : ''}${askedSeed && level === askedFloor ? `&seed=${askedSeed}` : ''}${askedTell && level === askedFloor ? `&tell=${encodeURIComponent(askedTell)}` : ''}${askedSpells ? `&spells=${encodeURIComponent(askedSpells)}` : ''}${askedSpirit ? `&spirit=${encodeURIComponent(askedSpirit)}` : ''}${askedHoard ? '&hoard' : askedGoblin ? '&goblin' : ''}${askedBoons ? '&boons' : ''}${askedSmith ? '&runesmith' : ''}${askedRunes === null ? '' : askedRunes ? `&runes=${encodeURIComponent(askedRunes)}` : '&runes'}${askedVault ? '&vault' : ''}${askedArena ? '&arena' : ''}${askedOutcast === null ? '' : askedOutcast ? `&outcast=${encodeURIComponent(askedOutcast)}` : '&outcast'}${askedFriend ? `&${askedFriend}` : ''}${askedHero === null ? '' : `&hero=${encodeURIComponent(askedHero)}`}${askedJoin === null ? '' : `&join=${encodeURIComponent(askedJoin)}`}${askedRelics ? `&relics=${encodeURIComponent(askedRelics)}` : ''}${askedBoss ? `&boss=${encodeURIComponent(askedBoss)}` : ''}${askedCards ? '&cards' : ''}${askedFirst ? '&first' : ''}${askedHome ? '&home' : ''}${askedMode === null ? '' : `&level=${encodeURIComponent(askedMode)}`}${askedChampion === null ? '' : askedChampion ? `&champion=${encodeURIComponent(askedChampion)}` : '&champion'}${askedChest === null ? '' : askedChest ? `&chest=${encodeURIComponent(askedChest)}` : '&chest'}${askedStrange === null ? '' : askedStrange ? `&strange=${encodeURIComponent(askedStrange)}` : '&strange'}${askedFork === null ? '' : askedFork ? `&fork=${encodeURIComponent(askedFork)}` : '&fork'}${askedFuse === null ? '' : askedFuse ? `&fuse=${encodeURIComponent(askedFuse)}` : '&fuse'}${askedTinker === null ? '' : askedTinker ? `&tinker=${encodeURIComponent(askedTinker)}` : '&tinker'}`);
 }
 
 /** To the title screen. From practice that means reloading without the link, which brings your real progress back. */

@@ -5,6 +5,7 @@ import { allMaxed, BOON_CHARGES, BOON_GOLD, boonHp, BoonKey, Boons, boonSharp, b
 import { countRun } from './bestiary';
 import { BONUS, bonusAfter, bonusHero } from './bonus';
 import { chestFor, ChestSpot, cleanChest, cleanCurse, Cursed, isCursed } from './chest';
+import { CallingState, cleanCalling, newCalling, noCalling, trainedFor } from './calling';
 import { championFor, ChampionSpot, rollChampion } from './champion';
 import { askedFoes, cleanFoes } from './foes';
 import { forkFor, ForkSpot } from './fork';
@@ -17,7 +18,7 @@ import { GameKey, isGame, pickGame } from './games';
 import { rememberedSpells } from './remembered'; // which imports this too: only use it inside functions
 import { addedRank, arrivalRank, Card, SpellCard, Charges, Known, levelFromXp, MAX_RANK, slotsBy, NO_CHARGES, rollCards, rollSlotCards, Spell, SPELLS, START_SPELLS, totalXp, XP_BOSS, xpNeeded } from './spells';
 import { cleanRelics, dealRelics, Relic, RelicState, takeRelic } from './relics';
-import { dropDeepRuns, entryOf, logRun } from './history';
+import { dropDeepRuns, entryOf, loggedRuns, logRun } from './history';
 import { matching } from './power';
 import { cleanSeed, guestsIn, noSeed, SeedSpot } from './seed';
 import { Casts, cleanRunes, loseRune, runeCount, Runes, smithFor, SmithSpot } from './runes';
@@ -83,6 +84,7 @@ export type Carry = {
   friend: FriendSpot; // the floor a lost hero waits on (src/friend.ts)
   heroesMet: Found[]; // the new heroes you came across this run, whether or not they joined: one at most (roomFor() in src/heroes.ts)
   deeds: DeedSpot; // what this floor has added to the lifetime counts (src/deeds.ts)
+  calling: CallingState; // your class (src/calling.ts)
   hero: Hero; // who plays it, from start to end: each has a perk (src/heroes.ts)
   dodged: number; // the zone, counted from 1, in which the Broom Rider last used her dodge. 0: not yet
   halvedOn: number; // the floor Nib last got his half price on. 0: not yet
@@ -261,6 +263,9 @@ export function takeShortcut(lucky = bonusHero()): Run | null {
   return run;
 }
 
+// A player's very first run has no class, since there's enough to learn. Shards are for a backup code on a new phone, which has no log.
+const knowsRuns = () => practising || loggedRuns().length > 0 || bankedShards() > 0;
+
 /** A run with everything you own, from floor 1 or past a shortcut. `lucky` is whose runs pay the shard bonus. */
 export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()): Run {
   const perks = ownedPerks();
@@ -322,6 +327,7 @@ export function newRun(from?: Shortcut, mode = chosenMode(), lucky = bonusHero()
     friend,
     heroesMet: [],
     deeds: deedsOn(from?.floor ?? 1),
+    calling: newCalling(knowsRuns()),
     hero,
     dodged: 0,
     halvedOn: 0,
@@ -420,7 +426,7 @@ export function newDeepRun(spells: Known[]): Run {
   const charges = { ...NO_CHARGES };
   for (const { key } of spells) charges[key] = Math.max(DEEP_CHARGES, startCharges(run.perks));
   trimCharges({ spells, charges, well: null, hero: run.hero });
-  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), fork: forkFor(DEEP_FIRST, undefined, true), bonus: 0, deep: true };
+  return { ...run, ...levelFromXp(deepXp()), picks: Math.max(0, draftLevels() - MOST_RANKS), spells, charges, calling: noCalling(), outcast: noOutcast(), treasure: noTreasure(DEEP_FIRST), friend: friendFor(DEEP_FIRST, undefined, true), fork: forkFor(DEEP_FIRST, undefined, true), bonus: 0, deep: true };
 }
 
 /** Puts a run on the exact floor this number makes: everyone it had is there, and nobody else. Its difficulty is up to newRun(). */
@@ -446,7 +452,7 @@ export function seatGuests(run: Run, n: number) {
 
 /** The fight at the end of this floor. */
 /** What you bring to any fight, a boss's or the colosseum's. */
-export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, spirit: run.spirit, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz' });
+export const fightPerks = (run: Run) => ({ hp: bonusHp(run.perks) + boonHp(run.boons), sharp: boonSharp(run.boons), wind: run.wind, quick: !!run.perks.quick, weapon: run.perks.weapon, potion: run.potion, runes: run.runes, spirit: run.spirit, mode: run.mode, brawn: run.hero === 'petra', shell: run.hero === 'gibbz', calling: trainedFor(run.calling, run.level, Math.ceil(run.level / ZONE_FLOORS)) });
 export function battleFor(run: Run) {
   const { perks, spells, mode } = run;
   const build = { spells, runes: runeCount(run.runes), level: run.playerLevel, hearts: maxHearts(perks, mode, run.relics), hp: bonusHp(perks) + boonHp(run.boons), sharp: boonSharp(run.boons), weapon: perks.weapon ?? 0, quick: !!perks.quick };
@@ -645,6 +651,7 @@ export function loadRun(deep = false): Run | null {
       friend,
       heroesMet: (r.heroesMet ?? []).filter(isFound),
       deeds: deedsOn(level, r.deeds),
+      calling: cleanCalling(r.calling),
       hero: playable(r.hero!),
       dodged: r.dodged,
       halvedOn: r.halvedOn ?? 0,
