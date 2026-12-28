@@ -873,7 +873,8 @@ Heroes
 
 Between runs
 - [ ] A short animated scene that explains why you leave the dungeon after a boss, such as resting and studying, and a different one for a death
-- [ ] You can't play the same hero two runs in a row: the last one is resting. Only after a normal run that cleared a floor, shown on their portrait, and the shard bonus never goes to whoever is resting. Build it after the moon heroine moves, or the first runs have no choice of hero
+- [x] You can't play the same hero two runs in a row: the last one is resting. Only after a normal run that cleared a floor, shown on their portrait, and the shard bonus never goes to whoever is resting. Build it after the moon heroine moves, or the first runs have no choice of hero
+  - Only from three heroes on. Whoever has the shard bonus stands in the archway instead
 
 Strange floors
 - [ ] More of them. Matt took "A strange light" all 15 times a fork offered it, and met Lantern night in 9 of the 10 runs that got to floor 4. Floors 4 to 6 only have two kinds. Five new ones, at least three of them for floors 4 to 9. Scope with Matt

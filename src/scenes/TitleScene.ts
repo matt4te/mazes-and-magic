@@ -12,6 +12,7 @@ import { modeInfo } from '../difficulty';
 import { openSettings } from '../settings';
 import { floorScene } from '../relics';
 import { bestFloor, chosenMode, endRun, heldShortcut, loadRun, Run, shardsEarned, winsOn } from '../run';
+import { mustPick, restingHero, standIn, willRest } from '../resting';
 import { chooseDeep, chooseStart } from '../startRun';
 import { hallState, healed, heroLook, met, starlit, titleMusic, unlocked, unlockWaiting, wearStarlight } from '../unlock';
 import { bankedShards, canBuyAny } from '../upgrades';
@@ -75,6 +76,8 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300, 7, 5, 13);
 
     const run = loadRun();
+    // A saved run keeps whoever is picked: they may be the one to go on with it.
+    if (!run && mustPick()) localStorage.setItem(HERO_KEY, standIn(this.lucky));
     this.buildHall(run ? themeOf(run.level) : CRYPT);
     this.buildSparkles();
 
@@ -104,17 +107,28 @@ export class TitleScene extends Phaser.Scene {
       .setDepth(DEPTH_UI)
       .setStroke('#0b0813', 7);
     if (this.lucky) this.markBonus(this.lucky);
+    const tired = restingHero();
+    if (tired) {
+      noteSeen('thing:rest');
+      this.row.rest(tired);
+    }
     this.select(savedHero());
 
     const boss = run?.atBoss && foeOf(run) ? bossName(foeOf(run)!) : null;
     const prompt = this.add.text(360, 1073, '', { fontFamily: run ? READ_FONT : PIXEL_FONT, letterSpacing: run ? 0 : 1, fontSize: run ? '36px' : '40px', color: '#7bdff2' }).setOrigin(0.5).setDepth(DEPTH_UI).setStroke('#0b0813', outline);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 800, yoyo: true, repeat: -1 });
     // A saved run keeps its own level, so say so when you've picked another since.
+    const isResting = () => `${heroInfo(savedHero()).name} is resting. Pick someone else`;
     const showPrompt = () => {
       const other = run && run.mode !== chosenMode() ? `  ·  ${modeInfo(run.mode).name}` : '';
       // It keeps its hero too, since each has a perk.
       const who = !run || run.hero === savedHero() ? '' : `  ·  ${heroInfo(run.hero).name}`;
-      prompt.setText(`${boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start'}${other}${who}`).setScale(1);
+      const tap = boss ? `Tap to face the ${boss}` : run ? `Tap to continue: floor ${run.level}` : 'Tap to start';
+      write(!run && mustPick() ? isResting() : `${tap}${other}${who}`);
+    };
+    const write = (msg: string) => {
+      const pixels = !run && !mustPick(); // sentences are hard to read in it
+      prompt.setFontFamily(pixels ? PIXEL_FONT : READ_FONT).setText(msg).setScale(1);
       prompt.setScale(Math.min(1, 690 / prompt.width));
     };
     showPrompt();
@@ -133,10 +147,28 @@ export class TitleScene extends Phaser.Scene {
       this.tweens.add({ targets: this.hero, scale: HERO_SCALE * 0.6, x: into.x, y: into.y, duration: 340, ease: 'Sine.easeIn' });
       irisOut(this, into.x, into.y + 10, 380, DEPTH_IRIS, () => this.scene.start(scene, from));
     };
+    // They won't go: says so for a moment, where a saved run has its own words.
+    let telling: Phaser.Time.TimerEvent | undefined;
+    const refuse = () => {
+      play('deny');
+      write(isResting());
+      telling?.remove();
+      telling = this.time.delayedCall(2500, showPrompt);
+    };
     // A new run. With a shortcut in hand it asks where to begin. Any saved run ends only once that's settled.
     let choosing = false;
     const fresh = () => {
       if (started || choosing) return;
+      if (run && run.hero === savedHero() && willRest(run)) {
+        // Whoever played the saved run is tired once it's over: it ends and pays, and you pick someone else for the next.
+        started = true;
+        play('shards');
+        endRun(run, { how: 'left' });
+        this.scene.restart();
+        return;
+      }
+      // Someone who rests is up again once a saved run of someone else's is over, if that tires them instead.
+      if (mustPick() && !(run && willRest(run))) return refuse();
       choosing = true;
       chooseStart(this, {
         depth: DEPTH_HELP,

@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { welcome } from './friend';
 import { Found, Hero, heroPages, nearSound, newcomers, PAGE } from './heroes';
 import { play } from './sound';
-import { DULL, Frame, frame, GOLD, PANEL, STONE } from './ui';
+import { DULL, Frame, frame, GOLD, PANEL, PIXEL_FONT, STONE } from './ui';
 import { heroLook, starlit } from './unlock';
 
 const W = 720;
@@ -38,6 +38,7 @@ export class HeroRow {
   private marker?: { page: number; img: Phaser.GameObjects.Image }; // on a dot
   private drag?: { pointer: Phaser.Input.Pointer; from: number; far: number };
   private chosen: Hero;
+  private tired?: Hero;
 
   /** `star`: the chosen hero has a second look, and a star that says so. */
   constructor(private scene: Phaser.Scene, { chosen, star, depth }: { chosen: Hero; star: boolean; depth: number }) {
@@ -81,13 +82,28 @@ export class HeroRow {
     this.markDots();
   }
 
+  /** Dims whoever rests, chosen or not, and has them snore. */
+  rest(h: Hero) {
+    const { badge } = this.portraits.get(h) ?? {};
+    if (!badge) return;
+    this.tired = h;
+    for (let i = 0; i < 3; i++) {
+      const z = this.scene.add.text(0, 0, 'z', { fontFamily: PIXEL_FONT, fontSize: '34px', color: '#cfdcff' }).setOrigin(0.5).setStroke('#0b0813', 7).setAlpha(0);
+      badge.add(z);
+      const drift = { t: 0 };
+      const move = () => z.setPosition(SIZE * 0.56 + drift.t * 26 + Math.sin(drift.t * 7) * 5, SIZE * 0.3 - drift.t * 62).setScale(0.55 + drift.t * 0.6).setAlpha(Math.min(1, drift.t * 5, (1 - drift.t) * 3));
+      this.scene.tweens.add({ targets: drift, t: 1, delay: i * 900, duration: 2700, repeat: -1, onUpdate: move });
+    }
+    this.choose(this.chosen);
+  }
+
   /** Lights up this hero's portrait, on whichever page it is. */
   choose(h: Hero) {
     this.chosen = h;
     for (const [key, { box, face }] of this.portraits) {
       const on = key === h;
       box.look({ trim: on ? GOLD : DULL, fill: on ? STONE : PANEL, heavy: on });
-      if (!this.arriving.has(key)) face.setAlpha(on ? 1 : 0.55);
+      if (!this.arriving.has(key)) face.setAlpha(key === this.tired ? (on ? 0.6 : 0.3) : on ? 1 : 0.55);
     }
     this.markStar();
     this.markDots();

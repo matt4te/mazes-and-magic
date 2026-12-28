@@ -8,6 +8,7 @@ import { practiceRun, quitToTitle } from './practice';
 import { floorScene } from './relics';
 import { practising } from './store';
 import { play } from './sound';
+import { mustPick } from './resting';
 import { chooseStart } from './startRun';
 import { VAULT_SHARDS } from './vault';
 import { bankedShards, canBuyAny } from './upgrades';
@@ -56,7 +57,8 @@ export function openRunEnd(scene: Phaser.Scene, { title, color, line, run, depth
   };
   const realButtons = () => [
     // Not after a deep run: a normal run may be waiting, and this would write over it.
-    ...(run.deep ? [] : button(820, 'New run', leave(() => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('OpeningScene', { run: next }) })))),
+    // Whoever has just played may have to rest, and then you pick someone else first.
+    ...(run.deep ? [] : mustPick() ? button(820, 'Pick a hero', leave(() => scene.scene.start('TitleScene'))) : button(820, 'New run', leave(() => chooseStart(scene, { depth: depth + 1, go: (next) => scene.scene.start('OpeningScene', { run: next }) })))),
     ...button(940, 'Upgrades', leave(() => scene.scene.start('BoardScene')), canBuyAny() ? GOLD : VIOLET, 195, 310), // gold: you can afford one
     ...button(940, 'Run details', details ? () => openDetails(scene, { entry: details, depth: depth + 5 }) : leave(() => {}), VIOLET, 525, 310),
     ...button(1060, 'Quit to title', leave(() => scene.scene.start('TitleScene'), true)),

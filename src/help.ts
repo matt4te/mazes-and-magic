@@ -418,6 +418,7 @@ export const HELP: HelpSection[] = [
           { icon: { sprite: 'coin' }, label: 'Gold', color: '#ffd166', text: 'At least 1 for each enemy defeated, and at least 2 for ogres, necromancers, wizards and your double. Risen monsters pay no gold or XP.' },
           { icon: { sprite: 'shard' }, label: 'Shards', color: '#9be8ff', text: 'When a run ends, it pays 1 shard for each floor you cleared, 6 for each boss you beat and 5 for each bet you won. Vaults can add more. Spend them on upgrades, which you keep for good. "Backup" in Settings gives you a code to keep them safe, and "Start over" there erases everything.' },
           { icon: { sprite: 'shard' }, id: 'thing:bonus', label: 'Shard bonus', color: '#9be8ff', text: `A shard on a portrait on the title screen marks a hero whose new run pays ${BONUS * 100}% more shards. It moves on to someone else when a run that cleared at least ${BONUS_FLOORS} floors ends, whoever played it. Heroes you haven\'t played lately get it more often.`, indent: true },
+          { icon: { sprite: 'hero' }, id: 'thing:rest', label: 'Resting', color: '#cbbbe8', text: 'After a run that clears a floor, your hero rests for the next one. Play someone else and they\'ll be back.', indent: true },
         ],
       },
       {
