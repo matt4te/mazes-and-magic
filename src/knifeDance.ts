@@ -12,8 +12,8 @@ import { heroLook } from './unlock';
 export const DANCES = [
   { gap: 800, fall: 1100, pairs: 0.25 },
   { gap: 680, fall: 980, pairs: 0.4 },
+  { gap: 630, fall: 915, pairs: 0.475 },
   { gap: 580, fall: 850, pairs: 0.55 },
-  { gap: 500, fall: 750, pairs: 0.7 },
 ];
 const DANCE_MS = 15000;
 const HURRY = 0.75;

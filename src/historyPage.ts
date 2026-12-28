@@ -1,10 +1,11 @@
 // Run history, opened from Settings: totals, then your runs, newest first. A tap on one opens its details, which the end screen opens too.
 import Phaser from 'phaser';
 import { BOONS } from './boons';
+import { GAMES } from './games';
 import { RELICS } from './relics';
 import { modeInfo } from './difficulty';
 import { fusionOf, lookOf } from './fusion';
-import { CAUSES, duration, Entry, heartsLost, highlight, killCount, killer, loggedRuns, logText, LOG_RUNS, totals } from './history';
+import { betEnd, CAUSES, duration, Entry, heartsLost, highlight, killCount, killer, loggedRuns, logText, LOG_RUNS, totals } from './history';
 import { pagePanel } from './pagePanel';
 import { GOLD_TEXT, Line, NOTE, openRows, Row } from './rows';
 import { runeInfo } from './runes';
@@ -80,6 +81,9 @@ function storyRows(e: Entry): Row[] {
       color: WHITE,
       lines: log.fights.map((f) => ({ msg: `${killer(f.boss).replace('The ', '')}: ${f.won ? `beaten in ${s(f.turns, 'turn')}, with ${f.hp} of ${f.of} health left` : f.hp ? `left after ${s(f.turns, 'turn')}` : `beat you in ${s(f.turns, 'turn')}`}`, color: f.won ? PLAIN : LOST })),
     });
+  }
+  if (log.bets?.length) {
+    rows.push({ icons: ['outcast'], name: 'Outcast\'s bets', color: WHITE, lines: log.bets.map((b) => ({ msg: `${GAMES[b.game]?.name ?? b.game}: ${betEnd(b)}, on floor ${b.floor}`, color: b.won ? PLAIN : LOST })) });
   }
   const kills = (Object.entries(log.kills) as [Kind, number][]).sort((a, b) => b[1] - a[1]);
   if (kills.length) rows.push({ name: `Monsters killed: ${killCount(e)}`, color: WHITE, lines: [{ msg: kills.map(([kind, n]) => `${CAUSES[kind].name} ${n}`).join(' · '), color: PLAIN }] });

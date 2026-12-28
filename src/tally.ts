@@ -2,6 +2,7 @@
 // unlike the rest of the save it's never rolled back, so a floor played twice counts twice.
 import type { BossKey } from './battle';
 import type { ForkTally } from './fork';
+import type { GameKey } from './games';
 import type { Spell } from './spells';
 
 export type Kind = 'goblin' | 'looter' | 'skeleton' | 'spider' | 'rat' | 'ghost' | 'ogre' | 'rogue' | 'necromancer' | 'double' | 'mage' | 'moth' | 'gargoyle' | 'hellhound' | 'treasure' | 'ratKing';
@@ -12,6 +13,8 @@ export type Hit = { by: Cause; floor: number; n: number };
 export type FloorTally = { floor: number; ms: number; swipes: number; hearts: number; twist?: string; seed?: number }; // hearts: as you arrived. seed: src/seed.ts
 export type Fight = { boss: BossKey; floor: number; turns: number; hp: number; of: number; won: boolean }; // hp: yours, after the last turn
 export type Chest = { floor: number; prize: string; curse: string }; // prize: "ram", "blast +2", or "ram and blast +2" for Latch, who takes both
+/** A game against the Outcast. No `won`: the app was closed in the middle of it, which loses the bet too. */
+export type Bet = { floor: number; game: GameKey; won?: boolean };
 /** Relics or runes you could pick from, and the one you took, if any. */
 export type Offered = { floor: number; kind: 'relic' | 'rune'; of: string[]; took?: string };
 /** `first`: your first win over a boss, which ends the run there (src/firstWins.ts). */
@@ -27,6 +30,7 @@ export type Tally = {
   floors: FloorTally[];
   fights: Fight[];
   chests: Chest[]; // cursed ones you took from
+  bets: Bet[]; // the Outcast's games you played
   deals: { floor: number; what: string }[]; // the goblin market's specials
   forks: ForkTally[]; // where the stairs split: the doors, and the one you took
   offers: Offered[]; // the relic picks, and the runes at the Runesmith's or in a vault
@@ -36,7 +40,7 @@ export type Tally = {
   end?: End; // set as the run ends
 };
 
-export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], deals: [], forks: [], offers: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
+export const newTally = (partial?: number): Tally => ({ ms: 0, swipes: 0, gold: 0, kills: {}, casts: {}, hits: [], floors: [], fights: [], chests: [], bets: [], deals: [], forks: [], offers: [], replays: 0, wind: 0, ...(partial ? { partial } : {}) });
 
 /** The tally in a save, or a partial one from this floor on if it has none. */
 export function cleanTally(raw: Partial<Tally> | undefined, floor: number): Tally {

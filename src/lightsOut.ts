@@ -13,8 +13,8 @@ import { heroLook } from './unlock';
 export const LEVELS = [
   { cols: 5, rows: 7, swipes: 6 },
   { cols: 6, rows: 7, swipes: 7 },
+  { cols: 6, rows: 8, swipes: 8 },
   { cols: 7, rows: 8, swipes: 9 },
-  { cols: 7, rows: 9, swipes: 10 },
 ];
 const STUDY_MS = 3000;
 const STEP_MS = 70; // per cell

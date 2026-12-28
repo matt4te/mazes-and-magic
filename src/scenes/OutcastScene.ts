@@ -14,6 +14,7 @@ export type BetData = {
   floor: number;
   hearts: number;
   onBet: () => void; // you took the bet: from here on, quitting counts as a loss
+  onResult: (won: boolean) => void; // the game is over: settle it, before the result shows
   onDone: (won: boolean | null) => void; // null: you walked away
 };
 
@@ -59,6 +60,7 @@ export class OutcastScene extends Phaser.Scene {
       const uncover = coverWhenAway(this, game.peek);
       game.play(this, this.bet.floor, outcastZone(this.bet.floor), (won) => {
         uncover();
+        this.bet.onResult(won);
         this.result(won);
       });
     }, GOLD);

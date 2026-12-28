@@ -56,7 +56,7 @@ import { openStall, Special as Offer } from '../stall';
 import { Bargain, openSack, Rare, RARES, RELIC_PRICE, MYSTERY_GOLD, MYSTERY_PRICE, SackPrize, stockOf, STOLEN_CURSE, Strange, strangeFor, strangeInfo, StrangeSpot } from '../strange';
 import { hoardOpens } from '../hoard';
 import { Crowd, KILL_XP, killGold, livesOn, paidOn, shareOut } from '../spawns';
-import { Cause, countCastIn, countHit, countOffer, FloorTally, Kind, newTally, startFloor } from '../tally';
+import { Bet, Cause, countCastIn, countHit, countOffer, FloorTally, Kind, newTally, startFloor } from '../tally';
 import { noTreasure, rollLoot, rollTreasure, TreasureSpot } from '../treasure';
 import { play, Sound, soundLabel, toggleSound } from '../sound';
 import { blend, DULL, frame, Frame, GOLD, headingFont, PANEL, PIXEL_FONT, READ_FONT, STONE, VIOLET } from '../ui';
@@ -8550,6 +8550,7 @@ export class MazeScene extends Phaser.Scene {
     if (this.paused || this.done) return;
     const before = this.saved.hearts;
     let undo = () => {};
+    const played: Bet = { floor: this.level, game: this.spot.game };
     const bet: BetData = {
       game: this.spot.game,
       floor: this.level,
@@ -8558,18 +8559,24 @@ export class MazeScene extends Phaser.Scene {
       onBet: () => {
         markPlayed(this.spot.game);
         this.spot.played = this.saved.outcast.played = true;
+        this.log.bets.push(played);
         undo = countHit(this.log, 'outcast', this.level, 1);
         this.saved.hearts = Math.max(1, before - 1);
         this.save();
       },
-      onDone: (won) => {
-        if (won === null) return;
+      onResult: (won) => {
+        played.won = won;
         if (won) {
           this.bets++;
           undo();
           this.saved.bets = this.bets;
           this.saved.hearts = before;
-          this.save();
+        }
+        this.save();
+      },
+      onDone: (won) => {
+        if (won === null) return;
+        if (won) {
           this.floatText(this.player.x, this.player.y, `+${SHARDS_BET} shards`, '#9be8ff');
         } else this.payBet();
         this.outcastLeaves();

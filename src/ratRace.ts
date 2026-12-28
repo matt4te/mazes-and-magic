@@ -15,8 +15,8 @@ import { heroLook } from './unlock';
 export const RACES = [
   { cols: 6, rows: 8, swipes: 8, ms: 13000 },
   { cols: 7, rows: 9, swipes: 10, ms: 14000 },
+  { cols: 7, rows: 10, swipes: 11, ms: 14500 },
   { cols: 8, rows: 10, swipes: 12, ms: 15000 },
-  { cols: 8, rows: 11, swipes: 14, ms: 16000 },
 ];
 const SNIFFS = 3; // times the rat stops on the way
 const SNIFF_MS = 600;
