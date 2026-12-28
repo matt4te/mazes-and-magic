@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { openBackup, openStartOver } from './backup';
 import { modeInfo } from './difficulty';
 import { openHistory } from './historyPage';
+import { isKept } from './keep';
 import { shakeLabel, toggleShake } from './juice';
 import { openModes } from './modeMenu';
 import { musicLabel, toggleMusic } from './music';
@@ -72,15 +73,16 @@ export function openSettings(scene: Phaser.Scene, options: Options) {
       scene.input.enabled = false; // as above
       openStartOver(() => setTimeout(() => (scene.input.enabled = true), 100));
     }),
-    toggle(763, musicLabel, toggleMusic),
-    toggle(861, soundLabel, toggleSound),
-    toggle(959, shakeLabel, () => toggleShake(scene)),
-    row(1077, 'Back', go(onClose)),
+    toggle(785, musicLabel, toggleMusic),
+    toggle(883, soundLabel, toggleSound),
+    toggle(981, shakeLabel, () => toggleShake(scene)),
+    row(1095, 'Back', go(onClose)),
   ];
   const menu = scene.add.container(0, 0, [
     scene.add.rectangle(360, 640, 720, 1280, 0x0b0814, 0.88).setInteractive(), // swallows taps
-    frame(scene, 360, 664, 660, 966, GOLD, PANEL).setInteractive(),
+    frame(scene, 360, 673, 660, 984, GOLD, PANEL).setInteractive(),
     scene.add.text(360, 245, 'Settings', { fontFamily: PIXEL_FONT, letterSpacing: 1, fontSize: '56px', color: '#ffd166' }).setOrigin(0.5),
+    scene.add.text(360, 715, isKept() ? 'This device keeps your saves safe' : 'This device might clear your saves. Keep a backup code', { fontFamily: READ_FONT, fontSize: '23px', color: isKept() ? '#9be8a8' : '#ffd166' }).setOrigin(0.5),
     ...rows.flatMap((r) => [r.bg, r.text]),
   ]).setDepth(depth);
 }

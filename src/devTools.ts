@@ -1,4 +1,5 @@
 // Helpers for Claude's tests in the preview pane. Only dev builds load this file (src/main.ts).
+import { changed, STAMP_KEY } from './keep';
 import type Phaser from 'phaser';
 import { newRun, Run } from './run';
 
@@ -145,8 +146,11 @@ export function testTools(game: Phaser.Game) {
       if (!kept) return false;
       for (const s of game.scene.getScenes(true)) s.scene.stop(); // a floor still running would save itself again
       await wait(50);
+      const stamp = localStorage.getItem(STAMP_KEY) ?? '0'; // or the copy (src/keep.ts) would count as newer, and undo this
       localStorage.clear();
       for (const [k, v] of Object.entries(JSON.parse(kept) as Record<string, string>)) localStorage.setItem(k, v);
+      localStorage.setItem(STAMP_KEY, stamp);
+      changed();
       sessionStorage.removeItem('t.backup');
       game.scene.start('TitleScene');
       return true;

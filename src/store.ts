@@ -1,6 +1,8 @@
 // Where progress is kept: the saved run, shards, upgrades, records. Everything of that kind must go through here.
 // On a practice link (?floor=14) it reads what you really have, but writes only to memory, so practice can't change it.
 // Settings (sound, music, screen shake, hero) aren't progress, and use localStorage directly.
+// Every change is also copied to a second place (src/keep.ts).
+import { changed, STAMP_KEY } from './keep';
 
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search); // there's no page in scripts/sim.ts
 const asked = params.get('floor');
@@ -44,13 +46,14 @@ const FRESH_KEY = 'mm.fresh'; // which of the times everyone started over this b
 const FRESH = 'spells';
 const BEFORE_KEY = 'mm.before'; // a backup code of what that erased
 
-const KEEP = ['mm.sound', 'mm.music', 'mm.shake', FRESH_KEY]; // how the phone is set up, not how you've played
+const KEEP = ['mm.sound', 'mm.music', 'mm.shake', FRESH_KEY, STAMP_KEY]; // how the phone is set up, not how you've played
 
 /** Erases everything the game has saved but those, so it's as a new player finds it. Reload the page straight after: some of it is also held in memory. */
 export function eraseAll() {
   if (practising) return;
   // By prefix, so a key added later is erased too. Other pages of the same site keep theirs.
   for (const key of Object.keys(localStorage)) if (key.startsWith('mm.') && !KEEP.includes(key)) localStorage.removeItem(key);
+  changed(); // so the copy is the older one, even if the reload comes before it's erased too
 }
 
 /** Everyone starts over from nothing, once in each browser: Matt's choice, when spells began to be unlocked. `code` makes the backup code that's
@@ -79,10 +82,16 @@ export const store = {
   get: (key: string) => (memory.has(key) ? memory.get(key)! : localStorage.getItem(key)),
   set(key: string, value: string) {
     if (practising) memory.set(key, value);
-    else localStorage.setItem(key, value);
+    else {
+      localStorage.setItem(key, value);
+      changed();
+    }
   },
   remove(key: string) {
     if (practising) memory.set(key, null);
-    else localStorage.removeItem(key);
+    else {
+      localStorage.removeItem(key);
+      changed();
+    }
   },
 };

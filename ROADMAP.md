@@ -897,7 +897,7 @@ Shortcuts
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build
-- [ ] Safer saves: move progress out of localStorage, which the phone may wipe
+- [x] Safer saves: the game asks the phone to keep its storage for good, and every save has a second copy that comes back if the first is lost. A phone that wipes a site wipes both, so the App Store version still needs the phone's own storage (see Packaging)
 - [ ] Vibration on hits, walls and boss blows
 - [x] "How to play" only shows what you've come across, with a NEW tag on what you haven't read yet
 - [ ] Bestiary, what's left of it: how many of each monster and boss you've beaten, and Phase 10 pages once it's unlocked
@@ -914,3 +914,4 @@ Picked by Matt from the review on 2026-12-24, to scope and build after the new f
 
 ## Packaging
 - [ ] Capacitor wrap for App Store / Play Store
+- [ ] Keep the second copy of the save in the phone's own storage (Capacitor Preferences or a file), in `src/keep.ts`

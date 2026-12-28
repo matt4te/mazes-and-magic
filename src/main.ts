@@ -32,6 +32,7 @@ import { floorScene } from './relics';
 import type { Spell } from './spells';
 import { practising, startAfresh } from './store';
 import { makeCode } from './backup';
+import { keepSafe } from './keep';
 import { initAudio } from './audio';
 import { initMusic, musicOn } from './music';
 import { soundOn } from './sound';
@@ -42,8 +43,8 @@ initAudio(() => soundOn() || musicOn());
 initMusic();
 
 await loadFonts();
-if (startAfresh(makeCode)) {
-  location.reload(); // some of what was erased is held in memory by now
+if ((!practising && (await keepSafe())) || startAfresh(makeCode)) {
+  location.reload(); // some of what was put back or erased is held in memory by now
   await new Promise(() => {});
 }
 resetHeroes();

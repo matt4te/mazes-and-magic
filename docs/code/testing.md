@@ -18,6 +18,7 @@ Dev builds have three handles in the console: `game`, `deep()` and `t` (`src/dev
 
 If a helper is missing, add it to `src/devTools.ts` rather than to one test.
 
+- Clearing localStorage by hand no longer empties the game: the copy in IndexedDB comes back on reload (`src/keep.ts`). Use "Start over", or delete the `mazes-and-magic` database too.
 - To see the game with Phase 10 open: `localStorage['mm.wins'] = '1'`, then reload. Remove `mm.unlockSeen` to see the unlock again. Clear all of them afterwards.
 - To test a deep run: `deep(28)` in the console starts one on that floor with random spells, `deep(28, ['ward', 'thorns'])` holds those, `deep(28, [], 1234567890)` opens the exact floor of that seed, and `deep()` carries on with its save. It's in `src/deepTest.ts`, and only dev builds have it.
 - To meet the Outcast: `game.scene.start('MazeScene', { level: 3, outcast: { floor: 3, game: 'threeSkulls', played: false } })`, then `openBet()`.
