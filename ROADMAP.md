@@ -845,6 +845,41 @@ Asked for by Matt on 2026-12-26. You start with Blast, Ward, Freeze and Reveal, 
 - [x] Everyone starts over from nothing, once
 - [x] Matt approved the twelve lines (`docs/LORE.md`)
 
+## Notes from Matt's full playthrough
+From 2026-12-28, after he beat the Evil Wizard, with 14 run logs (11 real runs, 3.9 hours). Agreed with Matt on 2026-12-28, in the order to build them, one session for each heading. Lists marked "scope with Matt" still need his picks, and he approves every new line, name and look.
+
+Smaller mazes
+- [ ] The mazes get too big too fast, and floor 17 is far too big. In the logs, time on a floor follows its number of cells: 26s on floor 1, 82s on floor 9, 149s on floor 17
+  - One size for each zone, 7, 8, 9, 10, 10, 11, 11 and 11 columns. Floor 17 goes from 330 cells to 176, about 80s, and the mazes of a full run from about 41 minutes to 25. Deep runs keep their size for now
+  - Checked with `npm run sim -- mazes 100`: terrain fits everywhere. On floors 11, 12 and 22 to 24, 1 to 4 halls in 100 are short of dead ends, which the game would have to redraw
+  - Monsters, traps and terrain have to shrink along, but a floor keeps its gold and XP. Run the balance simulations again
+
+Level-ups
+- [ ] Still offer spell changes once every spell is at rank 5. They're there, behind "Swap a spell instead" on the boon screen, and Matt never noticed. Two boons and one new spell side by side, with the button for more swaps
+
+The Outcast
+- [ ] His games are a bit too hard on late floors. In the logs: no bet lost on floors 1 to 12, 3 lost from 13 on, with at least 2 won there. Matt finds Knife Dance and the two maze games (Lights Out and Rat Race) the hard ones, so only those change: floors 13 to 18 go halfway between today's levels for 7 to 12 and 13 to 18, and 19 to 24 get today's level for 13 to 18. Three Skulls and Fireflies stay
+- [ ] Put the game and its result in the run log, so each one can be tuned
+
+Heroes
+- [ ] Nib is too early and not a satisfying first unlock. Only treasure goblins caught on floor 10 or deeper count for him. Whoever has him keeps him
+- [ ] Someone better joins in the first few runs. The moon heroine, after the first win over the Goblin King (floor 3, was floor 9), so there are three heroes from then on
+- [ ] Bunny Girl becomes a moon huntress, after Artemis, with a silver bow, with the same perk and the same key in saves. New name, sprite, show, introduction and lines, all for Matt to approve
+
+Between runs
+- [ ] A short animated scene that explains why you leave the dungeon after a boss, such as resting and studying, and a different one for a death
+- [ ] You can't play the same hero two runs in a row: the last one is resting. Only after a normal run that cleared a floor, shown on their portrait, and the shard bonus never goes to whoever is resting. Build it after the moon heroine moves, or the first runs have no choice of hero
+
+Strange floors
+- [ ] More of them. Matt took "A strange light" all 15 times a fork offered it, and met Lantern night in 9 of the 10 runs that got to floor 4. Floors 4 to 6 only have two kinds. Five new ones, at least three of them for floors 4 to 9. Scope with Matt
+- [ ] "Chains rattle" was never taken in 8 offers, though he opens the cursed chests he finds. A hint that sounds like a prize
+
+Early floors
+- [ ] More rewarding early floors, with a decision that defines the run. A class picked on floor 1, one of three dealt from about eight, which grows with bosses. The hero is who you are, the class is how you play. It's picked in the dungeon, not on the title screen. Scope with Matt
+
+Shortcuts
+- [ ] Matt never uses them. The one to floor 7 costs 5 shards and gives up 18 more (27 with the hero bonus) to save about 4 minutes. Retire them once the mazes are smaller. Saves and backup codes keep what's there
+
 ## Before the App Store
 Picked by Matt from the review on 2026-12-24, to scope and build after the new features and before Packaging. Ideas that weren't picked are in `docs/IDEAS.md`.
 - [ ] A proper home-screen app. Offline play comes with the App Store version, so not in the web version, where it could keep phones on an old build
